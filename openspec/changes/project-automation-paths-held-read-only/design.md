@@ -1,0 +1,76 @@
+# Design
+
+## Context
+
+`heldReadOnlyInside` (`server/src/terminalSandbox.ts`) returns the paths inside the writable zone a
+confined command may read and not write: today `<writable root>/.git`, when it exists, unless
+`sandbox.gitWritable` or a write grant covers it. Every runner's policy builder takes that list as
+`readOnlyInside` (landstrip `denyWrite`, MXC Windows `readonlyPaths` inside a `readwritePaths`,
+Bubblewrap and Seatbelt their own forms). `sandboxGrants.ts` uses the same list to decide that a
+write grant on such a path is asked rather than already given. The file tools refuse `.pi`
+outright (`piConfigWriteRefusal`, `AgentWritesStayOutOfPiConfiguration`); the shell does not hold
+`.pi`.
+
+## Goals / Non-Goals
+
+**Goals:**
+- One list of held automation paths, used by every runner, the grant broker, the file tools, the
+  canary and the doctor.
+- Plumbing stays possible, with the user's say: a grant, or a configuration key.
+
+**Non-Goals:**
+- Nested projects: a `.vscode` deeper than the writable root is not held, as a nested `.git` is
+  not. A multi-project workspace holds each open project's root.
+- The user's home (`~/.bashrc`, `~/.gitconfig`): outside the writable zone already, not writable.
+- Changing the file tools' absolute refusal of `.pi`: it stays as it is; the shell now holds `.pi`
+  too, which a grant can open.
+
+## Decisions
+
+### Held, not forbidden
+
+Read-only by default; a write grant (`run_with_grant`, once or for the session) or
+`sandbox.automationWritable: true` opens it. That is the `.git` model the user already knows,
+and the plumbing the agent is asked for (a VS Code task, a devcontainer, a hook) goes through one
+approval. Alternative: forbid outright, as sandbox-runtime does. Rejected: the user would have to
+do the plumbing by hand, or turn the sandbox off. Alternative: allow, and warn after the fact.
+Rejected: the program that runs the file runs it before anyone reads a warning.
+
+### The list
+
+`.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky`, `.pi` (directories, whole), `.gitmodules`,
+`.mcp.json`, `.envrc` (files), at the writable root only. Each names something run as the user
+outside the sandbox, by an editor, a tool or a shell hook. `.claude` whole rather than
+`commands`/`agents`: its `settings.json` holds hooks, which run commands. Not held: `package.json`
+(its scripts run only when the user asks npm to), `Makefile`, sources — a project's code is the
+agent's work; what is held is what runs without being asked.
+
+### One key, not one per path
+
+`sandbox.automationWritable: true` opens the whole list, as `gitWritable` opens `.git`. A finer
+key per path was considered; a grant already gives per-path control for the moment it is needed.
+
+### Absent paths
+
+`.git` absent is not held, so `git init` works. An automation path absent is the likelier attack
+(`.vscode/tasks.json` created in a project that has none), so it is held where the runner can
+hold a path that does not exist: Seatbelt by rule, Bubblewrap by a read-only bind of an empty
+directory or `/dev/null` at the path (removed after the command), landstrip and MXC Windows to be
+measured. A runner that cannot is named in `sandbox doctor` and the docs; the file tools refuse
+the path whether or not it exists.
+
+### The grant dialog
+
+A write grant on a held automation path is asked (as on `.git`), and the dialog says the grant
+lets the command change what an editor or tool runs, naming the path. "For this session" covers
+the session's writes there, as for commits.
+
+## Risks / Trade-offs
+
+- [A runner that cannot hold an absent path leaves creation open] → named by the doctor and the
+  docs; the file tools still refuse; measured per runner before the requirement is called covered.
+- [A workflow that writes `.vscode` routinely now asks] → "for this session", or the key.
+- [MXC Windows: more `readonlyPaths` entries] → nine at most, inside the root: far from the ~556
+  entries Windows refuses past (#593).
+- [A held directory that a command deletes and recreates] → the parent is the writable root, so a
+  rename of the held directory itself must be refused by the runner as well; checked per runner.
