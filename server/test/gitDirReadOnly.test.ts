@@ -18,20 +18,20 @@ describe("heldReadOnlyInside", () => {
   const absent = () => false;
 
   test("the zone's .git, when it exists", () => {
-    assert.deepEqual(heldReadOnlyInside("/work/app", { exists: present }), [path.join("/work/app", ".git")]);
+    assert.deepEqual(heldReadOnlyInside("/work/app", { automationWritable: true, exists: present }), [path.join("/work/app", ".git")]);
   });
 
   // openlore: scenario=AMissingGitDirectoryIsNotHeld spec=sandbox-approved-grants
   test("AMissingGitDirectoryIsNotHeld: nothing to hold, so nothing is given to the runner (Bubblewrap would not start)", () => {
-    assert.deepEqual(heldReadOnlyInside("/work/app", { exists: absent }), []);
+    assert.deepEqual(heldReadOnlyInside("/work/app", { automationWritable: true, exists: absent }), []);
   });
 
   test("not with gitWritable, nor without a writable zone, nor once a write grant names it or holds it", () => {
-    assert.deepEqual(heldReadOnlyInside("/work/app", { exists: present, gitWritable: true }), []);
-    assert.deepEqual(heldReadOnlyInside(undefined, { exists: present }), []);
-    assert.deepEqual(heldReadOnlyInside("/work/app", { exists: present, grantedWrite: [path.join("/work/app", ".git")] }), []);
-    assert.deepEqual(heldReadOnlyInside("/work/app", { exists: present, grantedWrite: [path.join("/work")] }), []);
-    assert.deepEqual(heldReadOnlyInside("/work/app", { exists: present, grantedWrite: [path.join("/work/app", "src")] }), [path.join("/work/app", ".git")], "a grant elsewhere opens nothing of it");
+    assert.deepEqual(heldReadOnlyInside("/work/app", { automationWritable: true, exists: present, gitWritable: true }), []);
+    assert.deepEqual(heldReadOnlyInside(undefined, { automationWritable: true, exists: present }), []);
+    assert.deepEqual(heldReadOnlyInside("/work/app", { automationWritable: true, exists: present, grantedWrite: [path.join("/work/app", ".git")] }), []);
+    assert.deepEqual(heldReadOnlyInside("/work/app", { automationWritable: true, exists: present, grantedWrite: [path.join("/work")] }), []);
+    assert.deepEqual(heldReadOnlyInside("/work/app", { automationWritable: true, exists: present, grantedWrite: [path.join("/work/app", "src")] }), [path.join("/work/app", ".git")], "a grant elsewhere opens nothing of it");
   });
 });
 

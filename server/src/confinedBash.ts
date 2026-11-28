@@ -49,7 +49,8 @@ import {
   type WindowsToolchains,
   msysNote,
   msysProgramNamed,
-  heldReadOnlyInside,
+  heldInside,
+  holdsAbsentPaths,
 } from "./terminalSandbox.ts";
 
 export interface ConfinedBashOptions {
@@ -151,6 +152,11 @@ export interface ConfinedBashOptions {
    * read-only where it exists (`heldReadOnlyInside`), a write grant on it opening it for its command.
    */
   gitWritable?: boolean;
+  /**
+   * `sandbox.automationWritable`: the project's automation (`.vscode`, `.claude`, … — `PROJECT_AUTOMATION_PATHS`)
+   * stays writable to a command. Default: held read-only, absent ones too where the runner can.
+   */
+  automationWritable?: boolean;
 }
 
 type ExecOptions = Parameters<BashOperations["exec"]>[2];
@@ -543,10 +549,13 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
       throw new Error("a directory grant cannot reach bash in a WSLC container: its mounts are fixed when it starts");
     }
     const directories = grantedDirectories(grant);
-    // The repository's metadata: read-only inside the writable zone, unless granted or configured so.
-    const readOnlyInside = options.allowWrite
-      ? heldReadOnlyInside(options.writableRoot ?? options.root, { gitWritable: options.gitWritable, grantedWrite: directories.grantedWrite })
-      : [];
+    // The repository's metadata and the project's automation: read-only inside the writable zone,
+    // unless granted or configured so. The absent automation paths, for the runners that hold them.
+    const held = options.allowWrite
+      ? heldInside(options.writableRoot ?? options.root, { gitWritable: options.gitWritable, automationWritable: options.automationWritable, grantedWrite: directories.grantedWrite })
+      : { present: [], absent: [] };
+    const readOnlyInside = held.present;
+    const absentReadOnlyInside = holdsAbsentPaths(options.runner, platform) ? held.absent : [];
     // The sandbox cache and the toolchain homes: part of the sandbox, a diagnosis' too.
     const toolchains = kind === "mxc" && windows && !wslc && !isPosixMxc(options.runner) ? options.toolchains : undefined;
     if (toolchains) {
@@ -651,6 +660,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           searchPath: env.PATH,
           readOnlyFiles,
           readOnlyInside,
+          absentReadOnlyInside,
           ...(networkProxy === undefined ? {} : { networkProxy: networkProxy.url }),
         });
         const profileFile = path.join(tmp, "policy.sb");
@@ -685,6 +695,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           searchPath: env.PATH,
           readOnlyFiles,
           readOnlyInside,
+          absentReadOnlyInside,
           ...(networkProxy === undefined ? {} : { networkProxy: networkProxy.url }),
         });
         if (mxcRunsInProcess(platform)) {
@@ -722,6 +733,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           ...(process.env.USERPROFILE ? { home: process.env.USERPROFILE } : {}),
           readOnlyFiles,
           readOnlyInside,
+          absentReadOnlyInside,
           ...(networkProxy === undefined ? {} : { networkProxy: networkProxy.url }),
           ...(options.hostLoopback === undefined ? {} : { hostLoopback: options.hostLoopback }),
           ...(options.privateNetwork === undefined ? {} : { privateNetwork: options.privateNetwork }),
@@ -755,6 +767,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           userProfile: process.env.USERPROFILE,
           readOnlyFiles,
           readOnlyInside,
+          absentReadOnlyInside,
           platform,
           ...(networkProxy === undefined ? {} : { networkProxy: networkProxy.url }),
         });

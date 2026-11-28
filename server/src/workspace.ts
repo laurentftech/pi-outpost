@@ -350,6 +350,7 @@ export class Workspace {
       ...this.options.limits.neverReadable,
       wslc: sandbox?.bashImage !== undefined,
       ...(sandbox?.gitWritable ? { gitWritable: true } : {}),
+      ...(sandbox?.automationWritable ? { automationWritable: true } : {}),
     };
   }
 

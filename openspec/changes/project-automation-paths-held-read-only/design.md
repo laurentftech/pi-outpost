@@ -45,6 +45,12 @@ outside the sandbox, by an editor, a tool or a shell hook. `.claude` whole rathe
 (its scripts run only when the user asks npm to), `Makefile`, sources — a project's code is the
 agent's work; what is held is what runs without being asked.
 
+### `.pi`: no grant
+
+A grant naming a `.pi` directory is refused already ("may hold an extension's policy"), and stays
+so: the shell now holds `.pi` read-only too, and only `sandbox.automationWritable` opens it. Pi's
+own configuration is the one place where the stricter rule predates this change.
+
 ### One key, not one per path
 
 `sandbox.automationWritable: true` opens the whole list, as `gitWritable` opens `.git`. A finer
@@ -54,10 +60,20 @@ key per path was considered; a grant already gives per-path control for the mome
 
 `.git` absent is not held, so `git init` works. An automation path absent is the likelier attack
 (`.vscode/tasks.json` created in a project that has none), so it is held where the runner can
-hold a path that does not exist: Seatbelt by rule, Bubblewrap by a read-only bind of an empty
-directory or `/dev/null` at the path (removed after the command), landstrip and MXC Windows to be
-measured. A runner that cannot is named in `sandbox doctor` and the docs; the file tools refuse
-the path whether or not it exists.
+hold a path that does not exist. A runner that cannot is named in `sandbox doctor` and the docs;
+the file tools refuse the path whether or not it exists.
+
+Measured (Windows 11, MXC ProcessContainer, `held-probe`): a held path that exists refuses a
+write in it, its rename and its deletion. An absent path given as read-only is accepted and holds
+nothing — `.vscode` and `.envrc` were created. Given as denied, its creation is refused, the
+container starts, and the rest of the root is written; there is nothing in it to read, and once it
+exists (made by the user) the next command holds it read-only. So MXC on Windows denies the absent
+ones. Seatbelt (`sandbox-exec` and pi-outpost's own profile) and landstrip take a deny-write rule on
+a path whether or not it exists. Bubblewrap — MXC on Linux, and MXC's Seatbelt request on macOS,
+built from the same read-only list — will not start on a missing read-only path (measured for
+`.git`), and pi-outpost does not control its arguments to bind a placeholder there: those runners
+hold what exists only (`holdsAbsentPaths`). The CI suites run `projectAutomationHeldRunners.test.ts`
+under every runner CI has, and pin the outcome each one is declared to have.
 
 ### The grant dialog
 

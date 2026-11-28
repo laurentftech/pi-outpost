@@ -6,8 +6,8 @@
 
 At the writable root, `.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky`, `.pi`, `.gitmodules`,
 `.mcp.json` and `.envrc` SHALL be readable and SHALL NOT be writable by a confined command, under
-every runner, unless a write grant names the path or a folder holding it, or
-`sandbox.automationWritable: true` is configured. The terminal SHALL NOT be held.
+every runner, unless a write grant names the path or a folder holding it (no grant names `.pi`),
+or `sandbox.automationWritable: true` is configured. The terminal SHALL NOT be held.
 
 #### Scenario: AConfinedCommandCannotWriteWhatAnEditorRuns
 - **GIVEN** a project whose root holds `.vscode/settings.json`, `.claude/settings.json` and `.gitmodules`, and the agent's shell confined by a runner

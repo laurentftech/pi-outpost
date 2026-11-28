@@ -587,6 +587,19 @@ describe("loadConfig — resource path resolution", () => {
     });
   });
 
+  test("sandbox.automationWritable is kept when true, left out otherwise, refused when not a boolean", async () => {
+    await withTempDir(async (dir) => {
+      const configPath = path.join(dir, "config.json");
+      const write = (automationWritable: unknown) => writeFile(configPath, JSON.stringify({ sandbox: { root: ".", allowBash: true, bashRunner: "./mxc/wxc-exec.exe", automationWritable } }));
+      await write(true);
+      assert.equal(loadConfig(dir, { config: configPath }).sandbox!.automationWritable, true);
+      await write(false);
+      assert.equal(loadConfig(dir, { config: configPath }).sandbox!.automationWritable, undefined, "false is the default: held");
+      await write("yes");
+      assert.throws(() => loadConfig(dir, { config: configPath }), /"sandbox.automationWritable" must be true or false/);
+    });
+  });
+
   // openlore: scenario=AnAllowlistNeedsMxcWithoutAnImage spec=sandbox-runner-bash
   test("AnAllowlistNeedsMxcWithoutAnImage: allowed hosts are kept with MXC, refused without it, beside an image, or malformed", async () => {
     await withTempDir(async (dir) => {

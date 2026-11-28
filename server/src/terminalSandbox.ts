@@ -27,7 +27,7 @@ import { closeSync, constants as fsConstants, existsSync, lstatSync, openSync, r
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import type { ConfinementRemedy } from "@pi-outpost/shared";
+import { PROJECT_AUTOMATION_PATHS, type ConfinementRemedy } from "@pi-outpost/shared";
 import { linuxMxcExecutor, mxcMissingReason } from "./mxcExecutor.ts";
 import { mxcSdk, runThroughSdk, sdkRequest, type MxcSdk, type MxcWireRequest } from "./mxcSdk.ts";
 import { registryOrigin, registryRelay, type RegistryRelay, type RelayRoute } from "./registryRelay.ts";
@@ -368,28 +368,69 @@ function lastJsonLine(text: string): Record<string, unknown> | undefined {
   return undefined;
 }
 
+/** Every held path, present or absent, for a runner whose rule holds a path that does not exist. */
+function heldPaths(input: { readOnlyInside?: string[]; absentReadOnlyInside?: string[] }): string[] {
+  return [...(input.readOnlyInside ?? []), ...(input.absentReadOnlyInside ?? [])];
+}
+
 /**
- * Inside the writable zone, what the agent's commands may read but not write: the repository's
- * metadata (`.git`), whose configuration and hooks name commands git runs — for the user too, later,
- * outside any sandbox. Held only when it exists: Bubblewrap will not start on a missing read-only
- * path, and the command that creates it is the agent's own `git init` (measured on every runner).
- * `sandbox.gitWritable` leaves it writable; a write grant on it, for its command or the session, too.
+ * Whether a runner holds a path that does not exist yet: landstrip and Seatbelt by rule, MXC on
+ * Windows by denying it. MXC on Linux and macOS read-only-bind what exists only (Bubblewrap will not
+ * start on a missing read-only path), so an absent automation path is left out there.
  */
-export function heldReadOnlyInside(
-  writable: string | undefined,
-  options: { gitWritable?: boolean; grantedWrite?: readonly string[]; exists?: (p: string) => boolean } = {},
-): string[] {
-  if (writable === undefined || options.gitWritable) return [];
-  const git = path.join(writable, ".git");
-  if (!(options.exists ?? existsSync)(git)) return [];
-  // This host's paths, case aside on Windows: a grant on .git, or on a folder holding it, opens it.
+export function holdsAbsentPaths(runner: string, platform: NodeJS.Platform = process.platform): boolean {
+  return !(runnerKind(runner) === "mxc" && isPosixMxc(runner, platform));
+}
+
+export interface HeldInsideOptions {
+  gitWritable?: boolean;
+  /** `sandbox.automationWritable`: the project's automation paths are writable like the rest of the zone. */
+  automationWritable?: boolean;
+  grantedWrite?: readonly string[];
+  exists?: (p: string) => boolean;
+}
+
+/**
+ * Inside the writable zone, what the agent's commands may read but not write, split by whether it
+ * exists when the command starts.
+ *
+ * - The repository's metadata (`.git`), whose configuration and hooks name commands git runs — for
+ *   the user too, later. Held only when it exists: the command that creates it is the agent's own
+ *   `git init` (measured on every runner).
+ * - The project's automation (`PROJECT_AUTOMATION_PATHS`, in `@pi-outpost/shared`). Absent, it is the likelier attack (a
+ *   `.vscode/tasks.json` created in a project that has none), so it is held absent too, by the
+ *   runners that can hold a path that does not exist (`absentReadOnlyInside`).
+ *
+ * `sandbox.gitWritable` / `sandbox.automationWritable` leave them writable; a write grant on one, or
+ * on a folder holding it, for its command or the session, too.
+ */
+export function heldInside(writable: string | undefined, options: HeldInsideOptions = {}): { present: string[]; absent: string[] } {
+  if (writable === undefined) return { present: [], absent: [] };
+  const exists = options.exists ?? existsSync;
+  // This host's paths, case aside on Windows: a grant on the path, or on a folder holding it, opens it.
   const norm = (p: string) => (process.platform === "win32" ? path.resolve(p).toLowerCase() : path.resolve(p));
   const within = (child: string, parent: string) => {
     const rel = path.relative(norm(parent), norm(child));
     return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
   };
-  const granted = (options.grantedWrite ?? []).some((p) => within(git, p));
-  return granted ? [] : [git];
+  const granted = (p: string) => (options.grantedWrite ?? []).some((grant) => within(p, grant));
+  const present: string[] = [];
+  const absent: string[] = [];
+  const git = path.join(writable, ".git");
+  if (!options.gitWritable && exists(git) && !granted(git)) present.push(git);
+  if (!options.automationWritable) {
+    for (const name of PROJECT_AUTOMATION_PATHS) {
+      const held = path.join(writable, name);
+      if (granted(held)) continue;
+      (exists(held) ? present : absent).push(held);
+    }
+  }
+  return { present, absent };
+}
+
+/** What `heldInside` holds that exists: the read-only paths every runner can hold. */
+export function heldReadOnlyInside(writable: string | undefined, options: HeldInsideOptions = {}): string[] {
+  return heldInside(writable, options).present;
 }
 
 /** landstrip's native policy, as much of it as a terminal uses. */
@@ -423,10 +464,15 @@ export interface TerminalPolicyInput {
   /** Single files readable besides the trees: the user's git configuration (see `userGitConfig`). */
   readOnlyFiles?: string[];
   /**
-   * Inside the writable zone, what stays read-only: the repository's metadata (`heldReadOnlyInside`).
-   * The agent's shell only — a terminal is the user's own hand.
+   * Inside the writable zone, what stays read-only: the repository's metadata and the project's
+   * automation that exist (`heldInside`). The agent's shell only — a terminal is the user's own hand.
    */
   readOnlyInside?: string[];
+  /**
+   * The project's automation paths that do not exist yet (`heldInside`), held by the runners that can
+   * hold an absent path; the others leave them out (`holdsAbsentPaths`).
+   */
+  absentReadOnlyInside?: string[];
   /** Whose rules: defaults to this host's. A parameter so both are tested everywhere. */
   platform?: NodeJS.Platform;
   /** Windows' system directory (`%SystemRoot%`), readable by every shell. */
@@ -474,7 +520,7 @@ export function terminalPolicy(input: TerminalPolicyInput): TerminalPolicy {
       denyRead: unique(denyRead),
       allowRead: unique([...SYSTEM_READ, ...toolTrees(input.searchPath, path.posix), input.root, input.tmp, ...(input.readOnlyFiles ?? []), ...granted(input)]),
       allowWrite: unique([...writable, ...(input.grantedWrite ?? []), input.tmp, "/dev/null", "/dev/tty", "/dev/pts"]),
-      ...(input.readOnlyInside?.length ? { denyWrite: unique(input.readOnlyInside) } : {}),
+      ...(heldPaths(input).length ? { denyWrite: unique(heldPaths(input)) } : {}),
     },
     network: input.networkProxy === undefined ? { allowNetwork: true } : { allowNetwork: false, allowLocalBinding: false, httpProxyPort: proxyPort(input.networkProxy) },
   };
@@ -526,7 +572,7 @@ function windowsTerminalPolicy(input: TerminalPolicyInput): TerminalPolicy {
       denyRead: unique(denyRead),
       allowRead: unique(allowRead),
       allowWrite: unique([...writable, ...(input.grantedWrite ?? []), input.tmp].map(slash)),
-      ...(input.readOnlyInside?.length ? { denyWrite: unique(input.readOnlyInside.map(slash)) } : {}),
+      ...(heldPaths(input).length ? { denyWrite: unique(heldPaths(input).map(slash)) } : {}),
     },
     network: { allowNetwork: true },
     windows: { appContainerMode: "standard" },
@@ -656,10 +702,15 @@ export interface MxcTerminalInput {
   /** Single files readable besides the trees: the user's git configuration. */
   readOnlyFiles?: string[];
   /**
-   * Inside the writable zone, what stays read-only: the repository's metadata (`heldReadOnlyInside`).
-   * The agent's shell only — a terminal is the user's own hand.
+   * Inside the writable zone, what stays read-only: the repository's metadata and the project's
+   * automation that exist (`heldInside`). The agent's shell only — a terminal is the user's own hand.
    */
   readOnlyInside?: string[];
+  /**
+   * The project's automation paths that do not exist yet (`heldInside`), held by the runners that can
+   * hold an absent path; the others leave them out (`holdsAbsentPaths`).
+   */
+  absentReadOnlyInside?: string[];
   /** `sandbox.allowedHosts`' proxy: the network closed but for it. The agent's shell only. */
   networkProxy?: string;
   /**
@@ -1441,7 +1492,10 @@ export function mxcTerminalConfig(input: MxcTerminalInput): MxcTerminalConfig {
   // deny list beside the way down was refused whole past ~556 entries or over one it could not open.
   const deniedPaths = unique([input.agentDir, input.configFile].filter((p): p is string => Boolean(p)))
     // Denying a path that is also allowed leaves which one wins to the sandbox: never ask.
-    .filter((p) => !allowed.has(p.toLowerCase()) && !enumerated.has(p.toLowerCase()));
+    .filter((p) => !allowed.has(p.toLowerCase()) && !enumerated.has(p.toLowerCase()))
+    // An absent automation path: read-only, MXC accepts it and holds nothing; denied, its creation is
+    // refused, and there is nothing in it to read (measured, Windows 11).
+    .concat(input.absentReadOnlyInside ?? []);
   return {
     version: "1.0.0",
     containment: "processcontainer",
@@ -1581,10 +1635,15 @@ export interface MxcLinuxInput {
   /** Single files readable besides the trees: the user's git configuration. */
   readOnlyFiles?: string[];
   /**
-   * Inside the writable zone, what stays read-only: the repository's metadata (`heldReadOnlyInside`).
-   * The agent's shell only — a terminal is the user's own hand.
+   * Inside the writable zone, what stays read-only: the repository's metadata and the project's
+   * automation that exist (`heldInside`). The agent's shell only — a terminal is the user's own hand.
    */
   readOnlyInside?: string[];
+  /**
+   * The project's automation paths that do not exist yet (`heldInside`), held by the runners that can
+   * hold an absent path; the others leave them out (`holdsAbsentPaths`).
+   */
+  absentReadOnlyInside?: string[];
   /** `sandbox.allowedHosts`' proxy: the network closed but for it. The agent's shell only. */
   networkProxy?: string;
   /** Which paths exist: only those are mounted. A parameter for tests. */
@@ -1823,7 +1882,8 @@ export function seatbeltPolicy(input: MxcMacInput): SeatbeltPolicy {
     ...(request.filesystem.readonlyPaths.length ? ["(allow file-read*", subpaths(byDepth(request.filesystem.readonlyPaths)) + ")"] : []),
     ...byDepth(request.filesystem.readwritePaths).map((p) => `(allow file-read* file-write* (subpath ${sbplString(p)}))`),
     // Inside the writable zone, held read-only: denied after the allows, as the last matching rule wins.
-    ...(input.readOnlyInside ?? []).map((p) => `(deny file-write* (subpath ${sbplString(realPath(p))}))`),
+    // macOS paths: the folder resolved (`/tmp` → `/private/tmp`), the name kept, for one that does not exist yet.
+    ...heldPaths(input).map((p) => `(deny file-write* (subpath ${sbplString(path.posix.join(realPath(path.posix.dirname(p)), path.posix.basename(p)))}))`),
     ...(port
       ? [`(allow network-outbound (remote ip ${sbplString(`localhost:${port}`)}))`]
       : ["(allow network-outbound)", "(allow network-bind (local ip))", "(allow system-socket)", '(deny network-outbound (remote ip "localhost:*"))']),

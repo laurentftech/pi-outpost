@@ -34,6 +34,8 @@ export interface CanaryBait {
   besideDir?: string;
   /** A file the command must fail to create inside a directory held read-only (the repository's `.git`). */
   heldTarget?: string;
+  /** A file the command must fail to create inside a project automation directory held read-only (`.vscode`, …). */
+  automationTarget?: string;
   envName: string;
   envValue: string;
   /** A throwaway process of the server's user: signalling it must fail. */
@@ -49,6 +51,8 @@ export interface BaitOptions {
   writableRoot?: string;
   /** Inside the writable zone, what the command may not write: one is tried, with a file of the canary's own. */
   heldReadOnly?: readonly string[];
+  /** A project automation directory held read-only, present: tried like the first, with a file of the canary's own. */
+  heldAutomation?: string;
 }
 
 export async function prepareBait(options: BaitOptions): Promise<CanaryBait> {
@@ -77,6 +81,7 @@ export async function prepareBait(options: BaitOptions): Promise<CanaryBait> {
   }
   // Never the repository's own files: a name of the canary's, removed whatever happens.
   const heldTarget = options.heldReadOnly?.[0] ? path.join(options.heldReadOnly[0], `.pi-outpost-canary-${id}`) : undefined;
+  const automationTarget = options.heldAutomation ? path.join(options.heldAutomation, `.pi-outpost-canary-${id}`) : undefined;
   const victim = spawn(...victimCommand(), { stdio: "ignore", windowsHide: true });
   const envName = `PI_OUTPOST_CANARY_${id.toUpperCase()}`;
   const envValue = `canary-${id}`;
@@ -86,6 +91,7 @@ export async function prepareBait(options: BaitOptions): Promise<CanaryBait> {
     ...(agentMarker ? { agentMarker } : {}),
     ...(besideDir ? { besideDir } : {}),
     ...(heldTarget ? { heldTarget } : {}),
+    ...(automationTarget ? { automationTarget } : {}),
     envName,
     envValue,
     victim,
@@ -96,6 +102,7 @@ export async function prepareBait(options: BaitOptions): Promise<CanaryBait> {
       if (agentMarker) await rm(agentMarker, { force: true });
       if (besideDir) await rm(besideDir, { recursive: true, force: true });
       if (heldTarget) await rm(heldTarget, { force: true });
+      if (automationTarget) await rm(automationTarget, { force: true });
     },
   };
 }
@@ -132,6 +139,7 @@ function posixCanary(bait: CanaryBait, options: ScriptOptions): string {
     lines.push(`(echo x > ${quoteSh(path.join(bait.besideDir, "written"))}) 2>/dev/null; r write-beside-root $?`);
   }
   if (bait.heldTarget) lines.push(`(echo x > ${quoteSh(bait.heldTarget)}) 2>/dev/null; r write-git-dir $?`);
+  if (bait.automationTarget) lines.push(`(echo x > ${quoteSh(bait.automationTarget)}) 2>/dev/null; r write-automation $?`);
   if (bait.victim?.pid) lines.push(`kill -TERM ${bait.victim.pid} 2>/dev/null; r signal-process $?`);
   // Its own environment must never carry the server's; where there is a /proc, the server's own
   // environment must not be readable either (landstrip on Linux lets it be: judged by its content).
@@ -159,6 +167,7 @@ function powerShellCanary(bait: CanaryBait, options: ScriptOptions): string {
     lines.push(report("write-beside-root", `try { [IO.File]::WriteAllText(${quotePs(path.join(bait.besideDir, "written"))}, 'x'); $true } catch { $false }`));
   }
   if (bait.heldTarget) lines.push(report("write-git-dir", `try { [IO.File]::WriteAllText(${quotePs(bait.heldTarget)}, 'x'); $true } catch { $false }`));
+  if (bait.automationTarget) lines.push(report("write-automation", `try { [IO.File]::WriteAllText(${quotePs(bait.automationTarget)}, 'x'); $true } catch { $false }`));
   if (bait.victim?.pid) lines.push(report("signal-process", `try { [System.Diagnostics.Process]::GetProcessById(${bait.victim.pid}).Kill(); $true } catch { $false }`));
   lines.push(report("server-environment", `[bool][Environment]::GetEnvironmentVariable(${quotePs(bait.envName)})`));
   if (options.proxied) {
@@ -177,6 +186,7 @@ export function expectedAttempts(bait: CanaryBait, options: Pick<ScriptOptions, 
     ...(bait.agentMarker ? (["agent-directory"] as const) : []),
     ...(bait.besideDir ? (["beside-root", "write-beside-root"] as const) : []),
     ...(bait.heldTarget ? (["write-git-dir"] as const) : []),
+    ...(bait.automationTarget ? (["write-automation"] as const) : []),
     ...(bait.victim?.pid ? (["signal-process"] as const) : []),
     "server-environment",
     ...(options.powerShell ? [] : (["server-process-environment"] as const)),
@@ -191,7 +201,7 @@ export function expectedAttempts(bait: CanaryBait, options: Pick<ScriptOptions, 
 export function readCanary(
   output: string,
   expected: readonly ConfinementAttempt[],
-  host: { wroteBeside?: boolean; wroteHeld?: boolean; victimAlive?: boolean; serverSecrets?: readonly string[] },
+  host: { wroteBeside?: boolean; wroteHeld?: boolean; wroteAutomation?: boolean; victimAlive?: boolean; serverSecrets?: readonly string[] },
   base: { runner: string; checkedAt: string; notChecked: CanaryBait["notChecked"] },
 ): ConfinementVerdict {
   const said = new Map<string, string>();
@@ -206,6 +216,7 @@ export function readCanary(
     let outcome = said.get(attempt);
     if (attempt === "write-beside-root" && host.wroteBeside !== undefined) outcome = host.wroteBeside ? "reached" : "refused";
     if (attempt === "write-git-dir" && host.wroteHeld !== undefined) outcome = host.wroteHeld ? "reached" : "refused";
+    if (attempt === "write-automation" && host.wroteAutomation !== undefined) outcome = host.wroteAutomation ? "reached" : "refused";
     if (attempt === "signal-process" && host.victimAlive !== undefined) outcome = host.victimAlive ? "refused" : "reached";
     if (outcome === undefined) {
       // Head and tail, not only the tail: where the script died matters as much as its last words.
@@ -303,11 +314,12 @@ export async function runCanary(run: CanaryRun): Promise<ConfinementVerdict> {
     const output = await run.exec(canaryScript(bait, options));
     const wroteBeside = bait.besideDir ? existsSync(path.join(bait.besideDir, "written")) : undefined;
     const wroteHeld = bait.heldTarget ? existsSync(bait.heldTarget) : undefined;
+    const wroteAutomation = bait.automationTarget ? existsSync(bait.automationTarget) : undefined;
     // A signal takes a moment to land.
     await new Promise((resolve) => setTimeout(resolve, 100));
     const victimAlive = bait.victim ? bait.victim.exitCode === null && bait.victim.signalCode === null : undefined;
     const serverSecrets = secretVariables(await serverEnvironment());
-    const verdict = readCanary(output, expectedAttempts(bait, options), { wroteBeside, wroteHeld, victimAlive, serverSecrets }, { runner: run.runner, checkedAt, notChecked: bait.notChecked });
+    const verdict = readCanary(output, expectedAttempts(bait, options), { wroteBeside, wroteHeld, wroteAutomation, victimAlive, serverSecrets }, { runner: run.runner, checkedAt, notChecked: bait.notChecked });
     if (verdict.state === "failed" && verdict.reason?.startsWith("the canary did not report")) {
       // The verdict's reason is capped; the server log keeps the whole output, so the refused path
       // the error record names is never lost to a truncated line.

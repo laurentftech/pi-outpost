@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { isAllowedHostPattern } from "./egressProxy.ts";
 import { isWithin, realResolve } from "./sandbox.ts";
-import { heldReadOnlyInside, runnerKind } from "./terminalSandbox.ts";
+import { heldInside, runnerKind } from "./terminalSandbox.ts";
 
 export type GrantAccess = "read" | "write";
 export type GrantScope = "once" | "session";
@@ -48,6 +48,8 @@ export interface GrantContext {
   wslc?: boolean;
   /** `sandbox.gitWritable`: the repository's `.git` is writable like the rest of the zone. */
   gitWritable?: boolean;
+  /** `sandbox.automationWritable`: the project's automation (`.vscode`, `.claude`, …) is writable like the rest of the zone. */
+  automationWritable?: boolean;
   /** Whose filesystem: Windows compares names whatever their case. Default: this host's. */
   platform?: NodeJS.Platform;
 }
@@ -168,8 +170,10 @@ export async function checkGrantRequest(
   }
   const root = await realResolve(context.root);
   const writable = context.allowWrite ? await realResolve(context.writableRoot ?? context.root) : undefined;
-  // Inside the writable zone, what a command may not write without a grant: the repository's metadata.
-  const held = writable === undefined || context.wslc ? [] : heldReadOnlyInside(writable, { gitWritable: context.gitWritable });
+  // Inside the writable zone, what a command may not write without a grant: the repository's metadata
+  // and the project's automation, whether it exists yet or not.
+  const inside = writable === undefined || context.wslc ? undefined : heldInside(writable, { gitWritable: context.gitWritable, automationWritable: context.automationWritable });
+  const held = inside ? [...inside.present, ...inside.absent] : [];
   const directories: GrantedDirectory[] = [];
   for (const asked of request.directories ?? []) {
     // A relative path means the root's, as the agent's shell starts there.

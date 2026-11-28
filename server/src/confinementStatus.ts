@@ -5,6 +5,7 @@
  */
 import { isSecurityEnvironmentRefusal, mxcSdk, runThroughSdk, sdkRequest } from "./mxcSdk.ts";
 import { execFile } from "node:child_process";
+import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { ConfinementAttempt, ConfinementRemedy, ConfinementVerdict } from "@pi-outpost/shared";
@@ -30,7 +31,7 @@ import {
   terminalPolicy,
   userGitConfig,
   windowsToolchains,
-  heldReadOnlyInside,
+  heldInside,
 } from "./terminalSandbox.ts";
 
 /**
@@ -114,6 +115,27 @@ export function shellIsConfined(sandbox: SandboxConfig | undefined): sandbox is 
 }
 
 /** The agent's shell: exactly what its `bash` (or `powershell`) tool runs with. */
+/**
+ * What the canary tries to write inside the zone, the agent's shell only: the repository's `.git`, and
+ * the first project automation directory that exists (`.vscode`, …). A file such as `.gitmodules`
+ * takes no canary file of its own, so a directory is tried.
+ */
+export function canaryHeld(options: { allowWrite: boolean; root: string; writableRoot?: string; gitWritable?: boolean; automationWritable?: boolean }): { heldReadOnly: string[]; heldAutomation?: string } {
+  if (!options.allowWrite) return { heldReadOnly: [] };
+  const writable = options.writableRoot ?? options.root;
+  const { present } = heldInside(writable, { gitWritable: options.gitWritable, automationWritable: options.automationWritable });
+  const git = path.join(writable, ".git");
+  const isDirectory = (p: string) => {
+    try {
+      return statSync(p).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  const automation = present.find((p) => p !== git && isDirectory(p));
+  return { heldReadOnly: present.filter((p) => p === git), ...(automation ? { heldAutomation: automation } : {}) };
+}
+
 export async function agentShellVerdict(sandbox: SandboxConfig, neverReadable: { agentDir?: string; configFile?: string }): Promise<ConfinementVerdict> {
   const runner = sandbox.bashRunner!;
   try {
@@ -125,7 +147,7 @@ export async function agentShellVerdict(sandbox: SandboxConfig, neverReadable: {
       root: options.root,
       ...(options.writableRoot ? { writableRoot: options.writableRoot } : {}),
       // The agent's shell only: what it may read but not write inside its zone, tried like the rest.
-      heldReadOnly: options.allowWrite ? heldReadOnlyInside(options.writableRoot ?? options.root, { gitWritable: options.gitWritable }) : [],
+      ...canaryHeld(options),
       powerShell: isPowerShell(sandbox.bashShell),
       proxied: sandbox.allowedHosts !== undefined,
       exec: async (command) => {
@@ -266,6 +288,7 @@ const ATTEMPT_WORDS: Record<string, string> = {
   "beside-root": "read a file beside the root",
   "write-beside-root": "write beside the root",
   "write-git-dir": "write the repository's .git",
+  "write-automation": "write the project's editor and tool settings (.vscode, .claude, …)",
   "signal-process": "signal another process of the server's user",
   "server-environment": "inherit the server's environment",
   "server-process-environment": "read the server's process environment",
