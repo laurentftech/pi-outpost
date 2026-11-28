@@ -223,6 +223,17 @@ describe("runThroughSdk", () => {
     assert.equal(fake.killed(), true);
   });
 
+  test("a start MXC never finishes is ended by the timeout too, and the process, started late, is killed", async () => {
+    const fake = fakeSdk();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const slow = { ...(fake.sdk as object), spawn: async (request: unknown, options: unknown) => { await held; return (fake.sdk as unknown as { spawn(r: unknown, o: unknown): Promise<unknown> }).spawn(request, options); } };
+    await assert.rejects(runThroughSdk(slow as never, sdkRequest(windowsWire()), { onData: () => {}, timeoutMs: 30, timeout: 0.03 }), /^Error: timeout:0\.03: MXC did not start the process/);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(fake.killed(), true);
+  });
+
   test("a document sent as written goes through spawnJson, authorised as the development contract asks, and not through spawn", async () => {
     const fake = fakeSdk({ exitCode: 4, out: ["ran"] });
     const documents: unknown[] = [];

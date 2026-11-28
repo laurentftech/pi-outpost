@@ -195,18 +195,23 @@ export async function runThroughSdk(
   options: { onData: (data: Buffer) => void; stderr?: (data: Buffer) => void; signal?: AbortSignal; timeoutMs?: number; timeout?: number },
 ): Promise<{ exitCode: number | null; metadata: SdkMetadata | undefined }> {
   if (options.signal?.aborted) throw new Error("aborted");
-  const proc =
+  const startedAt = Date.now();
+  const spawning =
     "json" in request
-      ? await sdk.spawnJson(request.json, { experimental: true }).catch((error: Error) => {
+      ? sdk.spawnJson(request.json, { experimental: true }).catch((error: Error) => {
           throw new SdkDocumentRefused(error.message);
         })
-      : await sdk.spawn(request, NO_TELEMETRY);
+      : sdk.spawn(request, NO_TELEMETRY);
+  // The timeout counts from the request, not from the start of the process: Windows may take
+  // forever to build the security environment, and a wait on it alone never ends (#593).
+  const proc = options.timeoutMs === undefined && options.signal === undefined ? await spawning : await spawnWithin(spawning, options.timeoutMs, options.signal, options.timeout);
   let timedOut = false;
   const end = () => proc.kill();
-  const timer = options.timeoutMs === undefined ? undefined : setTimeout(() => {
+  const remaining = options.timeoutMs === undefined ? undefined : Math.max(0, options.timeoutMs - (Date.now() - startedAt));
+  const timer = remaining === undefined ? undefined : setTimeout(() => {
     timedOut = true;
     end();
-  }, options.timeoutMs);
+  }, remaining);
   const toBuffer = (data: Buffer | string) => (typeof data === "string" ? Buffer.from(data) : data);
   const streamsDone = [proc.standardOutput, proc.standardError].map(
     (stream, index) =>
@@ -230,6 +235,33 @@ export async function runThroughSdk(
   } finally {
     if (timer) clearTimeout(timer);
     options.signal?.removeEventListener("abort", end);
+  }
+}
+
+/**
+ * The started process, or `timeout:<seconds>` / `aborted` when MXC has not started it in time — the
+ * process, if it starts afterwards, is killed. The error names the wait: it is the security
+ * environment Windows is still building, not the command.
+ */
+async function spawnWithin<P extends { kill(): void }>(spawning: Promise<P>, timeoutMs: number | undefined, signal: AbortSignal | undefined, seconds: number | undefined): Promise<P> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    if (timeoutMs !== undefined) {
+      timer = setTimeout(() => reject(new Error(`timeout:${seconds ?? Math.round(timeoutMs / 1000)}: MXC did not start the process within ${Math.round(timeoutMs / 1000)} s (Windows was still building its security environment)`)), timeoutMs);
+    }
+    onAbort = () => reject(new Error("aborted"));
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([spawning, late]);
+  } catch (error) {
+    // Started after all: nobody waits for it any more.
+    void spawning.then((proc) => proc.kill(), () => {});
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener("abort", onAbort);
   }
 }
 
