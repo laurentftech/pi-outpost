@@ -367,7 +367,8 @@ type or click in your session, move the cursor, see your windows or read the cli
 MXC for no clipboard and no input injection. Limits:
 
 - The sandbox is a whitelist: only what a command opens is readable — the root, its temporary
-  directory, the shell's folder, the tools below, the grants — plus Windows' own folders and the
+  directory, the shell's folder, the tools below (a `node_modules\.bin` on `PATH` brings its
+  `node_modules`, whose packages its scripts run), the grants — plus Windows' own folders and the
   machine's installations (`Windows`, `Program Files`, `ProgramData`), where a tool finds what it needs
   without `PATH` (rustc's MSVC `link.exe`). No drive is readable whole, and nothing else is denied
   but the agent directory and the configuration: what no rule allows is out of reach, so a deny list

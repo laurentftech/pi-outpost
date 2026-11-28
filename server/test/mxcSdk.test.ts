@@ -95,7 +95,6 @@ describe("sdkRequest", () => {
     ["macOS, Seatbelt", () => mxcPosixConfig("/opt/mxc/mxc-exec-mac", { ...posixInput, developerDir: null, realPath: (p: string) => p }) as MxcWireRequest],
     ["WSLC", () => mxcWslcConfig({ image: "ubuntu:24.04", root: "C:\\work\\app", allowWrite: true, tmp: "C:\\t\\b", script: "C:\\t\\b\\command.sh", cwd: "C:\\work\\app" }) as MxcWireRequest],
   ];
-  // The SDK refuses enumeratePaths off Windows (the process container's alone): built where it runs.
   if (process.platform === "win32") {
     const enumerating = () =>
       mxcTerminalConfig({
@@ -116,6 +115,9 @@ describe("sdkRequest", () => {
     });
   }
   for (const [name, build] of cases) {
+    // Every Windows policy enumerates its drive roots (the whitelist, #593), which the SDK
+    // refuses off Windows: a Windows document is built where it runs.
+    if (name.startsWith("Windows") && process.platform !== "win32") continue;
     test(`${name}: the SDK's own builder turns it back into the same document`, async () => {
       const wire = build();
       const built = (await prepareContainerRequest())(sdkRequest(wire));

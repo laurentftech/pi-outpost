@@ -707,6 +707,15 @@ describe("mxcTerminalConfig", () => {
     assert.deepEqual(readableSearchEntries(undefined, {}), []);
   });
 
+  test("a node_modules\\.bin on the search path makes its node_modules readable: its scripts run the package beside them", () => {
+    // As CI's pinned npm: tools\npm\node_modules\.bin\npm.cmd runs ..\npm\bin\npm-cli.js.
+    assert.deepEqual(readableSearchEntries("D:\\a\\tools\\npm\\node_modules\\.bin;C:\\Program Files\\nodejs;D:\\x\\.bin", {}), [
+      "D:\\a\\tools\\npm\\node_modules",
+      "C:\\Program Files\\nodejs",
+      "D:\\x\\.bin",
+    ]);
+  });
+
   test("no drive is readable and nothing beside the root is denied: only the secrets", () => {
     const config = mxcTerminalConfig({ ...base, writableRoot: wroot + "\\out" });
     assert.deepEqual(config.filesystem.readwritePaths, [wroot + "\\out", wtmp]);
