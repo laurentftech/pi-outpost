@@ -68,7 +68,6 @@ const windowsInput = {
   shellArgs: ["-File", "x.ps1"],
   cwd: "C:\\work\\app",
   env: { PATH: "C:\\Windows\\System32", EQ: "a=b" },
-  siblings: ["C:\\work\\other"],
 };
 const posixInput = {
   root: "/work/app",
@@ -96,15 +95,12 @@ describe("sdkRequest", () => {
     ["macOS, Seatbelt", () => mxcPosixConfig("/opt/mxc/mxc-exec-mac", { ...posixInput, developerDir: null, realPath: (p: string) => p }) as MxcWireRequest],
     ["WSLC", () => mxcWslcConfig({ image: "ubuntu:24.04", root: "C:\\work\\app", allowWrite: true, tmp: "C:\\t\\b", script: "C:\\t\\b\\command.sh", cwd: "C:\\work\\app" }) as MxcWireRequest],
   ];
-  // The SDK refuses enumeratePaths off Windows (the process container's alone): built where it runs.
   if (process.platform === "win32") {
     const enumerating = () =>
       mxcTerminalConfig({
         ...windowsInput,
         searchPath: "C:\\dev\\nodejs\\current",
-        siblings: ["C:\\dev"],
         enumerateAncestors: true,
-        besideEnumerated: (dir) => (dir === "C:\\dev" ? ["C:\\dev\\nodejs", "C:\\dev\\other"] : []),
       });
     cases.push(["Windows, the folders above a tool enumerated", () => enumerating() as MxcWireRequest]);
     cases.push([
@@ -114,11 +110,14 @@ describe("sdkRequest", () => {
     test("the folders above a tool reach the SDK as the process container's enumerated paths", () => {
       assert.deepEqual(sdkRequest(enumerating() as MxcWireRequest).containment, {
         type: "processcontainer",
-        config: { filesystem: { enumeratePaths: ["C:\\dev\\nodejs", "C:\\dev"] } },
+        config: { filesystem: { enumeratePaths: ["C:\\", "C:\\Windows\\System32\\WindowsPowerShell", "C:\\Windows\\System32", "C:\\Windows", "C:\\dev\\nodejs", "C:\\dev"] } },
       });
     });
   }
   for (const [name, build] of cases) {
+    // Every Windows policy enumerates its drive roots (the whitelist, #593), which the SDK
+    // refuses off Windows: a Windows document is built where it runs.
+    if (name.startsWith("Windows") && process.platform !== "win32") continue;
     test(`${name}: the SDK's own builder turns it back into the same document`, async () => {
       const wire = build();
       const built = (await prepareContainerRequest())(sdkRequest(wire));
@@ -223,6 +222,17 @@ describe("runThroughSdk", () => {
   test("ended by the timeout: killed, and 'timeout:<seconds>' as pi's shell reads it", async () => {
     const fake = fakeSdk({ hang: true });
     await assert.rejects(runThroughSdk(fake.sdk, sdkRequest(windowsWire()), { onData: () => {}, timeoutMs: 30, timeout: 0.03 }), /^Error: timeout:0\.03$/);
+    assert.equal(fake.killed(), true);
+  });
+
+  test("a start MXC never finishes is ended by the timeout too, and the process, started late, is killed", async () => {
+    const fake = fakeSdk();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const slow = { ...(fake.sdk as object), spawn: async (request: unknown, options: unknown) => { await held; return (fake.sdk as unknown as { spawn(r: unknown, o: unknown): Promise<unknown> }).spawn(request, options); } };
+    await assert.rejects(runThroughSdk(slow as never, sdkRequest(windowsWire()), { onData: () => {}, timeoutMs: 30, timeout: 0.03 }), /^Error: timeout:0\.03: MXC did not start the process/);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(fake.killed(), true);
   });
 

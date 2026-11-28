@@ -3073,6 +3073,8 @@ function confinementOf(workspace: Workspace): SessionSnapshot["confinement"] {
  * see nothing change.
  */
 onShellVerdictSettled((verdict) => {
+  // Said too: a silent success read as a server stuck at its last startup line.
+  if (verdict.state === "verified") console.log(`[sandbox] ${verdict.runner} confines the agent's shell (canary verified)`);
   if (verdict.state === "leaking") console.warn(`[sandbox] ${verdict.runner} does not confine: ${verdict.reached.join(", ")} reached by the canary`);
   if (verdict.state === "failed") {
     // For a runner the server chose, a failed check is the verdict: every command is refused. Say that,
@@ -3117,6 +3119,7 @@ function verdictFor(workspace: Workspace, key: string, runner: string, check: ()
   confinementVerdicts.set(key, checking);
   void check().then((verdict) => {
     confinementVerdicts.set(key, verdict);
+    if (verdict.state === "verified") console.log(`[sandbox] ${runner} confines the terminal (canary verified)`);
     if (verdict.state === "leaking") console.warn(`[sandbox] ${runner} does not confine: ${verdict.reached.join(", ")} reached by the canary`);
     if (verdict.state === "failed") console.warn(`[sandbox] could not check ${runner}'s confinement: ${verdict.reason}`);
     const confinement = confinementOf(workspace);
