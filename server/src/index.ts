@@ -105,7 +105,7 @@ import {
 import { readPrompt, runPrintTurn } from "./printMode.ts";
 import { checkRunner, msysFolders, type RunnerCheck } from "./terminalSandbox.ts";
 import { isPowerShell } from "./confinedBash.ts";
-import { browsableUrl, withToken, openBrowser, shouldOpenBrowser } from "./openBrowser.ts";
+import { browsableUrl, interfaceAddress, withToken, openBrowser, shouldOpenBrowser } from "./openBrowser.ts";
 import { listenerTls } from "./serverTransport.ts";
 import {
   currentEvidence,
@@ -1515,16 +1515,18 @@ try {
       if (!pty.ok) console.warn(terminalUnavailableNotice(pty.error, process.platform, detectChannel(currentEvidence(VERSION))));
     });
   }
-  // A server with no interface of its own has nothing to open: in development the
-  // UI comes from Vite on another port, and a tab on this one shows a 404. It is
-  // also what a backend for an embedded widget looks like, which is the other case
-  // where a browser is the wrong answer.
-  const servesTheInterface = (EMBEDDED_WEB && Object.keys(EMBEDDED_WEB).length > 0) || WEB_DIST !== undefined;
-  if (servesTheInterface && shouldOpenBrowser({ explicit: cli.open, configured: config.openBrowser })) {
+  // A server with no interface of its own has nothing to open: a tab on it shows a 404 —
+  // what a backend for an embedded widget looks like. Under `npm run dev` the interface
+  // is Vite's, on another port: that one is said and opened (see interfaceAddress).
+  const servesTheInterface = Boolean(EMBEDDED_WEB && Object.keys(EMBEDDED_WEB).length > 0) || WEB_DIST !== undefined;
+  const devUi = process.env.PI_OUTPOST_DEV_UI;
+  const shown = interfaceAddress({ own: address, servesTheInterface, ...(devUi ? { devUi } : {}), restarted: process.env.PI_OUTPOST_DEV_RESTARTED === "1", ...(TOKEN_CONFIGURED ? {} : { token: config.token }) });
+  if (devUi && shown) console.log(`[server] interface (Vite): ${shown.url}`);
+  if (shown?.open && shouldOpenBrowser({ explicit: cli.open, configured: config.openBrowser })) {
     // Not awaited for its outcome beyond a line of output: a browser that will not
     // start is not a reason for a server to stop.
-    void openBrowser(url, process.platform, config.openIn).then((opened) => {
-      if (!opened) console.log(`[server] could not open a browser — open ${url} yourself`);
+    void openBrowser(shown.url, process.platform, config.openIn).then((opened) => {
+      if (!opened) console.log(`[server] could not open a browser — open ${shown.url} yourself`);
     });
   }
 

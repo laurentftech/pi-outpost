@@ -84,6 +84,20 @@ export function withToken(url: string, token: string | undefined): string {
 }
 
 /**
+ * Where the interface is, for the startup line and the browser: undefined where this server has none.
+ *
+ * Under `npm run dev` the interface is Vite's (`devUi`, set by `scripts/dev-watch.mjs`), live, and
+ * reaches this server through its proxy: it is the one to open, with this server's token, even
+ * where a `web/dist` left by an earlier build would let this server serve a stale copy. Opened on
+ * the first start only (`restarted`): dev-watch restarts the server on every edit, and a tab per
+ * edit is not wanted.
+ */
+export function interfaceAddress(input: { own: string; servesTheInterface: boolean; devUi?: string; restarted?: boolean; token?: string }): { url: string; open: boolean } | undefined {
+  if (input.devUi) return { url: withToken(input.devUi, input.token), open: !input.restarted };
+  return input.servesTheInterface ? { url: withToken(input.own, input.token), open: true } : undefined;
+}
+
+/**
  * Browsers that can present a window of its own, in the order they are tried.
  *
  * This is the one place that names a browser, and it reverses what the rest of

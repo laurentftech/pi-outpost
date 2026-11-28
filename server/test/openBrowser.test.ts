@@ -11,6 +11,7 @@ import {
   OWN_WINDOW_BROWSERS,
   browsableUrl,
   chooseOpener,
+  interfaceAddress,
   openBrowser,
   ownWindowOpenerFor,
   shouldOpenBrowser,
@@ -62,6 +63,26 @@ describe("where the browser is sent", () => {
 
   test("a literal IPv6 address gets its brackets back", () => {
     assert.equal(browsableUrl({ address: "::1", port: 3141 }), "http://[::1]:3141/");
+  });
+});
+
+describe("which interface is opened", () => {
+  const own = "http://127.0.0.1:3142/";
+
+  test("under npm run dev, Vite's, with the server's token, even where a stale web/dist is served here", () => {
+    assert.deepEqual(interfaceAddress({ own, servesTheInterface: true, devUi: "http://localhost:5173/", token: "t0k" }), { url: "http://localhost:5173/?token=t0k", open: true });
+    assert.deepEqual(interfaceAddress({ own, servesTheInterface: false, devUi: "http://localhost:5173/", token: "t0k" }), { url: "http://localhost:5173/?token=t0k", open: true });
+  });
+
+  test("a dev restart after an edit says the address and opens no new tab", () => {
+    assert.deepEqual(interfaceAddress({ own, servesTheInterface: false, devUi: "http://localhost:5173/", restarted: true, token: "t0k" }), { url: "http://localhost:5173/?token=t0k", open: false });
+  });
+
+  test("outside dev: this server's own interface, or none to open", () => {
+    assert.deepEqual(interfaceAddress({ own, servesTheInterface: true, token: "t0k" }), { url: "http://127.0.0.1:3142/?token=t0k", open: true });
+    assert.equal(interfaceAddress({ own, servesTheInterface: false, token: "t0k" }), undefined);
+    // A token the operator configured is not written into the address.
+    assert.deepEqual(interfaceAddress({ own, servesTheInterface: true }), { url: own, open: true });
   });
 });
 

@@ -30,10 +30,12 @@ npm run dev
 - Agent server: ws://127.0.0.1:3142/ws
 
 The server requires its token on the loopback too. The dev configuration sets none, so the server
-generates one in your agent directory (`~/.pi/agent/outpost-token`) and prints
-`[server] http://127.0.0.1:3142/?token=…` at start. Open the Vite UI once with that token —
-`http://localhost:5173/?token=<the same value>` — or paste it into the token screen; the browser
-keeps it for that origin.
+generates one in your agent directory (`~/.pi/agent/outpost-token`). At start the server prints
+`[server] interface (Vite): http://localhost:5173/?token=…` and opens it in the browser (on the
+first start only, not on the restarts an edit causes); the browser keeps the token for that
+origin. The port 3142 serves no live interface in development — only a `web/dist` left by an
+earlier build, stale. Vite on another port: set `PI_OUTPOST_DEV_UI` to its address; no browser:
+`"openBrowser": false` in `pi-outpost.config.dev.local.json`.
 
 `npm run dev` runs with the repository's committed
 [`pi-outpost.config.dev.json`](../pi-outpost.config.dev.json) — the same code path and the

@@ -74,10 +74,19 @@ function changed(file) {
   return before !== now;
 }
 
+/**
+ * The interface under `npm run dev` is Vite's, not the server's: the server says it and opens it with
+ * its token, on the first start only — a restart per edit is no reason for a new tab.
+ */
+const DEV_UI = process.env.PI_OUTPOST_DEV_UI ?? "http://localhost:5173/";
+let started = false;
+
 let child;
 let restarting = false;
 function start() {
-  child = spawn(process.execPath, nodeArgs, { cwd: SERVER, stdio: "inherit" });
+  const env = { ...process.env, PI_OUTPOST_DEV_UI: DEV_UI, ...(started ? { PI_OUTPOST_DEV_RESTARTED: "1" } : {}) };
+  started = true;
+  child = spawn(process.execPath, nodeArgs, { cwd: SERVER, stdio: "inherit", env });
   child.on("exit", (code, signal) => {
     if (restarting) return;
     console.log(`[dev-watch] the server exited (${signal ?? `code ${code}`}); waiting for a change`);
