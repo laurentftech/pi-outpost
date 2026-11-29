@@ -3,7 +3,7 @@
 FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
 ARG PI_OUTPOST_VERSION=0.59.1
 ARG PI_OUTPOST_PACKAGE
-ARG LANDSTRIP_VERSION=0.20.26
+ARG LANDSTRIP_VERSION=0.22.6
 ARG APP_UID=1000
 ARG APP_GID=1000
 ARG TARGETARCH
@@ -26,9 +26,9 @@ RUN --mount=type=secret,id=proxy_ca \
  && npm pack "@landstrip/landstrip-linux-${arch}@${LANDSTRIP_VERSION}" --ignore-scripts --pack-destination /tmp \
  && tar -xzf "/tmp/landstrip-landstrip-linux-${arch}-${LANDSTRIP_VERSION}.tgz" -C /opt/landstrip --strip-components=1 \
  && cd /opt/landstrip \
- && ./bin/landstrip --appimage-extract \
- && mv squashfs-root runtime \
- && rm bin/landstrip \
+ && if ./bin/landstrip --appimage-extract > /dev/null 2>&1; then mv squashfs-root runtime && rm bin/landstrip; \
+    else mkdir -p runtime/usr/bin && mv bin/landstrip runtime/usr/bin/landstrip; fi \
+ && runtime/usr/bin/landstrip --version \
  && cp /recipe/landstrip.cjs bin/landstrip \
  && chmod 755 bin/landstrip \
  && chmod -R a+rX /opt/landstrip \
