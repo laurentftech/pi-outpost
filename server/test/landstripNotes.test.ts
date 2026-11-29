@@ -36,6 +36,67 @@ describe("landstripNote", () => {
   });
 });
 
+// As landstrip 0.22.6 prints them (measured: Ubuntu 24.04, WSL2): a stanza of key=value lines, then a blank line.
+const WRITE_STANZA = [
+  "kind=filesystem",
+  "code=FILESYSTEM_DENIED",
+  "state=info",
+  "operation=write",
+  "path=/home/u/work/.vscode",
+  "requested_path=.vscode",
+  "syscall=mkdir",
+  "errno=EACCES",
+  "reason=deny_match",
+  "mechanism=seccomp",
+  "pid=11852",
+  "exe=/usr/bin/mkdir",
+  "cwd=/home/u/work",
+].join("\n");
+const CONNECT_STANZA = ["kind=network", "code=NETWORK_DENIED", "state=info", "operation=connect", "target=1.1.1.1:80", "syscall=connect", "errno=EACCES", "mechanism=seccomp"].join("\n");
+
+describe("landstripNote, landstrip 0.22's stanzas", () => {
+  // openlore: scenario=ALandstripRefusalIsToldInWords spec=sandbox-runner-bash
+  test("a stanza reads as the JSON line did: one line naming the operation and its target", () => {
+    assert.match(landstripNote(WRITE_STANZA) ?? "", /^\[sandbox\] refused write \/home\/u\/work\/\.vscode: outside what this sandbox allows\./);
+    assert.match(landstripNote(CONNECT_STANZA) ?? "", /^\[sandbox\] refused connect 1\.1\.1\.1:80: /);
+  });
+
+  test("a stanza that is no refusal, or no stanza at all, is left alone", () => {
+    for (const text of ["kind=network\ncode=NETWORK_ALLOWED\nstate=info", "kind=network\ncode=NETWORK_DENIED\nstate=error", "kind=filesystem\nnot a pair", "PATH=/usr/bin", ""]) {
+      assert.equal(landstripNote(text), undefined, text);
+    }
+  });
+});
+
+describe("landstripStderr, landstrip 0.22's stanzas", () => {
+  function collect() {
+    const chunks: string[] = [];
+    const lines: string[] = [];
+    const sink = landstripStderr((data) => chunks.push(data.toString()), (line) => lines.push(line));
+    return { sink, text: () => chunks.join(""), lines };
+  }
+
+  test("a stanza split across chunks becomes one note, its blank line with it; the program's lines around it pass", () => {
+    const { sink, text, lines } = collect();
+    const raw = `mkdir: cannot create directory '.vscode': Permission denied\n${WRITE_STANZA}\n\n${CONNECT_STANZA}\n\nafter\n`;
+    sink.write(Buffer.from(raw.slice(0, 90)));
+    sink.write(Buffer.from(raw.slice(90).replace(/\n/g, "\r\n")));
+    sink.end();
+    // The program's own lines pass unchanged, their \r too: only landstrip's reports are rewritten.
+    assert.equal(text(), `mkdir: cannot create directory '.vscode': Permission denied\n${landstripNote(WRITE_STANZA)}\n${landstripNote(CONNECT_STANZA)}\nafter\r\n`);
+    assert.doesNotMatch(text(), /FILESYSTEM_DENIED|kind=/);
+    assert.ok(lines.includes(WRITE_STANZA), "the whole stanza reaches the refusal log");
+  });
+
+  test("a run of key=value lines that is no refusal is written as it came; a stanza cut short by the end is still one note", () => {
+    const { sink, text } = collect();
+    sink.write(Buffer.from("kind=widget\nsize=3\nplain line\n"));
+    sink.write(Buffer.from(CONNECT_STANZA));
+    sink.end();
+    assert.equal(text(), `kind=widget\nsize=3\nplain line\n${landstripNote(CONNECT_STANZA)}\n`);
+  });
+});
+
 describe("landstripStderr", () => {
   function collect() {
     const chunks: string[] = [];

@@ -151,15 +151,18 @@ landstrip is not bundled. Fetch it and run its self-check **where pi-outpost run
 container when it has one:
 
 ```bash
-npm pack @landstrip/landstrip-linux-x64            # or -linux-arm64
-tar xzf landstrip-landstrip-linux-x64-*.tgz        # the binary is package/bin/landstrip
-./package/bin/landstrip --appimage-extract         # no FUSE device needed
-./squashfs-root/usr/bin/landstrip doctor           # {"ok":true,…,"implementation":"landlock+seccomp"}
+npm pack @landstrip/landstrip-linux-x64@0.22.6     # or -linux-arm64
+tar xzf landstrip-landstrip-linux-x64-0.22.6.tgz   # the binary is package/bin/landstrip
+./package/bin/landstrip doctor                     # {"ok":true,…,"backend":"container"}
 ```
 
-The Linux package is an AppImage. Use the extracted executable as the runner when FUSE is unavailable,
-including in Docker; keep its extracted directory and license notices. The full-app recipe performs
-this extraction while building the image and keeps `/opt/landstrip/bin/landstrip` as its runner path.
+From 0.21.1 the Linux package is a static binary: run `package/bin/landstrip` as it is. Up to 0.20.x it
+was an AppImage, extracted where FUSE is unavailable (`--appimage-extract`, then
+`squashfs-root/usr/bin/landstrip`). From 0.22 landstrip reports a refusal on stderr as a stanza of
+`key=value` lines, no longer as one JSON line: pi-outpost reads both and tells the agent the refusal in
+one line from the first release after 0.68.1; an older pi-outpost shows the agent the raw stanza and
+records nothing in the refusal log — pair it with landstrip 0.20.26. The full-app recipe pins landstrip
+0.20.26 (an extracted AppImage) and keeps `/opt/landstrip/bin/landstrip` as its runner path.
 
 It needs Landlock and a seccomp profile that lets its calls through. landstrip 0.20.26 also creates
 user, PID and mount namespaces, with a private procfs: Docker's unchanged default profile refuses it.

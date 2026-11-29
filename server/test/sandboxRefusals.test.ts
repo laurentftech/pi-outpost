@@ -18,6 +18,14 @@ describe("landstripRefusal", () => {
     assert.deepEqual(landstripRefusal(read, "cat", "linux"), { kind: "directory", target: "/tmp/x", access: "read", command: "cat" });
   });
 
+  test("landstrip 0.22's stanza is recorded as the JSON line was: the directory and its access, a socket as information", () => {
+    const write = ["kind=filesystem", "code=FILESYSTEM_DENIED", "state=info", "operation=write", "path=/tmp/x/out.txt", "syscall=openat", "mechanism=seccomp"].join("\n");
+    assert.deepEqual(landstripRefusal(write, "echo hi > /tmp/x/out.txt", "linux"), { kind: "directory", target: "/tmp/x", access: "write", command: "echo hi > /tmp/x/out.txt" });
+    const bind = ["kind=network", "code=NETWORK_DENIED", "state=info", "operation=bind", "target=[::1]:0", "mechanism=seccomp"].join("\n");
+    assert.deepEqual(landstripRefusal(bind, "python3 -m venv .v", "linux"), { kind: "info", target: "[::1]:0", detail: "network bind", command: "python3 -m venv .v" });
+    assert.equal(landstripRefusal("kind=network\ncode=NETWORK_ALLOWED\nstate=info", "x", "linux"), undefined);
+  });
+
   test("a Windows path is taken as one on Windows", () => {
     const line = JSON.stringify({ kind: "filesystem", code: "FILESYSTEM_DENIED", state: "info", operation: "read", path: "C:\\Users\\u\\other\\secret.txt" });
     assert.deepEqual(landstripRefusal(line, "type", "win32"), { kind: "directory", target: "C:\\Users\\u\\other", access: "read", command: "type" });
