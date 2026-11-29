@@ -1322,13 +1322,14 @@ function reduce(state: AgentState, action: Action): AgentState {
       // composer draft is the one exception and lives outside this reducer.
       return {
         ...applySnapshot(state, message),
-        // An edited prompt is sent in one operation: the conversation is rewound, and this
-        // snapshot says so, before the agent has accepted the new text. The snapshot cannot
-        // hold a prompt that is only sent after it, so the bubble waits for its echo across
-        // it — once: the next snapshot is the authority again.
-        ...(message.type === "session_replaced" && state.pendingPrompt?.rewinding
-          ? { pendingPrompt: { text: state.pendingPrompt.text, ...(state.pendingPrompt.images ? { images: state.pendingPrompt.images } : {}) } }
-          : {}),
+        // An edited prompt is sent in one operation: the conversation is rewound, and the
+        // snapshots say so, before the agent has accepted the new text. They cannot hold a
+        // prompt that is only sent after them, so the bubble waits for its echo across every
+        // one of the rewind — the server sends two (the runtime's, then its own once the
+        // tools are reasserted): kept across only the first, the bubble was gone between
+        // the second and the echo. It goes with its `user` echo, or with the error a refused
+        // or vetoed edit is answered with.
+        ...(message.type === "session_replaced" && state.pendingPrompt?.rewinding ? { pendingPrompt: state.pendingPrompt } : {}),
         openFile: null,
         gitDiff: null,
         gitBaseline: null,

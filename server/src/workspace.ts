@@ -378,8 +378,28 @@ export class Workspace {
    * Per-workspace rather than server-wide: two projects have separate runtimes and
    * separate session files, so navigating one has no reason to refuse the same
    * operation in the other.
+   *
+   * Set back to false, it releases what waits on `afterReplacement`: the runtime says
+   * `session_replaced` before the switch has finished, so a client acting on that event
+   * can send a prompt while it is still in flight.
    */
-  replacingSession = false;
+  get replacingSession(): boolean {
+    return this.replacing;
+  }
+  set replacingSession(value: boolean) {
+    this.replacing = value;
+    if (value) return;
+    const waiting = this.replacementWaiters.splice(0);
+    for (const resume of waiting) resume();
+  }
+  private replacing = false;
+  private readonly replacementWaiters: Array<() => void> = [];
+
+  /** Resolves once no session switch is in flight here: at once when none is. */
+  afterReplacement(): Promise<void> {
+    if (!this.replacing) return Promise.resolve();
+    return new Promise((resume) => this.replacementWaiters.push(resume));
+  }
 
   /** The prompts waiting in the agent's queue, as the user typed them. */
   readonly queuedPrompts = new QueuedPrompts();
