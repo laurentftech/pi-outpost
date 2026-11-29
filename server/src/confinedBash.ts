@@ -237,7 +237,7 @@ export function heldPathNamedIn(output: string, held: readonly string[], platfor
 
 /** What ends a command refused on a path held read-only on purpose: the grant to ask for, by name. */
 export function heldPathNote(held: string): string {
-  const what = path.basename(held) === ".git" ? "the repository's metadata, which git writes for add, commit and the like" : "settings an editor or tool runs as the user";
+  const what = held.split(/[\/]/).filter(Boolean).pop() === ".git" ? "the repository's metadata, which git writes for add, commit and the like" : "settings an editor or tool runs as the user";
   return `[pi-outpost] ${held} is read-only to this shell on purpose: ${what}. Run the same command with run_with_grant, asking write access to ${held}; the user is asked. No diagnosis is needed.`;
 }
 
