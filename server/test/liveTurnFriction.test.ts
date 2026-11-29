@@ -12,7 +12,8 @@ import { resolveShell } from "../src/config.ts";
 import { heldPathNamedIn, heldPathNote, isWindowsPowerShell51 } from "../src/confinedBash.ts";
 import { confinedEnvironment } from "../src/terminalSandbox.ts";
 
-describe("PowerShell by name is PowerShell 7 where it is installed", () => {
+// Windows paths and Windows' executable lookup: the files are made where this host can stat them.
+describe("PowerShell by name is PowerShell 7 where it is installed", { skip: process.platform !== "win32" ? "Windows shells" : false }, () => {
   const dirs: string[] = [];
   after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
   const folder = (...files: string[]) => {
