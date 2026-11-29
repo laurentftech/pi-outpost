@@ -68,7 +68,7 @@
     "@google/genai": false,
     "esbuild@0.28.2": true,
     "fsevents@2.3.3": true,
-    "koffi@3.3.3": true,
+    "koffi@3.3.8": true,
     "node-pty@1.1.0": true,
     "protobufjs": false
   },
