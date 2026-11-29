@@ -1,6 +1,6 @@
 # Draft issue for microsoft/mxc — a listing of one folder, not its subtree
 
-**Status: draft, not filed** (2026-11-30). Searched first: no open or closed issue asks for it.
+**Filed as https://github.com/microsoft/mxc/issues/1866 on 2026-11-30.** Searched first: no open or closed issue asks for it.
 #1162 added `fs_enumerate`; #1461 is about the volume root (see "Related" below).
 
 ---

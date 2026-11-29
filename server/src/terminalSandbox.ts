@@ -1493,7 +1493,7 @@ export function mxcTerminalConfig(input: MxcTerminalInput): MxcTerminalConfig {
         // 'L:\'` without it), and only enumeration lets it do so without reading the drive.
         // A volume root cannot be opened for its attributes otherwise (microsoft/mxc#1461), and MXC
         // enumerates a folder's whole subtree, so every name on that drive can be listed until it
-        // offers a listing of one folder alone (no issue yet: scripts/probes/upstream/mxc-enumerate-one-folder.md).
+        // offers a listing of one folder alone (microsoft/mxc#1866).
         ...[...readwritePaths, ...readonlyPaths].filter((p) => path.win32.isAbsolute(p)).map((p) => path.win32.parse(p).root),
         ...ancestorsToEnumerate(
           (input.enumerateGrants ?? mxcEnumerateGrants) ? [...opened, ...granted(input)] : opened,
