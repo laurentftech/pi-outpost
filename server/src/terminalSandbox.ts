@@ -374,9 +374,12 @@ function heldPaths(input: { readOnlyInside?: string[]; absentReadOnlyInside?: st
 }
 
 /**
- * Whether a runner holds a path that does not exist yet: landstrip and Seatbelt by rule, MXC on
- * Windows by denying it. MXC on Linux and macOS read-only-bind what exists only (Bubblewrap will not
- * start on a missing read-only path), so an absent automation path is left out there.
+ * Whether a runner refuses creating a path that does not exist yet: landstrip and Seatbelt by rule,
+ * MXC on Windows by denying it. MXC on Linux and macOS read-only-bind what exists only (Bubblewrap
+ * will not start on a missing read-only path), so an absent automation path is left out there.
+ * Refused at creation is not held: MXC on Windows does not check a rename onto a denied name
+ * (measured: `Rename-Item x.txt .envrc` lands). What holds an absent path on every runner is
+ * `quarantineAppeared`, after each command.
  */
 export function holdsAbsentPaths(runner: string, platform: NodeJS.Platform = process.platform): boolean {
   return !(runnerKind(runner) === "mxc" && isPosixMxc(runner, platform));

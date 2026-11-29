@@ -142,9 +142,9 @@ describe("collectSandboxSnapshot", () => {
     const posixMxc: SandboxConfig = { root, allowWrite: true, allowBash: true, bashRunner: "/opt/mxc/lxc-exec", readExceptions: [] };
     const linux = await collectSandboxSnapshot({ version: "0.0.0-test", cwd: root, sandbox: posixMxc, serverEnv: { PATH: "/usr/bin" }, platform: "linux" });
     assert.ok(linux.held?.present.some((p) => p.endsWith(".vscode")));
-    assert.match(renderSnapshot(linux), /held read-only: \.vscode · not there yet, NOT HELD by this runner .*\.envrc/);
+    assert.match(renderSnapshot(linux), /held read-only: \.vscode · not there yet, NOT refused at creation by this runner, and moved out of the project after a command that creates one: .*\.envrc/);
     const landstrip = await collectSandboxSnapshot({ version: "0.0.0-test", cwd: root, sandbox: { ...posixMxc, bashRunner: "landstrip" }, serverEnv: { PATH: "/usr/bin" }, platform: "linux" });
-    assert.match(renderSnapshot(landstrip), /not there yet, held too: .*\.envrc/);
+    assert.match(renderSnapshot(landstrip), /not there yet, refused at creation, and moved out of the project after a command that creates one: .*\.envrc/);
   });
 
   test("the MXC-on-Windows branch: identity carries the enumeration level, the policy is summarized by class, secrets stay out", async () => {

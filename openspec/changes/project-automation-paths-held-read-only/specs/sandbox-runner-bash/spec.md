@@ -31,10 +31,21 @@ or `sandbox.automationWritable: true` is configured. The terminal SHALL NOT be h
 
 ### Requirement: AnAbsentAutomationPathIsHeldWhereTheRunnerCan
 
-An automation path absent when a command starts SHALL be held too where the runner can hold a path
-that does not exist; `sandbox doctor` SHALL name a configured runner that cannot.
+An automation path absent when a command starts SHALL be refused at creation where the runner can
+refuse a path that does not exist; `sandbox doctor` SHALL name a configured runner that cannot.
 
 #### Scenario: AnAbsentAutomationPathIsHeldWhereTheRunnerCan
 - **GIVEN** a project root with no `.vscode` and no `.envrc`, and a runner that can hold an absent path
 - **WHEN** a command creates `.vscode/tasks.json` and `.envrc`
 - **THEN** both are refused, and `sandbox doctor` names any configured runner that cannot hold an absent path
+
+### Requirement: AnAutomationPathCreatedPastTheHoldIsMovedOut
+
+Under every runner, an automation path absent when a confined command starts and present when it
+ends, with no write grant naming it, SHALL be moved out of the project into a folder of the agent
+directory, and the agent told where it went and which grant would let it stay.
+
+#### Scenario: AnAutomationPathCreatedPastTheHoldIsMovedOut
+- **GIVEN** a project root with no `.envrc` and no `.vscode`
+- **WHEN** a command writes a file and a folder of its own and renames them onto `.envrc` and `.vscode`
+- **THEN** neither is left in the project when the command ends; where a rename got through, it is in the agent directory's quarantine and the command's output says so, naming `run_with_grant`

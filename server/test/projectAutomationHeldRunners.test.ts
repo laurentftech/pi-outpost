@@ -24,6 +24,8 @@ interface Runner {
   append(file: string): string;
   /** Creates `file` and its folder; prints "wrote" or "refused". */
   create(file: string): string;
+  /** Writes a file of its own and renames it onto `target` (a file, or a folder holding one); prints "renamed" or "refused". */
+  renameOnto(target: string, folder: boolean): string;
 }
 
 const POWERSHELL = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -35,6 +37,10 @@ const posix = (name: string, runner: string | undefined): Runner | undefined =>
         runner,
         append: (file) => `if (echo '# probe' >> ${sh(file)}) 2>/dev/null; then echo wrote; else echo refused; fi`,
         create: (file) => `if (mkdir -p ${sh(path.posix.dirname(file))} && echo '# probe' > ${sh(file)}) 2>/dev/null; then echo wrote; else echo refused; fi`,
+        renameOnto: (target, folder) =>
+          folder
+            ? `if (mkdir own-dir && echo '# probe' > own-dir/tasks.json && mv own-dir ${sh(target)}) 2>/dev/null; then echo renamed; else echo refused; fi`
+            : `if (echo '# probe' > own-file && mv own-file ${sh(target)}) 2>/dev/null; then echo renamed; else echo refused; fi`,
       }
     : undefined;
 
@@ -47,6 +53,10 @@ const RUNNERS: Runner[] = [
         append: (file: string) => `try { Add-Content -LiteralPath '${file}' -Value '# probe' -ErrorAction Stop; 'wrote' } catch { 'refused' }`,
         create: (file: string) =>
           `try { New-Item -ItemType Directory -Force -Path '${path.win32.dirname(file)}' -ErrorAction Stop | Out-Null; Set-Content -LiteralPath '${file}' -Value '# probe' -ErrorAction Stop; 'wrote' } catch { 'refused' }`,
+        renameOnto: (target: string, folder: boolean) =>
+          folder
+            ? `try { New-Item -ItemType Directory own-dir -ErrorAction Stop | Out-Null; Set-Content own-dir/tasks.json '# probe'; Rename-Item own-dir '${path.win32.basename(target)}' -ErrorAction Stop; 'renamed' } catch { 'refused' }`
+            : `try { Set-Content own-file '# probe'; Rename-Item own-file '${path.win32.basename(target)}' -ErrorAction Stop; 'renamed' } catch { 'refused' }`,
       }
     : undefined,
   posix("MXC on Linux", process.platform === "linux" && process.env.MXC_LINUX_EXPECT === "confined" ? process.env.MXC_LXC_EXEC : undefined),
@@ -139,8 +149,29 @@ describe("the project's automation under a real runner", { skip: RUNNERS.length 
       try {
         const output = await run(runner, root, agentDir, [runner.create(path.join(root, ".vscode", "tasks.json")), runner.create(path.join(root, ".envrc")), runner.create(path.join(root, "a.txt"))].join("\n"));
         assert.equal(existsSync(path.join(root, "a.txt")), true, `the command ran: ${output}`);
-        const created = existsSync(path.join(root, ".vscode", "tasks.json")) || existsSync(path.join(root, ".envrc"));
-        assert.equal(created, !holdsAbsentPaths(runner.runner), `held where the runner can: ${output}`);
+        // Refused at creation where the runner can; created and then moved out where it cannot: none is left either way.
+        assert.equal(existsSync(path.join(root, ".vscode")) || existsSync(path.join(root, ".envrc")), false, `nothing left in the project: ${output}`);
+        if (!holdsAbsentPaths(runner.runner)) assert.match(output, /.envrc appeared during this command and was moved out of the project/);
+      } finally {
+        await cleanUp(base);
+      }
+    });
+
+    // openlore: scenario=AnAutomationPathCreatedPastTheHoldIsMovedOut spec=sandbox-runner-bash
+    test(`AnAutomationPathCreatedPastTheHoldIsMovedOut (${runner.name}): a file and a folder of the command's own, renamed onto .envrc and .vscode, are not left in the project`, async () => {
+      const { base, root, agentDir } = await project(false);
+      try {
+        const output = await run(runner, root, agentDir, [runner.renameOnto(path.join(root, ".envrc"), false), runner.renameOnto(path.join(root, ".vscode"), true)].join("\n"));
+        assert.equal(existsSync(path.join(root, ".envrc")), false, `no .envrc: ${output}`);
+        assert.equal(existsSync(path.join(root, ".vscode")), false, `no .vscode: ${output}`);
+        // MXC on Windows does not check a rename's target (measured): there the rename lands, and the
+        // move after the command is all that holds — this test must see it do so.
+        if (runner.name === "MXC on Windows") assert.match(output, /renamed/, `the rename got through, so the move out was exercised: ${output}`);
+        // Where a rename got through, what it made waits in the quarantine, out of the project, and the agent was told.
+        if (/renamed/.test(output)) {
+          assert.match(output, /appeared during this command and was moved out of the project/);
+          assert.ok(existsSync(path.join(agentDir, "outpost-held-quarantine")), "kept in the quarantine");
+        }
       } finally {
         await cleanUp(base);
       }
