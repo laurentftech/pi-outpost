@@ -180,6 +180,7 @@ describe("confinedEnvironment", () => {
       npm_config_cache: path.join(tmp, "npm-cache"),
       // uv's and pip's as well: never the user's own cache, which a command could leave a package in.
       UV_CACHE_DIR: path.join(tmp, "uv-cache"),
+      UV_LINK_MODE: "copy",
       PIP_CACHE_DIR: path.join(tmp, "pip-cache"),
       // The shell's history too, or it lands in the user's project.
       HISTFILE: path.join(tmp, ".shell_history"),

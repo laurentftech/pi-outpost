@@ -64,7 +64,7 @@ import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
-import { confinedBashOperations, DIAGNOSE_OPTION, isPowerShell, type ConfinedBashOperations, type ConfinedBashOptions } from "./confinedBash.ts";
+import { confinedBashOperations, DIAGNOSE_OPTION, isPowerShell, isWindowsPowerShell51, type ConfinedBashOperations, type ConfinedBashOptions } from "./confinedBash.ts";
 import { autoShellRefusal, autoUnavailableRefusal, sharedShellVerdict } from "./confinementStatus.ts";
 import { sharedEgressProxy } from "./egressProxy.ts";
 import type { SandboxGrantBroker } from "./sandboxGrantBroker.ts";
@@ -491,6 +491,11 @@ export async function createSandboxedTools(
     const confinedGuidelines = operations
       ? [
           "Each command runs in a sandbox of its own, ended when the command ends: a process it starts in the background (Start-Process, Start-Job, &, nohup) ends with it. Keep a server or a long job inside one command, with a timeout, or ask the user to run it in the terminal.",
+          // Windows PowerShell 5.1 has no pipeline chain operators; a model writes them anyway (seen
+          // live: `git add . && git commit` failed twice, once under a grant the user had just given).
+          ...(isWindowsPowerShell51(sandbox.bashShell)
+            ? ["This shell is Windows PowerShell 5.1: `&&` and `||` do not exist there (a ParserError, and nothing runs). Separate commands with `;`, and run one only when the one before succeeded with `cmd1; if ($?) { cmd2 }`."]
+            : []),
           ...(onWindowsMxcProcessContainer(sandbox, process.platform)
             ? [
                 "In this sandbox WMI is unavailable (Get-CimInstance fails) and Get-Process lists only this command's processes. For the machine's free memory: Add-Type -AssemblyName Microsoft.VisualBasic; (New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory.",
