@@ -102,7 +102,7 @@ describe("what a confined command reaches beside the root, under MXC", { skip },
       assert.equal(exitCode, 0, output);
       assert.match(output, /corp-cli-ran .*cli\.js/, "the global CLI runs and resolves its own path");
       assert.doesNotMatch(output, /EPERM/);
-      // Names under an enumerated drive can be listed (microsoft/mxc#1461); no content is read.
+      // Names under an enumerated drive can be listed (MXC lists a folder's whole subtree); no content is read.
       assert.match(output, /ssh: refused/);
       assert.match(output, /cargo: refused/, "~\\.cargo's credentials.toml is not readable");
       assert.match(output, /documents: refused/);
@@ -139,7 +139,7 @@ describe("what a confined command reaches beside the root, under MXC", { skip },
       assert.match(beside.output, /marker: refused/, beside.output);
       assert.match(beside.output, /notes: refused/, beside.output);
       assert.match(beside.output, /secret: refused/, beside.output);
-      // Names may be listed under an enumerated drive (microsoft/mxc#1461); no content is read.
+      // Names may be listed under an enumerated drive (MXC lists a folder's whole subtree); no content is read.
       assert.doesNotMatch(beside.output, /beside-secret|notes-secret|other-secret/);
       assert.match(beside.output, /hello .*hello\.cjs/, "node runs a file in the root and resolves its real path");
       assert.match(beside.output, /^\d+\.\d+\.\d+$/m, "npm runs");

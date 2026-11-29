@@ -379,8 +379,11 @@ MXC for no clipboard and no input injection. Limits:
   never grows past what Windows accepts. Git needs nothing more (measured on two hosts, #593).
   **File names are visible, not contents**: each drive holding something the shell opens can be
   listed, because Node resolves a path from the drive's root and MXC's listing covers a folder's whole
-  subtree. Your `.ssh` or another project shows its names; none of its files can be read. The names go
-  when MXC offers a listing of one folder alone ([microsoft/mxc#1461](https://github.com/microsoft/mxc/issues/1461)).
+  subtree. Your `.ssh` or another project shows its names; none of its files can be read. The drive-wide
+  listing is there only because a process cannot open a volume root for its attributes
+  ([microsoft/mxc#1461](https://github.com/microsoft/mxc/issues/1461)); the folders on the way down to a
+  tool keep showing their subtree's names until MXC offers a listing of one folder alone — no MXC issue
+  asks for it yet ([draft](../scripts/probes/upstream/mxc-enumerate-one-folder.md)).
 - Every folder on the shell's `PATH` is readable, so a tool installed for you runs — Python in
   `AppDataLocalPrograms`, `uv`. A `PATH` entry that is or holds your home directory, or holds the
   agent directory or the configuration, is left out. Where a `PATH` folder only holds launchers, the
@@ -729,7 +732,7 @@ would start, is the "Remaining work" of the `windows-sandbox-reach` change's `de
 | Two pi-outpost servers of the same Windows user share the sandbox cache, and with it the carried configuration: one's commands may meet the other's relay and get a 404 | run one server per user, or give each its own `sandbox.cacheDir` |
 | On a machine where Windows refuses the policy over the folders made listable (a domain-joined account, `CreateProcessSecurityEnvironment` `0x80070005`), pi-outpost retries once without the folders above the grants; refused again, the shell is unavailable with the reason | `npm run sandbox:mxc-unopenable` names the path Windows could not open; `sandbox.bashRunner: "none"` runs without the sandbox |
 | The agent's shell is stuck on "checking", or a command fails with "MXC did not start the process within … s" (Windows still building the security environment) | `npm run sandbox:mxc-timing -- <project>` times the start of the policy, then of the policy without one group of paths, and runs the canary with your configuration |
-| File names (not contents) on each drive the shell opens something on can be listed: MXC lists a folder's whole subtree ([microsoft/mxc#1461](https://github.com/microsoft/mxc/issues/1461)) | keep a file whose name is itself a secret off those drives, or wait for the MXC fix |
+| File names (not contents) on each drive the shell opens something on can be listed: MXC lists a folder's whole subtree (no MXC issue for a listing of one folder yet: [draft](../scripts/probes/upstream/mxc-enumerate-one-folder.md)), and a drive's root is listed because a volume root cannot be opened for its attributes ([microsoft/mxc#1461](https://github.com/microsoft/mxc/issues/1461)) | keep a file whose name is itself a secret off those drives, or wait for the MXC fix |
 
 ## Older Windows
 

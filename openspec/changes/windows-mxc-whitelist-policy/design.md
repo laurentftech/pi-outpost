@@ -83,7 +83,7 @@ so the failure should not recur; task 8 checks it on the target.
 
 ## Risks
 
-- **Names disclosed.** Stated in `docs/sandboxing.md` with the reason and microsoft/mxc#1461. A file name can
+- **Names disclosed.** Stated in `docs/sandboxing.md` with the reason: microsoft/mxc#1461 for the drive's root (a volume root cannot be opened for its attributes), and a listing of one folder alone, which no MXC issue asks for yet (`scripts/probes/upstream/mxc-enumerate-one-folder.md`). A file name can
   be sensitive; contents, credentials and the agent's own files are not reachable.
 - **A level-1 host refused at level 1** loses the shell where the strict mode used to start one. That host
   then runs with `bashRunner: "none"` or after the MXC fix, and the doctor says so.

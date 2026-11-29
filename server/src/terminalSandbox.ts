@@ -242,7 +242,7 @@ let mxcEnumerateGrants = true;
  * the user can do about it. The policy has no looser shape to fall back to.
  */
 export const MXC_NO_SHELL_REASON =
-  "the Windows sandbox needs the folders above each tool listable, and this host refused them; set sandbox.bashRunner to \"none\" to run without it (microsoft/mxc#1461)";
+  "the Windows sandbox needs the folders above each tool listable, and this host refused them; set sandbox.bashRunner to \"none\" to run without it";
 
 /** The enumeration level this host proved it can build a policy with: 0 full, 1 tools only, 2 none. */
 export function mxcEnumerateLevel(): 0 | 1 | 2 {
@@ -1491,8 +1491,9 @@ export function mxcTerminalConfig(input: MxcTerminalInput): MxcTerminalConfig {
     : uniqueIgnoringCase([
         // Each drive's root: Node's `realpathSync` lstats it before walking a path (`EPERM: lstat
         // 'L:\'` without it), and only enumeration lets it do so without reading the drive.
-        // MXC enumerates a folder's whole subtree, so every name on that drive can be listed until
-        // a non-recursive grant exists (microsoft/mxc#1461).
+        // A volume root cannot be opened for its attributes otherwise (microsoft/mxc#1461), and MXC
+        // enumerates a folder's whole subtree, so every name on that drive can be listed until it
+        // offers a listing of one folder alone (no issue yet: scripts/probes/upstream/mxc-enumerate-one-folder.md).
         ...[...readwritePaths, ...readonlyPaths].filter((p) => path.win32.isAbsolute(p)).map((p) => path.win32.parse(p).root),
         ...ancestorsToEnumerate(
           (input.enumerateGrants ?? mxcEnumerateGrants) ? [...opened, ...granted(input)] : opened,

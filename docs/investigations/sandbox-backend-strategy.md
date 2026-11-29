@@ -38,15 +38,18 @@ project lives on another drive than the profile (see [windows-sandboxing.md](win
    and runs one command or a terminal under it; everything in the second layer stays above that
    boundary. A backend such as srt should be pluggable there without touching grants, notes, the
    canary or the doctor.
-3. **Send what is measured upstream** rather than keep it as a local workaround: microsoft/mxc#1461
-   (a non-recursive grant), and the rename gap for srt's MXC backend, which uses `deniedPaths` too.
+3. **Send what is measured upstream** rather than keep it as a local workaround: a listing of one
+   folder alone, which no MXC issue asks for yet ([draft](../../scripts/probes/upstream/mxc-enumerate-one-folder.md)), the volume
+   root microsoft/mxc#1461 describes, and the rename gap for srt's MXC backend, which uses
+   `deniedPaths` too.
 
 ## Revisit when
 
 - srt's MXC backend builds a whitelist (or its deny-list fits the 0x80070005 limit) and confines on a
   domain-joined machine without administrator rights; or
-- MXC ships a non-recursive grant (microsoft/mxc#1461), which removes most of pi-outpost's Windows
-  policy code whoever builds the policy; or
+- MXC lets a process open a volume root for its attributes (microsoft/mxc#1461) and offers a listing
+  of one folder alone (no issue yet: [draft](../../scripts/probes/upstream/mxc-enumerate-one-folder.md)), which together remove most of
+  pi-outpost's Windows policy code whoever builds the policy; or
 - OpenShell's Windows backend is qualified and offers a library entry point, not only a gateway.
 
 ## Facts measured on the way (MXC on Windows 11)
