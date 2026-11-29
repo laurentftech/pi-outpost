@@ -22,8 +22,8 @@ outright (`piConfigWriteRefusal`, `AgentWritesStayOutOfPiConfiguration`); the sh
 - Nested projects: a `.vscode` deeper than the writable root is not held, as a nested `.git` is
   not. A multi-project workspace holds each open project's root.
 - The user's home (`~/.bashrc`, `~/.gitconfig`): outside the writable zone already, not writable.
-- Changing the file tools' absolute refusal of `.pi`: it stays as it is; the shell now holds `.pi`
-  too, which a grant can open.
+- `.pi`: the agent may write an extension there (`approve-project-extensions`: what loads is what the
+  user allowed, by content), and the file tools keep their absolute refusal of `.pi`.
 
 ## Decisions
 
@@ -38,18 +38,20 @@ Rejected: the program that runs the file runs it before anyone reads a warning.
 
 ### The list
 
-`.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky`, `.pi` (directories, whole), `.gitmodules`,
+`.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky` (directories, whole), `.gitmodules`,
 `.mcp.json`, `.envrc` (files), at the writable root only. Each names something run as the user
 outside the sandbox, by an editor, a tool or a shell hook. `.claude` whole rather than
 `commands`/`agents`: its `settings.json` holds hooks, which run commands. Not held: `package.json`
 (its scripts run only when the user asks npm to), `Makefile`, sources — a project's code is the
 agent's work; what is held is what runs without being asked.
 
-### `.pi`: no grant
+### `.pi` is not held
 
-A grant naming a `.pi` directory is refused already ("may hold an extension's policy"), and stays
-so: the shell now holds `.pi` read-only too, and only `sandbox.automationWritable` opens it. Pi's
-own configuration is the one place where the stricter rule predates this change.
+A first version held `.pi` too; CI showed it under Seatbelt breaking an existing requirement
+(`approve-project-extensions`): the agent may write an extension, and what protects the user is
+that an extension loads only once its exact content is allowed. Holding `.pi` would make that
+plumbing impossible to grant (a grant naming `.pi` is refused). So `.pi` keeps the rules it had:
+writable to the shell, refused to the file tools.
 
 ### One key, not one per path
 

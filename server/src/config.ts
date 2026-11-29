@@ -127,7 +127,7 @@ export interface SandboxConfig {
    */
   gitWritable?: boolean;
   /**
-   * The project's automation (`.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky`, `.pi`,
+   * The project's automation (`.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky`,
    * `.gitmodules`, `.mcp.json`, `.envrc` at the writable root) writable to a command and the file
    * tools, as the rest of the zone. Absent or false: read-only — an editor or tool runs what they
    * name, as the user — and a command that writes one asks with `run_with_grant`. The file only.

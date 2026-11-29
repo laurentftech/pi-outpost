@@ -1096,10 +1096,10 @@ export interface ProjectExtensionDecision {
  * At the writable root, what another program runs as the user, outside any sandbox, without being
  * asked: an editor's tasks and settings (`.vscode`, `.idea`), a dev container's commands, Claude
  * Code's hooks and servers (`.claude`, `.mcp.json`), git hooks a tool installs (`.husky`), submodule
- * commands (`.gitmodules`), direnv's `.envrc`, and Pi's own project configuration (`.pi`). Held
+ * commands (`.gitmodules`) and direnv's `.envrc`. Held
  * read-only to the agent (`sandbox.automationWritable` opens them); a write grant opens one.
  */
-export const PROJECT_AUTOMATION_PATHS = [".vscode", ".idea", ".devcontainer", ".claude", ".husky", ".pi", ".gitmodules", ".mcp.json", ".envrc"] as const;
+export const PROJECT_AUTOMATION_PATHS = [".vscode", ".idea", ".devcontainer", ".claude", ".husky", ".gitmodules", ".mcp.json", ".envrc"] as const;
 
 /** The project automation path a path is, or lies in (any separator, any case), or undefined. */
 export function projectAutomationIn(target: string): string | undefined {

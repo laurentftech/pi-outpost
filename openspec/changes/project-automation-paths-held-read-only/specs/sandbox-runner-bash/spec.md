@@ -4,9 +4,9 @@
 
 ### Requirement: ProjectAutomationIsReadOnlyToAConfinedCommand
 
-At the writable root, `.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky`, `.pi`, `.gitmodules`,
+At the writable root, `.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky`, `.gitmodules`,
 `.mcp.json` and `.envrc` SHALL be readable and SHALL NOT be writable by a confined command, under
-every runner, unless a write grant names the path or a folder holding it (no grant names `.pi`),
+every runner, unless a write grant names the path or a folder holding it,
 or `sandbox.automationWritable: true` is configured. The terminal SHALL NOT be held.
 
 #### Scenario: AConfinedCommandCannotWriteWhatAnEditorRuns

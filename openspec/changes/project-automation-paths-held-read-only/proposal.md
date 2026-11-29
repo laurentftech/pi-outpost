@@ -7,9 +7,9 @@ by another program, outside the sandbox, as the user: `.vscode/tasks.json` (a ta
 open), `.vscode/settings.json` (terminal profiles, interpreter paths), `.idea/` run
 configurations, `.devcontainer/` (`postCreateCommand`), `.claude/settings.json` (hooks),
 `.mcp.json` (servers Claude Code starts), `.husky/` hooks, `.gitmodules` (submodule commands),
-`.envrc` (direnv runs it on `cd`), and `.pi/sandbox.json` (pi-landstrip widens its next policy
-from it). pi-outpost holds only `.git` this way today; the file tools refuse `.pi`, the shell
-does not. Anthropic's sandbox-runtime blocks a similar list outright. Blocking outright would
+`.envrc` (direnv runs it on `cd`). pi-outpost holds only `.git` this way today. (`.pi` stays out:
+the agent may write an extension there, which loads only once the user has allowed its exact
+content — `approve-project-extensions` — and the file tools keep their own refusal of `.pi`.) Anthropic's sandbox-runtime blocks a similar list outright. Blocking outright would
 also block legitimate plumbing the user asks the agent for (set up a VS Code task, a devcontainer,
 a hook), so these paths are held the way `.git` is: read-only by default, writable when the user
 says so.
