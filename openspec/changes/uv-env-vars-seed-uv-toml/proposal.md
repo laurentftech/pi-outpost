@@ -14,7 +14,7 @@ itself is loopback and open: installs work with no manual variable.
 
 - `userConfigsToCarry` (server/src/terminalSandbox.ts): when there is no `%APPDATA%\uv\uv.toml` but the
   environment sets `UV_DEFAULT_INDEX` and/or `UV_PYTHON_INSTALL_MIRROR`, the carried `uv.toml` is
-  **synthesized** from them (`default-index = "…"`, `python-install-mirror = "…"`). `CarriedConfig` gains an
+  **synthesized** from them (`python-install-mirror = "…"`, then `[[index]]` `url = "…"` `default = true`: in a file, `default-index` is no key and uv refuses the whole file over it). `CarriedConfig` gains an
   optional `synthesized` text used when `from` does not exist; `carryUserConfigs` and `carriedSummary` fall
   back to it, and the copy is removed when neither file nor variables exist.
 - The synthesis flows through the existing `withoutCredentials`/`throughRelay` path, so `user:pass@` URLs
