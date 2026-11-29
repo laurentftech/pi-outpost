@@ -983,6 +983,32 @@ export function asObject(value: unknown, key: string): Record<string, unknown> {
  */
 export function resolveShell(shell: string, resolve: (p: string) => string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): string {
   if (shell.includes("/") || shell.includes("\\")) return resolve(shell);
+  // "PowerShell" by name: PowerShell 7 where it is installed. Windows PowerShell 5.1 has no `&&` or
+  // `||`, and a model writes them anyway — a ParserError, even inside a command the user just
+  // granted. A full path still names exactly the shell meant.
+  if (platform === "win32" && /^powershell(\.exe)?$/i.test(shell)) {
+    const seven = findOnPath("pwsh.exe", env, platform) ?? pwshInProgramFiles(env);
+    if (seven !== undefined) return seven;
+  }
+  const found = findOnPath(shell, env, platform);
+  if (found !== undefined) return found;
+  fail(`"sandbox.bashShell" names ${JSON.stringify(shell)}, which is not on PATH: give its full path (e.g. "C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe")`);
+}
+
+/** PowerShell 7's default installation, which an installer may leave off a service's PATH. */
+function pwshInProgramFiles(env: NodeJS.ProcessEnv): string | undefined {
+  const root = env.ProgramFiles ?? env.PROGRAMFILES;
+  if (!root) return undefined;
+  const candidate = path.win32.join(root, "PowerShell", "7", "pwsh.exe");
+  try {
+    return fs.statSync(candidate).isFile() ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A bare program name found in a folder of the search path (with Windows' executable extensions), or undefined. */
+function findOnPath(shell: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | undefined {
   const flavour = platform === "win32" ? path.win32 : path.posix;
   const searchPath = env.PATH ?? env.Path ?? "";
   const extensions =
@@ -999,7 +1025,7 @@ export function resolveShell(shell: string, resolve: (p: string) => string, env:
       }
     }
   }
-  fail(`"sandbox.bashShell" names ${JSON.stringify(shell)}, which is not on PATH: give its full path (e.g. "C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe")`);
+  return undefined;
 }
 
 export function loadConfig(

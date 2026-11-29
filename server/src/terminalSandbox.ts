@@ -1293,6 +1293,9 @@ export function windowsToolchains(
     BUN_TMPDIR: at("bun", "tmp"),
     npm_config_cache: at("npm"),
     UV_CACHE_DIR: at("uv"),
+    // The cache is never on the project's volume here (and a container refuses a hard link across the
+    // two): uv falls back to copying anyway, and says so in three lines on every install (seen live).
+    UV_LINK_MODE: "copy",
     PIP_CACHE_DIR: at("pip"),
     APPDATA: at("appdata", "Roaming"),
   };
@@ -2242,6 +2245,9 @@ export function confinedEnvironment(
   // refused there; elsewhere theirs would be under HOME, the project. Never the user's own cache
   // made writable: a package left in it would later run unconfined, from any project.
   env.UV_CACHE_DIR = path.join(options.tmp, "uv-cache");
+  // The private cache is in the temp, the project elsewhere: a hard link from one to the other fails,
+  // uv copies instead and warns about it on every install. Copying is what it does: said up front.
+  env.UV_LINK_MODE = "copy";
   env.PIP_CACHE_DIR = path.join(options.tmp, "pip-cache");
   if (!windows) {
     // An interactive shell writes its history into HOME as it exits — the root, so the

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os, { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -1498,7 +1498,11 @@ describe("the default sandbox", () => {
       } else {
         assert.equal(sandbox.bashRunner, undefined);
       }
-      if (process.platform === "win32") assert.match(sandbox.bashShell ?? "", /powershell\.exe$/i);
+      // PowerShell 7 where it is installed (it has `&&`), Windows PowerShell otherwise.
+      if (process.platform === "win32") {
+        const seven = existsSync(path.join(process.env.ProgramFiles ?? "C:\\Program Files", "PowerShell", "7", "pwsh.exe"));
+        assert.match(sandbox.bashShell ?? "", seven ? /pwsh\.exe$/i : /(pwsh|powershell)\.exe$/i);
+      }
     });
   });
 

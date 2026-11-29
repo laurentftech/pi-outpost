@@ -217,6 +217,30 @@ export function appearedNote(appeared: ReadonlyArray<{ path: string; movedTo?: s
     .join("\n");
 }
 
+/**
+ * The held path (`heldInside`: `.git`, the project's automation) a command's output names, or undefined.
+ * Compared as Windows and git print paths: either separator, any case on Windows.
+ */
+export function heldPathNamedIn(output: string, held: readonly string[], platform: NodeJS.Platform = process.platform): string | undefined {
+  const norm = (text: string) => {
+    const slashed = text.replaceAll("\\", "/");
+    return platform === "win32" ? slashed.toLowerCase() : slashed;
+  };
+  const text = norm(output);
+  return held.find((p) => {
+    const at = norm(p).replace(/\/+$/, "");
+    const i = text.indexOf(at);
+    // The path itself, or something inside it — not a longer name that starts the same (.gitignore).
+    return i >= 0 && !/[a-z0-9_.-]/i.test(text.charAt(i + at.length));
+  });
+}
+
+/** What ends a command refused on a path held read-only on purpose: the grant to ask for, by name. */
+export function heldPathNote(held: string): string {
+  const what = path.basename(held) === ".git" ? "the repository's metadata, which git writes for add, commit and the like" : "settings an editor or tool runs as the user";
+  return `[pi-outpost] ${held} is read-only to this shell on purpose: ${what}. Run the same command with run_with_grant, asking write access to ${held}; the user is asked. No diagnosis is needed.`;
+}
+
 /** The shell tool's option that asks for a diagnosis. */
 export const DIAGNOSE_OPTION = "diagnose";
 
@@ -425,6 +449,13 @@ export function isPowerShell(shell: string | undefined): boolean {
   if (!shell) return false;
   const name = path.win32.basename(shell).toLowerCase();
   return name === "powershell.exe" || name === "pwsh.exe" || name === "pwsh" || name === "powershell";
+}
+
+/** Whether the shell is Windows PowerShell 5.1 (`powershell.exe`), not PowerShell 7 (`pwsh`). */
+export function isWindowsPowerShell51(shell: string | undefined): boolean {
+  if (!shell) return false;
+  const name = path.win32.basename(shell).toLowerCase();
+  return name === "powershell.exe" || name === "powershell";
 }
 
 /**
@@ -977,7 +1008,13 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           // Said only where the output reports an access denied: on any failure, it sent a model
           // after grants for "program not found" — a missing package — run after run (a real session).
           // A diagnosis stays available for any failure; the tool's description says so.
-          if (accessDenied) onData(Buffer.from(`\n${diagnosisOfferNote()}\n`));
+          // The refused path is one this sandbox holds read-only on purpose (.git, the project's
+          // automation): what to do is known, and a diagnosis would only find it again (seen live:
+          // `git add` refused on .git/index.lock, a diagnose round, then the grant).
+          if (accessDenied) {
+            const held = heldPathNamedIn(outputTail, [...readOnlyInside, ...absentReadOnlyInside]);
+            onData(Buffer.from(`\n${held !== undefined ? heldPathNote(held) : diagnosisOfferNote()}\n`));
+          }
           offered.delete(command);
           offered.add(command);
           // Bounded: the oldest offer goes first.
