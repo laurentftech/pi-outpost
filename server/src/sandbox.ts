@@ -73,7 +73,7 @@ import { createSandboxDoctorToolDefinition } from "./sandboxDoctor.ts";
 import { checkGrantRequest, EMPTY_GRANT, hostGrantsRefusal, mergeGrants, type Grant, type GrantContext } from "./sandboxGrants.ts";
 import type { Refusal } from "./sandboxRefusals.ts";
 import { hostDecision, type SandboxRulesStore } from "./sandboxRules.ts";
-import { carriedSummary, defaultSandboxCache, gitSigningKeysEnabled, isPosixMxc, proxyCredentialsLeftOut, runnerKind, signingRelayRunnable, signingShimFor, userGitConfig, windowsToolchains, type WindowsToolchains } from "./terminalSandbox.ts";
+import { carriedSummary, defaultSandboxCache, gitSigningKeysEnabled, isPosixMxc, posixSandboxCache, posixToolchains, proxyCredentialsLeftOut, runnerKind, signingRelayRunnable, signingShimFor, userGitConfig, windowsToolchains, type WindowsToolchains } from "./terminalSandbox.ts";
 import type { RelayRoute } from "./registryRelay.ts";
 
 /**
@@ -685,14 +685,19 @@ export async function agentBashOptions(
 }
 
 /**
- * What the agent's shell under MXC's process container on Windows gets for toolchains: the sandbox
- * cache and the homes rustup and uv keep (`windowsToolchains`). Nothing elsewhere.
+ * What the agent's shell gets for toolchains: under MXC's process container on Windows, the sandbox
+ * cache and the homes rustup and uv keep (`windowsToolchains`); on macOS and Linux, the sandbox cache
+ * (`posixToolchains`). Nothing in a WSLC container, whose mounts are its own.
  */
 export function toolchainsFor(
   sandbox: SandboxConfig,
   neverReadable: { agentDir?: string; configFile?: string } = {},
   platform: NodeJS.Platform = process.platform,
 ): { toolchains: WindowsToolchains } | undefined {
+  if (onPosixRunner(sandbox, platform)) {
+    const cacheDir = posixCacheFor(sandbox, neverReadable, platform);
+    return cacheDir === undefined ? undefined : { toolchains: posixToolchains(cacheDir) };
+  }
   if (!onWindowsMxcProcessContainer(sandbox, platform)) return undefined;
   return {
     toolchains: windowsToolchains({
@@ -780,6 +785,27 @@ export function networkSummary(
 }
 
 /** The agent's shell under MXC's process container on Windows: not WSLC, not MXC on Linux or macOS. */
+/** landstrip, Seatbelt or MXC on macOS or Linux: a shell whose sandbox cache is `posixToolchains`'. */
+function onPosixRunner(sandbox: Pick<SandboxConfig, "bashRunner" | "bashImage">, platform: NodeJS.Platform): boolean {
+  return platform !== "win32" && sandbox.bashRunner !== undefined && sandbox.bashImage === undefined;
+}
+
+/**
+ * The sandbox cache on macOS and Linux: `sandbox.cacheDir` (checked at load), else the default — left
+ * out when it would hold, or sit in, the root, the agent directory or the configuration (a project
+ * kept in the cache folder itself): a commands' writable zone there would reach what must stay out.
+ */
+export function posixCacheFor(
+  sandbox: Pick<SandboxConfig, "cacheDir" | "root">,
+  neverReadable: { agentDir?: string; configFile?: string } = {},
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  if (sandbox.cacheDir !== undefined) return sandbox.cacheDir;
+  const cacheDir = posixSandboxCache(process.env, platform);
+  const overlaps = (a: string, b: string) => isWithin(a, b) || isWithin(b, a);
+  return [sandbox.root, neverReadable.agentDir, neverReadable.configFile].some((p) => p !== undefined && overlaps(cacheDir, p)) ? undefined : cacheDir;
+}
+
 function onWindowsMxcProcessContainer(sandbox: SandboxConfig, platform: NodeJS.Platform): boolean {
   const runner = sandbox.bashRunner;
   return platform === "win32" && runner !== undefined && sandbox.bashImage === undefined && runnerKind(runner) === "mxc" && !isPosixMxc(runner, platform);

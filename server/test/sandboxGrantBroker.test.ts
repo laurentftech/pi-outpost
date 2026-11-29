@@ -52,6 +52,17 @@ describe("SandboxGrantBroker", () => {
     assert.deepEqual(b.instance.sessionGrants(), { hosts: [], directories: [] });
   });
 
+  test("a refusal from a client answering for nobody (pi-outpost -p) is no one's: unattended, not the user's", async () => {
+    const b = broker();
+    const outcome = b.instance.ask(ask);
+    b.instance.answer(b.requested()[0].id, "refuse", { unattended: true });
+    assert.equal(await outcome, "unattended");
+    // Only a refusal: an unattended approval is still the approval --grants asked for.
+    const allowed = b.instance.ask(ask);
+    b.instance.answer(b.requested()[1].id, "once", { unattended: true });
+    assert.equal(await allowed, "approved-once");
+  });
+
   // openlore: scenario=TheFirstAnswerWins spec=sandbox-approved-grants
   test("TheFirstAnswerWins: the first answer decides, a later one is ignored, every client is told", async () => {
     const b = broker();

@@ -6668,7 +6668,7 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
       // else — an extension's answer, a malformed frame — leaves the request waiting.
       if (typeof message.id !== "string" || !["once", "session", "refuse", "always-allow", "always-refuse"].includes(message.decision)) return;
       // An "always" answer makes a rule: the workspace announces it to every client once kept.
-      workspace.grants.answer(message.id, message.decision);
+      workspace.grants.answer(message.id, message.decision, { unattended: message.unattended === true });
       break;
     }
     // The user's rules, from the interface alone: no tool reaches these.

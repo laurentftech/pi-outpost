@@ -51,6 +51,13 @@ describe("the agent's bash under Seatbelt (sandbox-exec)", { skip }, () => {
     if (base) await rm(base, { recursive: true, force: true });
   });
 
+  test("a program starting a sandbox of its own (SwiftPM) is refused, and the agent is told to pass --disable-sandbox", async () => {
+    const { output, exitCode } = await bash("/usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true");
+    assert.notEqual(exitCode, 0);
+    assert.match(output, /sandbox_apply: Operation not permitted/, output);
+    assert.match(output, /\[pi-outpost\] A program tried to start a sandbox of its own .*--disable-sandbox/s, output);
+  });
+
   async function bash(command: string, networkProxy?: EgressProxy) {
     const ops = confinedBashOperations({ runner: RUNNER!, root, allowWrite: true, agentDir, ...(networkProxy ? { networkProxy } : {}) });
     let output = "";

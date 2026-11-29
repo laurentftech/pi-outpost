@@ -49,7 +49,8 @@ describe("PrintModeAnswersQuestionsByPolicy", () => {
     ] as const) {
       const { code, err, sent } = await play([grantRequest], grants);
       assert.equal(code, 0);
-      assert.deepEqual(sent.find((message) => message.type === "sandbox_grant_response"), { type: "sandbox_grant_response", id: "g1", decision });
+      // A refusal by --grants answers for nobody: the server tells the agent so, not "the user refused".
+      assert.deepEqual(sent.find((message) => message.type === "sandbox_grant_response"), { type: "sandbox_grant_response", id: "g1", decision, ...(decision === "refuse" ? { unattended: true } : {}) });
       assert.match(err, said);
     }
   });

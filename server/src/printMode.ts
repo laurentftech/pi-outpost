@@ -137,7 +137,8 @@ export function runPrintTurn(turn: PrintTurn): Promise<number> {
           const { request } = message;
           const targets = [...request.grant.hosts.map((host) => `host ${host}`), ...request.grant.directories.map((d) => `${d.access} ${d.path}`)].join(", ");
           turn.err(`[grant] ${targets} for ${JSON.stringify(request.command)}: ${turn.grants === "refuse" ? "refused" : `allowed (${turn.grants})`} by --grants ${turn.grants}\n`);
-          send({ type: "sandbox_grant_response", id: request.id, decision: DECISION[turn.grants] });
+          // Nobody was asked: a refusal from --grants is not the user's, and the agent is told so.
+          send({ type: "sandbox_grant_response", id: request.id, decision: DECISION[turn.grants], ...(turn.grants === "refuse" ? { unattended: true } : {}) });
           return;
         }
         case "extension_ui_request":

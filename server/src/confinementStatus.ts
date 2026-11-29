@@ -12,7 +12,7 @@ import type { ConfinementAttempt, ConfinementRemedy, ConfinementVerdict } from "
 import { CONFINE_SUGGESTION, platformRunner, type PlatformRunner } from "./autoRunner.ts";
 import { cachedCheck, confinedBashOperations, isPowerShell, reasonOf, remedyOf } from "./confinedBash.ts";
 import { runCanary } from "./confinementCanary.ts";
-import { agentBashOptions } from "./sandbox.ts";
+import { agentBashOptions, posixCacheFor } from "./sandbox.ts";
 import type { SandboxConfig } from "./config.ts";
 import { confinedLaunch, type TerminalConfinement } from "./terminalManager.ts";
 import {
@@ -30,6 +30,7 @@ import {
   seatbeltPolicy,
   terminalPolicy,
   userGitConfig,
+  posixToolchains,
   windowsToolchains,
   heldInside,
 } from "./terminalSandbox.ts";
@@ -50,7 +51,7 @@ export function buildTerminalConfinement(input: {
   hostLoopback?: boolean;
   /** `sandbox.privateNetwork`: MXC on Windows only (see `mxcTerminalConfig`). */
   privateNetwork?: boolean;
-  /** `sandbox.cacheDir`: MXC on Windows only (see `windowsToolchains`). Absent: the default. */
+  /** `sandbox.cacheDir` (see `windowsToolchains`, `posixToolchains`). Absent: the default. */
   cacheDir?: string;
   /** `sandbox.toolEnvironment`: MXC on Windows only. */
   toolEnvironment?: Record<string, string>;
@@ -70,7 +71,11 @@ export function buildTerminalConfinement(input: {
           // The terminal keeps the network: it reaches the registry relay on the loopback, while that is open.
           ...(hostLoopback === false ? {} : { relayRoute: "loopback" as const }),
         })
-      : undefined;
+      : process.platform !== "win32"
+        ? posixTerminalToolchains(input)
+        : undefined;
+  // The sandbox cache on macOS and Linux: writable, as the agent's shell has it.
+  const cacheWrite = toolchains && process.platform !== "win32" ? { grantedWrite: [toolchains.cacheDir] } : {};
   // git's identity: the user's ~/.gitconfig, readable on its own (see userGitConfig).
   const gitConfig = userGitConfig();
   const readOnlyFiles = gitReadOnlyFiles(gitConfig);
@@ -84,9 +89,9 @@ export function buildTerminalConfinement(input: {
     ...(toolchains ? { toolchains } : {}),
     policy:
       kind === "seatbelt"
-        ? (terminal) => seatbeltPolicy({ ...limits, ...terminal, searchPath: terminal.env.PATH })
+        ? (terminal) => seatbeltPolicy({ ...limits, ...cacheWrite, ...terminal, searchPath: terminal.env.PATH })
         : kind === "mxc" && isPosixMxc(runner)
-          ? (terminal) => mxcPosixConfig(runner, { ...limits, ...terminal, searchPath: terminal.env.PATH })
+          ? (terminal) => mxcPosixConfig(runner, { ...limits, ...cacheWrite, ...terminal, searchPath: terminal.env.PATH })
           : kind === "mxc"
             ? (terminal, enumerateLevel) =>
                 mxcTerminalConfig({
@@ -99,8 +104,14 @@ export function buildTerminalConfinement(input: {
                   ...(process.env.USERPROFILE ? { home: process.env.USERPROFILE } : {}),
                   ...enumerateLevelFlags(enumerateLevel ?? mxcEnumerateLevel()),
                 })
-            : ({ tmp }) => terminalPolicy({ ...limits, tmp, searchPath: process.env.PATH, systemRoot: process.env.SystemRoot, userProfile: process.env.USERPROFILE }),
+            : ({ tmp }) => terminalPolicy({ ...limits, ...cacheWrite, tmp, searchPath: process.env.PATH, systemRoot: process.env.SystemRoot, userProfile: process.env.USERPROFILE }),
   };
+}
+
+/** The terminal's sandbox cache on macOS and Linux, as the agent's shell gets it (`posixCacheFor`). */
+function posixTerminalToolchains(input: { root: string; agentDir?: string; configFile?: string; cacheDir?: string }) {
+  const cacheDir = posixCacheFor({ root: input.root, ...(input.cacheDir === undefined ? {} : { cacheDir: input.cacheDir }) }, { agentDir: input.agentDir, configFile: input.configFile });
+  return cacheDir === undefined ? undefined : posixToolchains(cacheDir);
 }
 
 /** How long the canary may take, through a runner that starts slowly. */

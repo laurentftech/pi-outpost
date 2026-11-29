@@ -913,7 +913,43 @@ export function defaultSandboxCache(env: NodeJS.ProcessEnv = process.env): strin
   return path.win32.join(env.LOCALAPPDATA || path.win32.join(homedir(), "AppData", "Local"), "pi-outpost", "sandbox-cache");
 }
 
-/** What a confined command under MXC on Windows gets for its toolchains (`windowsToolchains`). */
+/**
+ * The sandbox cache on macOS and Linux when `sandbox.cacheDir` names none: the user's cache folder
+ * (`~/Library/Caches`, or `$XDG_CACHE_HOME` / `~/.cache` — `/data/cache` in the Docker image).
+ */
+export function posixSandboxCache(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, home: string = homedir()): string {
+  if (platform === "darwin") return path.posix.join(home, "Library", "Caches", "pi-outpost", "sandbox-cache");
+  const xdg = env.XDG_CACHE_HOME && path.posix.isAbsolute(env.XDG_CACHE_HOME) ? env.XDG_CACHE_HOME : path.posix.join(home, ".cache");
+  return path.posix.join(xdg, "pi-outpost", "sandbox-cache");
+}
+
+/**
+ * What a confined command on macOS or Linux gets for its toolchains: each tool's downloads in the
+ * sandbox cache, written by confined commands only, so a dependency is fetched once per user rather than
+ * once per command — and never into the project (HOME is the root: Go's GOPATH was the project's `go/`
+ * folder, cargo's home a `.cargo/` in it) nor into the user's own caches, whose packages run unconfined.
+ */
+export function posixToolchains(cacheDir: string): WindowsToolchains {
+  const at = (...parts: string[]) => path.posix.join(cacheDir, ...parts);
+  return {
+    cacheDir,
+    readable: [],
+    env: {
+      GOPATH: at("go"),
+      GOMODCACHE: at("go", "pkg", "mod"),
+      GOCACHE: at("go", "build"),
+      CARGO_HOME: at("cargo"),
+      npm_config_cache: at("npm"),
+      UV_CACHE_DIR: at("uv"),
+      PIP_CACHE_DIR: at("pip"),
+      // clang's and swiftc's module cache: refused the per-user cache folder in Seatbelt, they fell back
+      // to $HOME/.cache/clang — a `.cache/` in the project after any Swift or Objective-C build (seen live).
+      CLANG_MODULE_CACHE_PATH: at("clang-module-cache"),
+    },
+  };
+}
+
+/** What a confined command gets for its toolchains: under MXC on Windows (`windowsToolchains`), or on macOS and Linux (`posixToolchains`). */
 export interface WindowsToolchains {
   /** The sandbox cache: writable by confined commands, read by nothing unconfined. */
   cacheDir: string;
@@ -1735,10 +1771,12 @@ export interface MxcMacInput extends MxcLinuxInput {
   realPath?: (file: string) => string;
 }
 
-// SecureTransport verifies certificate chains through the system trust evaluation service.
-// This lookup does not
-// grant access to the user's Keychain (MXC's broader keychainAccess remains disabled).
-const MAC_TRUST_SERVICES = ["com.apple.TrustEvaluationAgent"];
+// SecureTransport verifies certificate chains through the system trust evaluation service, and
+// Go's crypto/x509 (SecTrustEvaluateWithError) through the user's trustd agent: without it every Go
+// download failed with `x509: OSStatus -26276`. Only the agent: adding the system daemon
+// (com.apple.trustd) broke verification again (measured). Neither grants the user's Keychain
+// (securityd; MXC's broader keychainAccess remains disabled).
+const MAC_TRUST_SERVICES = ["com.apple.TrustEvaluationAgent", "com.apple.trustd.agent"];
 
 /** The system trees a macOS shell needs, those this host has. */
 export function macSystemTrees(exists: (file: string) => boolean = existsSync): string[] {

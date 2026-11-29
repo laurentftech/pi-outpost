@@ -1999,7 +1999,8 @@ export type ClientMessage =
   | { type: "terminal_get_cwd"; terminalId: string }
   | { type: "terminal_close"; terminalId: string }
   /** The user's answer to a `sandbox_grant_request`. The first answer decides. */
-  | { type: "sandbox_grant_response"; id: string; decision: SandboxGrantDecision }
+  // `unattended`: a client answering for nobody (`pi-outpost -p`'s --grants refuse) — told as such, not as the user's refusal.
+  | { type: "sandbox_grant_response"; id: string; decision: SandboxGrantDecision; unattended?: boolean }
   /** The project's rules and recorded refusals: answered with `sandbox_rules`. */
   | { type: "sandbox_rules_get" }
   /** The user makes a rule from a recorded refusal; any rule on the same resource is replaced. */
