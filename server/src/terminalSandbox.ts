@@ -926,6 +926,11 @@ export interface CarriedConfig {
   synthesized?: string;
 }
 
+/** A TOML basic string: JSON's escapes (`\"`, `\\`, `\n`, `\uXXXX`) are TOML's too. */
+function tomlString(value: string): string {
+  return JSON.stringify(value);
+}
+
 /** The first line of every copy: what it is, and that the original is the one to edit. */
 const CARRIED_MARK = "# pi-outpost: carried from";
 /** The same, in XML: Maven's settings.xml, NuGet's NuGet.Config. */
@@ -960,9 +965,12 @@ export function userConfigsToCarry(input: {
   // UV_PYTHON_INSTALL_MIRROR) rather than a uv.toml file: with no file, those become the carried
   // one — its registry URLs go through the relay like any carried file's, credentials kept in
   // the server (throughRelay rewrites a user:pass@ URL wherever it stands, uv's indexes included).
+  // In uv.toml UV_DEFAULT_INDEX is an `[[index]]` marked `default` — `default-index` is the option's
+  // name on the command line only, and uv refuses the whole file over it. A table comes last: what
+  // follows its header belongs to it, so the top-level key goes first.
   const uvFromEnv = [
-    env.UV_DEFAULT_INDEX ? `default-index = "${env.UV_DEFAULT_INDEX}"` : undefined,
-    env.UV_PYTHON_INSTALL_MIRROR ? `python-install-mirror = "${env.UV_PYTHON_INSTALL_MIRROR}"` : undefined,
+    env.UV_PYTHON_INSTALL_MIRROR ? `python-install-mirror = ${tomlString(env.UV_PYTHON_INSTALL_MIRROR)}` : undefined,
+    env.UV_DEFAULT_INDEX ? `[[index]]\nurl = ${tomlString(env.UV_DEFAULT_INDEX)}\ndefault = true` : undefined,
   ].filter((line): line is string => line !== undefined);
   return [
     ...config(

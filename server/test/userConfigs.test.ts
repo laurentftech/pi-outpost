@@ -10,6 +10,14 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import { carriedSummary, carryUserConfigs, userConfigsToCarry, windowsToolchains, withoutCredentials, type ToolInstallationReader } from "../src/terminalSandbox.ts";
 import type { RegistryRelay } from "../src/registryRelay.ts";
+import { spawnSync } from "node:child_process";
+
+/** What uv says reading `file` as its configuration: "" when it accepts it, undefined with no uv here. */
+function uvReads(file: string): string | undefined {
+  const run = spawnSync("uv", ["--config-file", file, "cache", "dir"], { encoding: "utf8", windowsHide: true });
+  if (run.error) return undefined;
+  return run.status === 0 ? "" : run.stderr.trim();
+}
 
 describe("the user's package manager configuration", () => {
   const made: string[] = [];
@@ -166,7 +174,10 @@ describe("the user's package manager configuration", () => {
     const carried = userConfigsToCarry({ serverEnv, home, cacheDir: cache, sandboxAppData: win.join(cache, "appdata", "Roaming") });
     const uv = carried.find((config) => config.name === "uv.toml");
     assert.ok(uv, "a uv.toml is carried even with no file on disk");
-    assert.match(uv.synthesized ?? "", /default-index = "https:\/\/alice:s3cret@nexus\.corp\.example:8446\/repository\/pypi-public-releases\/simple"/);
+    // uv.toml's own form: an [[index]] marked default (`default-index` is a command-line option, and uv
+    // refuses the whole file over it), after the top-level key, since what follows a table belongs to it.
+    assert.match(uv.synthesized ?? "", /^python-install-mirror = .*\n\[\[index\]\]\nurl = "https:\/\/alice:s3cret@nexus\.corp\.example:8446\/repository\/pypi-public-releases\/simple"\ndefault = true\n$/);
+    assert.doesNotMatch(uv.synthesized ?? "", /default-index/);
     assert.match(uv.synthesized ?? "", /python-install-mirror = "https:\/\/alice:s3cret@nexus\.corp\.example:8446\/repository\/github-proxy\//);
     const at = uv.to;
 
@@ -175,7 +186,10 @@ describe("the user's package manager configuration", () => {
     await carryUserConfigs(carried, "loopback", async () => relay);
     const copy = await readFile(at, "utf8");
     assert.match(copy, /^# pi-outpost: carried from /);
-    assert.match(copy, /default-index = "http:\/\/127\.0\.0\.1:9\/tok\/0123456789abcdef\/repository\/pypi-public-releases\/simple"/);
+    assert.match(copy, /\[\[index\]\]\r?\nurl = "http:\/\/127\.0\.0\.1:9\/tok\/0123456789abcdef\/repository\/pypi-public-releases\/simple"\r?\ndefault = true/);
+    // uv itself reads the copy, where uv is installed: its parser is the judge, not this test's pattern.
+    const uvParse = uvReads(at);
+    if (uvParse !== undefined) assert.equal(uvParse, "", `uv refuses the carried uv.toml: ${uvParse}`);
     assert.match(copy, /python-install-mirror = "http:\/\/127\.0\.0\.1:9\/tok\/0123456789abcdef\/repository\/github-proxy\/astral-sh\/python-build-standalone\/releases\/download"/);
     assert.doesNotMatch(copy, /alice|s3cret/);
     assert.match(carriedSummary(carried, undefined, "loopback") ?? "", /uv\.toml \(credentials kept in the server, its registries relayed\)/);

@@ -9,7 +9,7 @@
 - **Only when no file exists.** A real `%APPDATA%\uv\uv.toml` is carried as today; on the host, env vars
   override the file, but merging the two in the sandbox would need uv's precedence rules reimplemented —
   out of scope. File wins.
-- **Two settings only**: `default-index` (UV_DEFAULT_INDEX) and `python-install-mirror`
+- **Two settings only**: the default `[[index]]` (UV_DEFAULT_INDEX — `default-index` is the command-line name only; uv.toml refuses it) and `python-install-mirror`
   (UV_PYTHON_INSTALL_MIRROR). The latter matters air-gapped: without it, installing a managed CPython hits
   github.com. `UV_SYSTEM_CERTS` is unnecessary once the relay speaks plain HTTP on loopback.
 - **Removal follows the source**: when the variables disappear and no file exists, `carryUserConfigs`
