@@ -104,6 +104,7 @@ async function terminal() {
   return {
     send: data => socket.send(JSON.stringify({ type: "terminal_input", terminalId: "docker-probe", data })),
     waitFor,
+    output: () => output,
   };
 }
 try {
@@ -158,6 +159,13 @@ print('DOCKER_' + 'PYTHON_OK', flush=True)
   pty.send("python3 -m venv .venv && .venv/bin/python probe.py\r");
   await pty.waitFor("DOCKER_PYTHON_OK");
   assert.equal(await readFile(path.join(workspace, "python-proof.txt"), "utf8"), "persisted");
+  // openlore: scenario=UsesPinnedNpmWithNativeBindings spec=docker-python-deployment
+  // The image's own tools, from the search path, inside the sandbox — `docker exec` above runs outside
+  // it, and the pinned npm linked from node_modules/.bin could not read its own package there.
+  // The marker is computed, so the PTY's echo of the typed line cannot satisfy the wait.
+  pty.send("echo \"npm=$(npm --version 2>&1) uv=$(uv --version 2>&1)\" DOCKER_TOOLS_$((1+1))\r");
+  await pty.waitFor("DOCKER_TOOLS_2");
+  assert.match(pty.output(), /npm=12\.2\.3 uv=uv 0\.13\.10/, "the pinned npm and uv run in the confined terminal");
   assert.equal(docker(["exec", container, "cat", "/data/private-canary"]).trim(), "outside");
   async function networkMustBeRefused(network) {
     await writeFile(path.join(workspace, "deny-binding.json"), JSON.stringify({ network }));
@@ -235,7 +243,7 @@ print('DOCKER_' + 'PYTHON_OK', flush=True)
   pty.send("printf 'INTERRUPT_%s\\n' OK\r");
   await pty.waitFor("INTERRUPT_OK");
   socket.close();
-  console.log("RunsPythonInTheConfinedTerminal passed (venv, Python, Ctrl+C)");
+  console.log("RunsPythonInTheConfinedTerminal passed (venv, Python, pinned npm and uv, Ctrl+C)");
   console.log("ProtectsCredentialsAndConfiguration passed (five outside reads and one write refused)");
   const { checkBrowser } = await import("./browser.mjs");
   await checkBrowser({ base, token, workspace });

@@ -311,11 +311,13 @@ export function landstripNote(line: string): string | undefined {
   if (report === undefined) return undefined;
   const what = report.operation ?? "an operation";
   const on = report.target ?? report.path;
-  return `[sandbox] refused ${what}${on ? ` ${on}` : ""}: outside what this sandbox allows. The command went on; judge it by its exit status and output.`;
+  // pip's urllib3 probes IPv6 with a bind on [::1]:0 on every run: say what is off, not just "refused".
+  const why = what === "bind" ? "listening on a port is off in this sandbox" : "outside what this sandbox allows";
+  return `[sandbox] refused ${what}${on ? ` ${on}` : ""}: ${why}. The command went on; judge it by its exit status and output.`;
 }
 
 /**
- * landstrip's stderr, line by line: its refusals rewritten by `landstripNote`, the rest unchanged.
+ * landstrip's stderr, line by line: its refusals rewritten by `landstripNote`, each note once, the rest unchanged.
  * A line is held only until its end arrives, and what is left is written at `end`.
  *
  * From 0.22 a refusal is a stanza — `key=value` lines from a `kind=` one to a blank line — not one
@@ -325,10 +327,19 @@ export function landstripNote(line: string): string | undefined {
 export function landstripStderr(onData: (data: Buffer) => void, onLine?: (line: string) => void): { write: (data: Buffer) => void; end: () => void } {
   let pending = "";
   let stanza: string[] = [];
+  // One command, one note per refusal: pip's IPv6 probe alone repeated the same one.
+  const noted = new Set<string>();
+  const note = (text: string): string | undefined => {
+    if (noted.has(text)) return undefined;
+    noted.add(text);
+    return text;
+  };
   const emit = (raw: string, newline: boolean) => {
     const line = raw.replace(/\r$/, "");
     onLine?.(line);
-    onData(Buffer.from(`${landstripNote(line) ?? raw}${newline ? "\n" : ""}`));
+    const refusal = landstripNote(line);
+    if (refusal === undefined) onData(Buffer.from(`${raw}${newline ? "\n" : ""}`));
+    else if (note(refusal) !== undefined) onData(Buffer.from(`${refusal}${newline ? "\n" : ""}`));
   };
   /** The held stanza, as one note when it is a refusal; `blank`: the line that ended it was its blank line. */
   const flush = (blank: boolean): boolean => {
@@ -338,7 +349,8 @@ export function landstripStderr(onData: (data: Buffer) => void, onLine?: (line: 
     stanza = [];
     if (landstripReport(text) !== undefined) {
       onLine?.(text);
-      onData(Buffer.from(`${landstripNote(text)}\n`));
+      const refusal = note(landstripNote(text)!);
+      if (refusal !== undefined) onData(Buffer.from(`${refusal}\n`));
       return blank;
     }
     for (const line of held) emit(line, true);

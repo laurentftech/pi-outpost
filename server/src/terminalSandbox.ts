@@ -508,7 +508,8 @@ const SYSTEM_READ = ["/usr", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/bi
  * Reading is an allowlist: `/` is denied and only the trees a shell needs are allowed
  * back, with the root and the private temporary directory. A tool installed outside
  * them is reached through the search path: an entry ending in `bin` allows its whole
- * installation (`/opt/node/bin` → `/opt/node`), since a binary needs its libraries.
+ * installation (`/opt/node/bin` → `/opt/node`), since a binary needs its libraries; one ending in
+ * `.bin` its `node_modules` (`/opt/npm/node_modules/.bin` → `/opt/npm/node_modules`).
  * The agent directory and the configuration are denied by name, which holds even when
  * they sit under an allowed tree. Paths are passed as given: the caller resolves them.
  */
@@ -588,7 +589,9 @@ function toolTrees(searchPath: string | undefined, flavour: path.PlatformPath): 
   return searchPath
     .split(flavour === path.win32 ? ";" : ":")
     .filter((entry) => entry && flavour.isAbsolute(entry))
-    .map((entry) => (flavour.basename(entry).toLowerCase() === "bin" ? flavour.dirname(entry) : entry))
+    // npm's `node_modules/.bin` holds links into its packages: the `node_modules` above it, or a
+    // tool installed there (the Docker image's pinned npm) cannot read its own package.json.
+    .map((entry) => (["bin", ".bin"].includes(flavour.basename(entry).toLowerCase()) ? flavour.dirname(entry) : entry))
     // A drive or filesystem root (a "/bin" entry's parent) would undo the whole allowlist.
     .filter((tree) => tree !== flavour.parse(tree).root);
 }
@@ -1870,6 +1873,9 @@ export function seatbeltPolicy(input: MxcMacInput): SeatbeltPolicy {
   const subpaths = (paths: string[]) => paths.map((p) => `    (subpath ${sbplString(p)})`).join("\n");
   const byDepth = (paths: string[]) => [...paths].sort((a, b) => a.split("/").length - b.split("/").length);
   const port = proxy ? new URL(proxy).port : undefined;
+  const configFile = input.configFile ? (input.realPath ?? realPath)(input.configFile) : undefined;
+  const deniedFiles = request.filesystem.deniedPaths.filter((p) => p === configFile);
+  const deniedFolders = request.filesystem.deniedPaths.filter((p) => p !== configFile);
   const lines = [
     "(version 1)",
     "(deny default)",
@@ -1908,7 +1914,11 @@ export function seatbeltPolicy(input: MxcMacInput): SeatbeltPolicy {
     '    (global-name "com.apple.coreservices.launchservicesd")',
     '    (global-name "com.apple.pasteboard.1"))',
     '(deny iokit-open (iokit-user-client-class "IOHIDLibUserClient"))',
-    ...(request.filesystem.deniedPaths.length ? ["(deny file-read* file-read-metadata file-write*", subpaths(request.filesystem.deniedPaths) + ")"] : []),
+    // The agent directory: nothing, not even what is in it. The configuration file: not its content, but
+    // `stat` answers — refused, a `pi-outpost.json` in the project crashed a directory walk (pytest's,
+    // under Python 3.9, which re-raises EPERM from is_dir()). Its name and size are in a listing anyway.
+    ...(deniedFolders.length ? ["(deny file-read* file-read-metadata file-write*", subpaths(deniedFolders) + ")"] : []),
+    ...(deniedFiles.length ? ["(deny file-read-data file-read-xattr file-write*", deniedFiles.map((p) => `    (literal ${sbplString(p)})`).join("\n") + ")"] : []),
     "",
   ];
   return { seatbelt: lines.join("\n"), env };
@@ -2250,6 +2260,13 @@ export function confinedEnvironment(
   // uv copies instead and warns about it on every install. Copying is what it does: said up front.
   env.UV_LINK_MODE = "copy";
   env.PIP_CACHE_DIR = path.join(options.tmp, "pip-cache");
+  if ((options.platform ?? process.platform) === "darwin") {
+    // HOME being the project, the project gained a Library/ folder: Apple's Python (/usr/bin/python3)
+    // keeps its bytecode under $HOME/Library/Caches/com.apple.python, and the xcrun shim's xcodebuild
+    // its caches under Foundation's home (the sandbox refuses it the per-user cache folder). Both to the temp.
+    env.PYTHONPYCACHEPREFIX = path.join(options.tmp, "pycache");
+    env.CFFIXED_USER_HOME = options.tmp;
+  }
   if (!windows) {
     // An interactive shell writes its history into HOME as it exits — the root, so the
     // user's project gained a .bash_history or .zsh_history after every terminal. Sent to

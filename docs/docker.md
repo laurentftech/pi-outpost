@@ -3,7 +3,7 @@
 This recipe runs **pi-outpost itself**, including its web interface, agent and integrated terminal.
 It is separate from the [Open WebUI tool-server image](openwebui.md).
 
-Node.js, npm **12.2.3**, Python 3, pip, venv, git and curl run in the same container. The agent uses
+Node.js, npm **12.2.3**, Python 3, pip, venv, uv **0.13.10**, git and curl run in the same container. The agent uses
 these installed tools; it does not launch another Python container. You can build locally from a
 pinned published pi-outpost package. Starting with the first release containing this recipe, the
 release workflow also publishes the tested Linux x64 image to `ghcr.io/laurentftech/pi-outpost`.
@@ -234,7 +234,7 @@ The test host UID must match the image UID. CI instead runs only the fixture/bro
 the application container remains non-root, and the token file remains mode 0600.
 
 The test uses an isolated Compose project and fake provider credentials, exercises the installed
-app's real terminal, creates a venv, executes Python, checks refused reads/writes outside the project,
+app's real terminal, creates a venv, executes Python, runs the pinned npm and uv there, checks refused reads/writes outside the project,
 interrupts a process, recreates the container to check persistence, and tests failed startup. It
 removes only its own containers, volume and temporary project. It does not call a model provider.
 
