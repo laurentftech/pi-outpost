@@ -127,15 +127,15 @@ chooses; there is no relay service or access to the Docker daemon.
   apply; no `CAP_SYS_PTRACE` is added.
   The AppArmor profile permits user namespaces and the two mounts while retaining Docker's protected
   proc/sys paths. Compose also unmasks system paths so the child can mount its private procfs.
-  These changes are required by landstrip (0.20.26 and 0.22.6); this is not Docker's unchanged default profile.
+  These changes are required by landstrip 0.20.26; this is not Docker's unchanged default profile.
   Policy sources, license and changes are recorded in `deploy/docker/profiles/NOTICE.md`.
-- **landstrip 0.22.6** confines both the agent's shell and the interactive terminal to `/workspace`
+- **landstrip 0.20.26** confines both the agent's shell and the interactive terminal to `/workspace`
   and private temporary storage. The agent directory and runtime configuration are denied. A real
   canary checks each surface at startup. Any non-verified verdict refuses this recipe's startup.
-  It is a static binary, so running it needs neither FUSE nor an extra device. `LANDSTRIP_VERSION`
-  picks another: 0.20.x was an AppImage, extracted at build time. An image built from a pi-outpost up
-  to 0.68.1 should keep `LANDSTRIP_VERSION=0.20.26`: from 0.22 landstrip reports refusals in a form
-  those releases do not read, so the agent would see them raw and the refusal log would stay empty.
+  Its AppImage is extracted at build time, so running it needs neither FUSE nor an extra device.
+  The recipe takes landstrip 0.21 and later too (a static binary), but not yet under these profiles:
+  0.22.6 fails its self-check in the container (`clone sandbox namespaces: Operation not permitted`),
+  its new backend creating namespaces the seccomp profile does not allow. Keep 0.20.26.
 - landstrip adds a private PID namespace and procfs to filesystem confinement. Keep credentials
   separate anyway: the web token is read from a Compose secret file into protected config, and model
   credentials belong in the credential store. Do not add API keys to the service's environment.

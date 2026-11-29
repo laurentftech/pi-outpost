@@ -6,7 +6,7 @@ services:
       context: .
       args:
         PI_OUTPOST_VERSION: ${PI_OUTPOST_VERSION:-0.59.1}
-        LANDSTRIP_VERSION: ${LANDSTRIP_VERSION:-0.22.6}
+        LANDSTRIP_VERSION: ${LANDSTRIP_VERSION:-0.20.26}
         APP_UID: ${APP_UID:-1000}
         APP_GID: ${APP_GID:-1000}
     init: true
