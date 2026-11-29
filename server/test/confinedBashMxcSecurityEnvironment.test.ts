@@ -11,6 +11,7 @@
  */
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
+import path from "node:path";
 import { PassThrough } from "node:stream";
 import { PROJECT_AUTOMATION_PATHS } from "@pi-outpost/shared";
 import { confinedBashOperations } from "../src/confinedBash.ts";
@@ -110,7 +111,8 @@ describe("the shell's MXC request when Windows refuses the security environment"
     for (const request of requests) {
       assert.ok(enumerated(request).includes("C:\\") && enumerated(request).includes("L:\\"), "every request lists the drive roots");
       // The two secrets, and the project's automation not there yet (held absent: MXC denies it).
-      const automation = PROJECT_AUTOMATION_PATHS.map((name) => `${ROOT}\\${name}`);
+      // Joined as the server joins them on this host (a Windows root, tested on any platform).
+      const automation = PROJECT_AUTOMATION_PATHS.map((name) => path.join(ROOT, name));
       assert.deepEqual([...(request.filesystem.deniedPaths ?? [])].sort(), ["C:\\Users\\me\\.pi\\agent", "C:\\Users\\me\\pi-outpost.json", ...automation].sort(), "the same denies, never pruned");
       assert.ok(!(request.filesystem.readonlyPaths ?? []).some((p) => /^[a-z]:\\?$/i.test(p)), "no drive readable");
     }
