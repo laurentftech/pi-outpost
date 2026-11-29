@@ -901,7 +901,7 @@ describe("the prompt bubble, before the server has echoed it", () => {
 
       act(() => mockWs!.receive(rewound()));
       expect(result.current.state.items).toEqual([]);
-      expect(result.current.state.pendingPrompt).toEqual({ text: "first, reworded" });
+      expect(result.current.state.pendingPrompt).toEqual({ text: "first, reworded", rewinding: true });
 
       act(() => mockWs!.receive({ type: "user", text: "first, reworded" }));
       expect(result.current.state.pendingPrompt).toBeNull();
@@ -913,13 +913,24 @@ describe("the prompt bubble, before the server has echoed it", () => {
       const result = await connected(exchange);
       act(() => result.current.editPrompt("e1", "look again", images));
       act(() => mockWs!.receive(rewound()));
-      expect(result.current.state.pendingPrompt).toEqual({ text: "look again", images });
+      expect(result.current.state.pendingPrompt).toEqual({ text: "look again", images, rewinding: true });
     });
 
-    it("waits across one snapshot only: the next one is the authority again", async () => {
+    it("waits across every snapshot of the rewind — the server sends two — until its echo", async () => {
+      // Kept across only the first, the bubble was gone between the second and the echo: the
+      // intermittent `sent-prompt-edit` e2e, which watches every change of the page.
       const result = await connected(exchange);
       act(() => result.current.editPrompt("e1", "first, reworded"));
       act(() => mockWs!.receive(rewound()));
+      act(() => mockWs!.receive(rewound()));
+      expect(result.current.state.pendingPrompt?.text).toBe("first, reworded");
+      act(() => mockWs!.receive({ type: "user", text: "first, reworded" }));
+      expect(result.current.state.pendingPrompt).toBeNull();
+    });
+
+    it("a prompt that is no edit does not wait across a snapshot", async () => {
+      const result = await connected(exchange);
+      act(() => result.current.prompt("plain"));
       act(() => mockWs!.receive(rewound()));
       expect(result.current.state.pendingPrompt).toBeNull();
     });

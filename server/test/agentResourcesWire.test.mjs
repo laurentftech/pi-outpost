@@ -280,9 +280,10 @@ test("updating a shared repository reloads every started workspace and broadcast
     upstreamRevision: assessment.upstreamRevision,
     requestId: "shared-update",
   });
+  // A prompt during the update waits for it (SessionChangeSerialization): not refused, not started
+  // before the runtimes are rebuilt, run after.
+  const promptAt = alpha.received.length;
   alpha.send({ type: "prompt", text: "must not start during a resource update" });
-  const blockedPrompt = await alpha.waitFor((message) => message.type === "error" && /Session change already in progress/.test(message.message));
-  assert.match(blockedPrompt.message, /Session change already in progress/);
   // Two real embedded runtimes are rebuilt here. Windows runners are materially
   // slower at loading them, so this cross-workspace integration gets the same
   // deliberate ceiling as the server test rather than the harness's short UI wait.
@@ -291,6 +292,13 @@ test("updating a shared repository reloads every started workspace and broadcast
     120_000,
   );
   assert.equal(result.result.status, "updated");
+  const duringUpdate = alpha.received.slice(promptAt, alpha.received.indexOf(result));
+  assert.equal(duringUpdate.some((message) => message.type === "agent_start"), false, "the prompt did not start during the resource update");
+  assert.equal(
+    alpha.received.slice(promptAt).some((message) => message.type === "error" && /Session change already in progress/.test(message.message)),
+    false,
+    "the prompt was held, not refused",
+  );
   assert.deepEqual(
     new Map(result.result.reloads.map((reload) => [reload.workspaceRoot, reload.status])),
     new Map([[root, "reloaded"], [beta, "reloaded"]]),

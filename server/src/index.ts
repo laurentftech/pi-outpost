@@ -3584,6 +3584,15 @@ refreshExtensionRender(workspace);
  * run two concurrently, and never leave a disposed session wired on failure.
  */
 
+/**
+ * For the tests that send a message into a session change still in flight: held open by
+ * `PI_OUTPOST_TEST_SESSION_SETTLE_MS`, so they hit the window every time. Nothing otherwise.
+ */
+async function settleForTests(): Promise<void> {
+  const settle = Number(process.env.PI_OUTPOST_TEST_SESSION_SETTLE_MS);
+  if (settle > 0) await new Promise((resolve) => setTimeout(resolve, settle));
+}
+
 async function replaceSession(workspace: Workspace, socket: WebSocket, action: () => Promise<{ cancelled: boolean }>): Promise<void> {
   if (workspace.replacingSession) {
     send(socket, { type: "error", message: "Session change already in progress" });
@@ -3603,6 +3612,8 @@ async function replaceSession(workspace: Workspace, socket: WebSocket, action: (
     // decide whether a replacement happened at all.
     const result = await action();
     if (!result.cancelled) await workspace.workPlanSync;
+    // The runtime has said `session_replaced` already, and the switch is not over until here.
+    await settleForTests();
   } catch (error) {
     reportError(error);
     // The old session may be disposed — land on a fresh one instead. A runtime that
@@ -5098,6 +5109,8 @@ async function editPrompt(workspace: Workspace, socket: WebSocket, entryId: stri
   workspace.replacingSession = true;
   try {
     const { cancelled } = await navigate.call(workspace.agent, entryId);
+    // The rewind is in flight until the prompt is sent: held open for the tests that race it.
+    await settleForTests();
     if (cancelled) {
       // An extension vetoed the rewind — say so: the client already dropped the draft
       send(socket, { type: "error", message: "Edit cancelled — the conversation was not rewound" });
@@ -6532,9 +6545,13 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
     case "prompt": {
       if (typeof message.text !== "string") return;
       // A prompt landing mid-navigation would append under the OLD leaf, and the
-      // navigation would then overwrite the running turn's message state
+      // navigation would then overwrite the running turn's message state. It waits for
+      // the navigation instead, then is handled as if it had just arrived: refused, it
+      // was lost — the client had cleared its composer — and the runtime says
+      // `session_replaced` before the switch has finished, so a client acting on that
+      // event sent one into the switch (seen as an intermittent e2e timeout).
       if (workspace.replacingSession) {
-        send(socket, { type: "error", message: "Session change already in progress" });
+        void workspace.afterReplacement().then(() => handleClientMessage(socket, raw));
         return;
       }
       const text = message.text.trim();
