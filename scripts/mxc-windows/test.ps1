@@ -39,7 +39,10 @@ $tests = @(
   'test/windowsSandboxReachMxc.test.ts',
   'test/confinedNetworkMxc.test.ts',
   'test/sandboxGrantsReal.test.ts',
-  'test/confinementCanary.test.ts'
+  'test/confinementCanary.test.ts',
+  # What a confined command may read and not write inside its zone: .git, the project's automation.
+  'test/gitDirReadOnlyRunners.test.ts',
+  'test/projectAutomationHeldRunners.test.ts'
 )
 node --import tsx/esm --test @tests
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
