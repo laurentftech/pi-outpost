@@ -82,6 +82,15 @@ describe("terminalPolicy", () => {
     assert.ok(!policy.filesystem.allowRead.some((entry) => entry.startsWith("relative")), "a relative entry names nothing fixed");
     assert.ok(!policy.filesystem.allowRead.includes(p()), "a /bin entry must not allow / back");
   });
+
+  test("an npm node_modules/.bin entry brings its node_modules: the tools linked there read their packages", () => {
+    const searchPath = [p("opt", "npm", "node_modules", ".bin"), p("usr", "bin")].join(":");
+    const policy = terminalPolicy({ ...linux, root, allowWrite: true, tmp, searchPath });
+    assert.ok(policy.filesystem.allowRead.includes(p("opt", "npm", "node_modules")), "the npm a .bin link points into is readable");
+    assert.ok(!policy.filesystem.allowRead.includes(p("opt", "npm")), "only node_modules, not the folder above it");
+    const other = terminalPolicy({ ...linux, root, allowWrite: true, tmp, searchPath: p("opt", "tool", ".bin") });
+    assert.ok(!other.filesystem.allowRead.includes(p("opt", "tool")), "a .bin outside node_modules is only itself");
+  });
 });
 
 describe("terminalPolicy on Windows", () => {
@@ -186,6 +195,13 @@ describe("confinedEnvironment", () => {
       HISTFILE: path.join(tmp, ".shell_history"),
       ZDOTDIR: tmp,
     });
+  });
+
+  test("on macOS, Python's bytecode and Foundation's caches go to the private temp, not to Library/ under HOME (the project)", () => {
+    const mac = confinedEnvironment({ PATH: "/usr/bin" }, { root, tmp, shell: "/bin/bash", platform: "darwin" });
+    assert.equal(mac.PYTHONPYCACHEPREFIX, path.join(tmp, "pycache"));
+    assert.equal(mac.CFFIXED_USER_HOME, tmp, "Foundation's ~/Library (xcodebuild's caches) in the temp too");
+    assert.equal(mac.HOME, root);
   });
 });
 
@@ -547,8 +563,11 @@ describe("seatbeltPolicy", () => {
     assert.ok(lines.includes("(allow network-outbound)"));
     assert.ok(lines.includes('(deny network-outbound (remote ip "localhost:*"))'), "the server and local services stay out of reach");
     const denied = lines.findIndex((line) => line.startsWith("(deny file-read* file-read-metadata file-write*"));
-    assert.equal(denied, lines.length - 4, "the denied paths come last, so they override every allow");
-    assert.ok(seatbelt.includes(`(subpath "${base.agentDir}")`) && seatbelt.includes(`(subpath "${base.configFile}")`));
+    assert.equal(denied, lines.length - 5, "the denied paths come last, so they override every allow");
+    assert.ok(lines[denied + 1].includes(`(subpath "${base.agentDir}")`), "the agent directory: nothing, its metadata included");
+    assert.ok(!seatbelt.includes(`(subpath "${base.configFile}")`), "the configuration file is no metadata-denied subtree");
+    assert.equal(lines[denied + 2], "(deny file-read-data file-read-xattr file-write*", "the configuration file: its content and writes denied");
+    assert.equal(lines[denied + 3], `    (literal "${base.configFile}"))`, "but stat answers, so a directory walk over the project goes on");
     assert.equal(env.PATH, `${developerDir}/usr/bin:/usr/bin:/bin`, "the developer tools' git first, as under MXC");
     assert.equal(env.HTTPS_PROXY, undefined);
     for (const service of ["com.apple.TrustEvaluationAgent"]) assert.ok(seatbelt.includes(`(global-name "${service}")`), "SecureTransport may verify certificates");

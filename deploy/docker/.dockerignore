@@ -7,3 +7,4 @@
 !npm/package-lock.json
 !npm/.npmrc
 !pi-outpost.tgz
+!uv/requirements.txt

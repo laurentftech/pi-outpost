@@ -96,7 +96,7 @@ print('probe-done')"`,
     );
     assert.match(result.output, /probe-done/, result.output);
     assert.match(result.output, /write=(?!0\b)\d+/, result.output);
-    assert.match(result.output, /\[sandbox\] refused bind \[::1\]:0: outside what this sandbox allows\. The command went on/, result.output);
+    assert.match(result.output, /\[sandbox\] refused bind \[::1\]:0: listening on a port is off in this sandbox\. The command went on/, result.output);
     assert.match(result.output, new RegExp(`\\[sandbox\\] refused write ${beside.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: outside what this sandbox allows`), result.output);
     assert.doesNotMatch(result.output, /_DENIED|"kind":/, `landstrip's raw report reached the agent: ${result.output}`);
     assert.equal(result.exitCode, 0, "the command itself succeeded");

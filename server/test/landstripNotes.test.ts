@@ -18,7 +18,7 @@ const WRITE = '{"kind":"filesystem","code":"FILESYSTEM_DENIED","state":"info","o
 describe("landstripNote", () => {
   // openlore: scenario=ALandstripRefusalIsToldInWords spec=sandbox-runner-bash
   test("a refusal becomes one line naming the operation and its target, and saying the command went on", () => {
-    assert.equal(landstripNote(BIND), "[sandbox] refused bind [::1]:0: outside what this sandbox allows. The command went on; judge it by its exit status and output.");
+    assert.equal(landstripNote(BIND), "[sandbox] refused bind [::1]:0: listening on a port is off in this sandbox. The command went on; judge it by its exit status and output.");
     assert.match(landstripNote(WRITE) ?? "", /^\[sandbox\] refused write \/tmp\/x\/out\.txt: outside what this sandbox allows\./);
   });
 
@@ -111,6 +111,16 @@ describe("landstripStderr", () => {
     sink.end();
     assert.equal(text(), `before\n${landstripNote(BIND)}\nafter\n`);
     assert.doesNotMatch(text(), /NETWORK_DENIED/);
+  });
+
+  test("the same refusal twice in one command is told once (pip's IPv6 probe), a different one still is", () => {
+    const lines: string[] = [];
+    const chunks: string[] = [];
+    const sink = landstripStderr((data) => chunks.push(data.toString()), (line) => lines.push(line));
+    sink.write(Buffer.from(`${BIND}\nok\n${BIND}\n${WRITE}\n`));
+    sink.end();
+    assert.equal(chunks.join(""), `${landstripNote(BIND)}\nok\n${landstripNote(WRITE)}\n`);
+    assert.equal(lines.filter((line) => line === BIND).length, 2, "every refusal still reaches the refusal log");
   });
 
   test("an unfinished last line is written at the end, as it came", () => {
