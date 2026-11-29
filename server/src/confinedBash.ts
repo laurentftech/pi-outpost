@@ -13,7 +13,9 @@
  */
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { moveAcross } from "./trash.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
@@ -174,6 +176,46 @@ export interface ConfinedBashOperations extends BashOperations {
 
 /** How many failed commands keep their offer of a diagnosis, the oldest forgotten first. */
 const MAX_OFFERED = 64;
+
+/** Where an automation path a command created past the hold is moved: under the agent directory, which no command reads. */
+export const HELD_QUARANTINE = "outpost-held-quarantine";
+
+/**
+ * The held automation paths, absent when a command started, that exist once it ended: each moved
+ * out of the project into `<agentDir>/outpost-held-quarantine/<time>-<name>` (kept, for the user to
+ * look at), or left in place, named, when there is no agent directory or the move fails.
+ */
+export async function quarantineAppeared(absent: readonly string[], agentDir: string | undefined): Promise<Array<{ path: string; movedTo?: string }>> {
+  const appeared: Array<{ path: string; movedTo?: string }> = [];
+  for (const held of absent) {
+    if (!existsSync(held)) continue;
+    if (agentDir === undefined) {
+      appeared.push({ path: held });
+      continue;
+    }
+    const folder = path.join(agentDir, HELD_QUARANTINE);
+    const target = path.join(folder, `${new Date().toISOString().replace(/[:.]/g, "-")}-${path.basename(held)}`);
+    try {
+      await mkdir(folder, { recursive: true });
+      await moveAcross(held, target);
+      appeared.push({ path: held, movedTo: target });
+    } catch {
+      appeared.push({ path: held });
+    }
+  }
+  return appeared;
+}
+
+/** What the agent reads after a command that created held automation past the hold. */
+export function appearedNote(appeared: ReadonlyArray<{ path: string; movedTo?: string }>): string {
+  return appeared
+    .map(({ path: held, movedTo }) =>
+      movedTo !== undefined
+        ? `[pi-outpost] ${held} appeared during this command and was moved out of the project (to ${movedTo}): it is something an editor or tool runs as the user, read-only to this shell. To create it, run the command with run_with_grant, asking write access to ${held}; the user is asked.`
+        : `[pi-outpost] ${held} appeared during this command, past the sandbox's hold on it, and could not be moved out: it is something an editor or tool runs as the user. Tell the user it is there.`,
+    )
+    .join("\n");
+}
 
 /** The shell tool's option that asks for a diagnosis. */
 export const DIAGNOSE_OPTION = "diagnose";
@@ -905,6 +947,12 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         if (msys !== undefined) onData(Buffer.from(`\n${msysNote(msys)}\n`));
         if (bunInstallRefused && diagnosable) onData(Buffer.from(`\n${bunInstallNote()}\n`));
         if (sqliteCannotOpen && !diagnose && directories.grantedRead.length > 0) onData(Buffer.from(`\n${sqliteReadOnlyNote()}\n`));
+        // The project's automation absent when the command started and there now, no grant naming it:
+        // created past the runner's hold — a rename onto a denied name gets through MXC on Windows
+        // (measured), and Bubblewrap holds no absent path at all. Moved out of the project before an
+        // editor or tool runs it, to a folder out of every command's reach, and the agent told.
+        const appeared = await quarantineAppeared(held.absent, options.agentDir);
+        if (appeared.length > 0) onData(Buffer.from(`\n${appearedNote(appeared)}\n`));
         // A failed command's named hosts, judged by the policy (`refusedHost`): the sandbox's refusal is
         // told whatever the program printed — curl and PowerShell say only that they could not connect.
         const policy = { privateNetwork: options.privateNetwork === true, hostLoopback: options.hostLoopback !== false };

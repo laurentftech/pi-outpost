@@ -22,3 +22,9 @@
 - [x] 4.1 Unit tests: the list, the key, grants, absent paths, the file-tool refusal and its reason.
 - [ ] 4.2 Real-runner tests for every scenario of the two spec deltas, under each runner CI has (landstrip, MXC Windows, Bubblewrap, Seatbelt); `scenario-coverage.md`.
 - [x] 4.3 `docs/sandboxing.md` (*Not write* row, grants), the configuration reference for `sandbox.automationWritable`; `npm run lint`, `tsc`, `openspec validate --strict`, `npm run check:scenarios`.
+
+## 5. A rename past the hold
+
+- [x] 5.1 Measure a rename onto a denied absent name under MXC on Windows (it lands) and onto held existing paths (refused); `design.md` addendum.
+- [x] 5.2 `server/src/confinedBash.ts`: `quarantineAppeared` after every command, `appearedNote`; `sandbox doctor` says refused at creation, and moved out after.
+- [x] 5.3 Tests: `heldAutomationQuarantine.test.ts`; `projectAutomationHeldRunners.test.ts` renames onto `.envrc` and `.vscode` under each runner (fails on MXC on Windows without 5.2).

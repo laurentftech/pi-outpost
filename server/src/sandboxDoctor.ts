@@ -604,7 +604,7 @@ export function renderSnapshot(snapshot: SandboxSnapshot, options: { json?: bool
     const name = (p: string) => path.basename(p);
     const { present, absent, absentHeld } = snapshot.held;
     lines.push(
-      `held read-only: ${present.map(name).join(", ") || "(none)"}${absent.length ? ` · not there yet, ${absentHeld ? "held too" : "NOT HELD by this runner (it cannot hold a path that does not exist)"}: ${absent.map(name).join(", ")}` : ""}`,
+      `held read-only: ${present.map(name).join(", ") || "(none)"}${absent.length ? ` · not there yet, ${absentHeld ? "refused at creation" : "NOT refused at creation by this runner"}, and moved out of the project after a command that creates one: ${absent.map(name).join(", ")}` : ""}`,
     );
   }
   lines.push(`decision log (last ${snapshot.decisions.length}):`);

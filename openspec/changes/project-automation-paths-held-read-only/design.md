@@ -92,3 +92,16 @@ the session's writes there, as for commits.
   entries Windows refuses past (#593).
 - [A held directory that a command deletes and recreates] → the parent is the writable root, so a
   rename of the held directory itself must be refused by the runner as well; checked per runner.
+
+## Addendum (2026-11-29): a rename gets past a denied absent path
+
+Measured on MXC on Windows (SDK 1.1.0, Windows 11 x64 build 26100): `Rename-Item x.txt .envrc`, and a
+folder renamed to `.vscode`, both land with their content, though the two names are denied — while CI's
+`windows-11-arm` runner, same SDK, refuses both: it depends on the host; a held path that exists (`.git`, a read-only
+`.gitmodules`) is neither replaced nor written into. NVIDIA OpenShell's MXC driver documents the
+same ("MXC does not check the target of a rename against `deniedPaths`"). So a runner that refuses
+an absent path at creation does not hold it. What holds it, on every runner, is a check when the
+command ends: an automation path absent at its start and present at its end, with no grant, is moved
+to `<agentDir>/outpost-held-quarantine/` (kept, out of every command's reach) and the agent told. An
+editor or tool runs these when the folder is opened, not the moment the file appears; the window is
+the rest of the command.
