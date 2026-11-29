@@ -591,7 +591,11 @@ function toolTrees(searchPath: string | undefined, flavour: path.PlatformPath): 
     .filter((entry) => entry && flavour.isAbsolute(entry))
     // npm's `node_modules/.bin` holds links into its packages: the `node_modules` above it, or a
     // tool installed there (the Docker image's pinned npm) cannot read its own package.json.
-    .map((entry) => (["bin", ".bin"].includes(flavour.basename(entry).toLowerCase()) ? flavour.dirname(entry) : entry))
+    .map((entry) => {
+      const name = flavour.basename(entry).toLowerCase();
+      const npmLinks = name === ".bin" && flavour.basename(flavour.dirname(entry)).toLowerCase() === "node_modules";
+      return name === "bin" || npmLinks ? flavour.dirname(entry) : entry;
+    })
     // A drive or filesystem root (a "/bin" entry's parent) would undo the whole allowlist.
     .filter((tree) => tree !== flavour.parse(tree).root);
 }

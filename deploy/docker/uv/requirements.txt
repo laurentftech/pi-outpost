@@ -1,5 +1,7 @@
 # uv for the agent's shell and the terminal: the static binary from its PyPI wheel, pinned by hash.
-# Update: the version and both hashes from https://pypi.org/pypi/uv/<version>/json (manylinux x86_64, aarch64).
+# Update: the version and the manylinux wheels' hashes from https://pypi.org/pypi/uv/<version>/json
+# (x86_64 manylinux_2_17; aarch64 manylinux_2_28 and manylinux_2_17, pip taking the one this glibc runs).
 uv==0.13.10 \
     --hash=sha256:7cc9c41b43d583e34c781fd3446405b06e9c5fa2db468ce2a534d353db6429e5 \
-    --hash=sha256:ee3bca6523ed93c3ae0d1a90c2733be307f5f7cc5287c746214e93a3bae0da13
+    --hash=sha256:ee3bca6523ed93c3ae0d1a90c2733be307f5f7cc5287c746214e93a3bae0da13 \
+    --hash=sha256:e89dd26ea831dde70639ba0a798fa04a4c7c0226fd2b241da86218bfa370e495

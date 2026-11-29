@@ -271,8 +271,9 @@ macOS applies to its own apps. Nothing has to be installed or loosened:
 
 A command reads the root, the system, the tools on its search path and the developer tools; writes the
 writable zone and its private temporary directory; and cannot read the agent directory, the
-configuration or anything beside the root (a configuration file inside the project answers `stat`, so a
-directory walk such as pytest's goes on, but its content stays refused). It cannot signal a process outside itself — the server
+configuration or anything beside the root (under Seatbelt, a configuration file inside the project answers
+`stat`, so a directory walk such as pytest's goes on, but its content stays refused; MXC refuses it whole).
+It cannot signal a process outside itself — the server
 included — and gets the minimal environment. `sandbox.allowedHosts` holds the network to the hosts it
 names, as on Windows ([below](#the-network-only-named-hosts)).
 

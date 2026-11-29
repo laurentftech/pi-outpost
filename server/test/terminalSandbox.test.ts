@@ -88,6 +88,8 @@ describe("terminalPolicy", () => {
     const policy = terminalPolicy({ ...linux, root, allowWrite: true, tmp, searchPath });
     assert.ok(policy.filesystem.allowRead.includes(p("opt", "npm", "node_modules")), "the npm a .bin link points into is readable");
     assert.ok(!policy.filesystem.allowRead.includes(p("opt", "npm")), "only node_modules, not the folder above it");
+    const other = terminalPolicy({ ...linux, root, allowWrite: true, tmp, searchPath: p("opt", "tool", ".bin") });
+    assert.ok(!other.filesystem.allowRead.includes(p("opt", "tool")), "a .bin outside node_modules is only itself");
   });
 });
 
