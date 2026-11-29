@@ -53,8 +53,9 @@ project lives on another drive than the profile (see [windows-sandboxing.md](win
 
 - An absent path given as **read-only** is accepted and holds nothing; given as **denied**, its direct
   creation is refused (2026-11-29).
-- **A rename onto a denied absent name succeeds:** `Rename-Item x.txt .envrc` and a folder renamed to
-  `.vscode` both landed, with their content. A held path that exists — `.git`, an existing read-only
+- **A rename onto a denied absent name can succeed:** `Rename-Item x.txt .envrc` and a folder renamed to
+  `.vscode` both landed, with their content, on Windows 11 x64 (build 26100); CI's `windows-11-arm`
+  runner, same SDK 1.1.0, refused both. A held path that exists — `.git`, an existing read-only
   `.gitmodules` — was neither replaced nor written into. OpenShell's MXC driver documents the same
   ("MXC does not check the target of a rename against `deniedPaths`").
 - OpenShell sends `fallback.allowDaclMutation: false` with `deniedPaths`, so a host without native

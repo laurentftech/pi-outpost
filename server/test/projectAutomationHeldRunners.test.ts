@@ -164,9 +164,9 @@ describe("the project's automation under a real runner", { skip: RUNNERS.length 
         const output = await run(runner, root, agentDir, [runner.renameOnto(path.join(root, ".envrc"), false), runner.renameOnto(path.join(root, ".vscode"), true)].join("\n"));
         assert.equal(existsSync(path.join(root, ".envrc")), false, `no .envrc: ${output}`);
         assert.equal(existsSync(path.join(root, ".vscode")), false, `no .vscode: ${output}`);
-        // MXC on Windows does not check a rename's target (measured): there the rename lands, and the
-        // move after the command is all that holds — this test must see it do so.
-        if (runner.name === "MXC on Windows") assert.match(output, /renamed/, `the rename got through, so the move out was exercised: ${output}`);
+        // Whether the rename lands depends on the host, not only the runner: under MXC on Windows (SDK
+        // 1.1.0) it landed on Windows 11 x64 build 26100 and was refused on CI's windows-11-arm. Either
+        // way nothing is left in the project (asserted above); where it landed, the move out did that.
         // Where a rename got through, what it made waits in the quarantine, out of the project, and the agent was told.
         if (/renamed/.test(output)) {
           assert.match(output, /appeared during this command and was moved out of the project/);
