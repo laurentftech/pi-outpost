@@ -122,20 +122,23 @@ chooses; there is no relay service or access to the Docker daemon.
 - The service runs as the unprivileged `node` user, with all Linux capabilities dropped,
   `no-new-privileges` and an init process. There is no Docker socket, host networking or privileged mode.
 - **The Docker profile has explicit exceptions.** The supplied seccomp profile keeps Docker's
-  default-deny baseline and allows landstrip's exact clone flags, two mount flag combinations and
+  default-deny baseline and allows landstrip's exact clone flags (new user, PID, mount and IPC
+  namespaces), two mount flag combinations and
   `pidfd_getfd` with flags 0 so its broker can inspect a tracee socket. Kernel ptrace checks still
   apply; no `CAP_SYS_PTRACE` is added.
   The AppArmor profile permits user namespaces and the two mounts while retaining Docker's protected
   proc/sys paths. Compose also unmasks system paths so the child can mount its private procfs.
-  These changes are required by landstrip 0.20.26; this is not Docker's unchanged default profile.
+  These changes are required by landstrip 0.22.6; this is not Docker's unchanged default profile.
   Policy sources, license and changes are recorded in `deploy/docker/profiles/NOTICE.md`.
-- **landstrip 0.20.26** confines both the agent's shell and the interactive terminal to `/workspace`
+- **landstrip 0.22.6** confines both the agent's shell and the interactive terminal to `/workspace`
   and private temporary storage. The agent directory and runtime configuration are denied. A real
   canary checks each surface at startup. Any non-verified verdict refuses this recipe's startup.
-  Its AppImage is extracted at build time, so running it needs neither FUSE nor an extra device.
-  The recipe takes landstrip 0.21 and later too (a static binary), but not yet under these profiles:
-  0.22.6 fails its self-check in the container (`clone sandbox namespaces: Operation not permitted`),
-  its new backend creating namespaces the seccomp profile does not allow. Keep 0.20.26.
+  It is a static binary, so running it needs neither FUSE nor an extra device.
+  The seccomp profile allows the exact namespace flags of landstrip 0.22, so an older landstrip
+  (0.20.x, which the recipe still knows how to unpack) fails its self-check under it and the app
+  refuses to start: change `LANDSTRIP_VERSION` only together with the profiles. Build it with a
+  pi-outpost released after 0.68.1, which reads landstrip 0.22's refusal format
+  ([details](sandboxing.md#linux-landstrip)).
 - landstrip adds a private PID namespace and procfs to filesystem confinement. Keep credentials
   separate anyway: the web token is read from a Compose secret file into protected config, and model
   credentials belong in the credential store. Do not add API keys to the service's environment.

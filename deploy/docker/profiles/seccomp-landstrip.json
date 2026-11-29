@@ -1230,11 +1230,11 @@
       "args": [
         {
           "index": 0,
-          "value": 805437457,
+          "value": 939655185,
           "op": "SCMP_CMP_EQ"
         }
       ],
-      "comment": "landstrip: CLONE_NEWUSER | CLONE_NEWPID | CLONE_NEWNS | SIGCHLD; x86_64/arm64 only"
+      "comment": "landstrip 0.22: CLONE_NEWUSER | CLONE_NEWPID | CLONE_NEWNS | CLONE_NEWIPC | SIGCHLD; x86_64/arm64 only"
     },
     {
       "names": [
