@@ -41,20 +41,59 @@ export function operationAccess(operation: string): GrantAccess | undefined {
   return undefined;
 }
 
+/** The fields of a landstrip refusal report pi-outpost reads. */
+export interface LandstripReport {
+  kind?: string;
+  code: string;
+  state: "info";
+  operation?: string;
+  target?: string;
+  path?: string;
+}
+
+/** A `key=value` line of landstrip's report stanzas (0.22 and later). */
+export const LANDSTRIP_STANZA_LINE = /^[a-z][a-z0-9_]*=/;
+
 /**
- * One of landstrip's stderr lines as a refusal, or undefined when it is not one. A refused file
+ * A refusal landstrip reports on stderr, in either of the forms it has printed, or undefined when the
+ * text is not one: one JSON line (`{"kind":"filesystem","code":"FILESYSTEM_DENIED","state":"info",…}`,
+ * up to 0.21), or a stanza of `key=value` lines (`kind=filesystem` / `code=FILESYSTEM_DENIED` /
+ * `state=info` / …, from 0.22 — measured on 0.22.6), the stanza's lines joined by newlines.
+ */
+export function landstripReport(text: string): LandstripReport | undefined {
+  let report: Record<string, unknown>;
+  if (text.startsWith("{")) {
+    if (!text.includes('"state":"info"')) return undefined;
+    try {
+      report = JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+  } else {
+    const lines = text.split(/\r?\n/).filter((line) => line !== "");
+    if (lines.length === 0 || !lines.every((line) => LANDSTRIP_STANZA_LINE.test(line))) return undefined;
+    report = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+  }
+  if (report === null || typeof report !== "object" || report.state !== "info" || typeof report.code !== "string" || !report.code.endsWith("_DENIED")) return undefined;
+  const text_ = (value: unknown) => (typeof value === "string" ? value : undefined);
+  return {
+    code: report.code,
+    state: "info",
+    ...(text_(report.kind) !== undefined ? { kind: text_(report.kind) } : {}),
+    ...(text_(report.operation) !== undefined ? { operation: text_(report.operation) } : {}),
+    ...(text_(report.target) !== undefined ? { target: text_(report.target) } : {}),
+    ...(text_(report.path) !== undefined ? { path: text_(report.path) } : {}),
+  };
+}
+
+/**
+ * One of landstrip's stderr reports as a refusal, or undefined when it is not one (`landstripReport`). A refused file
  * becomes its directory; a refused socket (a `bind`, a `connect` to an address) is information
  * only — the proxy names the hosts a rule can be about.
  */
 export function landstripRefusal(line: string, command: string, platform: NodeJS.Platform = process.platform): Refusal | undefined {
-  if (!line.startsWith("{") || !line.includes('"state":"info"')) return undefined;
-  let report: { kind?: unknown; code?: unknown; state?: unknown; operation?: unknown; target?: unknown; path?: unknown };
-  try {
-    report = JSON.parse(line);
-  } catch {
-    return undefined;
-  }
-  if (report.state !== "info" || typeof report.code !== "string" || !report.code.endsWith("_DENIED")) return undefined;
+  const report = landstripReport(line);
+  if (report === undefined) return undefined;
   const operation = typeof report.operation === "string" ? report.operation : "an operation";
   const on = typeof report.path === "string" ? report.path : typeof report.target === "string" ? report.target : undefined;
   const text = commandText(command);

@@ -23,7 +23,7 @@ import { EMPTY_GRANT, forbiddenHost, isApproved, isEmptyGrant, mergeGrants, type
 import { RUN_WITH_GRANT_TOOL } from "./sandboxGrantTool.ts";
 import { linuxMxcExecutor, mxcMissingReason, mxcRunsInProcess } from "./mxcExecutor.ts";
 import { isSecurityEnvironmentRefusal, mxcSdk, runThroughSdk, SdkDocumentRefused, sdkRequest, type MxcSdk, type MxcWireRequest, type SdkMetadata } from "./mxcSdk.ts";
-import { hostRefusal, landstripRefusal, mxcReportFile, mxcReportRefusals, refusalCollector, refusalKey, seatbeltReportRefusals, type Refusal } from "./sandboxRefusals.ts";
+import { hostRefusal, LANDSTRIP_STANZA_LINE, landstripReport, landstripRefusal, mxcReportFile, mxcReportRefusals, refusalCollector, refusalKey, seatbeltReportRefusals, type Refusal } from "./sandboxRefusals.ts";
 import { refusedHost, type RefusedHost } from "./sandboxNetworkVerdict.ts";
 import {
   checkRunner,
@@ -240,42 +240,71 @@ export function refusalNote(hosts: string[]): string {
  * MXC reports nothing of the kind: the program's own error is all there is.
  */
 export function landstripNote(line: string): string | undefined {
-  if (!line.startsWith("{") || !line.includes('"state":"info"')) return undefined;
-  let report: { kind?: unknown; code?: unknown; state?: unknown; operation?: unknown; target?: unknown; path?: unknown };
-  try {
-    report = JSON.parse(line);
-  } catch {
-    return undefined;
-  }
-  if (report.state !== "info" || typeof report.code !== "string" || !report.code.endsWith("_DENIED")) return undefined;
-  const what = typeof report.operation === "string" ? report.operation : "an operation";
-  const on = typeof report.target === "string" ? report.target : typeof report.path === "string" ? report.path : undefined;
+  const report = landstripReport(line);
+  if (report === undefined) return undefined;
+  const what = report.operation ?? "an operation";
+  const on = report.target ?? report.path;
   return `[sandbox] refused ${what}${on ? ` ${on}` : ""}: outside what this sandbox allows. The command went on; judge it by its exit status and output.`;
 }
 
 /**
  * landstrip's stderr, line by line: its refusals rewritten by `landstripNote`, the rest unchanged.
  * A line is held only until its end arrives, and what is left is written at `end`.
+ *
+ * From 0.22 a refusal is a stanza — `key=value` lines from a `kind=` one to a blank line — not one
+ * JSON line: its lines are held together, and the stanza becomes one note (its blank line with it).
+ * A run of `key=value` lines that is no refusal (a program's own output) is written as it came.
  */
 export function landstripStderr(onData: (data: Buffer) => void, onLine?: (line: string) => void): { write: (data: Buffer) => void; end: () => void } {
   let pending = "";
+  let stanza: string[] = [];
   const emit = (raw: string, newline: boolean) => {
     const line = raw.replace(/\r$/, "");
     onLine?.(line);
     onData(Buffer.from(`${landstripNote(line) ?? raw}${newline ? "\n" : ""}`));
+  };
+  /** The held stanza, as one note when it is a refusal; `blank`: the line that ended it was its blank line. */
+  const flush = (blank: boolean): boolean => {
+    if (stanza.length === 0) return false;
+    const text = stanza.join("\n");
+    const held = stanza;
+    stanza = [];
+    if (landstripReport(text) !== undefined) {
+      onLine?.(text);
+      onData(Buffer.from(`${landstripNote(text)}\n`));
+      return blank;
+    }
+    for (const line of held) emit(line, true);
+    return false;
+  };
+  const take = (raw: string, newline: boolean) => {
+    const line = raw.replace(/\r$/, "");
+    if (stanza.length > 0) {
+      if (line !== "" && LANDSTRIP_STANZA_LINE.test(line)) {
+        stanza.push(line);
+        return;
+      }
+      if (flush(line === "")) return;
+    }
+    if (line.startsWith("kind=")) {
+      stanza.push(line);
+      return;
+    }
+    emit(raw, newline);
   };
   return {
     write: (data) => {
       pending += data.toString("utf8");
       let at;
       while ((at = pending.indexOf("\n")) >= 0) {
-        emit(pending.slice(0, at), true);
+        take(pending.slice(0, at), true);
         pending = pending.slice(at + 1);
       }
     },
     end: () => {
-      if (pending) emit(pending, false);
+      if (pending) take(pending, false);
       pending = "";
+      flush(false);
     },
   };
 }
