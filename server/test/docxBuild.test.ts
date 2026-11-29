@@ -351,13 +351,13 @@ describe("createDocument and a picture's alternative text", () => {
     const created = await createDocument(template(), "![](chart.png)\n", { pictures: source() });
     const docPr = /<wp:docPr\b[^>]*>/.exec(text(unzip(created.bytes), "word/document.xml"))?.[0] ?? "";
     assert.notEqual(docPr, "", "the picture is still drawn");
-    assert.match(docPr, /descr=""/, "an empty description is what no description looks like here");
+    assert.doesNotMatch(docPr, /descr="[^"]/, "no description is invented: the attribute empty or left out, as docx writes it");
   });
 
   test("whitespace is not alternative text", async () => {
     const created = await createDocument(template(), "![   ](chart.png)\n", { pictures: source() });
     const docPr = /<wp:docPr\b[^>]*>/.exec(text(unzip(created.bytes), "word/document.xml"))?.[0] ?? "";
-    assert.match(docPr, /descr=""/, "spaces are not a description of anything");
+    assert.doesNotMatch(docPr, /descr="[^"]/, "spaces are not a description of anything");
   });
 });
 
