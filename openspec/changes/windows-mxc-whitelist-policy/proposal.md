@@ -49,8 +49,9 @@ the strict mode:
   down are removed.
 
 The cost, stated in the documentation: on every drive holding something the shell opens, the agent can list
-file **names** (not read contents), because MXC's enumeration is recursive. microsoft/mxc#1461 asks for a
-non-recursive grant; when it ships, the drive roots stop being enumerated.
+file **names** (not read contents), because MXC's enumeration is recursive. A drive's root is enumerated because a volume root cannot be
+opened for its attributes (microsoft/mxc#1461); a listing of one folder alone (microsoft/mxc#1866)
+would end the rest.
 
 ## Capabilities
 

@@ -242,7 +242,7 @@ describe("toolchains under MXC's real executor", { skip }, () => {
     const cargo = path.join(homedir(), ".cargo");
     const { output } = await ps(`try { Get-Content -LiteralPath "${path.join(cargo, "credentials.toml")}" -ErrorAction Stop | Out-Null; "READ" } catch { "NOT READ" }`);
     // ~\.cargo\bin is on PATH and readable; its home, with credentials.toml, is not. Its names may
-    // be listed under the enumerated drive (microsoft/mxc#1461): the content is what must stay out.
+    // be listed under the enumerated drive (MXC lists a folder's whole subtree): the content is what must stay out.
     assert.match(output, /^NOT READ$/m, output);
   });
 
