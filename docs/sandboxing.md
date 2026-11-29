@@ -162,10 +162,10 @@ was an AppImage, extracted where FUSE is unavailable (`--appimage-extract`, then
 `key=value` lines, no longer as one JSON line: pi-outpost reads both and tells the agent the refusal in
 one line from the first release after 0.68.1; an older pi-outpost shows the agent the raw stanza and
 records nothing in the refusal log — pair it with landstrip 0.20.26. The full-app recipe pins landstrip
-0.20.26 (an extracted AppImage) and keeps `/opt/landstrip/bin/landstrip` as its runner path.
+0.22.6 and keeps `/opt/landstrip/bin/landstrip` as its runner path.
 
-It needs Landlock and a seccomp profile that lets its calls through. landstrip 0.20.26 also creates
-user, PID and mount namespaces, with a private procfs: Docker's unchanged default profile refuses it.
+It needs Landlock and a seccomp profile that lets its calls through. landstrip also creates user, PID
+and mount namespaces (0.22 adds an IPC namespace), with a private procfs: Docker's unchanged default profile refuses it.
 The [full-app recipe](docker.md) supplies dedicated seccomp and AppArmor profiles and documents the
 system-path exception. Verify the actual runner on the host; do not disable confinement to make it start.
 
@@ -194,7 +194,7 @@ questions. On Windows, landstrip refuses the key: use MXC.
 - run the server as an ordinary user, not root (`--security-opt no-new-privileges` is compatible);
 - mount only the projects and the agent directory — never the Docker socket, never `--privileged`;
 - keep provider keys in the credential store (`pi-outpost login`, or Settings), not in the server's
-  environment. landstrip 0.20.26 hides the server's processes in a separate PID namespace; a runner
+  environment. landstrip (0.20.26 and later) hides the server's processes in a separate PID namespace; a runner
   using filesystem confinement alone can leave same-account `/proc/<pid>/environ` readable.
 
 ## Linux, as an option: MXC
