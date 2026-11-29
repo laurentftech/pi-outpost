@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { landstripNote, landstripStderr } from "../src/confinedBash.ts";
-import { networkSummary, toolchainsFor } from "../src/sandbox.ts";
+import { networkSummary, posixCacheFor, toolchainsFor } from "../src/sandbox.ts";
+import { posixSandboxCache } from "../src/terminalSandbox.ts";
 import { bunInstallNote } from "../src/confinedBash.ts";
 
 // As landstrip 0.20.26 prints them (abridged to the fields read).
@@ -214,14 +215,35 @@ describe("networkSummary", () => {
 describe("toolchainsFor", () => {
   const base = { root: "C:/w", allowWrite: true, allowBash: true, readExceptions: [] } as never as Parameters<typeof toolchainsFor>[0];
 
-  test("only MXC's process container on Windows gets the sandbox cache; Linux, macOS, WSLC and other runners are unchanged", () => {
+  test("on Windows only MXC's process container gets the sandbox cache; WSLC and other runners are unchanged", () => {
     const windows = toolchainsFor({ ...base, bashRunner: "mxc", cacheDir: "D:/cache" } as never, {}, "win32");
     assert.equal(windows?.toolchains.cacheDir, "D:/cache");
-    assert.equal(toolchainsFor({ ...base, bashRunner: "mxc" } as never, {}, "linux"), undefined);
-    assert.equal(toolchainsFor({ ...base, bashRunner: "mxc" } as never, {}, "darwin"), undefined);
     assert.equal(toolchainsFor({ ...base, bashRunner: "mxc", bashImage: "buildpack-deps:bookworm-scm" } as never, {}, "win32"), undefined);
     assert.equal(toolchainsFor({ ...base, bashRunner: "C:/tools/landstrip.exe" } as never, {}, "win32"), undefined);
     assert.ok(toolchainsFor({ ...base, bashRunner: "mxc" } as never, {}, "win32")?.toolchains.cacheDir.endsWith("pi-outpost\\sandbox-cache"));
+  });
+
+  test("on macOS and Linux every runner gets the sandbox cache: Go, cargo, npm, uv and pip keep their downloads there, never in the project", () => {
+    const linux = toolchainsFor({ ...base, root: "/w", bashRunner: "/opt/landstrip/bin/landstrip", cacheDir: "/c" } as never, {}, "linux")!;
+    assert.equal(linux.toolchains.cacheDir, "/c");
+    assert.deepEqual(linux.toolchains.env, {
+      GOPATH: "/c/go", GOMODCACHE: "/c/go/pkg/mod", GOCACHE: "/c/go/build", CARGO_HOME: "/c/cargo",
+      npm_config_cache: "/c/npm", UV_CACHE_DIR: "/c/uv", PIP_CACHE_DIR: "/c/pip", CLANG_MODULE_CACHE_PATH: "/c/clang-module-cache",
+    });
+    for (const runner of ["/usr/bin/sandbox-exec", "mxc"]) {
+      assert.ok(toolchainsFor({ ...base, root: "/w", bashRunner: runner } as never, {}, "darwin")?.toolchains.cacheDir.endsWith("Library/Caches/pi-outpost/sandbox-cache"), runner);
+    }
+    assert.equal(toolchainsFor({ ...base, root: "/w", bashRunner: "mxc", bashImage: "img" } as never, {}, "linux"), undefined, "a WSLC container's mounts are its own");
+    assert.equal(toolchainsFor({ ...base, root: "/w", allowBash: true } as never, {}, "linux"), undefined, "no runner, no confined shell");
+  });
+
+  test("the default cache is left out when it would hold the root, or sit in it; Linux takes an absolute XDG_CACHE_HOME", { skip: process.platform === "win32" ? "POSIX paths, compared as the server compares them there" : false }, () => {
+    const cache = posixSandboxCache(process.env, "darwin");
+    assert.equal(posixCacheFor({ root: `${cache}/project` } as never, {}, "darwin"), undefined, "a project inside the cache folder");
+    assert.equal(posixCacheFor({ root: "/w" } as never, { agentDir: path.posix.dirname(cache) }, "darwin"), undefined, "the cache inside the agent directory");
+    assert.equal(posixCacheFor({ root: "/w" } as never, {}, "darwin"), cache);
+    assert.equal(posixSandboxCache({ XDG_CACHE_HOME: "/data/cache" }, "linux", "/home/node"), "/data/cache/pi-outpost/sandbox-cache");
+    assert.equal(posixSandboxCache({ XDG_CACHE_HOME: "rel" }, "linux", "/home/node"), "/home/node/.cache/pi-outpost/sandbox-cache");
   });
 });
 

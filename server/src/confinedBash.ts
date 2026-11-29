@@ -601,6 +601,9 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
     // bun's install, refused a rename in the container (see bunInstallNote): watched for, a window
     // kept across chunks so a message split between two is still seen.
     let bunInstallRefused = false;
+    // SwiftPM's own sandbox (see swiftSandboxNote), refused inside this one: watched for the same way.
+    let swiftSandboxRefused = false;
+    let swiftTail = "";
     // Whether the output reports an access denied: the only sign a refusal here leaves.
     let accessDenied = false;
     let deniedTail = "";
@@ -621,6 +624,11 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
             const text = sqliteTail + data.toString();
             if (text.includes(SQLITE_CANNOT_OPEN)) sqliteCannotOpen = true;
             sqliteTail = text.slice(-SQLITE_CANNOT_OPEN.length);
+          }
+          if (!swiftSandboxRefused) {
+            const text = swiftTail + data.toString();
+            if (text.includes(NESTED_SANDBOX_REFUSED)) swiftSandboxRefused = true;
+            swiftTail = text.slice(-NESTED_SANDBOX_REFUSED.length);
           }
           if (!bunInstallRefused) {
             const text = tail + data.toString();
@@ -671,8 +679,9 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
       : { present: [], absent: [] };
     const readOnlyInside = held.present;
     const absentReadOnlyInside = holdsAbsentPaths(options.runner, platform) ? held.absent : [];
-    // The sandbox cache and the toolchain homes: part of the sandbox, a diagnosis' too.
-    const toolchains = kind === "mxc" && windows && !wslc && !isPosixMxc(options.runner) ? options.toolchains : undefined;
+    // The sandbox cache and the toolchain homes: part of the sandbox, a diagnosis' too. Under MXC's process
+    // container on Windows, and every runner on macOS and Linux (`posixToolchains`); never in WSLC.
+    const toolchains = !wslc && (windows ? kind === "mxc" && !isPosixMxc(options.runner) : true) ? options.toolchains : undefined;
     if (toolchains) {
       await mkdir(toolchains.cacheDir, { recursive: true });
       directories.grantedWrite.push(toolchains.cacheDir);
@@ -710,7 +719,8 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
     // profile's Temp is denied by name as a child of the way down, and a denied parent fails that
     // resolution with UnauthorizedAccess before the command runs at all. Elsewhere, the system
     // temporary directory, whose parent is then not denied either.
-    const scratchParent = toolchains?.cacheDir ?? (windows ? ((await firstExisting(directories.grantedWrite)) ?? tmpdir()) : tmpdir());
+    // (On macOS and Linux the sandbox cache is no parent of it: the system temp, as before.)
+    const scratchParent = windows ? (toolchains?.cacheDir ?? (await firstExisting(directories.grantedWrite)) ?? tmpdir()) : tmpdir();
     const tmp = await mkdtemp(path.join(scratchParent, "pi-outpost-bash-"));
     // Where MXC writes a diagnosis' report: a directory of the server's, given to no sandbox. Never
     // the path announced on stderr — the command writes there too, and could name any file.
@@ -990,6 +1000,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         const msys = diagnosable && (exitCode === STATUS_DLL_INIT_FAILED || exitCode === STATUS_DLL_INIT_FAILED_UNSIGNED) ? msysProgramNamed(command, process.env.PATH) : undefined;
         if (msys !== undefined) onData(Buffer.from(`\n${msysNote(msys)}\n`));
         if (bunInstallRefused && diagnosable) onData(Buffer.from(`\n${bunInstallNote()}\n`));
+        if (swiftSandboxRefused && !diagnose) onData(Buffer.from(`\n${swiftSandboxNote()}\n`));
         if (sqliteCannotOpen && !diagnose && directories.grantedRead.length > 0) onData(Buffer.from(`\n${sqliteReadOnlyNote()}\n`));
         // The project's automation absent when the command started and there now, no grant naming it:
         // created past the runner's hold — a rename onto a denied name gets through MXC on Windows
@@ -1190,6 +1201,8 @@ function isInside(candidate: string, root: string): boolean {
 
 /** How bun says its install could not use its temporary directory (`PackageManagerDirectories.rs`). */
 const BUN_TEMPORARY_DIRECTORY_REFUSED = "accessing temporary directory. set $BUN_TMPDIR or $BUN_INSTALL";
+/** What `sandbox-exec` prints when a program, inside Seatbelt already, asks for a sandbox of its own. */
+const NESTED_SANDBOX_REFUSED = "sandbox_apply: Operation not permitted";
 
 /**
  * True when a command's output reports an access denied — how a refusal of MXC's shows on Windows,
@@ -1236,6 +1249,18 @@ export function bunInstallNote(): string {
     "[pi-outpost] bun cannot install packages in this sandbox: the container refuses the file rename bun uses " +
     "(relative to a folder it holds open), whatever folders bun is given. bun run, bun test and bun <file> work. " +
     "Ask the user to run the install outside the sandbox; do not retry it here."
+  );
+}
+
+/**
+ * What ends a command whose program tried to start a Seatbelt sandbox of its own: SwiftPM evaluates
+ * `Package.swift` (and runs plugins) under `sandbox-exec`, which macOS refuses inside a sandbox.
+ * No setting turns it off, only SwiftPM's flag — and this sandbox still confines what it runs.
+ */
+export function swiftSandboxNote(): string {
+  return (
+    "[pi-outpost] A program tried to start a sandbox of its own (sandbox-exec), which macOS refuses inside this one. " +
+    "For SwiftPM, pass --disable-sandbox to swift build, swift run, swift test and swift package: this sandbox still confines them."
   );
 }
 

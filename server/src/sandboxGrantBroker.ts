@@ -133,8 +133,11 @@ export class SandboxGrantBroker {
     });
   }
 
-  /** A client's answer. The first one for a request decides; any later one, or an unknown id, is ignored. */
-  answer(id: string, decision: SandboxGrantDecision): boolean {
+  /**
+   * A client's answer. The first one for a request decides; any later one, or an unknown id, is ignored.
+   * `unattended`: the client answers for nobody (`pi-outpost -p`): its refusal is no one's, and is told so.
+   */
+  answer(id: string, decision: SandboxGrantDecision, options: { unattended?: boolean } = {}): boolean {
     const entry = this.pending.get(id);
     if (!entry) return false;
     const always = decision === "always-allow" || decision === "always-refuse";
@@ -143,7 +146,7 @@ export class SandboxGrantBroker {
     // The answer decides now, so a second client's answer finds nothing; the rule follows, and the
     // store reads behind its own writes, so the next command already sees it.
     entry.settle(
-      decision === "once" ? "approved-once" : decision === "session" ? "approved-session" : decision === "always-allow" ? "approved-always" : decision === "always-refuse" ? "refused-always" : "refused",
+      decision === "once" ? "approved-once" : decision === "session" ? "approved-session" : decision === "always-allow" ? "approved-always" : decision === "always-refuse" ? "refused-always" : options.unattended ? "unattended" : "refused",
     );
     if (always) {
       this.options.makeRule!(entry.grant, decision === "always-allow" ? "allow" : "refuse").catch((error: unknown) =>

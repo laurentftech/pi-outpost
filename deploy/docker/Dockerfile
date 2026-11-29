@@ -13,7 +13,7 @@ WORKDIR /workspace
 RUN --mount=type=secret,id=proxy_ca \
     --mount=type=bind,source=.,target=/recipe \
     apt-get update \
- && apt-get install -y --no-install-recommends bash ca-certificates curl git python3 python3-pip python3-venv make g++ \
+ && apt-get install -y --no-install-recommends bash ca-certificates curl git python3 python3-dev python3-pip python3-venv make g++ \
  && if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca PIP_CERT=/run/secrets/proxy_ca; fi \
  && cp -r /recipe/npm /opt/npm \
  && npm ci --prefix /opt/npm --no-audit --no-fund \
