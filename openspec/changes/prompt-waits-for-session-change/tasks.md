@@ -10,7 +10,7 @@
 - [x] 2.1 `server/test/promptDuringSessionChange.test.mjs`: a prompt sent on `session_replaced`, eight switches, never refused, each run after its switch (fails without 1.2).
 - [x] 2.4 `promptDuringSessionChange.test.mjs`: `ConcurrentEdits` — a second edit while the first rewinds is refused, the first goes through.
 - [x] 2.2 `server/test/agentResourcesWire.test.mjs`: a prompt during a resource update is held, not refused, not started before the update ends.
-- [x] 2.3 `e2e/document-tool-resume.spec.ts` under WebKit, 20 runs: no failure (1 in 10 before).
+- [x] 2.3 `e2e/document-tool-resume.spec.ts` under WebKit, 20 runs: no failure (1 in 10 before). On CI it then got past the reload and ran out of the default 30 s at the last steps: its budget is 120 s, as the other long e2e have.
 
 ## 3. The edited prompt's bubble
 

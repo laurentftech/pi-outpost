@@ -17,6 +17,10 @@ const fixture = fileURLToPath(
   new URL("../server/test/fixtures/pptx-order.pptx", import.meta.url),
 );
 
+// About twenty agent turns and four page reloads, its own server started: more than the suite's
+// default 30 s under WebKit on CI once no turn is lost (it ran out at 31 s, after the last reload).
+test.describe.configure({ timeout: 120_000 });
+
 test("Reuse the tool after four exchanges and a session reload extracts the presentation again", async ({
   page,
 }) => {
