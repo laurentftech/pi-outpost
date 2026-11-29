@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import type { SandboxGrantDecision, SandboxGrantRequest } from "@pi-outpost/shared";
+import { projectAutomationIn, type SandboxGrantDecision, type SandboxGrantRequest } from "@pi-outpost/shared";
 
 interface SandboxGrantDialogProps {
   request: SandboxGrantRequest;
@@ -39,6 +39,8 @@ export function SandboxGrantDialog({ request, onRespond }: SandboxGrantDialogPro
 
   const { hosts, directories } = request.grant;
   const connection = request.kind === "connection";
+  // The project automation a write grant reaches (`.vscode`, `.claude`, …), named in the warning.
+  const automation = directories.map((directory) => (directory.access === "write" ? projectAutomationIn(directory.path) : undefined)).find(Boolean);
   return (
     <section
       role="region"
@@ -78,6 +80,13 @@ export function SandboxGrantDialog({ request, onRespond }: SandboxGrantDialogPro
           <p data-testid="sandbox-grant-git" className="mb-3 rounded-md bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
             This is the repository's <code className="font-mono">.git</code>: a command allowed to write it can change what git runs — its
             hooks and configuration — for you too, later, outside the sandbox. A commit needs it; for this session is enough.
+          </p>
+        )}
+
+        {automation && (
+          <p data-testid="sandbox-grant-automation" className="mb-3 rounded-md bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+            <code className="font-mono">{automation}</code> is what an editor or tool runs: a command allowed to write it can change what an
+            editor or tool runs — tasks, hooks, settings — for you too, later, outside the sandbox. Allow it when you asked for this setup.
           </p>
         )}
 

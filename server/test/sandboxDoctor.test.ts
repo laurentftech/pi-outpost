@@ -135,6 +135,18 @@ describe("collectSandboxSnapshot", () => {
     assert.match(snapshot.policy.unavailableReason ?? "", /not introspectable/);
   });
 
+  // openlore: scenario=AnAbsentAutomationPathIsHeldWhereTheRunnerCan spec=sandbox-runner-bash
+  test("the held paths: the doctor names a runner that cannot hold an absent automation path, and one that can", async () => {
+    const root = await tmp();
+    await mkdir(path.join(root, ".vscode"), { recursive: true });
+    const posixMxc: SandboxConfig = { root, allowWrite: true, allowBash: true, bashRunner: "/opt/mxc/lxc-exec", readExceptions: [] };
+    const linux = await collectSandboxSnapshot({ version: "0.0.0-test", cwd: root, sandbox: posixMxc, serverEnv: { PATH: "/usr/bin" }, platform: "linux" });
+    assert.ok(linux.held?.present.some((p) => p.endsWith(".vscode")));
+    assert.match(renderSnapshot(linux), /held read-only: \.vscode · not there yet, NOT HELD by this runner .*\.envrc/);
+    const landstrip = await collectSandboxSnapshot({ version: "0.0.0-test", cwd: root, sandbox: { ...posixMxc, bashRunner: "landstrip" }, serverEnv: { PATH: "/usr/bin" }, platform: "linux" });
+    assert.match(renderSnapshot(landstrip), /not there yet, held too: .*\.envrc/);
+  });
+
   test("the MXC-on-Windows branch: identity carries the enumeration level, the policy is summarized by class, secrets stay out", async () => {
     const serverEnv = { PATH: "C:\\Program Files\\nodejs;C:\\Windows", USERPROFILE: "C:\\Users\\me", UV_INDEX_PASSWORD: "secret-value" };
     const snapshot = await collectSandboxSnapshot({

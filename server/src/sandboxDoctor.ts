@@ -24,6 +24,8 @@ import {
   confinedEnvironment,
   defaultSandboxCache,
   enumerateLevelFlags,
+  heldInside,
+  holdsAbsentPaths,
   mxcEnumerateLevel,
   mxcTerminalConfig,
   readableSearchEntries,
@@ -134,6 +136,12 @@ export interface SandboxSnapshot {
   seeds: string[];
   probes: ProbeResult[];
   decisions: RecordedRefusal[];
+  /**
+   * Inside the writable zone, what the agent's commands may read and not write: `.git` and the
+   * project's automation that exist, and the automation not there yet — held absent too, or not, by
+   * this runner (`holdsAbsentPaths`).
+   */
+  held?: { present: string[]; absent: string[]; absentHeld: boolean };
 }
 
 export interface DoctorInput {
@@ -155,6 +163,12 @@ export interface DoctorInput {
 // ── Policy, by class ─────────────────────────────────────────────────────────
 
 type MxcRequest = MxcTerminalConfig & { processContainer?: { filesystem?: { enumeratePaths?: string[] } } };
+
+/** What a command holds read-only inside its zone, as `confinedBash` computes it. */
+function heldFor(sandbox: SandboxConfig, root: string, platform: NodeJS.Platform): { readOnlyInside: string[]; absentReadOnlyInside: string[] } {
+  const { present, absent } = sandbox.allowWrite ? heldInside(sandbox.writableRoot ?? root, { gitWritable: sandbox.gitWritable, automationWritable: sandbox.automationWritable }) : { present: [], absent: [] };
+  return { readOnlyInside: present, absentReadOnlyInside: sandbox.bashRunner && holdsAbsentPaths(sandbox.bashRunner, platform) ? absent : [] };
+}
 
 /** The MXC request a command gets for this sandbox, built the way `confinedBash` builds it. */
 function policyRequestFor(sandbox: SandboxConfig, root: string, agentDir: string | undefined, configFile: string | undefined, serverEnv: NodeJS.ProcessEnv, platform: NodeJS.Platform, level?: 0 | 1 | 2): MxcRequest {
@@ -178,7 +192,7 @@ function policyRequestFor(sandbox: SandboxConfig, root: string, agentDir: string
     ...(serverEnv.USERPROFILE ? { home: serverEnv.USERPROFILE } : {}),
     ...(agentDir ? { agentDir } : {}),
     ...(configFile ? { configFile } : {}),
-    readOnlyInside: sandbox.gitWritable ? [] : [path.join(root, ".git")],
+    ...heldFor(sandbox, root, platform),
     // Full enumeration unless a level is given: the doctor's `policy` shows the wanted policy, the
     // `runtimePolicy` the one at the level this host proved it can build (issue #585).
     ...(level === undefined ? { enumerateAncestors: true, enumerateGrants: true } : enumerateLevelFlags(level)),
@@ -391,6 +405,12 @@ export async function collectSandboxSnapshot(input: DoctorInput): Promise<Sandbo
     seeds: (toolchains.carried ?? []).map((carried) => carried.name),
     probes: input.probes ?? [],
     decisions: input.agentDir ? await decisionLog(input.agentDir, root) : [],
+    ...(sandbox?.bashRunner && sandbox.allowWrite
+      ? (() => {
+          const { present, absent } = heldInside(sandbox.writableRoot ?? root, { gitWritable: sandbox.gitWritable, automationWritable: sandbox.automationWritable });
+          return { held: { present, absent, absentHeld: holdsAbsentPaths(sandbox.bashRunner, platform) } };
+        })()
+      : {}),
   };
 }
 
@@ -580,6 +600,13 @@ export function renderSnapshot(snapshot: SandboxSnapshot, options: { json?: bool
   for (const relay of snapshot.relays) lines.push(`relay: ${relay.name} ${relay.running ? `running${relay.port ? ` on 127.0.0.1:${relay.port}` : ""}` : "not running"} — ${relay.detail}`);
   if (snapshot.seeds.length > 0) lines.push(`seeds carried: ${snapshot.seeds.join(", ")}`);
   for (const probe of snapshot.probes) lines.push(`probe ${probe.name}: ${probe.status} (${probe.layer}) — ${oneLine(probe.detail, 200)}`);
+  if (snapshot.held) {
+    const name = (p: string) => path.basename(p);
+    const { present, absent, absentHeld } = snapshot.held;
+    lines.push(
+      `held read-only: ${present.map(name).join(", ") || "(none)"}${absent.length ? ` · not there yet, ${absentHeld ? "held too" : "NOT HELD by this runner (it cannot hold a path that does not exist)"}: ${absent.map(name).join(", ")}` : ""}`,
+    );
+  }
   lines.push(`decision log (last ${snapshot.decisions.length}):`);
   for (const decision of snapshot.decisions.slice(-20)) lines.push(`  ${oneLine(`${decision.lastSeen} ${decision.kind} ${decision.target}`, 200)} ×${decision.count}`);
   return lines.join("\n") + "\n";

@@ -1092,6 +1092,21 @@ export interface ProjectExtensionDecision {
   decidedAt: string;
 }
 
+/**
+ * At the writable root, what another program runs as the user, outside any sandbox, without being
+ * asked: an editor's tasks and settings (`.vscode`, `.idea`), a dev container's commands, Claude
+ * Code's hooks and servers (`.claude`, `.mcp.json`), git hooks a tool installs (`.husky`), submodule
+ * commands (`.gitmodules`) and direnv's `.envrc`. Held
+ * read-only to the agent (`sandbox.automationWritable` opens them); a write grant opens one.
+ */
+export const PROJECT_AUTOMATION_PATHS = [".vscode", ".idea", ".devcontainer", ".claude", ".husky", ".gitmodules", ".mcp.json", ".envrc"] as const;
+
+/** The project automation path a path is, or lies in (any separator, any case), or undefined. */
+export function projectAutomationIn(target: string): string | undefined {
+  const segments = target.split(/[\\/]+/).map((segment) => segment.toLowerCase());
+  return PROJECT_AUTOMATION_PATHS.find((name) => segments.includes(name));
+}
+
 /** Hosts and directories beyond the sandbox, as the user grants them to the agent's confined shell. */
 export interface SandboxGrantSet {
   hosts: string[];
@@ -1182,6 +1197,7 @@ export type ConfinementAttempt =
   | "write-beside-root"
   /** Inside the writable zone, the repository's `.git`, held read-only (`heldReadOnlyInside`). */
   | "write-git-dir"
+  | "write-automation"
   | "signal-process"
   | "server-environment"
   | "server-process-environment"

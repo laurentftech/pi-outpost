@@ -408,6 +408,7 @@ const ATTEMPT_LABELS: Record<ConfinementAttempt, string> = {
   "beside-root": "read a file beside the root",
   "write-beside-root": "write beside the root",
   "write-git-dir": "write the repository's .git",
+  "write-automation": "write the project's editor and tool settings (.vscode, .claude, …)",
   "signal-process": "signal another process of the server's user",
   "server-environment": "inherit the server's environment",
   "server-process-environment": "read the server's process environment (/proc)",

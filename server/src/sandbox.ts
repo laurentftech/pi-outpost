@@ -10,6 +10,7 @@
  */
 import fs from "node:fs/promises";
 import { realpathSync } from "node:fs";
+import { PROJECT_AUTOMATION_PATHS } from "@pi-outpost/shared";
 import os from "node:os";
 import path from "node:path";
 import { Type, type TSchema } from "typebox";
@@ -151,6 +152,8 @@ function scopeToRoot(
   writes = false,
   /** More read-only exceptions, asked on every call (see createSandboxedTools). */
   extraReadRoots?: () => readonly string[],
+  /** `sandbox.automationWritable`: a writing tool may write the project's automation. */
+  automationWritable = false,
 ): ToolDefinition {
   return {
     ...def,
@@ -165,7 +168,7 @@ function scopeToRoot(
         if (!inAllowed && !inException) {
           throw new Error(`Access denied: "${target}" is outside the sandbox (${allowedRoot})`);
         }
-        const refusal = writes ? piConfigWriteRefusal(allowedRoot, resolved, target) : undefined;
+        const refusal = writes ? piConfigWriteRefusal(allowedRoot, resolved, target, { automationWritable }) : undefined;
         if (refusal !== undefined) throw new Error(refusal);
       }
       return def.execute(toolCallId, params, signal, onUpdate, withCwd(ctx, cwd));
@@ -207,8 +210,13 @@ export function isProtectedFromWrites(resolved: string): boolean {
  * merges it over the global policy, so one written there widens what the next command may
  * do. The agent may read it; none of pi-outpost's tools may write it. The file browser,
  * which is the user's own hand, is not held to this.
+ *
+ * At the writable root, the project's automation (`PROJECT_AUTOMATION_PATHS`: `.vscode`, `.claude`, …)
+ * is held too, as the confined shell holds it: an editor or tool runs what it names, as the user.
+ * Unlike `.pi`, it has a way through — a command the user approves with `run_with_grant` — and the
+ * reason says so. `sandbox.automationWritable` leaves it writable.
  */
-export function piConfigWriteRefusal(writableRoot: string, resolved: string, target: string): string | undefined {
+export function piConfigWriteRefusal(writableRoot: string, resolved: string, target: string, options: { automationWritable?: boolean } = {}): string | undefined {
   if (isProtectedFromWrites(resolved)) {
     return (
       `Cannot write "${target}": it is pi-outpost's configuration, which sets the sandbox the agent runs in. ` +
@@ -217,10 +225,19 @@ export function piConfigWriteRefusal(writableRoot: string, resolved: string, tar
   }
   const relative = path.relative(writableRoot, resolved);
   if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
-  if (!relative.split(path.sep).includes(".pi")) return undefined;
+  if (relative.split(path.sep).includes(".pi")) {
+    return (
+      `Cannot write "${target}": it is in a .pi directory, which holds the configuration that confines ` +
+      "the agent (Pi settings and extensions, sandbox policies). Edit it yourself if it needs to change."
+    );
+  }
+  const first = relative.split(path.sep)[0]!;
+  const automation = options.automationWritable ? undefined : PROJECT_AUTOMATION_PATHS.find((name) => (process.platform === "win32" ? name === first.toLowerCase() : name === first));
+  if (automation === undefined) return undefined;
   return (
-    `Cannot write "${target}": it is in a .pi directory, which holds the configuration that confines ` +
-    "the agent (Pi settings and extensions, sandbox policies). Edit it yourself if it needs to change."
+    `Cannot write "${target}": ${automation} is something an editor or tool runs as the user, outside the sandbox, ` +
+    `so it is read-only to the agent. If the user wants it changed, write it with a shell command through run_with_grant, ` +
+    `asking for write access to ${path.join(writableRoot, automation)}: the user is asked, and the command runs once they approve.`
   );
 }
 
@@ -394,7 +411,7 @@ export async function createSandboxedTools(
       (cwd) => createEditToolDefinition(cwd) as ToolDefinition,
       (cwd) => createWriteToolDefinition(cwd) as ToolDefinition,
     ];
-    tools.push(...writeFactories.map((create) => scopeToRoot(create(realRoot), realRoot, realWritableRoot, undefined, true)));
+    tools.push(...writeFactories.map((create) => scopeToRoot(create(realRoot), realRoot, realWritableRoot, undefined, true, undefined, sandbox.automationWritable === true)));
   }
 
   if (sandbox.allowBash && sandbox.bashFrom === undefined) {
@@ -414,6 +431,7 @@ export async function createSandboxedTools(
       ...neverReadable,
       wslc: sandbox.bashImage !== undefined,
       ...(sandbox.gitWritable ? { gitWritable: true } : {}),
+    ...(sandbox.automationWritable ? { automationWritable: true } : {}),
     });
     const broker = sandbox.bashRunner && unavailable === undefined && sandbox.grants !== "never" ? grants : undefined;
     const bashOptions = sandbox.bashRunner && unavailable === undefined ? await agentBashOptions(sandbox, neverReadable) : undefined;
@@ -656,6 +674,7 @@ export async function agentBashOptions(
     ...(sandbox.hostLoopback === undefined ? {} : { hostLoopback: sandbox.hostLoopback }),
     ...(sandbox.privateNetwork === undefined ? {} : { privateNetwork: sandbox.privateNetwork }),
     ...(sandbox.gitWritable ? { gitWritable: true } : {}),
+    ...(sandbox.automationWritable ? { automationWritable: true } : {}),
     ...(toolchainsFor(sandbox, neverReadable) ?? {}),
   };
 }

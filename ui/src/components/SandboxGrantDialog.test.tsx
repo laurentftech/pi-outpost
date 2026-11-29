@@ -45,6 +45,22 @@ describe("the grant dialog", () => {
     expect(screen.queryByTestId("sandbox-grant-git")).toBeNull();
   });
 
+  // openlore: scenario=PlumbingAsksForAGrant spec=sandbox-runner-bash
+  it("PlumbingAsksForAGrant: a write grant on the project's automation says it changes what an editor or tool runs — not for a read, nor elsewhere", () => {
+    const { unmount } = render(
+      <SandboxGrantDialog request={request({ command: "Set-Content .vscode/tasks.json '{}'", grant: { hosts: [], directories: [{ path: "C:\\work\\app\\.vscode", access: "write" }] } })} onRespond={() => {}} />,
+    );
+    expect(screen.getByTestId("sandbox-grant-automation").textContent).toContain(".vscode");
+    expect(screen.getByTestId("sandbox-grant-automation").textContent).toContain("can change what an editor or tool runs");
+    expect(screen.queryByTestId("sandbox-grant-git")).toBeNull();
+    unmount();
+    const { unmount: second } = render(<SandboxGrantDialog request={request({ grant: { hosts: [], directories: [{ path: "/work/app/.claude", access: "read" }] } })} onRespond={() => {}} />);
+    expect(screen.queryByTestId("sandbox-grant-automation")).toBeNull();
+    second();
+    render(<SandboxGrantDialog request={request({ grant: { hosts: [], directories: [{ path: "/work/app/.vscode-notes", access: "write" }] } })} onRespond={() => {}} />);
+    expect(screen.queryByTestId("sandbox-grant-automation")).toBeNull();
+  });
+
   it("a connection waiting on the answer says so: the running command, the host, and that the agent did not ask", () => {
     const onRespond = vi.fn();
     render(

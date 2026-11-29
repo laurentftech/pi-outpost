@@ -127,6 +127,13 @@ export interface SandboxConfig {
    */
   gitWritable?: boolean;
   /**
+   * The project's automation (`.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky`,
+   * `.gitmodules`, `.mcp.json`, `.envrc` at the writable root) writable to a command and the file
+   * tools, as the rest of the zone. Absent or false: read-only — an editor or tool runs what they
+   * name, as the user — and a command that writes one asks with `run_with_grant`. The file only.
+   */
+  automationWritable?: boolean;
+  /**
    * MXC's process container on Windows: where confined commands' tools keep their downloads (Cargo,
    * Gradle, Go, Maven, NuGet, bun, npm, uv, pip) — writable by them, read by nothing unconfined.
    * Absent: `%LOCALAPPDATA%pi-outpostsandbox-cache` (see `windowsToolchains`).
@@ -1117,6 +1124,8 @@ export function loadConfig(
     if (privateNetwork !== undefined && typeof privateNetwork !== "boolean") fail(`"sandbox.privateNetwork" must be true or false`);
     const gitWritable = sandbox.gitWritable;
     if (gitWritable !== undefined && typeof gitWritable !== "boolean") fail(`"sandbox.gitWritable" must be true or false`);
+    const automationWritable = sandbox.automationWritable;
+    if (automationWritable !== undefined && typeof automationWritable !== "boolean") fail(`"sandbox.automationWritable" must be true or false`);
     const allowedHosts = optionalStringArray(sandbox, "allowedHosts");
     if (allowedHosts !== undefined) {
       // MXC's process container, Seatbelt, or landstrip on Linux (its seccomp supervisor) closes
@@ -1226,6 +1235,7 @@ export function loadConfig(
       ...(hostLoopback === undefined ? {} : { hostLoopback }),
       ...(privateNetwork === undefined ? {} : { privateNetwork }),
       ...(gitWritable === true ? { gitWritable } : {}),
+      ...(automationWritable === true ? { automationWritable } : {}),
       ...(resolvedCacheDir === undefined ? {} : { cacheDir: resolvedCacheDir }),
       ...(toolEnvironment === undefined ? {} : { toolEnvironment }),
       ...(grants === undefined ? {} : { grants: grants as SandboxGrantsMode }),
