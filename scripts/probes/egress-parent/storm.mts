@@ -20,7 +20,7 @@ process.on("unhandledRejection", (error) => problems.push(`unhandled: ${(error a
 process.on("warning", (warning) => problems.push(`warning: ${warning.message}`));
 
 const body = "x".repeat(200_000);
-const behaviours = new Map<string, (socket: Socket) => void>(Object.entries({
+const behaviours: Array<[string, (socket: Socket) => void]> = Object.entries({
   mute: () => {},
   closes: (s) => s.end(),
   resets: (s) => s.resetAndDestroy(),
@@ -38,7 +38,7 @@ const behaviours = new Map<string, (socket: Socket) => void>(Object.entries({
   upgrade: (s) => s.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\nafter"),
   both: (s) => s.end("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"),
   large: (s) => s.end(`HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`),
-} satisfies Record<string, (socket: Socket) => void>));
+} satisfies Record<string, (socket: Socket) => void>);
 const atParent = new Set<Socket>();
 const parent = createServer((socket) => {
   atParent.add(socket);
@@ -46,7 +46,8 @@ const parent = createServer((socket) => {
   socket.on("close", () => atParent.delete(socket));
   socket.once("data", (data) => {
     const named = /h-([a-z]+)\.example/.exec(data.toString("latin1"))?.[1];
-    behaviours.get(named ?? "closes")?.(socket);
+    // Compared with the names known here: what was received never picks what is called.
+    for (const [name, behave] of behaviours) if (name === (named ?? "closes")) behave(socket);
   });
 });
 await new Promise<void>((resolve) => parent.listen(0, "127.0.0.1", resolve));
@@ -70,7 +71,7 @@ const start = () =>
   });
 
 async function client(proxyPort: number): Promise<void> {
-  const host = random() < 0.2 ? "direct.example" : random() < 0.15 ? "asked.test" : `h-${pick([...behaviours.keys()])}.example`;
+  const host = random() < 0.2 ? "direct.example" : random() < 0.15 ? "asked.test" : `h-${pick(behaviours)[0]}.example`;
   const tunnel = random() < 0.5;
   const leaves = random() < 0.5 ? random() * 80 : 600;
   await new Promise<void>((resolve) => {
