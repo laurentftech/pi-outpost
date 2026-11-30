@@ -256,7 +256,12 @@ Both sides leave monocart-coverage-reports (MCR) raw data, and
 `ui/src`, a file no test loads at 0%, minus the exclusions listed there with their reasons. MCR
 merges the raw V8 data of every process before converting it, so a `shared/src` file run by
 server and UI suites gets one total and the union of their hits. The report fails below a
-scope's thresholds, or if an inventory file with code is missing from it.
+scope's thresholds, if an inventory file with code is missing from it, or if any file is below
+75% (`FILE_FLOOR`) for lines, branches or functions — a scope's total can hide a file whose
+branches are half untested. A measure a file has nothing in (no branch) is not held to it. A
+file that cannot reach the floor yet goes in `FLOOR_EXCEPTIONS`, with its reason; an entry that
+reaches the floor, or whose file is gone, fails the run until it is removed, so the list only
+shrinks. Each failing file is printed with its covered/total.
 
 What the report counts, and why:
 
@@ -269,6 +274,12 @@ What the report counts, and why:
 - **Lines of code only.** MCR also reports lines TypeScript erases as covered; the report
   recomputes each file's lines over those its compilation maps back to. A types-only file has
   none and is not owed.
+- **Branches from one side.** A `shared/src` file run by both sides reaches MCR as tsx's
+  JavaScript and as Vite's, and their branches are not one list: merged, they were added (28 of
+  52 for a file whose server side alone covered 25 of 26). Each side is also converted on its own,
+  and a file's branches are those of the side covering the largest share of them — a lower bound
+  of the union, never more than was run. Lines and functions are the union. `lcov.info` keeps the
+  merged branches.
 - **No statements.** MCR counts them from the generated code's lines, and tsx emits a module on
   one line while Vite does not.
 

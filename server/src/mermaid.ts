@@ -15,9 +15,10 @@ import { createMermaidRenderer, defaultMermaidWorkerUrl, mermaidUnavailable, typ
 
 let shared: MermaidRenderer | null | undefined;
 
-function workerUrl(): URL {
+/** The worker beside the bundle `moduleUrl` is part of, or the office package's own module. */
+export function workerUrl(moduleUrl: string = import.meta.url): URL {
   try {
-    const bundled = new URL("./mermaid-worker.mjs", import.meta.url);
+    const bundled = new URL("./mermaid-worker.mjs", moduleUrl);
     if (bundled.protocol === "file:" && existsSync(fileURLToPath(bundled))) return bundled;
   } catch {
     // An executable's own module URL may not be a file at all: fall through.

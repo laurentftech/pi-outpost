@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { eventHitsNode } from "./clickOutside";
+import { act, render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { eventHitsNode, useClickOutside } from "./clickOutside";
 
 /**
  * The widget lives in a shadow root, so a `document`-level listener never sees
@@ -75,5 +76,41 @@ describe("eventHitsNode", () => {
     });
     document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     expect(hit).toBe(false);
+  });
+});
+
+describe("eventHitsNode without a composed path", () => {
+  it("falls back to the target, and an event with no target hits nothing", () => {
+    const menu = document.createElement("div");
+    const item = document.createElement("button");
+    menu.appendChild(item);
+    // An event never dispatched has an empty composed path: the plain question decides.
+    const fake = (target: Node | null) => ({ composedPath: () => [], target }) as unknown as Event;
+    expect(eventHitsNode(fake(item), menu)).toBe(true);
+    expect(eventHitsNode(fake(document.body), menu)).toBe(false);
+    expect(eventHitsNode(fake(null), menu)).toBe(false);
+  });
+});
+
+function Menu({ onClose }: { onClose: () => void }) {
+  const ref = useClickOutside(onClose);
+  return (
+    <div ref={ref}>
+      <button>item</button>
+    </div>
+  );
+}
+
+describe("useClickOutside", () => {
+  it("closes on a press outside the menu, not on one inside, and stops listening once unmounted", () => {
+    const onClose = vi.fn();
+    const { getByText, unmount } = render(<Menu onClose={onClose} />);
+    act(() => void getByText("item").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, composed: true })));
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => void document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, composed: true })));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+    act(() => void document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, composed: true })));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

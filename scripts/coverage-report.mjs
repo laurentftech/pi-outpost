@@ -12,15 +12,16 @@
  *
  * Writes `coverage/coverage-scopes.json` (per scope and per file, read by
  * scripts/coverage-summary.mjs and scripts/coverage-badge.mjs) and `coverage/lcov.info` for
- * editors and other tools. Fails when a scope falls below its thresholds or an inventory file
- * is missing from the report.
+ * editors and other tools. Fails when a scope falls below its thresholds, a file below
+ * FILE_FLOOR for any measure (unless FLOOR_EXCEPTIONS holds it, with its reason), or an
+ * inventory file is missing from the report.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { COVERAGE_EXCLUSIONS, COVERAGE_SCOPES, inInventory, REPO, repoRelative, repoSourcePath, scopeOf } from "./coverage-config.mjs";
+import { COVERAGE_EXCLUSIONS, COVERAGE_SCOPES, FILE_FLOOR, FLOOR_EXCEPTIONS, inInventory, REPO, repoRelative, repoSourcePath, scopeOf } from "./coverage-config.mjs";
 
 const { MCR } = createRequire(import.meta.url)("monocart-coverage-reports");
 /**
@@ -163,7 +164,7 @@ function lineCoverage(file, absolute) {
  * exclusion-aware `scopeFor` come from coverage-config.mjs unless a test passes its own.
  * Returns the scopes with their totals and files, and the threshold failures.
  */
-export async function buildReport({ inputDirs, outputDir, baseDir = REPO, scopes = COVERAGE_SCOPES, scopeFor = scopeOf }) {
+export async function buildReport({ inputDirs, outputDir, baseDir = REPO, scopes = COVERAGE_SCOPES, scopeFor = scopeOf, floor = FILE_FLOOR, exceptions = FLOOR_EXCEPTIONS }) {
   const inputs = inputDirs.filter((dir) => existsSync(dir));
   const keep = (file) => scopeFor(path.resolve(baseDir, repoSourcePath(file))) !== undefined;
   const mcr = MCR({
@@ -178,6 +179,7 @@ export async function buildReport({ inputDirs, outputDir, baseDir = REPO, scopes
     all: { dir: scopes.map(({ root }) => path.resolve(baseDir, root)), filter: (file) => keep(file), transformer: untestedToJavaScript },
   });
   const results = await mcr.generate();
+  const sides = inputs.length > 1 ? await branchesBySide({ inputs, outputDir, baseDir, keep }) : [];
   const byScope = new Map(scopes.map((scope) => [scope.name, { ...scope, totals: empty(), files: [] }]));
   for (const file of results?.files ?? []) {
     const absolute = path.resolve(baseDir, file.sourcePath);
@@ -186,6 +188,7 @@ export async function buildReport({ inputDirs, outputDir, baseDir = REPO, scopes
     const entry = byScope.get(scope.name);
     const summary = Object.fromEntries(MEASURES.map((measure) => [measure, { covered: file.summary[measure].covered, total: file.summary[measure].total }]));
     summary.lines = lineCoverage(file, absolute);
+    summary.branches = bestSideBranches(summary.branches, sides.map((side) => side.get(path.relative(baseDir, absolute).split(path.sep).join("/"))));
     for (const measure of MEASURES) {
       entry.totals[measure].covered += summary[measure].covered;
       entry.totals[measure].total += summary[measure].total;
@@ -198,7 +201,80 @@ export async function buildReport({ inputDirs, outputDir, baseDir = REPO, scopes
       .filter(([measure, minimum]) => pct(totals[measure]) < minimum)
       .map(([measure, minimum]) => `${name} ${measure} ${pct(totals[measure]).toFixed(2)}% is below ${minimum}%`),
   );
-  return { scopes: report, failures };
+  return { scopes: report, failures: [...failures, ...floorFailures(report, floor, exceptions)] };
+}
+
+/**
+ * Every file below `floor` for a measure it has something to count in, by the file and the
+ * measure, and every exception that no longer applies: a file that reached the floor, or one
+ * the report does not list.
+ */
+export function floorFailures(report, floor = FILE_FLOOR, exceptions = FLOOR_EXCEPTIONS) {
+  const excepted = new Map(exceptions.map((exception) => [exception.path, exception]));
+  const failures = [];
+  const seen = new Set();
+  for (const { files } of report) {
+    for (const { path: file, summary } of files) {
+      const below = MEASURES.filter((measure) => summary[measure].total > 0 && pct(summary[measure]) < floor);
+      if (excepted.has(file)) {
+        seen.add(file);
+        if (below.length === 0) failures.push(`${file} reached ${floor}%: remove it from FLOOR_EXCEPTIONS in scripts/coverage-config.mjs`);
+        continue;
+      }
+      for (const measure of below) {
+        const { covered, total } = summary[measure];
+        failures.push(`${file} ${measure} ${pct(summary[measure]).toFixed(2)}% (${covered}/${total}) is below the ${floor}% every file must reach`);
+      }
+    }
+  }
+  for (const file of excepted.keys()) if (!seen.has(file)) failures.push(`${file} is in FLOOR_EXCEPTIONS but not in the report: remove it`);
+  return failures;
+}
+
+/**
+ * Each input's branches per file (repository-relative path), converted on its own.
+ *
+ * Lines and functions merge across inputs; branches do not. A `shared/src` file reaches the
+ * converter as tsx's JavaScript from the server suites and as Vite's from the UI's, and the
+ * branches of one are not the branches of the other: a function one side never runs is read
+ * from its syntax tree (both arms of each condition), one it runs from V8's blocks (the arm
+ * taken). Merged, the two lists are added rather than united — `mentions.ts` came out at 28 of
+ * 52 with every line run and 25 of 26 branches on the server side alone.
+ */
+async function branchesBySide({ inputs, outputDir, baseDir, keep }) {
+  const sides = [];
+  for (const [index, dir] of inputs.entries()) {
+    const mcr = MCR({
+      name: `side ${index}`,
+      outputDir: path.join(outputDir, `side-${index}`),
+      baseDir,
+      inputDir: [dir],
+      reports: ["none"],
+      cleanCache: true,
+      sourceFilter: keep,
+      sourcePath: (file) => repoSourcePath(file),
+    });
+    const results = await mcr.generate();
+    const branches = new Map();
+    for (const file of results?.files ?? []) {
+      const relative = path.relative(baseDir, path.resolve(baseDir, file.sourcePath)).split(path.sep).join("/");
+      branches.set(relative, { covered: file.summary.branches.covered, total: file.summary.branches.total });
+    }
+    sides.push(branches);
+  }
+  return sides;
+}
+
+/**
+ * A file's branches: those of the input that covers the largest share of them, when any input
+ * ran it, and the merged figure otherwise. The union of the inputs' hits cannot be computed
+ * (their branches are not the same list); the best side is a lower bound of it, so the figure
+ * never claims more than was run.
+ */
+export function bestSideBranches(merged, sides) {
+  const ran = sides.filter((side) => side !== undefined && side.total > 0);
+  if (ran.length === 0) return merged;
+  return ran.reduce((best, side) => (pct(side) > pct(best) || (pct(side) === pct(best) && side.total > best.total) ? side : best));
 }
 
 /**

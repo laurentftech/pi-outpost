@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { request } from "node:http";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -136,6 +136,25 @@ describe("the signing relay", () => {
     } finally {
       await real.close();
       await missing.close();
+      await rm(otherCache, { recursive: true, force: true });
+    }
+  });
+
+  test("a signer that exits without reading the payload answers 500, and the server stays up", { skip: process.platform === "win32" && "a shell script as the signer" }, async () => {
+    const otherCache = await mkdtemp(path.join(tmpdir(), "signing-relay-early-exit-"));
+    const signer = path.join(otherCache, "quits");
+    await writeFile(signer, "#!/bin/sh\nexit 2\n");
+    await chmod(signer, 0o755);
+    const early = await startSigningRelay({ cacheDir: otherCache, program: signer, serverEnv: {} });
+    try {
+      // Far more than a pipe holds: the write meets the closed stdin (EPIPE) every time.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const answer = await post(early, { args: ["-b"], body: Buffer.alloc(1024 * 1024 - 1, 0x61) });
+        assert.equal(answer.status, 500, answer.body.toString());
+        assert.match(answer.body.toString(), /^the signer failed/);
+      }
+    } finally {
+      await early.close();
       await rm(otherCache, { recursive: true, force: true });
     }
   });

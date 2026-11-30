@@ -20,13 +20,28 @@ export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 /**
  * The scopes, in report order, with the thresholds below which the run fails: about a point
  * under the first merged measurement on CI (8 November 2026 — server lines 98.8%, branches
- * 93.4%, functions 98.4%; shared 98.9%, 81.5%, 97.5%; ui 97.1%, 87.3%, 93.7%).
+ * 93.4%, functions 98.4%; shared 98.9%, 81.5%, 97.5%; ui 97.1%, 87.3%, 93.7%). Shared branches
+ * since 30 November 2026: 95.4%, once a shared file's branches were counted from one side
+ * rather than the server's and the UI's lists added (coverage-report.mjs, bestSideBranches).
  */
 export const COVERAGE_SCOPES = [
   { name: "server", root: "server/src", thresholds: { lines: 97, branches: 92, functions: 97 } },
-  { name: "shared", root: "shared/src", thresholds: { lines: 97, branches: 80, functions: 96 } },
+  { name: "shared", root: "shared/src", thresholds: { lines: 97, branches: 94, functions: 96 } },
   { name: "ui", root: "ui/src", thresholds: { lines: 96, branches: 86, functions: 92 } },
 ];
+
+/**
+ * The floor every file of every scope must reach, for each measure, on its own: a scope's
+ * total can hide a file whose branches are half untested. A file with nothing to measure for
+ * a measure (no branch, say) is not held to it.
+ */
+export const FILE_FLOOR = 75;
+
+/**
+ * Files held below the floor, each for the reason it gives, until it is lifted. Every entry
+ * must still be under the floor: one that reaches it fails the run, so the list only shrinks.
+ */
+export const FLOOR_EXCEPTIONS = [];
 
 /** Files left out of the inventory: glob relative to the repository root, and why. */
 export const COVERAGE_EXCLUSIONS = [

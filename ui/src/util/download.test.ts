@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { dispositionName, downloadEntries, downloadUrl, DownloadRefusedError, type DownloadDeps } from "./download";
+import { dispositionName, downloadEntries, downloadUrl, DownloadRefusedError, save, type DownloadDeps } from "./download";
 
 const connection = { serverUrl: "https://outpost.example:4322", token: "t&k", workspace: "proj 1" };
 
@@ -67,5 +67,91 @@ describe("downloadEntries", () => {
     await expect(attempt).rejects.toThrow("More than 65535 entries: too many for one archive");
     expect(d.saved).toHaveLength(0);
     expect(d.clicks).toHaveLength(0);
+  });
+});
+
+describe("save", () => {
+  it("clicks a link to the blob under the name, then revokes the blob's url", () => {
+    const created = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:saved");
+    const revoked = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const clicked: { href: string; download: string }[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push({ href: this.href, download: this.download });
+    });
+    try {
+      const blob = new Blob(["a,b"]);
+      save(blob, "table.csv");
+      expect(created).toHaveBeenCalledWith(blob);
+      expect(clicked).toEqual([{ href: "blob:saved", download: "table.csv" }]);
+      expect(revoked).toHaveBeenCalledWith("blob:saved");
+    } finally {
+      created.mockRestore();
+      revoked.mockRestore();
+      click.mockRestore();
+    }
+  });
+});
+
+describe("downloadEntries, the edges", () => {
+  it("does nothing for no paths", async () => {
+    const d = deps();
+    await expect(downloadEntries(connection, [], { singleFile: true }, d)).resolves.toEqual({ skipped: 0 });
+    expect(d.fetch).not.toHaveBeenCalled();
+    expect(d.clicks).toHaveLength(0);
+  });
+
+  it("a single path asked as an archive is fetched, and saved as files.zip when the server names nothing", async () => {
+    const d = deps(new Response(new Blob(["zip"])));
+    await expect(downloadEntries(connection, ["docs"], { singleFile: false }, d)).resolves.toEqual({ skipped: 0 });
+    expect(d.clicks).toHaveLength(0);
+    expect(d.saved).toEqual(["files.zip"]);
+  });
+
+  it("a refusal with only an error code says so; one that is not JSON, or names neither, keeps the status", async () => {
+    await expect(downloadEntries(connection, ["a", "b"], { singleFile: false }, deps(new Response(JSON.stringify({ error: "gone" }), { status: 404 })))).rejects.toThrow(
+      "The download failed: gone",
+    );
+    await expect(downloadEntries(connection, ["a", "b"], { singleFile: false }, deps(new Response("<html>bad gateway</html>", { status: 502 })))).rejects.toThrow(
+      "The download failed (502)",
+    );
+    await expect(downloadEntries(connection, ["a", "b"], { singleFile: false }, deps(new Response(JSON.stringify({ message: 3 }), { status: 500 })))).rejects.toThrow(
+      "The download failed (500)",
+    );
+  });
+
+  it("a skipped count that is not a number counts as none", async () => {
+    const d = deps(new Response(new Blob(["zip"]), { headers: { "X-Pi-Outpost-Skipped": "many" } }));
+    await expect(downloadEntries(connection, ["a", "b"], { singleFile: false }, d)).resolves.toEqual({ skipped: 0 });
+  });
+});
+
+describe("dispositionName, the edges", () => {
+  it("no header, a malformed exact name, and a header with no name", () => {
+    expect(dispositionName(null)).toBeNull();
+    expect(dispositionName("attachment; filename*=UTF-8''%E0%A4%A; filename=\"plain.zip\"")).toBe("plain.zip");
+    expect(dispositionName("attachment")).toBeNull();
+  });
+});
+
+describe("downloadEntries with the browser's own fetch and document", () => {
+  it("fetches through the page's fetch, and saves through a link to the blob", async () => {
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => (fetched.push(url), new Response(new Blob(["zip"]), { headers: { "Content-Disposition": 'attachment; filename="all.zip"' } })));
+    const created = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:all");
+    const revoked = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const downloads: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download);
+    });
+    try {
+      await expect(downloadEntries(connection, ["a", "b"], { singleFile: false })).resolves.toEqual({ skipped: 0 });
+      expect(fetched).toEqual([downloadUrl(connection, ["a", "b"])]);
+      expect(downloads).toEqual(["all.zip"]);
+    } finally {
+      vi.unstubAllGlobals();
+      created.mockRestore();
+      revoked.mockRestore();
+      click.mockRestore();
+    }
   });
 });

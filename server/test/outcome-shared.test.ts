@@ -38,4 +38,8 @@ describe("Outcome shared aggregates", () => {
     assert.equal(outcomeVerification(plan(["done"])), "not-recorded");
     assert.equal(outcomeVerification(null), "not-recorded");
   });
+
+  test("no plan counts nothing in any status", () => {
+    assert.deepEqual(workPlanProgress(null), { todo: 0, in_progress: 0, done: 0, blocked: 0, needs_review: 0 });
+  });
 });

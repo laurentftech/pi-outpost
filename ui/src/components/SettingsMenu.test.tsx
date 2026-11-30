@@ -673,3 +673,38 @@ describe("SettingsMenu", () => {
     });
   });
 });
+
+describe("SettingsMenu, a sign-in in progress and the packages", () => {
+  it("answers the sign-in's question, cancels it, and closes it once done", () => {
+    const answer = vi.fn();
+    const cancel = vi.fn();
+    const dismiss = vi.fn();
+    const credentials = { usableModel: true, providers: [{ id: "codex", name: "Codex", configured: false, methods: ["oauth" as const] }] };
+    const view = setup({
+      credentials,
+      login: { flowId: "f", provider: "codex", method: "oauth", events: [], prompt: { promptId: "p1", prompt: { type: "select", message: "Which account?", options: [{ id: "work", label: "Work" }] } }, done: null },
+      onAnswerLogin: answer,
+      onCancelLogin: cancel,
+      onDismissLogin: dismiss,
+    });
+    openMenu();
+    openAccounts();
+    openAccount("codex");
+    const flow = screen.getByTestId("login-flow");
+    fireEvent.click(within(flow).getByRole("button", { name: "Work" }));
+    expect(answer).toHaveBeenCalledWith("work");
+    fireEvent.click(within(flow).getByRole("button", { name: "Cancel" }));
+    expect(cancel).toHaveBeenCalledOnce();
+    view.rerenderWith({ login: { flowId: "f", provider: "codex", method: "oauth", events: [], prompt: null, done: { ok: true } } });
+    fireEvent.click(within(screen.getByTestId("login-flow")).getByRole("button", { name: "Close" }));
+    expect(dismiss).toHaveBeenCalledOnce();
+  });
+
+  it("asks for package updates on request", () => {
+    const onCheckPiPackages = vi.fn();
+    setup({ piPackages: [{ source: "npm:openlore", name: "openlore", scope: "user", installed: "1.0.0" }], onCheckPiPackages });
+    openMenu();
+    fireEvent.click(within(screen.getByTestId("pi-packages")).getByRole("button", { name: "check for updates" }));
+    expect(onCheckPiPackages).toHaveBeenCalledOnce();
+  });
+});
