@@ -78,3 +78,18 @@ describe("rewriteMentionedPathsSync", () => {
     assert.equal(out, "@/elsewhere/b.md stays absolute");
   });
 });
+
+describe("a mention that is punctuation alone", () => {
+  test("names no path, and neither rewrite asks about it", async () => {
+    assert.deepEqual(mentionedPaths("wow @!!! and @). @a.ts"), ["a.ts"]);
+    const asked: string[] = [];
+    const resolve = (path: string) => (asked.push(path), path === "a.ts" ? "/w/a.ts" : undefined);
+    assert.equal(await rewriteMentionedPaths("wow @!!! and @a.ts.", async (path) => resolve(path)), "wow @!!! and @/w/a.ts.");
+    assert.equal(rewriteMentionedPathsSync("wow @!!! and @a.ts.", resolve), "wow @!!! and @/w/a.ts.");
+    assert.deepEqual(asked, ["a.ts", "a.ts"]);
+  });
+
+  test("the async rewrite leaves a mention resolve does not recognise as it was", async () => {
+    assert.equal(await rewriteMentionedPaths("see @unknown/file, ok", async () => undefined), "see @unknown/file, ok");
+  });
+});
