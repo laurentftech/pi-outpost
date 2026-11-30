@@ -7,7 +7,7 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
-## [0.72.0] - 2026-11-30
+## [0.72.0] - 2026-12-01
 
 ### Added
 
@@ -36,9 +36,10 @@ Releases before 0.41.0 are described on
 
 ### Fixed
 
-- **An invalid answer from a host a command may reach no longer stops the server.** This concerned plain
-  HTTP requests under `sandbox.allowedHosts`, and the relay to your registries and git hosts. The command
-  now gets a 502 and the server keeps running.
+- **An invalid request or answer in a command's network traffic no longer stops the server.** This concerned
+  invalid answers to plain HTTP requests under `sandbox.allowedHosts`, and both invalid requests and
+  answers in the relay to your registries and git hosts. The command now gets an error and the server
+  keeps running.
   ([#622](https://github.com/laurentftech/pi-outpost/pull/622))
 - **A command no longer waits forever when an answer is cut in its middle**, such as a package download
   through the relay to your registries.
