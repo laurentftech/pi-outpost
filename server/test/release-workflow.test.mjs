@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+// Checked out with CRLF on Windows: read as LF, so a pattern spanning a line break holds there too.
 const workflow = readFileSync(
   new URL("../../.github/workflows/release.yml", import.meta.url),
   "utf8",
-);
+).replaceAll("\r\n", "\n");
 
 test("EveryReleaseCarriesThem: a missing GitHub Release is created before assets are uploaded", () => {
   const publishJob = workflow.slice(workflow.indexOf("\n  publish:"), workflow.indexOf("\n  attach:"));

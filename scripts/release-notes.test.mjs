@@ -100,7 +100,7 @@ test("TheNotesSayWhereToGetIt: every file the workflow attaches, at this version
   assert.match(text, /chmod \+x/);
   // The anchor the notes link to is a heading of the page they link.
   const guide = readFileSync(new URL("../docs/sea-packaging.md", import.meta.url), "utf8");
-  assert.match(guide, /^### Verify a download$/m);
+  assert.match(guide, /^### Verify a download\r?$/m);
 });
 
 // openlore: scenario=TheNotesSayWhereToGetIt spec=update-changelog
