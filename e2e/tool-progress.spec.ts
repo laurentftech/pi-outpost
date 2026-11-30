@@ -23,9 +23,10 @@ test("a running tool shows a determinate progress bar that advances and then cle
   expect(first).toBeGreaterThan(0);
   expect(first).toBeLessThan(1);
 
-  // It advances to completion.
+  // It advances to completion. Full for 500 ms before the tool ends and the bar goes: polled
+  // every 50 ms, since the default intervals grow to a second and a slow runner missed it.
   await expect
-    .poll(async () => bar.evaluate((el) => (el as HTMLProgressElement).value), { timeout: 10_000 })
+    .poll(async () => bar.evaluate((el) => (el as HTMLProgressElement).value), { timeout: 10_000, intervals: [50] })
     .toBeGreaterThanOrEqual(1);
 
   // And the tool ends: the bar is chrome for a running call, so it goes away.
