@@ -276,7 +276,11 @@ function fakePtySdk() {
   const output = new PassThrough();
   let inputTaken = false;
   let finish!: (exitCode: number) => void;
-  const done = new Promise<number>((resolve) => (finish = resolve));
+  let fail!: (error: Error) => void;
+  const done = new Promise<number>((resolve, reject) => {
+    finish = resolve;
+    fail = reject;
+  });
   const sizes: unknown[] = [];
   const options: unknown[] = [];
   let killed = false;
@@ -303,7 +307,7 @@ function fakePtySdk() {
     },
     probe: () => ({}),
   };
-  return { sdk: sdk as never, input, output, finish, sizes, options, killed: () => killed };
+  return { sdk: sdk as never, input, output, finish, fail, sizes, options, killed: () => killed };
 }
 
 describe("mxcPty", () => {
@@ -343,5 +347,24 @@ describe("mxcPty", () => {
     pty.kill();
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual([typed, fake.sizes.length, fake.killed()], ["", 1, false]);
+  });
+
+  test("a wait that fails is an exit with code 1, told even to a listener that comes after it; a listener can leave", async () => {
+    const fake = fakePtySdk();
+    const pty = await mxcPty(fake.sdk, sdkRequest(windowsWire()), 80, 24, "/bin/bash");
+    let shown = "";
+    const subscription = pty.onData((data) => (shown += data));
+    subscription.dispose();
+    fake.output.write("after leaving");
+    pty.kill();
+    assert.equal(fake.killed(), true, "killed while it runs");
+    fake.fail(new Error("the container went away"));
+    await new Promise((resolve) => setImmediate(resolve));
+    const exits: number[] = [];
+    const late = pty.onExit(({ exitCode }) => void exits.push(exitCode));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(exits, [1], "told once, after the fact");
+    late.dispose();
+    assert.equal(shown, "", "a disposed listener hears nothing");
   });
 });

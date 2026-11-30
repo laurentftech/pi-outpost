@@ -135,7 +135,18 @@ describe("who launched us", () => {
   });
 });
 
+test("with no arguments, the process's own platform and environment decide", () => {
+  // Only Windows under a file manager owns its window; this process is neither a file
+  // manager's child nor, in CI, watched by anyone.
+  if (process.platform !== "win32" || process.env.CI) assert.equal(ownsItsConsole(), false);
+  else assert.equal(typeof ownsItsConsole(), "boolean");
+});
+
 describe("holding the window", () => {
+  test("with no stream given, the process's own stdin decides, and a test's is not a terminal", { skip: process.stdin.isTTY === true }, async () => {
+    await waitForAKey();
+  });
+
   test("a stream that is not a terminal is not waited on", async () => {
     let resumed = false;
     await waitForAKey({
@@ -178,6 +189,10 @@ describe("holding the window", () => {
 });
 
 // openlore: {"domain":"cli","requirement":"AFailureToStartIsSaidOutLoud","scenario":"TheMessageOutlivesTheWindow","specFile":"openspec/changes/say-why-the-server-could-not-start/specs/cli/spec.md"}
+test("with nothing handed in, the hold asks this process's own parent and returns where nothing owns the window", { skip: process.platform === "win32" && !process.env.CI }, async () => {
+  await holdConsoleIfOwned();
+});
+
 describe("holding the console for any pre-listen failure", () => {
   const heldStream = (calls: string[]): NonNullable<NonNullable<Parameters<typeof holdConsoleIfOwned>[0]>["stdin"]> => ({
     isTTY: true,

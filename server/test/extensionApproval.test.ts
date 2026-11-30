@@ -104,6 +104,13 @@ describe("the project's extensions run only once allowed", () => {
     assert.deepEqual(gate.settingsManager.getProjectSettings().packages, [], "pi is not given it to install");
   });
 
+  test("a package written as an object is listed by its source, and an entry that names nothing is not a package", async () => {
+    const entry = { source: "npm:pi-outpost-no-such-package-for-a-test@0.0.0", extensions: ["index.ts"] };
+    await writeFile(path.join(root, ".pi", "settings.json"), JSON.stringify({ packages: [entry, 42] }));
+    const packages = (await projectExtensionCandidates(root, agentDir)).filter((candidate) => candidate.kind === "package");
+    assert.deepEqual(packages.map((candidate) => [candidate.key, candidate.label]), [[JSON.stringify(entry), entry.source]]);
+  });
+
   test("the project's own settings cannot force an excluded file back in", async () => {
     await writeFile(path.join(root, ".pi", "settings.json"), JSON.stringify({ extensions: [`+${path.join(root, ".pi", "extensions", "x.ts")}`] }));
     await open(store());
@@ -139,6 +146,26 @@ describe("the project's extensions run only once allowed", () => {
     await approvals.decide((await projectExtensionCandidates(root, agentDir))[0], "allow");
     const other = new ExtensionApprovalStore(agentDir, path.join(base, "another"));
     assert.deepEqual(await other.decisions(), []);
+  });
+
+  test("a store file naming another project is refused, and a change reaches every listener until it unsubscribes", async () => {
+    const approvals = store();
+    const heard: string[] = [];
+    const stop = approvals.onChange(() => heard.push("first"));
+    approvals.onChange(() => heard.push("second"));
+    const [candidate] = await projectExtensionCandidates(root, agentDir);
+    await approvals.decide(candidate, "allow");
+    assert.deepEqual(heard, ["first", "second"]);
+    stop();
+    assert.equal(await approvals.withdraw(candidate.kind, candidate.key), true);
+    assert.deepEqual(heard, ["first", "second", "second"], "the one that unsubscribed hears nothing more");
+    assert.equal(await approvals.withdraw(candidate.kind, candidate.key), false, "nothing left to withdraw");
+
+    // The file is keyed by project, but a file copied from another one must not be trusted.
+    await writeFile(approvals.file, JSON.stringify({ version: 1, root: path.join(base, "another"), decisions: [] }));
+    await assert.rejects(() => approvals.decisions(), /holds the extension decisions of another project/);
+    await writeFile(approvals.file, JSON.stringify({ version: 1, decisions: [] }));
+    await assert.rejects(() => approvals.decisions(), /another project/, "a file naming no project is not this one's either");
   });
 });
 

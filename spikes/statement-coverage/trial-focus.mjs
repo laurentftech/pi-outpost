@@ -80,6 +80,12 @@ for (const target of targets) {
       const gained = Object.keys(now.s).filter((id) => now.s[id] > 0 && was.s[id] === 0).length;
       const left = Object.keys(was.s).filter((id) => was.s[id] === 0 && now.s[id] === 0).length;
       console.log(`  against the baseline: +${gained} statements (${Object.values(was.s).filter((n) => n > 0).length + gained}/${total}), ${left} still uncovered`);
+      if (branches) {
+        // The union of the baseline and these tests: what the file would reach with both.
+        const paths = Object.keys(was.b).flatMap((id) => was.b[id].map((n, i) => n > 0 || (now.b[id]?.[i] ?? 0) > 0));
+        const calls = Object.keys(was.f).map((id) => was.f[id] > 0 || (now.f[id] ?? 0) > 0);
+        console.log(`  with the baseline: ${paths.filter(Boolean).length}/${paths.length} branches, ${calls.filter(Boolean).length}/${calls.length} functions`);
+      }
     }
   }
   if (!lines) continue;

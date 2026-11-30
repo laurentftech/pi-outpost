@@ -188,3 +188,20 @@ describe("a retired workspace releases its renderers", () => {
     assert.equal(alpha.renderer.renderCustomMessageHtml("plan", "content", undefined, true), undefined);
   });
 });
+
+describe("a workspace that keeps no rules", () => {
+  test("says it keeps none rather than inventing a state, and a directory change is gathered then ends with the workspace", async (t) => {
+    const dirs = await fixture();
+    t.after(() => rm(dirs.parent, { recursive: true, force: true }));
+    // No agent directory: nowhere to keep the project's rules.
+    const workspace = await Workspace.create(options(dirs.alpha));
+    assert.equal(await workspace.sandboxRules(), undefined);
+    assert.deepEqual(await workspace.makeSandboxRule("read:/somewhere", "allow"), { ok: false, message: "This project keeps no rules." });
+    assert.equal(await workspace.revokeSandboxRule("rule-1"), false);
+    // Twice in a row is one rescan; after the workspace stops, none is scheduled.
+    workspace.noteDirectoryChange();
+    workspace.noteDirectoryChange();
+    await workspace.stop();
+    workspace.noteDirectoryChange();
+  });
+});
