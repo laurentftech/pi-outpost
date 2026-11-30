@@ -153,6 +153,13 @@ export interface SandboxConfig {
    */
   grants?: SandboxGrantsMode;
   /**
+   * Whether the agent may ask to run a command outside the sandbox, with the user's own rights
+   * (`run_outside_sandbox`): asked every time, or answered by a rule on its prefix. Absent: `"ask"`.
+   * `"never"`: no such tool; `grants: "never"` removes it too. Read from the file only; Settings
+   * carry it over.
+   */
+  outsideCommands?: SandboxGrantsMode;
+  /**
    * Directories every command of the agent's confined shell may read, beyond the sandbox: tools
    * installed for the user that the search path does not lead to. Absolute after load. Checked
    * at each launch as a grant is — the agent directory, the configuration, `.pi`, a drive's root
@@ -1179,6 +1186,10 @@ export function loadConfig(
     if (grants !== undefined && !SANDBOX_GRANTS_MODES.includes(grants as SandboxGrantsMode)) {
       fail(`"sandbox.grants" must be one of ${SANDBOX_GRANTS_MODES.join(", ")} (got "${grants}")`);
     }
+    const outsideCommands = optionalString(sandbox, "outsideCommands", "sandbox.outsideCommands");
+    if (outsideCommands !== undefined && !SANDBOX_GRANTS_MODES.includes(outsideCommands as SandboxGrantsMode)) {
+      fail(`"sandbox.outsideCommands" must be one of ${SANDBOX_GRANTS_MODES.join(", ")} (got "${outsideCommands}")`);
+    }
 
     // A sandbox that only *reads* may follow the workspace the user just named —
     // that is what moving the workspace means. A sandbox that grants write or bash
@@ -1265,6 +1276,7 @@ export function loadConfig(
       ...(resolvedCacheDir === undefined ? {} : { cacheDir: resolvedCacheDir }),
       ...(toolEnvironment === undefined ? {} : { toolEnvironment }),
       ...(grants === undefined ? {} : { grants: grants as SandboxGrantsMode }),
+      ...(outsideCommands === undefined ? {} : { outsideCommands: outsideCommands as SandboxGrantsMode }),
       ...(readOnlyPaths === undefined ? {} : { readOnlyPaths: readOnlyPaths.map(resolve) }),
       readExceptions: [
         ...(optionalStringArray(raw, "skillPaths") ?? []).map(resolve),

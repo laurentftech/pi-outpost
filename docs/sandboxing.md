@@ -426,11 +426,15 @@ MXC for no clipboard and no input injection. Limits:
   credential helpers are run by its MSYS2 shell, which cannot start in the sandbox, and a credential
   handed to the sandbox is one the agent could read. So for each host whose credential you saved in
   Settings › Accounts › Git hosts, the shell's git is pointed (`url.<relay>.insteadOf`, through `GIT_CONFIG_*`) at
-  the relay, which forwards git's smart HTTP alone to that host with the credential added. Clone, fetch
+  the relay, which forwards git's smart HTTP alone to that host with the credential added. The list
+  fills when Agent resources asks for a credential while cloning; the interface has no field to add
+  one yet, so to add a host by hand, write `https://user:token@host:port` on a line of
+  `<agentDir>/git-credentials` (git's own store format, the user name and token URL-encoded). Clone, fetch
   and pull are not asked about; **a push is put to you first**, and refused or unanswered it fails with
   `403` and nothing is sent. A credential the host refuses is a `403` that says to update it in
-  Settings › Accounts › Git hosts. A host without a saved credential, an SSH remote, or the terminal panel: push
-  from outside the sandbox. A command whose output carries MSYS2's failure
+  Settings › Accounts › Git hosts. A host without a saved credential, or an SSH remote: the agent asks to
+  [run the push outside the sandbox](#outside-the-sandbox-when-you-approve-it), or you push yourself; in
+  the terminal panel, push from outside it. A command whose output carries MSYS2's failure
   (`NtCreateDirectoryObject(\BaseNamedObjects\msys-…): 0xC0000022`) ends with a note saying so.
 - Commits are signed through the server when your `~/.gitconfig`
   asks for them (`commit.gpgsign`/`tag.gpgsign`): GnuPG for Windows is built without ASLR, which the
@@ -931,8 +935,8 @@ command's temporary directory (rustup's `.rustup`, cargo's `.cargo`): those stay
 
 A rule keeps your answer for the project: across sessions and server restarts, without a question.
 You make one from a grant dialog (**Always allow**, **Always refuse**), or from a refusal listed under
-the shell's lock. It names a resource, never a command: a directory with its access (read, or read
-and write), or a host.
+the shell's lock. It names a directory with its access (read, or read and write), or a host — or,
+for a command run [outside the sandbox](#outside-the-sandbox-when-you-approve-it), a command prefix.
 
 - **Always allow**: the directory is given to every command of the project's confined shell when it
   starts; a connection to the host goes through. A rule on a directory deleted since is skipped.
@@ -947,6 +951,34 @@ They are kept by the server under the agent directory
 (`<agentDir>/pi-outpost/sandbox-rules/`, a file per project named by a hash of its root), beside the
 sessions — never in the project or the configuration file. A confined command can neither read nor
 write them: the agent directory is denied to every runner.
+
+### Outside the sandbox, when you approve it
+
+Some commands need what no sandbox gives: your credential manager behind `git push` (a helper MSYS2
+cannot start under MXC on Windows), an SSH agent, your desktop session. For those the agent can ask,
+with `run_outside_sandbox`, to run **one command outside the sandbox**: by your own shell, as you,
+with every file, credential and network you can reach. Codex does the same with its "escalation".
+
+- **Nothing runs before you answer.** The dialog shows the command as it will run, says in red that
+  it runs with no sandbox, and gives the agent's reason. **Run once** runs it; **Refuse**, no answer
+  within five minutes, an aborted turn or nobody connected leave it unrun, and the agent is told not to
+  ask again for that command in the same request. There is no "for this session".
+- **Always for a prefix.** When the agent proposes the command's first words (`git push`) and the
+  command is simple, the dialog also offers **Always for `git push`**: a rule of the project, listed
+  and revoked under the shell's lock like the others ("Always run outside the sandbox: commands
+  starting with git push"). The next `git push origin feature` then runs without a question.
+- **A rule covers a simple command only**: no `;`, `|`, `&`, `<`, `>`, `$`, backtick, quotes,
+  parentheses, braces, `@`, `%`, `\` or line break — so `git push; rm -rf ~` is asked about, whatever
+  rule exists — and a prefix has two words at least and never starts with an interpreter (`python`,
+  `node`, `powershell`, `bash`, `cmd`, `npx`, `env`, `sudo`, …). A prefix that does not qualify is not
+  offered: such a command is asked about every time.
+- **Where it is offered**: beside `run_with_grant`, wherever the agent's shell is confined and grants
+  are on. `sandbox.outsideCommands: "never"` removes it, as does `sandbox.grants: "never"`.
+  `pi-outpost -p` refuses every such request, whatever `--grants` says: nobody is there to approve it.
+
+The command runs with the server's environment and your shell (`powershell` on Windows when the
+agent's shell is PowerShell, `bash` otherwise), in the project's folder. Each run is logged by the
+server (`[sandbox] grant … outside the sandbox for "<command>"`), whether you answered or a rule did.
 
 ## Check that it is really confined
 

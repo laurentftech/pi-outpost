@@ -19,12 +19,15 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { refusalKey, type Refusal } from "./sandboxRefusals.ts";
 import type { GrantAccess } from "./sandboxGrants.ts";
+import { prefixCovers, simpleCommandWords } from "./sandboxOutsideCommand.ts";
 
 export type RuleDecision = "allow" | "refuse";
 
 export type SandboxRule =
   | { id: string; kind: "directory"; target: string; access: GrantAccess; decision: RuleDecision; createdAt: string }
-  | { id: string; kind: "host"; target: string; decision: RuleDecision; createdAt: string };
+  | { id: string; kind: "host"; target: string; decision: RuleDecision; createdAt: string }
+  /** A command prefix whose simple commands run outside the sandbox (`run-outside-the-sandbox`). */
+  | { id: string; kind: "command"; target: string; decision: RuleDecision; createdAt: string };
 
 /** A refusal as the project keeps it: the last command that met it, when, and how often. */
 export type RecordedRefusal = Refusal & { key: string; count: number; lastSeen: string };
@@ -59,6 +62,7 @@ export function rulesFile(agentDir: string, root: string, platform: NodeJS.Platf
 
 /** The same resource, whatever the decision: two rules never name one resource. */
 function sameResource(a: Pick<SandboxRule, "kind" | "target"> & { access?: GrantAccess }, b: Pick<SandboxRule, "kind" | "target"> & { access?: GrantAccess }, platform: NodeJS.Platform): boolean {
+  if (a.kind === "command" || b.kind === "command") return a.kind === b.kind && a.target === b.target;
   const target = (t: string) => (a.kind === "host" || platform === "win32" ? t.toLowerCase() : t);
   return a.kind === b.kind && target(a.target) === target(b.target) && (a.kind === "host" || a.access === b.access);
 }
@@ -116,11 +120,21 @@ export class SandboxRulesStore {
    * Makes a rule, replacing any other on the same resource. Called from the interface alone. The
    * caller has checked the target may take one (`sandboxGrants.ts`) for an always-allow rule.
    */
-  setRule(rule: { kind: "directory"; target: string; access: GrantAccess; decision: RuleDecision } | { kind: "host"; target: string; decision: RuleDecision }): Promise<SandboxRule> {
+  setRule(
+    rule:
+      | { kind: "directory"; target: string; access: GrantAccess; decision: RuleDecision }
+      | { kind: "host"; target: string; decision: RuleDecision }
+      | { kind: "command"; target: string; decision: RuleDecision },
+  ): Promise<SandboxRule> {
     let made: SandboxRule | undefined;
     return this.update((store) => {
       const base = { id: randomUUID(), createdAt: this.now().toISOString(), decision: rule.decision };
-      made = rule.kind === "host" ? { ...base, kind: "host", target: rule.target.toLowerCase() } : { ...base, kind: "directory", target: path.resolve(rule.target), access: rule.access };
+      made =
+        rule.kind === "host"
+          ? { ...base, kind: "host", target: rule.target.toLowerCase() }
+          : rule.kind === "command"
+            ? { ...base, kind: "command", target: simpleCommandWords(rule.target)?.join(" ") ?? rule.target.trim() }
+            : { ...base, kind: "directory", target: path.resolve(rule.target), access: rule.access };
       store.rules = [...store.rules.filter((existing) => !sameResource(existing, made!, this.platform)), made];
     }).then(() => made!);
   }
@@ -203,6 +217,17 @@ export function rulesStoreFor(agentDir: string, root: string, platform: NodeJS.P
   return store;
 }
 
+/**
+ * What the rules say of running a command outside the sandbox: refused when a refuse rule's prefix
+ * covers it, allowed when an allow rule's does, undefined otherwise — and always for a command with
+ * shell syntax, which no rule covers. Refusal wins.
+ */
+export function commandDecision(rules: readonly SandboxRule[], command: string): RuleDecision | undefined {
+  const covering = rules.filter((rule) => rule.kind === "command" && prefixCovers(rule.target, command));
+  if (covering.some((rule) => rule.decision === "refuse")) return "refuse";
+  return covering.length > 0 ? "allow" : undefined;
+}
+
 /** What the rules say of a host: the decision of the rule naming it, or undefined for none. */
 export function hostDecision(rules: readonly SandboxRule[], host: string): RuleDecision | undefined {
   const name = host.toLowerCase();
@@ -239,6 +264,6 @@ function isRule(value: unknown): value is SandboxRule {
     typeof rule?.id === "string" &&
     typeof rule.target === "string" &&
     (rule.decision === "allow" || rule.decision === "refuse") &&
-    (rule.kind === "host" || (rule.kind === "directory" && ((rule as { access?: unknown }).access === "read" || (rule as { access?: unknown }).access === "write")))
+    (rule.kind === "host" || rule.kind === "command" || (rule.kind === "directory" && ((rule as { access?: unknown }).access === "read" || (rule as { access?: unknown }).access === "write")))
   );
 }

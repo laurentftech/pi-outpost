@@ -2290,7 +2290,8 @@ export function msysObjectNote(): string {
     "[pi-outpost] git started an MSYS2 program (its credential helper, or its shell) that cannot run in this sandbox: " +
     "the MSYS2 runtime needs named objects the container refuses (microsoft/mxc#1061), and no grant changes that. " +
     "A remote whose HTTPS credential is saved in pi-outpost (Settings, Accounts, Git hosts) is reached through the server instead, " +
-    "with nothing to ask git for; for any other, tell the user to push or pull from outside the sandbox."
+    "with nothing to ask git for; for any other, run the same git command with run_outside_sandbox, which the user approves, " +
+    "or, without that tool, tell the user to push or pull from outside the sandbox."
   );
 }
 

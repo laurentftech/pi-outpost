@@ -32,6 +32,11 @@ export interface GrantBrokerOptions {
    * (`sandboxRules.ts`). Absent: the project keeps no rules, and no request offers them.
    */
   makeRule?(grant: Grant, decision: "allow" | "refuse"): Promise<void>;
+  /**
+   * Makes the user's durable rule on a command prefix, from an "always" answer to running a command
+   * outside the sandbox (`run-outside-the-sandbox`). Absent: no such request offers "always".
+   */
+  makeCommandRule?(prefix: string, decision: "allow" | "refuse"): Promise<void>;
 }
 
 export interface GrantAsk {
@@ -41,6 +46,8 @@ export interface GrantAsk {
   grant: Grant;
   reason: string;
   overridesReadOnly: boolean;
+  /** `outside` only: the prefix an "always" answer makes a rule on, already checked (`rulePrefix`). */
+  prefix?: string;
   signal?: AbortSignal;
 }
 
@@ -92,7 +99,7 @@ export class SandboxGrantBroker {
 
   /** Asks the user, and resolves with what happened. Never throws. */
   ask(input: GrantAsk): Promise<SandboxGrantOutcome> {
-    const targets = describeGrant(input.grant);
+    const targets = input.kind === "outside" ? "outside the sandbox" : describeGrant(input.grant);
     const record = (outcome: SandboxGrantOutcome) => this.log(grantLogLine(outcome, targets, input.command, input.reason));
     if (input.signal?.aborted) {
       record("aborted");
@@ -111,7 +118,14 @@ export class SandboxGrantBroker {
       reason: input.reason,
       overridesReadOnly: input.overridesReadOnly,
       expiresAt: Date.now() + timeoutMs,
-      ...(this.options.makeRule ? { offersRules: true } : {}),
+      // Outside the sandbox, a rule is on a prefix: offered only for one that qualifies.
+      ...(input.kind === "outside"
+        ? input.prefix !== undefined && this.options.makeCommandRule
+          ? { prefix: input.prefix, offersRules: true }
+          : {}
+        : this.options.makeRule
+          ? { offersRules: true }
+          : {}),
     };
     return new Promise((resolve) => {
       const timer = setTimeout(() => settle("expired"), timeoutMs);
@@ -120,7 +134,7 @@ export class SandboxGrantBroker {
         if (!this.pending.delete(request.id)) return;
         clearTimeout(timer);
         input.signal?.removeEventListener("abort", onAbort);
-        if (outcome === "approved-session") this.addSessionGrant(input.grant);
+        if (outcome === "approved-session" && input.kind !== "outside") this.addSessionGrant(input.grant);
         record(outcome);
         this.options.announce({ type: "sandbox_grant_resolved", id: request.id, outcome });
         this.options.onPendingChanged?.();
@@ -141,16 +155,23 @@ export class SandboxGrantBroker {
     const entry = this.pending.get(id);
     if (!entry) return false;
     const always = decision === "always-allow" || decision === "always-refuse";
-    // An "always" answer where the project keeps no rules is no answer: the request waits.
-    if (always && !this.options.makeRule) return false;
+    const outside = entry.request.kind === "outside";
+    // An "always" answer where no rule may be made is no answer: the request waits. Outside the
+    // sandbox, that is a request offering none — no qualifying prefix — whatever a client sends.
+    if (always && (outside ? !entry.request.offersRules || !this.options.makeCommandRule : !this.options.makeRule)) return false;
+    // Outside the sandbox nothing lasts for the session: such an answer is no answer either.
+    if (outside && decision === "session") return false;
     // The answer decides now, so a second client's answer finds nothing; the rule follows, and the
     // store reads behind its own writes, so the next command already sees it.
     entry.settle(
       decision === "once" ? "approved-once" : decision === "session" ? "approved-session" : decision === "always-allow" ? "approved-always" : decision === "always-refuse" ? "refused-always" : options.unattended ? "unattended" : "refused",
     );
     if (always) {
-      this.options.makeRule!(entry.grant, decision === "always-allow" ? "allow" : "refuse").catch((error: unknown) =>
-        this.log(`[sandbox] could not keep the rule for ${describeGrant(entry.grant)}: ${(error as Error).message}`),
+      const made = outside
+        ? this.options.makeCommandRule!(entry.request.prefix!, decision === "always-allow" ? "allow" : "refuse")
+        : this.options.makeRule!(entry.grant, decision === "always-allow" ? "allow" : "refuse");
+      made.catch((error: unknown) =>
+        this.log(`[sandbox] could not keep the rule for ${outside ? entry.request.prefix : describeGrant(entry.grant)}: ${(error as Error).message}`),
       );
     }
     return true;

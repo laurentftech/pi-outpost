@@ -139,3 +139,44 @@ describe("the grant dialog's rules", () => {
     expect(onRespond).toHaveBeenCalledWith("g1", decision);
   });
 });
+
+describe("a command outside the sandbox", () => {
+  const outside = (overrides: Partial<SandboxGrantRequest> = {}) =>
+    request({ kind: "outside", command: "git push origin main", grant: { hosts: [], directories: [] }, reason: "The credential manager is outside the sandbox.", ...overrides });
+
+  // openlore: scenario=ACommandRunsOutsideOnceApproved spec=sandbox-approved-grants
+  it("says it runs with no sandbox, as the user; Run once is the answer, and no session-wide one is offered", () => {
+    const onRespond = vi.fn();
+    render(<SandboxGrantDialog request={outside()} onRespond={onRespond} />);
+    expect(screen.getByRole("heading").textContent).toBe("The agent asks to run a command outside the sandbox");
+    expect(screen.getByTestId("sandbox-grant-command").textContent).toBe("git push origin main");
+    expect(screen.getByTestId("sandbox-grant-outside").textContent).toContain("It runs with no sandbox: as you");
+    expect(screen.getByTestId("sandbox-grant-reason").textContent).toBe("The credential manager is outside the sandbox.");
+    expect(screen.queryByText("Allow for this session")).toBeNull();
+    expect(screen.queryByText(/^Always/)).toBeNull();
+    fireEvent.click(screen.getByText("Run once"));
+    fireEvent.click(screen.getByText("Refuse"));
+    expect(onRespond.mock.calls).toEqual([["g1", "once"]]);
+  });
+
+  // openlore: scenario=ARuleRunsTheNextPushWithoutAsking spec=sandbox-approved-grants
+  it("offers always for the prefix the server checked, naming it; refusing is one click", () => {
+    const onRespond = vi.fn();
+    const { unmount } = render(<SandboxGrantDialog request={outside({ prefix: "git push", offersRules: true })} onRespond={onRespond} />);
+    fireEvent.click(screen.getByRole("button", { name: "Always for git push" }));
+    expect(onRespond).toHaveBeenCalledWith("g1", "always-allow");
+    unmount();
+    render(<SandboxGrantDialog request={outside({ id: "g2", prefix: "git push", offersRules: true })} onRespond={onRespond} />);
+    fireEvent.click(screen.getByText("Refuse"));
+    expect(onRespond).toHaveBeenLastCalledWith("g2", "refuse");
+  });
+
+  // openlore: scenario=AChainedCommandIsAskedAbout spec=sandbox-approved-grants
+  it("without a prefix, or where the project keeps no rules, offers no always", () => {
+    const { unmount } = render(<SandboxGrantDialog request={outside({ offersRules: true })} onRespond={() => {}} />);
+    expect(screen.queryByRole("button", { name: /^Always/ })).toBeNull();
+    unmount();
+    render(<SandboxGrantDialog request={outside({ prefix: "git push" })} onRespond={() => {}} />);
+    expect(screen.queryByRole("button", { name: /^Always/ })).toBeNull();
+  });
+});

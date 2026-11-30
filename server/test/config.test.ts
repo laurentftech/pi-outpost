@@ -658,6 +658,22 @@ describe("loadConfig — resource path resolution", () => {
     });
   });
 
+  test("sandbox.outsideCommands: absent is the default, \"ask\" and \"never\" are kept, anything else stops startup", async () => {
+    await withTempDir(async (dir) => {
+      const configPath = path.join(dir, "config.json");
+      const load = async (outsideCommands?: unknown) => {
+        await writeFile(configPath, JSON.stringify({ sandbox: { root: ".", allowBash: true, bashRunner: "./mxc/wxc-exec.exe", ...(outsideCommands === undefined ? {} : { outsideCommands }) } }, null, 2));
+        return loadConfig(dir, { config: configPath }).sandbox!;
+      };
+      assert.equal((await load()).outsideCommands, undefined, "absent: the default, which asks");
+      assert.equal((await load("ask")).outsideCommands, "ask");
+      assert.equal((await load("never")).outsideCommands, "never");
+      for (const value of ["always", "", true]) {
+        await assert.rejects(async () => load(value), /sandbox\.outsideCommands/, JSON.stringify(value));
+      }
+    });
+  });
+
   // openlore: scenario=SeatbeltNamesTheSystemRunner spec=sandbox-runner-bash
   test("SeatbeltNamesTheSystemRunner: \"seatbelt\" is /usr/bin/sandbox-exec on macOS and refused elsewhere; allowed hosts kept, an image refused", async () => {
     await withTempDir(async (dir) => {

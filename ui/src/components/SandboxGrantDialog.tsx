@@ -39,6 +39,7 @@ export function SandboxGrantDialog({ request, onRespond }: SandboxGrantDialogPro
 
   const { hosts, directories } = request.grant;
   const connection = request.kind === "connection";
+  if (request.kind === "outside") return <OutsideDialog request={request} headingId={headingId} answered={answered} answer={answer} />;
   // The project automation a write grant reaches (`.vscode`, `.claude`, …), named in the warning.
   const automation = directories.map((directory) => (directory.access === "write" ? projectAutomationIn(directory.path) : undefined)).find(Boolean);
   return (
@@ -142,6 +143,77 @@ export function SandboxGrantDialog({ request, onRespond }: SandboxGrantDialogPro
         </button>
         <button type="button" className={primaryButton} disabled={answered !== null} onClick={() => answer("once")}>
           {connection ? "Allow for this command" : "Allow once"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * The agent asks to run a command outside the sandbox altogether (`run-outside-the-sandbox`): by the
+ * user's own shell, with every right and credential they have. Said so first, in the heading and in
+ * a warning, since the answer is not about a folder or a host but about the command itself. "Run once"
+ * is the default; "always" is offered only on the prefix the server checked a rule may take, and
+ * names it. No session-wide answer.
+ */
+function OutsideDialog({
+  request,
+  headingId,
+  answered,
+  answer,
+}: {
+  request: SandboxGrantRequest;
+  headingId: string;
+  answered: SandboxGrantDecision | null;
+  answer: (decision: SandboxGrantDecision) => void;
+}) {
+  return (
+    <section
+      role="region"
+      aria-labelledby={headingId}
+      data-testid="sandbox-grant-dialog"
+      data-request-id={request.id}
+      data-kind="outside"
+      className="flex max-h-[40dvh] flex-col overflow-hidden rounded-xl border border-red-300 bg-white dark:border-red-900 dark:bg-zinc-900"
+    >
+      <div data-testid="sandbox-grant-details" className="min-h-0 overflow-y-auto overscroll-contain break-words p-4">
+        <h2 id={headingId} className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          The agent asks to run a command outside the sandbox
+        </h2>
+        <div className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Command</div>
+        <pre
+          data-testid="sandbox-grant-command"
+          className="mb-3 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md bg-zinc-50 p-2 font-mono text-xs text-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+        >
+          {request.command}
+        </pre>
+        <p data-testid="sandbox-grant-outside" className="mb-3 rounded-md bg-red-50 p-2 text-xs text-red-800 dark:bg-red-900/40 dark:text-red-200">
+          It runs with no sandbox: as you, with everything you can read, write and sign in to — your files, your credentials, your network.
+          Allow it only if you would run this command yourself.
+        </p>
+        <div className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">The agent says</div>
+        <blockquote data-testid="sandbox-grant-reason" className="mb-4 border-l-2 border-zinc-300 pl-2 text-sm italic text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+          {request.reason}
+        </blockquote>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-200 p-3 dark:border-zinc-700">
+        <span className="mr-auto text-xs text-zinc-500 dark:text-zinc-400">Refused if unanswered by {until(request.expiresAt)}</span>
+        <button type="button" className={buttonBase} disabled={answered !== null} onClick={() => answer("refuse")}>
+          Refuse
+        </button>
+        {request.offersRules && request.prefix && (
+          <button
+            type="button"
+            className={buttonBase}
+            disabled={answered !== null}
+            title="Run it, and from now on run every simple command starting with these words outside the sandbox without asking, in this project. Revoke it from the shell's lock."
+            onClick={() => answer("always-allow")}
+          >
+            Always for <code className="font-mono">{request.prefix}</code>
+          </button>
+        )}
+        <button type="button" className={primaryButton} disabled={answered !== null} onClick={() => answer("once")}>
+          Run once
         </button>
       </div>
     </section>

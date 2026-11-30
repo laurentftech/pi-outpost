@@ -23,6 +23,8 @@ export interface SandboxRulesPanelProps {
 const small = "rounded border px-1.5 py-0.5 text-[11px] border-zinc-300 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800";
 
 function ruleText(rule: SandboxRuleView): string {
+  // A command rule lets the command leave the sandbox, with the user's rights: said as such.
+  if (rule.kind === "command") return `${rule.decision === "allow" ? "Always run outside the sandbox" : "Never run outside the sandbox"}: commands starting with ${rule.target}`;
   const what = rule.kind === "host" ? `host ${rule.target}` : `${rule.access === "write" ? "read and write" : "read"} ${rule.target}`;
   return `${rule.decision === "allow" ? "Always allow" : "Always refuse"} ${what}`;
 }
