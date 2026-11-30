@@ -30,7 +30,7 @@ import path from "node:path";
 import { PROJECT_AUTOMATION_PATHS, type ConfinementRemedy } from "@pi-outpost/shared";
 import { linuxMxcExecutor, mxcMissingReason } from "./mxcExecutor.ts";
 import { mxcSdk, runThroughSdk, sdkRequest, type MxcSdk, type MxcWireRequest } from "./mxcSdk.ts";
-import { registryOrigin, registryRelay, type RegistryRelay, type RelayRoute } from "./registryRelay.ts";
+import { registryOrigin, registryRelay, type GitAccess, type RegistryRelay, type RelayRoute } from "./registryRelay.ts";
 import { startSigningRelay } from "./signingRelay.ts";
 
 /** Whether terminals can be confined, and if not, the reason a user is shown. */
@@ -2245,6 +2245,55 @@ export function gitReadOnlyFiles(gitConfig: string | undefined, home: string = h
   return [gitConfig, ...named];
 }
 
+/**
+ * Git configuration entries added to a command's environment (`GIT_CONFIG_COUNT`/`KEY`/`VALUE`),
+ * after any an earlier call set: env entries win over the files. Counted from the command's own
+ * environment only: the server's `GIT_CONFIG_*` are not passed to it, and starting after the
+ * server's count left git with `GIT_CONFIG_COUNT=5` and no `GIT_CONFIG_KEY_0` — "missing config
+ * key", every git command refused.
+ */
+export function appendGitConfig(env: Record<string, string>, entries: readonly (readonly [string, string])[]): void {
+  if (entries.length === 0) return;
+  const base = Number.parseInt(env.GIT_CONFIG_COUNT ?? "0", 10) || 0;
+  env.GIT_CONFIG_COUNT = String(base + entries.length);
+  entries.forEach(([key, value], index) => {
+    env[`GIT_CONFIG_KEY_${base + index}`] = key;
+    env[`GIT_CONFIG_VALUE_${base + index}`] = value;
+  });
+}
+
+/**
+ * The git configuration that sends a confined command's git to the relay for every HTTPS host whose
+ * credential the user saved (`gitHostAuthorizations`): `url.<relay>.insteadOf` the host, so the
+ * remote's own URL keeps working and git never needs a credential. On the loopback route the user's
+ * proxy variables are not to swallow it: `http.<relay>.proxy` empty. Under `sandbox.allowedHosts`
+ * the command's proxy is the way to the relay, and stays.
+ */
+export function gitRelayConfig(
+  hosts: readonly { host: string; authorization: string }[],
+  relay: Pick<RegistryRelay, "registerGit">,
+  route: RelayRoute,
+  access: GitAccess,
+): [string, string][] {
+  return hosts.flatMap(({ host, authorization }): [string, string][] => {
+    const base = relay.registerGit(host, authorization, route, access);
+    return [[`url.${base}.insteadOf`, `${host}/`], ...(route === "loopback" ? ([[`http.${base}.proxy`, ""]] as [string, string][]) : [])];
+  });
+}
+
+/** The MSYS2 runtime failing to create its object directory: what a credential helper git starts dies of (#616). */
+export const MSYS_OBJECT_DIRECTORY_REFUSED = /NtCreateDirectoryObject\(\\BaseNamedObjects\\msys-/;
+
+/** What ends a command in whose output an MSYS2 program git started died at start (`MSYS_OBJECT_DIRECTORY_REFUSED`). */
+export function msysObjectNote(): string {
+  return (
+    "[pi-outpost] git started an MSYS2 program (its credential helper, or its shell) that cannot run in this sandbox: " +
+    "the MSYS2 runtime needs named objects the container refuses (microsoft/mxc#1061), and no grant changes that. " +
+    "A remote whose HTTPS credential is saved in pi-outpost (Settings, Accounts, Git hosts) is reached through the server instead, " +
+    "with nothing to ask git for; for any other, tell the user to push or pull from outside the sandbox."
+  );
+}
+
 /** The environment of a confined shell: a home in its root, its own temp (history included), no secrets. */
 export function confinedEnvironment(
   serverEnv: NodeJS.ProcessEnv,
@@ -2330,12 +2379,7 @@ export function confinedEnvironment(
       const entries: [string, string][] = options.signingShim
         ? [["gpg.program", options.signingShim]]
         : signing.map((key) => [key, "false"]);
-      const base = Number.parseInt(env.GIT_CONFIG_COUNT ?? serverEnv.GIT_CONFIG_COUNT ?? "0", 10) || 0;
-      env.GIT_CONFIG_COUNT = String(base + entries.length);
-      entries.forEach(([key, value], index) => {
-        env[`GIT_CONFIG_KEY_${base + index}`] = key;
-        env[`GIT_CONFIG_VALUE_${base + index}`] = value;
-      });
+      appendGitConfig(env, entries);
     }
   }
   if (windows) {

@@ -70,7 +70,8 @@ import { sharedEgressProxy } from "./egressProxy.ts";
 import type { SandboxGrantBroker } from "./sandboxGrantBroker.ts";
 import { createRunWithGrantToolDefinition } from "./sandboxGrantTool.ts";
 import { createSandboxDoctorToolDefinition } from "./sandboxDoctor.ts";
-import { checkGrantRequest, EMPTY_GRANT, hostGrantsRefusal, mergeGrants, type Grant, type GrantContext } from "./sandboxGrants.ts";
+import { checkGrantRequest, EMPTY_GRANT, hostGrantsRefusal, isApproved, mergeGrants, type Grant, type GrantContext } from "./sandboxGrants.ts";
+import { gitCredentialsPath, gitHostAuthorizations } from "./gitHostCredentials.ts";
 import type { Refusal } from "./sandboxRefusals.ts";
 import { hostDecision, type SandboxRulesStore } from "./sandboxRules.ts";
 import { carriedSummary, defaultSandboxCache, gitSigningKeysEnabled, isPosixMxc, posixSandboxCache, posixToolchains, proxyCredentialsLeftOut, runnerKind, signingRelayRunnable, signingShimFor, userGitConfig, windowsToolchains, type WindowsToolchains } from "./terminalSandbox.ts";
@@ -446,6 +447,28 @@ export async function createSandboxedTools(
           // The user's tool directories: part of the sandbox the file describes, grants or not.
           ...(sandbox.readOnlyPaths?.length ? { readOnlyGrant: () => readOnlyPathsGrant(sandbox.readOnlyPaths!, grantContextFor(bashOptions)) } : {}),
           ...(broker ? { grants: () => broker.sessionGrants() } : {}),
+          // The user's saved git hosts, reached through the relay with their credential (#616). A
+          // push is put to the user; with no one to ask questions (grants off), it is refused.
+          ...(neverReadable.agentDir
+            ? {
+                gitRelay: {
+                  key: realRoot,
+                  hosts: () => gitHostAuthorizations(gitCredentialsPath(neverReadable.agentDir!)),
+                  askPush: async (target: string, command: string) =>
+                    broker
+                      ? isApproved(
+                          await broker.ask({
+                            kind: "command",
+                            command,
+                            grant: { hosts: [new URL(target).host], directories: [] },
+                            reason: `Push to ${target}, with the credential saved in pi-outpost for that host.`,
+                            overridesReadOnly: false,
+                          }),
+                        )
+                      : false,
+                },
+              }
+            : {}),
           ...(rules ? { onRefusal: (refusal: Refusal) => void rules.record(refusal).catch(() => console.log("[sandbox] could not record a refusal")) } : {}),
           // A rule is a grant that lasts: where grants are, and only there.
           ...(broker && rules
