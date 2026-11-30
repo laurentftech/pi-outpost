@@ -28,6 +28,19 @@ export const COVERAGE_SCOPES = [
   { name: "ui", root: "ui/src", thresholds: { lines: 96, branches: 86, functions: 92 } },
 ];
 
+/**
+ * The floor every file of every scope must reach, for each measure, on its own: a scope's
+ * total can hide a file whose branches are half untested. A file with nothing to measure for
+ * a measure (no branch, say) is not held to it.
+ */
+export const FILE_FLOOR = 75;
+
+/**
+ * Files held below the floor, each for the reason it gives, until it is lifted. Every entry
+ * must still be under the floor: one that reaches it fails the run, so the list only shrinks.
+ */
+export const FLOOR_EXCEPTIONS = [];
+
 /** Files left out of the inventory: glob relative to the repository root, and why. */
 export const COVERAGE_EXCLUSIONS = [
   {

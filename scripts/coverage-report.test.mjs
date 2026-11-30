@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { buildReport, codeLines, convertV8ToRaw, missingFromReport } from "./coverage-report.mjs";
+import { buildReport, codeLines, convertV8ToRaw, floorFailures, missingFromReport } from "./coverage-report.mjs";
 import { inInventory } from "./coverage-config.mjs";
 
 // Line numbers matter: 2, 4 and 7 are a comment, a blank line and a comment.
@@ -59,9 +59,10 @@ before(async () => {
 });
 after(() => rm(base, { recursive: true, force: true }));
 
-async function report(name, inputDirs, thresholds = scope.thresholds) {
+// The per-file floor is off unless a test asks for it: never.mjs is at 0% by design.
+async function report(name, inputDirs, thresholds = scope.thresholds, { floor = 0, exceptions = [] } = {}) {
   const outputDir = path.join(base, `report-${name}`);
-  const result = await buildReport({ inputDirs, outputDir, baseDir: base, scopes: [{ ...scope, thresholds }], scopeFor });
+  const result = await buildReport({ inputDirs, outputDir, baseDir: base, scopes: [{ ...scope, thresholds }], scopeFor, floor, exceptions });
   const file = (relative) => result.scopes[0].files.find((entry) => entry.path === relative);
   return { ...result, file, lcov: await readFile(path.join(outputDir, "lcov.info"), "utf8") };
 }
@@ -116,6 +117,34 @@ test("CoverageBelowThresholdFailsCi: a scope below a threshold fails, naming the
   assert.ok(scopes[0].totals.functions.covered < scopes[0].totals.functions.total, "the fixture must fall short");
   assert.equal(failures.length, 1, failures.join("; "));
   assert.match(failures[0], /^shared functions .* is below 99%$/);
+});
+
+// openlore: scenario=AFileBelowTheFloorFailsCi spec=test-coverage
+test("AFileBelowTheFloorFailsCi: a file under the floor fails the run by its path and measure, though its scope passes", async () => {
+  const { failures, scopes, file } = await report("floor", [inputs.server, inputs.ui], { lines: 1, branches: 0, functions: 1 }, { floor: 75 });
+  assert.ok(file("shared/src/both.mjs").summary.functions.covered === file("shared/src/both.mjs").summary.functions.total, "a fully run file is not named");
+  assert.ok(scopes[0].totals.lines.covered > 0);
+  assert.deepEqual(
+    failures.map((failure) => failure.replace(/ \d+\.\d+% \(\d+\/\d+\)/, " N%")),
+    ["shared/src/never.mjs lines N% is below the 75% every file must reach", "shared/src/never.mjs functions N% is below the 75% every file must reach"],
+  );
+  assert.match(failures[0], /^shared\/src\/never\.mjs lines 0\.00% \(0\/\d+\)/);
+});
+
+// openlore: scenario=AnExceptionOnlyShrinks spec=test-coverage
+test("AnExceptionOnlyShrinks: an excepted file is not failed while below, and fails the run once it reaches the floor or leaves", async () => {
+  const held = await report("floor-held", [inputs.server, inputs.ui], undefined, { floor: 75, exceptions: [{ path: "shared/src/never.mjs", reason: "a fixture" }] });
+  assert.deepEqual(held.failures, []);
+  const reached = await report("floor-reached", [inputs.server, inputs.ui], undefined, { floor: 75, exceptions: [{ path: "shared/src/both.mjs", reason: "lifted since" }] });
+  assert.ok(reached.failures.includes("shared/src/both.mjs reached 75%: remove it from FLOOR_EXCEPTIONS in scripts/coverage-config.mjs"), reached.failures.join("; "));
+  assert.deepEqual(floorFailures([{ files: [] }], 75, [{ path: "shared/src/gone.mjs", reason: "deleted" }]), ["shared/src/gone.mjs is in FLOOR_EXCEPTIONS but not in the report: remove it"]);
+});
+
+test("a measure with nothing to count is not held to the floor", () => {
+  const files = [{ path: "a.mjs", summary: { lines: { covered: 4, total: 4 }, branches: { covered: 0, total: 0 }, functions: { covered: 1, total: 1 } } }];
+  assert.deepEqual(floorFailures([{ files }], 75, []), []);
+  files[0].summary.branches = { covered: 2, total: 3 };
+  assert.deepEqual(floorFailures([{ files }], 75, []), ["a.mjs branches 66.67% (2/3) is below the 75% every file must reach"]);
 });
 
 // openlore: scenario=CommentLinesAreNotCounted spec=test-coverage

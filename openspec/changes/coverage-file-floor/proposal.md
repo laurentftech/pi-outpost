@@ -1,0 +1,32 @@
+# Proposal
+
+## Why
+
+Each coverage scope has thresholds on its total (`server/src` 97/92/97% for lines, branches,
+functions), and the totals hold. They hide files far below them: the per-file table showed files
+around 50% of branches. A total over hundreds of files lets one file go half untested without
+moving it.
+
+## What Changes
+
+- `scripts/coverage-report.mjs` fails the run when any file of any scope is below 75%
+  (`FILE_FLOOR` in `scripts/coverage-config.mjs`) for lines, branches or functions, naming the
+  file, the measure and its covered/total. A measure the file has nothing in is not held to it.
+- `FLOOR_EXCEPTIONS` holds files that cannot reach the floor yet, each with its reason. An entry
+  whose file reached the floor, or is no longer reported, fails the run until it is removed: the
+  list only shrinks.
+- The CI summary states the floor and lists the exceptions.
+- The files below the floor are lifted by tests (#615 and this change), not excepted, except
+  where a reason is given.
+
+## Capabilities
+
+### Modified Capabilities
+
+- `test-coverage`: `EveryFileReachesTheFloor` added.
+
+## Impact
+
+- `scripts/coverage-config.mjs`, `scripts/coverage-report.mjs`, `scripts/coverage-summary.mjs`.
+- Tests: `scripts/coverage-report.test.mjs`.
+- Docs: `docs/development.md` § Coverage, `docs/quality.md`.

@@ -256,7 +256,12 @@ Both sides leave monocart-coverage-reports (MCR) raw data, and
 `ui/src`, a file no test loads at 0%, minus the exclusions listed there with their reasons. MCR
 merges the raw V8 data of every process before converting it, so a `shared/src` file run by
 server and UI suites gets one total and the union of their hits. The report fails below a
-scope's thresholds, or if an inventory file with code is missing from it.
+scope's thresholds, if an inventory file with code is missing from it, or if any file is below
+75% (`FILE_FLOOR`) for lines, branches or functions — a scope's total can hide a file whose
+branches are half untested. A measure a file has nothing in (no branch) is not held to it. A
+file that cannot reach the floor yet goes in `FLOOR_EXCEPTIONS`, with its reason; an entry that
+reaches the floor, or whose file is gone, fails the run until it is removed, so the list only
+shrinks. Each failing file is printed with its covered/total.
 
 What the report counts, and why:
 

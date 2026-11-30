@@ -12,7 +12,7 @@
  */
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { COVERAGE_EXCLUSIONS } from "./coverage-config.mjs";
+import { COVERAGE_EXCLUSIONS, FILE_FLOOR, FLOOR_EXCEPTIONS } from "./coverage-config.mjs";
 
 export { MEASURES } from "./coverage-report.mjs";
 import { MEASURES } from "./coverage-report.mjs";
@@ -43,6 +43,9 @@ export function renderSummary(report) {
     "> Every file under each root counts, a file no test loads at 0%. Only lines of code count, not comments or blank lines. `shared/src` is credited by every suite that runs it, server and UI together. Left out:\n>",
   );
   for (const { pattern, reason } of COVERAGE_EXCLUSIONS) out.push(`> - \`${pattern}\` — ${reason}`);
+  out.push("");
+  out.push(`> Every file must reach ${FILE_FLOOR}% for each measure it has. ${FLOOR_EXCEPTIONS.length === 0 ? "No file is held below it." : "Held below it:"}`);
+  for (const { path, reason } of FLOOR_EXCEPTIONS) out.push(`> - \`${path}\` — ${reason}`);
   out.push("");
   for (const { name, files } of report.scopes) {
     out.push(`<details><summary><strong>${name}</strong> — per file</summary>\n`);
