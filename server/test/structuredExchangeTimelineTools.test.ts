@@ -274,6 +274,28 @@ describe("a timeline through the agent's tools", () => {
     await assert.rejects(compareTool(root)("call-1", { previous_path: "../elsewhere.json", current_path: "plans/v2.json" }), /outside the sandbox|No such file/);
   });
 
+  test("what is not two plans is refused plainly: a missing file, a graph, a comparison, a file too large, an output that is not .json", async () => {
+    const graph = JSON.parse(readFileSync(path.resolve(HERE, "../../shared/conformance/valid/graph-minimal.json"), "utf8"));
+    const root = project({ "plans/v1.json": programme(), "plans/v2.json": later(), "plans/graph.json": graph });
+    await assert.rejects(compareTool(root)("call-1", { previous_path: "plans/gone.json", current_path: "plans/v2.json" }), /No such file: plans\/gone\.json/);
+    const notTimeline = await compareTool(root)("call-1", { previous_path: "plans/graph.json", current_path: "plans/v2.json" });
+    assert.equal(notTimeline.isError, true);
+    assert.match(notTimeline.content[0].text, /^Nothing was compared, presented or written\.\n`plans\/graph\.json` is a graph, not a timeline\.$/);
+    await compareTool(root)("call-1", { previous_path: "plans/v1.json", current_path: "plans/v2.json", output_path: "plans/cmp.json", label: "September" });
+    const compared = await compareTool(root)("call-1", { previous_path: "plans/cmp.json", current_path: "plans/v2.json" });
+    assert.equal(compared.isError, true);
+    assert.match(compared.content[0].text, /is already a comparison \(with "September"\); compare the plans themselves/);
+    await assert.rejects(
+      compareTool(root)("call-1", { previous_path: "plans/v1.json", current_path: "plans/v2.json", output_path: "plans/cmp.svg" }),
+      /a compared timeline is a \.json file/,
+    );
+    const tight = createTimelineComparisonToolDefinition({ cwd: root, allowedRoots: [root], maxBytes: 10, writableRoot: root }).execute as unknown as (
+      id: string,
+      params: unknown,
+    ) => Promise<ToolResult>;
+    await assert.rejects(tight("call-1", { previous_path: "plans/v1.json", current_path: "plans/v2.json" }), /is larger than the document limit/);
+  });
+
   test("AnInvalidInputIsRefused", async () => {
     const broken = programme();
     broken.data.rows[2].items[0].start = "2027-10-31";

@@ -65,6 +65,60 @@ function messageWithAttachments(): Buffer {
   );
 }
 
+/**
+ * A message whose inventory has every kind of line: an inline picture its body refers to, one
+ * it does not, a forwarded message, an attachment with no name, and a blind copy.
+ */
+function messageWithEveryKindOfPart(): Buffer {
+  const boundary = "b2";
+  const forwarded = ["From: alice@example.test", "To: bob@example.test", "Subject: Budget 2027", "", "Le budget."].join("\r\n");
+  return internetMessage(
+    {
+      From: "francois@example.test",
+      To: "laurent@example.test",
+      Bcc: "archive@example.test",
+      Subject: "Every part",
+      "MIME-Version": "1.0",
+      "Content-Type": `multipart/mixed; boundary="${boundary}"`,
+    },
+    [
+      `--${boundary}`,
+      "Content-Type: text/plain; charset=UTF-8",
+      "",
+      "See the picture.",
+      "",
+      `--${boundary}`,
+      "Content-Type: image/png",
+      "Content-Disposition: inline; filename=\"logo.png\"",
+      "Content-ID: <logo@example.test>",
+      "Content-Transfer-Encoding: base64",
+      "",
+      Buffer.from("not really a png").toString("base64"),
+      "",
+      `--${boundary}`,
+      "Content-Type: image/gif",
+      "Content-Disposition: inline",
+      "Content-Transfer-Encoding: base64",
+      "",
+      Buffer.from("GIF89a").toString("base64"),
+      "",
+      `--${boundary}`,
+      "Content-Type: message/rfc822",
+      "Content-Disposition: attachment; filename=\"budget.eml\"",
+      "",
+      forwarded,
+      "",
+      `--${boundary}`,
+      "Content-Type: application/octet-stream",
+      "Content-Disposition: attachment",
+      "",
+      "",
+      `--${boundary}--`,
+      "",
+    ].join("\r\n"),
+  );
+}
+
 describe("mail_extract", () => {
   let root: string;
   let tool: ReturnType<typeof createMailExtractToolDefinition>;
@@ -162,6 +216,24 @@ describe("mail_extract", () => {
     published.length = 0;
     await run({ path: "uploads/dossier.eml", attachments: ["3"] });
     assert.deepEqual(published, [], "a .txt needs no extractor");
+  });
+
+  test("names every kind of part in the inventory: inline pictures, a forwarded message, a nameless part, a blind copy", async () => {
+    await writeFile(path.join(root, "uploads", "parts.eml"), messageWithEveryKindOfPart());
+    const text = await run({ path: "uploads/parts.eml" });
+    assert.match(text, /\*\*Bcc:\*\* archive@example\.test/);
+    const inventory = text.slice(text.indexOf("## Attachments"));
+    assert.equal(
+      inventory,
+      [
+        "## Attachments",
+        "",
+        "- **1.** logo.png — image/png, 0 KB — inline image, referenced by the body as `cid:logo@example.test`",
+        "- **2.** (unnamed) — image/gif, 0 KB — inline in the body",
+        '- **3.** budget.eml — message/rfc822, 0 KB — an attached message: "Budget 2027"',
+        "- **4.** (unnamed) — application/octet-stream — **not readable**: its content is empty or could not be decoded",
+      ].join("\n"),
+    );
   });
 
   test("refuses an identifier that names nothing", async () => {

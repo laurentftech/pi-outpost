@@ -121,13 +121,14 @@ function describeAttachments(attachments: MailAttachment[]): string {
     if (attachment.inline) {
       parts.push(
         attachment.contentId === undefined
-          ? " — inline in the body"
-          : ` — inline image, referenced by the body as \`cid:${attachment.contentId}\``,
+          ? "— inline in the body"
+          : `— inline image, referenced by the body as \`cid:${attachment.contentId}\``,
       );
     }
-    if (attachment.messageSubject !== undefined) parts.push(` — an attached message: "${attachment.messageSubject}"`);
-    if (attachment.unreadable !== undefined) parts.push(` — **not readable**: ${attachment.unreadable}`);
-    return `- ${parts.join(" ").replace(/ ,/g, ",").replace(/ —  —/g, " —")}`;
+    if (attachment.messageSubject !== undefined) parts.push(`— an attached message: "${attachment.messageSubject}"`);
+    if (attachment.unreadable !== undefined) parts.push(`— **not readable**: ${attachment.unreadable}`);
+    // Each part is a word or starts with its own "—": joined by one space, with the size held to the type.
+    return `- ${parts.join(" ").replace(/ ,/g, ",")}`;
   });
   return ["## Attachments", "", ...lines].join("\n");
 }
