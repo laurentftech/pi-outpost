@@ -586,7 +586,9 @@ describe("the build, its commands stood in for", () => {
 
   test("a direct build that does not run falls back to injecting the blob, which is checked by running it", { skip: !carriesSeaSentinel() && "this node has no single-executable sentinel to inject into" }, () => {
     withInputs(({ base, asked, lines }) => {
-      const result = buildExecutable({ cwd: base, out: "pi-outpost", nodeVersion: "v26.0.0", inputsFrom: base, platform: "linux", log: (line) => lines.push(line), run: commands(asked, "not an executable") });
+      // The copy of node is run to check it: Windows starts a file by its extension.
+      const out = process.platform === "win32" ? "pi-outpost.exe" : "pi-outpost";
+      const result = buildExecutable({ cwd: base, out, nodeVersion: "v26.0.0", inputsFrom: base, platform: "linux", log: (line) => lines.push(line), run: commands(asked, "not an executable") });
       assert.equal(result.method, "postject");
       assert.ok(lines.some((line) => /the direct build does not run here .* falling back to the blob/.test(line)), lines.join("\n"));
       const postject = asked.find(([command]) => command === "npx")!;
