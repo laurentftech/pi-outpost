@@ -19,7 +19,9 @@ moving it.
 - A shared file's branches are counted from one side, the one covering most of them. The first run
   of the floor showed the merge adding the server's and the UI's branch lists rather than uniting
   them: `mentions.ts`, every line run and 25 of 26 branches on the server, read 28 of 52. Lines and
-  functions merge correctly and are unchanged.
+  functions merge correctly and are unchanged. Measured on CI, `shared/src` branches go from 81.7%
+  to 95.4% and no shared file is below the floor; the scope's branch threshold rises from 80% to
+  94%, a point under, as the others were set.
 - The files below the floor are lifted by tests (#615 and this change), not excepted, except
   where a reason is given.
 
