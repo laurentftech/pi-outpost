@@ -449,7 +449,12 @@ by hand, on `main`.
    `### Changed` and `### Fixed`, each line linking its PR with an absolute URL. The file is
    inlined into the package and the executables, and the app shows these sections after an
    update, offline — write them for the person who just updated, not for a reviewer. The
-   section also becomes the GitHub Release's notes, ahead of GitHub's list of merged PRs.
+   section also begins the GitHub Release's notes, followed by a *Downloads* section (each
+   attached file at this version, npm, both images, how to verify) and the PRs merged since the
+   previous release, grouped by the type in their title — `feat`, `fix`, `docs`, the other
+   conventional types as *Maintenance*, anything else as *Other*; the release's own
+   `chore(release)` PR is left out. [`scripts/release-notes.mjs`](../scripts/release-notes.mjs)
+   builds them from GitHub's generated list, so a PR title is what readers see there.
    `npm run test:scripts` fails while the version the packages are at has no section, and
    the release workflow refuses to publish without one.
 4. **Bump both packages.** Set the same version in `cli/package.json` and
@@ -502,10 +507,21 @@ by hand, on `main`.
 9. **Check the result.** `npm view pi-outpost@X.Y.Z version` and
    `npm view @pi-outpost/embed@X.Y.Z version`. The CLI is about 25 MB and can take a few
    minutes to show on npm after the publish log says it is done — trust the log before an
-   immediate 404. The GitHub Release carries notes generated from the merged PRs, three
+   immediate 404. The GitHub Release carries the notes described in step 3, three
    executables, the two Claude Desktop bundles, and `pi-outpost-X.Y.Z.sigstore.json`, the
    signed build provenance for all of them. Check one asset against it:
    `gh release download vX.Y.Z -p 'pi-outpost-X.Y.Z-linux-x64' && gh attestation verify pi-outpost-X.Y.Z-linux-x64 -R laurentftech/pi-outpost`.
+
+   The notes are written once, when the release is created: rerunning the *attach* job keeps
+   them. To rebuild the notes of a published release (a changelog line fixed after the tag, or a
+   release made before the notes took this shape), from an up-to-date `main`:
+
+   ```bash
+   gh api --method POST repos/laurentftech/pi-outpost/releases/generate-notes \
+     -f tag_name=vX.Y.Z --jq .body > generated-notes.md
+   node scripts/release-notes.mjs X.Y.Z laurentftech/pi-outpost generated-notes.md > release-notes.md
+   gh release edit vX.Y.Z --notes-file release-notes.md
+   ```
 
    The *image* job pushes pi-outpost's Open WebUI server to
    `ghcr.io/laurentftech/pi-outpost-openwebui:X.Y.Z`, and to `latest` for a stable version. Check
