@@ -42,12 +42,17 @@ test("an edited prompt stays on screen from the moment it is sent, and the agent
   // From here the bubble holds a draft, not its text: its controls are found on the page.
   await page.getByRole("textbox", { name: "Edit prompt" }).fill(edited);
 
-  // Every change of the page from the click on is looked at: a message that is gone for a
+  // Every change of the page from here on is looked at: a message that is gone for a
   // moment is gone between two polls of a test, never between two mutations of the DOM.
+  // Until the click the edited text is the open draft, and that is on screen too: any change
+  // of the page before the click (a late update of the previous turn, on this shared
+  // server) was counted as the message missing.
   await page.evaluate((text) => {
     const seen = { changes: 0, missing: 0 };
     (window as unknown as { __edited: typeof seen }).__edited = seen;
-    const shown = () => [...document.querySelectorAll(".ml-auto .whitespace-pre-wrap")].some((node) => node.textContent === text);
+    const shown = () =>
+      [...document.querySelectorAll(".ml-auto .whitespace-pre-wrap")].some((node) => node.textContent === text) ||
+      [...document.querySelectorAll<HTMLTextAreaElement>('textarea[aria-label="Edit prompt"]')].some((node) => node.value === text);
     new MutationObserver(() => {
       seen.changes++;
       if (!shown()) seen.missing++;
