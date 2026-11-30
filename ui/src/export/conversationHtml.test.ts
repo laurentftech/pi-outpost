@@ -251,3 +251,54 @@ describe("a draw.io diagram in a reply", () => {
     expect(html).toContain('<a href="./docs/voiture%20v2.drawio">architecture (draw.io diagram: docs/voiture v2.drawio)</a>');
   });
 });
+
+describe("the less common shapes", () => {
+  it("a session with no project or model names only what it has", async () => {
+    const html = await conversationToHtml([], options({ meta: { session: "Alone", exportedAt: meta.exportedAt } }));
+    expect(html).toContain("<title>Alone</title>");
+    expect(html).not.toContain("<dt>Project</dt>");
+    expect(html).not.toContain("<dt>Model</dt>");
+    expect(html).toContain("<dt>Messages</dt><dd>0</dd>");
+  });
+
+  it("a reply of reasoning alone is marked as reasoning, and a failed reply keeps its error", async () => {
+    const html = await conversationToHtml(
+      [
+        { kind: "assistant", blocks: [{ type: "thinking", text: "weighing it" }] },
+        { kind: "assistant", blocks: [{ type: "text", text: "partial" }], errorMessage: "overloaded <again>" },
+      ] as ChatItem[],
+      options(),
+    );
+    expect(html).toContain('<article class="assistant reasoning">');
+    expect(html).toContain('<p class="body"><em>overloaded &lt;again&gt;</em></p>');
+  });
+
+  it("a tool's arguments as given, or none; an extension's message; a compaction with nothing recorded", async () => {
+    const html = await conversationToHtml(
+      [
+        { kind: "tool", toolCallId: "1", toolName: "bash", args: "ls -la", output: "ok" },
+        { kind: "tool", toolCallId: "2", toolName: "noop", output: "" },
+        { kind: "custom", customType: "plan<x>", text: "step <1>" },
+        { kind: "compaction", summary: "" },
+      ] as unknown as ChatItem[],
+      options(),
+    );
+    expect(html).toContain("<pre><code>ls -la</code></pre>");
+    expect(html).toContain("<pre><code>{}</code></pre>");
+    expect(html).toContain('<article class="custom"><p class="who">plan&lt;x&gt;</p><div class="body"><pre><code>step &lt;1&gt;</code></pre></div></article>');
+    expect(html).toContain('<div class="compaction">conversation compacted here</div>');
+    expect(html).not.toContain('<div class="compaction-summary">');
+  });
+
+  it("a diagram with no renderer stays its source; a picture with neither source nor alt is named by nothing", async () => {
+    const renderDiagram = vi.fn();
+    const html = await conversationToHtml([{ kind: "user", text: "```mermaid\ngraph TD; A-->B\n```\n\n![](  )" }] as ChatItem[], options());
+    expect(renderDiagram).not.toHaveBeenCalled();
+    expect(html).toMatch(/<code class="language-mermaid">graph TD; A--(?:&gt;|>)B/);
+    expect(html).not.toContain('<figure class="diagram">');
+    const loadImage = vi.fn(async () => undefined);
+    const noAlt = await conversationToHtml([{ kind: "user", text: '<img src="pic.png">' }] as ChatItem[], options({ loadImage }));
+    expect(loadImage).toHaveBeenCalledWith("pic.png");
+    expect(noAlt).toContain("<em>[image: pic.png]</em>");
+  });
+});
