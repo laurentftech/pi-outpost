@@ -24,6 +24,7 @@ import {
   seaConfigFor,
   findBuildInputs,
   placeMxcExecutor,
+  installedMxcNative,
   placeMxcNative,
   resignMacho,
 } from "../src/buildExe.ts";
@@ -452,5 +453,157 @@ describe("placeMxcNative", () => {
     const placed = placeMxcNative(path.join(tmpdir(), "nowhere", "pi-outpost.exe"), { platform: "win32", arch: "x64", sources: { ffi: "C:/x/mxc_ffi.dll" }, log: (l) => lines.push(l) });
     assert.deepEqual(placed, []);
     assert.match(lines.join("\n"), /MXC's SDK is not installed for win32-x64: "mxc" will be refused/);
+  });
+});
+
+describe("MXC's native parts beside a Windows executable", () => {
+  function withSources(run: (dirs: { base: string; out: string; sources: { ffi: string; koffi: string; koffiNative: string }; lines: string[] }) => void) {
+    const base = mkdtempSync(path.join(tmpdir(), "build-exe-native-"));
+    try {
+      const ffi = path.join(base, "sdk", "bin", "x64", "mxc_ffi.dll");
+      const koffi = path.join(base, "deps", "koffi");
+      const koffiNative = path.join(base, "deps", "@koromix", "koffi-win32-x64");
+      for (const dir of [path.dirname(ffi), koffi, koffiNative]) mkdirSync(dir, { recursive: true });
+      writeFileSync(ffi, "the library");
+      writeFileSync(path.join(koffi, "package.json"), '{"name":"koffi"}');
+      writeFileSync(path.join(koffiNative, "package.json"), '{"name":"@koromix/koffi-win32-x64"}');
+      const out = path.join(base, "out");
+      mkdirSync(out);
+      run({ base, out, sources: { ffi, koffi, koffiNative }, lines: [] });
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  }
+
+  test("the library, koffi and koffi's platform package are copied beside it; again, they are kept unless --force", () => {
+    withSources(({ out, sources, lines }) => {
+      const target = path.join(out, "pi-outpost.exe");
+      const log = (line: string) => lines.push(line);
+      const placed = placeMxcNative(target, { platform: "win32", arch: "x64", sources, log });
+      assert.deepEqual(placed, [
+        path.join(out, "mxc_ffi.dll"),
+        path.join(out, "node_modules", "koffi"),
+        path.join(out, "node_modules", "@koromix", "koffi-win32-x64"),
+      ]);
+      assert.equal(readFileSync(path.join(out, "mxc_ffi.dll"), "utf8"), "the library");
+      assert.ok(existsSync(path.join(out, "node_modules", "koffi", "package.json")));
+      assert.match(lines.at(-1)!, /placed MXC's native parts beside it: mxc_ffi\.dll, /);
+
+      writeFileSync(path.join(out, "mxc_ffi.dll"), "older");
+      placeMxcNative(target, { platform: "win32", arch: "x64", sources, log });
+      assert.equal(readFileSync(path.join(out, "mxc_ffi.dll"), "utf8"), "older");
+      assert.ok(lines.some((line) => /kept the mxc_ffi\.dll already beside it — pass --force/.test(line)));
+      placeMxcNative(target, { platform: "win32", arch: "x64", sources, force: true, log });
+      assert.equal(readFileSync(path.join(out, "mxc_ffi.dll"), "utf8"), "the library");
+    });
+  });
+
+  test("a part not installed places none and says so; a part already where it goes is left as it is", () => {
+    withSources(({ base, out, sources, lines }) => {
+      const log = (line: string) => lines.push(line);
+      assert.deepEqual(placeMxcNative(path.join(out, "pi-outpost.exe"), { platform: "win32", arch: "x64", sources: { ...sources, koffiNative: undefined } as never, log }), []);
+      assert.match(lines.at(-1)!, /MXC's SDK is not installed for win32-x64: "mxc" will be refused by /);
+      // Built into the folder that already holds the parts, as the release workflow does.
+      const beside = path.join(base, "beside");
+      mkdirSync(path.join(beside, "node_modules", "@koromix"), { recursive: true });
+      const inPlace = { ffi: path.join(beside, "mxc_ffi.dll"), koffi: path.join(beside, "node_modules", "koffi"), koffiNative: path.join(beside, "node_modules", "@koromix", "koffi-win32-x64") };
+      writeFileSync(inPlace.ffi, "in place");
+      mkdirSync(inPlace.koffi);
+      mkdirSync(inPlace.koffiNative);
+      assert.equal(placeMxcNative(path.join(beside, "pi-outpost.exe"), { platform: "win32", arch: "x64", sources: inPlace, force: true, log }).length, 3);
+      assert.equal(readFileSync(inPlace.ffi, "utf8"), "in place", "not removed to be copied onto itself");
+    });
+  });
+
+  test("the installed parts are found where npm put them, and a platform with no library has none", () => {
+    for (const [platform, arch] of [["win32", "x64"], ["darwin", "arm64"], ["linux", "x64"], ["aix", "ppc64"]] as const) {
+      const found = installedMxcNative(platform, arch);
+      for (const part of Object.values(found)) assert.ok(existsSync(part), `${platform}-${arch}: ${part}`);
+      if (platform === "aix") assert.equal(found.ffi, undefined);
+    }
+  });
+});
+
+describe("the direct build, on a node that says it can and cannot", { skip: canBuildDirectly(process.version) && "this node builds directly: the real build is the release workflow's" }, () => {
+  test("a --build-sea this node does not know fails with node's own words, and leaves no configuration behind", () => {
+    const base = mkdtempSync(path.join(tmpdir(), "build-exe-direct-"));
+    try {
+      writeFileSync(path.join(base, "pi-outpost.sea.mjs"), "console.log('hi');\n");
+      const lines: string[] = [];
+      assert.throws(
+        () => buildExecutable({ cwd: base, out: "pi-outpost", nodeVersion: "v26.0.0", inputsFrom: base, platform: "linux", log: (line) => lines.push(line) }),
+        (error: unknown) => error instanceof BuildExeError && /^node --build-sea failed: /.test((error as Error).message),
+      );
+      assert.match(lines[0], /building with node --build-sea \(node v26\.0\.0\)/);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the build, its commands stood in for", () => {
+  /** A directory with a bundle and a blob to build from, and the commands the build asked for. */
+  function withInputs(run: (dirs: { base: string; asked: string[][]; lines: string[] }) => void) {
+    const base = mkdtempSync(path.join(tmpdir(), "build-exe-run-"));
+    try {
+      writeFileSync(path.join(base, "pi-outpost.sea.mjs"), "console.log('hi');\n");
+      writeFileSync(path.join(base, "sea-prep.blob"), "a blob");
+      run({ base, asked: [], lines: [] });
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  }
+  /** `--build-sea` writing `content` where its configuration says, and postject answering `injected`. */
+  const commands = (asked: string[][], content: string, injected = { ok: true, output: "", missing: false }) => (command: string, args: string[]) => {
+    asked.push([command, ...args]);
+    if (args[0] === "--build-sea") {
+      const config = JSON.parse(readFileSync(args[1]!, "utf8")) as { output: string };
+      writeFileSync(config.output, content);
+      return { ok: true, output: "", missing: false };
+    }
+    return injected;
+  };
+
+  test("a direct build that runs is the result, its configuration gone", () => {
+    withInputs(({ base, asked, lines }) => {
+      const result = buildExecutable({ cwd: base, out: "pi-outpost", nodeVersion: "v26.0.0", inputsFrom: base, platform: "linux", skipSmokeTest: true, log: (line) => lines.push(line), run: commands(asked, "built") });
+      assert.equal(result.method, "build-sea");
+      assert.equal(result.path, path.join(base, "pi-outpost"));
+      assert.equal(asked.length, 1);
+      assert.equal(existsSync(asked[0][2]!), false, "the SEA configuration is removed");
+    });
+  });
+
+  test("a direct build that does not run, with no blob to fall back on, is refused saying the runtime fails", () => {
+    withInputs(({ base, asked }) => {
+      rmSync(path.join(base, "sea-prep.blob"));
+      assert.throws(
+        () => buildExecutable({ cwd: base, out: "pi-outpost", nodeVersion: "v26.0.0", inputsFrom: base, platform: "linux", log: () => {}, run: commands(asked, "not an executable") }),
+        (error: unknown) => error instanceof BuildExeError && /with node --build-sea but it does not run — .*This runtime's --build-sea is failing/.test((error as Error).message),
+      );
+    });
+  });
+
+  test("a direct build that does not run falls back to injecting the blob, which is checked by running it", { skip: !carriesSeaSentinel() && "this node has no single-executable sentinel to inject into" }, () => {
+    withInputs(({ base, asked, lines }) => {
+      const result = buildExecutable({ cwd: base, out: "pi-outpost", nodeVersion: "v26.0.0", inputsFrom: base, platform: "linux", log: (line) => lines.push(line), run: commands(asked, "not an executable") });
+      assert.equal(result.method, "postject");
+      assert.ok(lines.some((line) => /the direct build does not run here .* falling back to the blob/.test(line)), lines.join("\n"));
+      const postject = asked.find(([command]) => command === "npx")!;
+      assert.deepEqual(postject.slice(1, 3), ["--yes", "postject"]);
+      assert.ok(postject.includes(path.join(base, "sea-prep.blob")) && postject.includes("--overwrite"));
+      assert.ok(!postject.includes("--macho-segment-name"), "not on Linux");
+    });
+  });
+
+  test("a postject that fails removes what it was writing into and says why", { skip: !carriesSeaSentinel() && "this node has no single-executable sentinel to inject into" }, () => {
+    withInputs(({ base, asked }) => {
+      rmSync(path.join(base, "pi-outpost.sea.mjs"));
+      assert.throws(
+        () => buildExecutable({ cwd: base, out: "pi-outpost", nodeVersion: "v26.0.0", inputsFrom: base, platform: "linux", log: () => {}, run: commands(asked, "", { ok: false, output: "Can't read and write to target executable", missing: false }) }),
+        (error: unknown) => error instanceof BuildExeError && (error as Error).message === "postject failed: Can't read and write to target executable",
+      );
+      assert.equal(existsSync(path.join(base, "pi-outpost")), false);
+    });
   });
 });
