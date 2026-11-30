@@ -18,6 +18,7 @@
 - [x] 3.4 Found while rebasing, each reproduced by a failing test first (`egressProxyAddresses.test.ts`, `egressProxyParent.test.ts`): a connection still opening outlived its command and the proxy; an address that does not answer held back the next; a parent closing without an answer was waited on forever; a command gone while the parent is asked was told as a refusal; `:80` read as 1080, a lone `%` in a password threw, a `#` named part of it; this machine's addresses were sent to the parent (D4b).
 
 - [x] 3.5 From Mistral Large 4's review (2026-11-30), each reproduced first: an answer closed in its middle left the command waiting (it did not crash the server, as the review said); other spellings of an address, and the command's `Host`, went to the parent; NAT64; `confinedBashNotes.test.ts` did not typecheck; `landstripNotes.test.ts` depended on the machine's proxy. Not taken: a plain request's 407 from the target itself reads as the parent's, which nothing tells apart.
+- [x] 3.6 From the second review (2026-11-30), reproduced first: a path that is no URL stopped the server through the registry relay. The relay checks it, and each request of both relays is contained.
 
 ## 4. Real runners
 

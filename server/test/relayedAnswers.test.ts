@@ -5,10 +5,10 @@
  */
 import assert from "node:assert/strict";
 import { request } from "node:http";
-import { createServer, type Server, type Socket } from "node:net";
+import { connect, createServer, type Server, type Socket } from "node:net";
 import { after, before, describe, test } from "node:test";
 import { parentProxiesFrom, startEgressProxy } from "../src/egressProxy.ts";
-import { startRegistryRelay } from "../src/registryRelay.ts";
+import { RELAY_HOST, registryRelay, startRegistryRelay } from "../src/registryRelay.ts";
 
 const ANSWERS: Record<string, { bytes: string; status: number | "cut" }> = {
   "status 000": { bytes: "HTTP/1.1 000 Zero\r\nContent-Length: 0\r\n\r\n", status: 502 },
@@ -83,4 +83,63 @@ describe("an answer the server cannot relay as it came", () => {
       }
     });
   }
+});
+
+describe("a request the relays cannot read", () => {
+  /** The status of a request sent byte for byte: a client library would refuse to send these. */
+  function rawStatus(port: number, target: string): Promise<string> {
+    return new Promise((resolve) => {
+      const socket = connect(port, "127.0.0.1", () => socket.write(`GET ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`));
+      const timer = setTimeout(() => (socket.destroy(), resolve("nothing after 5 s")), 5000);
+      let data = "";
+      socket.on("data", (chunk) => (data += chunk.toString("latin1")));
+      socket.on("error", () => {});
+      socket.on("close", () => (clearTimeout(timer), resolve(/^HTTP\/1\.1 (\d{3})/.exec(data)?.[1] ?? "closed")));
+    });
+  }
+
+  // openlore: scenario=ARequestThatCannotBeReadStopsNothing spec=sandbox-runner-bash
+  for (const kind of ["registry", "git"] as const) {
+    test(`a path that is no URL, sent to the ${kind} relay by the command itself, directly or through the egress proxy: 400`, async () => {
+      const relay = await startRegistryRelay();
+      try {
+        const base = new URL(kind === "git" ? relay.registerGit("http://127.0.0.1:9", "Basic eA==", "loopback", { key: "k", askPush: async () => false }) : relay.register("http://127.0.0.1:9", "Basic eA==", "loopback"));
+        for (const path of ["http://[", "http://a:99999/", "http://%zz/", "\\\\["]) assert.equal(await rawStatus(Number(base.port), `${base.pathname}${path}`), "400", path);
+      } finally {
+        await relay.close();
+      }
+      const shared = await registryRelay();
+      const proxy = await startEgressProxy({ allowedHosts: [], onRefused: () => {} });
+      try {
+        const through = kind === "git" ? shared.registerGit("http://127.0.0.1:9", "Basic eA==", "proxy", { key: "k", askPush: async () => false }) : shared.register("http://127.0.0.1:9", "Basic eA==", "proxy");
+        assert.equal(new URL(through).hostname, RELAY_HOST);
+        assert.equal(await rawStatus(Number(new URL(proxy.url).port), `${through}http://a:99999/`), "400");
+      } finally {
+        await proxy.close();
+      }
+    });
+  }
+
+  test("a failure nobody foresaw ends that request alone", async () => {
+    // Stands for any: the parent's lookup table throws while the proxy decides the route.
+    const parent = { noProxy: [], ignored: [], get http(): never { throw new Error("unforeseen"); }, get https(): never { throw new Error("unforeseen"); } };
+    const proxy = await startEgressProxy({ allowedHosts: ["far.example"], onRefused: () => {}, parent });
+    const port = Number(new URL(proxy.url).port);
+    try {
+      assert.equal(await rawStatus(port, "http://far.example/"), "closed");
+      assert.equal(
+        await new Promise((resolve) => {
+          const socket = connect(port, "127.0.0.1", () => socket.write("CONNECT far.example:443 HTTP/1.1\r\nHost: x\r\n\r\n"));
+          socket.on("error", () => {});
+          socket.on("data", () => resolve("answered"));
+          socket.on("close", () => resolve("closed"));
+          setTimeout(() => resolve("nothing after 5 s"), 5000).unref();
+        }),
+        "closed",
+      );
+      assert.equal(await rawStatus(port, "http://unlisted.example/"), "403", "and the proxy still serves");
+    } finally {
+      await proxy.close();
+    }
+  });
 });

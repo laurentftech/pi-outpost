@@ -68,6 +68,15 @@ The egress proxy and the registry relay SHALL answer the command `502` when the 
 - **WHEN** a command reaches it through the egress proxy, directly or through a parent, or through the registry relay, as a registry or a git remote
 - **THEN** the command gets a `502`, and the server raises no uncaught exception
 
+### Requirement: ARequestThatCannotBeReadStopsNothing
+
+The registry relay SHALL answer `400` to a path that is no URL or leaves its registry or git host. An unexpected failure in the egress proxy or the registry relay SHALL end that request alone, and the server SHALL keep running.
+
+#### Scenario: ARequestThatCannotBeReadStopsNothing
+- **GIVEN** a registry or a git host served by the registry relay
+- **WHEN** a command sends the relay a path that is no URL, directly or through the egress proxy
+- **THEN** it gets a `400`, and the server raises no uncaught exception or unhandled rejection
+
 ### Requirement: AListedNameCannotLeadToThisMachine
 
 Before dialing a hostname directly, the egress proxy SHALL resolve it once and dial only an address outside the refused classes: unspecified, loopback, link-local (cloud metadata included), multicast, broadcast, and the server's own interface addresses, IPv4-mapped IPv6 included. With no address left the connection SHALL be refused. An IPv4 address listed in `sandbox.allowedHosts` SHALL stay reachable, as a literal and by a name resolving to it.

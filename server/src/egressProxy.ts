@@ -19,11 +19,11 @@
  * it is dialed, or it is refused.
  */
 import { lookup as dnsLookup } from "node:dns/promises";
-import { createServer, request as httpRequest, type IncomingMessage, type Server } from "node:http";
+import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { BlockList, connect, createServer as createNetServer, isIP, type Server as NetServer, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
 import { RELAY_HOST, startedRegistryRelay } from "./registryRelay.ts";
-import { refuseProtocolSwitch, writeRelayedHead } from "./relayedAnswer.ts";
+import { contained, refuseProtocolSwitch, writeRelayedHead } from "./relayedAnswer.ts";
 
 const HOST_LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/i;
 
@@ -471,7 +471,7 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
   const addressReason = (host: string, refusedClass: string) =>
     `${host} leads only to ${/^[aeiou]/.test(refusedClass) ? "an" : "a"} ${refusedClass} address, which the sandbox never reaches by name`;
 
-  const server: Server = createServer(async (request: IncomingMessage, response) => {
+  const relayPlain = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     // Absolute-form requests: plain HTTP through the proxy, relayed to a listed host as a
     // tunnel is. Windows' TLS needs it: Schannel fetches a certificate's revocation list from
     // its authority over plain HTTP (`http://c.pki.goog/…`), and curl fails without it.
@@ -556,11 +556,9 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
       else fail502(`${host} could not be reached`, detailOf(error));
     });
     request.pipe(upstream);
-  });
-  server.on("connect", async (request: IncomingMessage, client: Socket, head: Buffer) => {
-    sockets.add(client);
-    client.on("close", () => sockets.delete(client));
-    client.on("error", () => client.destroy());
+  };
+  const server: Server = createServer((request, response) => void contained(response, () => relayPlain(request, response)));
+  const relayTunnel = async (request: IncomingMessage, client: Socket, head: Buffer): Promise<void> => {
     const target = connectTarget(request.url);
     const what = `CONNECT ${request.url}`;
     const answer = (status: number, reason: string) => client.end(`HTTP/1.1 ${status} ${statusText(reason)}\r\ncontent-type: text/plain\r\nconnection: close\r\n\r\n${reason}\n`);
@@ -615,6 +613,12 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
     upstream.pipe(client);
     client.pipe(upstream);
     upstream.resume();
+  };
+  server.on("connect", (request: IncomingMessage, client: Socket, head: Buffer) => {
+    sockets.add(client);
+    client.on("close", () => sockets.delete(client));
+    client.on("error", () => client.destroy());
+    void contained(client, () => relayTunnel(request, client, head));
   });
 
   // Every connection, not only the tunnels: a plain HTTP request waiting on the user's answer holds

@@ -30,7 +30,7 @@ import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import * as tls from "node:tls";
 import { gunzipSync, brotliDecompressSync, inflateSync } from "node:zlib";
-import { refuseProtocolSwitch, writeRelayedHead } from "./relayedAnswer.ts";
+import { contained, refuseProtocolSwitch, writeRelayedHead } from "./relayedAnswer.ts";
 
 /** The host a command names to reach the relay through its proxy. `.invalid` resolves nowhere. */
 export const RELAY_HOST = "registry-relay.pi-outpost.invalid";
@@ -103,12 +103,15 @@ export async function startRegistryRelay(options: RegistryRelayOptions = {}): Pr
     const expected = Buffer.from(token);
     const registry = match && given.length === expected.length && timingSafeEqual(given, expected) ? registries.get(match[2]!) : undefined;
     if (!registry) return answer(response, 404, "no such registry on this relay");
-    if (registry.git) return void forwardGit(request, response, registry as Registry & { git: NonNullable<Registry["git"]> }, match![3]!, options);
+    if (registry.git) {
+      const git = registry as Registry & { git: NonNullable<Registry["git"]> };
+      return void contained(response, () => forwardGit(request, response, git, match![3]!, options));
+    }
     if (request.method !== "GET" && request.method !== "HEAD") {
       return answer(response, 405, "the registry relay is read only: install, never publish, with the user's credentials");
     }
     const relayBase = baseFor(match![2]!, route);
-    forward(request, response, registry, match![3]!, relayBase, options);
+    void contained(response, () => forward(request, response, registry, match![3]!, relayBase, options));
   };
 
   const server: Server = createServer((request, response) => handle(request, response, request.url ?? "/", "loopback"));
@@ -167,8 +170,8 @@ async function forwardGit(
   rest: string,
   options: RegistryRelayOptions,
 ): Promise<void> {
-  const target = new URL(rest.replace(/^\/+/, ""), `${registry.origin}/`);
-  if (`${target.protocol}//${target.host}` !== registry.origin) return answer(response, 400, "a path outside the git host");
+  const target = within(registry, rest);
+  if (!target) return answer(response, 400, "a path outside the git host");
   const service =
     request.method === "GET" && target.pathname.endsWith("/info/refs") ? target.searchParams.get("service") : request.method === "POST" ? target.pathname.slice(target.pathname.lastIndexOf("/") + 1) : null;
   if (service === null || !GIT_SERVICE.test(service)) return answer(response, 405, "the git relay forwards git's smart HTTP only: info/refs, git-upload-pack and git-receive-pack");
@@ -223,6 +226,17 @@ async function forwardGit(
   request.pipe(upstream);
 }
 
+/**
+ * The command's path on the registry; undefined when it leaves it, or is no URL at all (`http://[`):
+ * parsed unchecked, that one threw where nothing catches, and a command could stop the server.
+ */
+function within(registry: Registry, rest: string): URL | undefined {
+  const path = rest.replace(/^\/+/, "");
+  if (!URL.canParse(path, `${registry.origin}/`)) return undefined;
+  const target = new URL(path, `${registry.origin}/`);
+  return `${target.protocol}//${target.host}` === registry.origin ? target : undefined;
+}
+
 function answer(response: ServerResponse, status: number, message: string): void {
   // ASCII in the status line: an error's text can hold anything (a certificate's names), and throws here.
   response.writeHead(status, message.replace(/[^\x20-\x7e]/g, "?"), { "content-type": "text/plain", connection: "close" }).end(`[pi-outpost] ${message}\n`);
@@ -236,9 +250,8 @@ const DROPPED_ANSWER = /^(?:set-cookie|set-cookie2|content-length|content-encodi
 const TEXT = /^(?:text\/|application\/(?:[\w.+-]*\+)?(?:json|xml|xhtml\+xml)|application\/vnd\.(?:pypi\.simple|npm)[\w.+-]*)/i;
 
 function forward(request: IncomingMessage, response: ServerResponse, registry: Registry, rest: string, relayBase: string, options: RegistryRelayOptions): void {
-  const target = new URL(rest.replace(/^\/+/, ""), `${registry.origin}/`);
-  // A path cannot leave the registry: URL resolution keeps its origin, and anything else is refused.
-  if (`${target.protocol}//${target.host}` !== registry.origin) return answer(response, 400, "a path outside the registry");
+  const target = within(registry, rest);
+  if (!target) return answer(response, 400, "a path outside the registry");
   const headers: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(request.headers)) if (value !== undefined && !DROPPED_REQUEST.test(name)) headers[name] = value;
   headers.authorization = registry.authorization;

@@ -14,6 +14,7 @@ Every test drives the real proxy over real sockets; only the parent proxy and th
 | ASilentAddressDoesNotHoldBackTheNext | covered | `server/test/egressProxyAddresses.test.ts`, "an address that does not answer does not hold back the next one" |
 | ACutAnswerEndsTheCommands | covered | `server/test/egressProxyParent.test.ts`, "an answer cut in its middle": reset and closed, directly and through the parent |
 | AnAnswerThatCannotBeRelayedStopsNothing | covered | `server/test/relayedAnswers.test.ts`, every answer through the four ways: direct, parent, registry and git |
+| ARequestThatCannotBeReadStopsNothing | covered | `server/test/relayedAnswers.test.ts`, "a path that is no URL" for each relay and route, and "a failure nobody foresaw ends that request alone" |
 | ACommandGoneIsNoRefusal | covered | `server/test/egressProxyParent.test.ts`, "a command gone while the parent is asked" |
 | ANameResolvingToLoopbackIsRefused | covered | `server/test/egressProxyAddresses.test.ts`, "localhost, listed by name": the listening server counts no connection |
 | AMetadataAddressIsRefused | covered | `server/test/egressProxyAddresses.test.ts`, "a name resolving to the metadata service" |
