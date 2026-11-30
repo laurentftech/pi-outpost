@@ -27,6 +27,7 @@ import { linuxMxcExecutor, mxcMissingReason, mxcRunsInProcess } from "./mxcExecu
 import { isSecurityEnvironmentRefusal, mxcSdk, runThroughSdk, SdkDocumentRefused, sdkRequest, type MxcSdk, type MxcWireRequest, type SdkMetadata } from "./mxcSdk.ts";
 import { hostRefusal, LANDSTRIP_STANZA_LINE, landstripReport, landstripRefusal, mxcReportFile, mxcReportRefusals, refusalCollector, refusalKey, seatbeltReportRefusals, type Refusal } from "./sandboxRefusals.ts";
 import { refusedHost, type RefusedHost } from "./sandboxNetworkVerdict.ts";
+import { registryRelay, type RegistryRelay } from "./registryRelay.ts";
 import {
   checkRunner,
   confinedEnvironment,
@@ -49,7 +50,11 @@ import {
   type MxcTerminalInput,
   type RunnerCheck,
   type WindowsToolchains,
+  appendGitConfig,
+  gitRelayConfig,
+  MSYS_OBJECT_DIRECTORY_REFUSED,
   msysNote,
+  msysObjectNote,
   msysProgramNamed,
   heldInside,
   holdsAbsentPaths,
@@ -83,6 +88,19 @@ export interface ConfinedBashOptions {
   gitConfig?: string;
   /** The signing relay's shim (`signingRelay.ts`), when it runs: `gpg.program` points at it. */
   signingShim?: string;
+  /**
+   * Git remotes reached through the relay (`registryRelay.ts`, issue #616): the HTTPS hosts whose
+   * credential the user saved, and how a push is put to the user. Used where the relay is reached
+   * (`toolchains.relayRoute`: MXC's process container on Windows).
+   */
+  gitRelay?: {
+    /** Whose remotes these are: the project. */
+    key: string;
+    hosts: () => Promise<{ host: string; authorization: string }[]>;
+    /** Asks the user about a push to `target` by `command`; true lets it through. */
+    askPush(target: string, command: string): Promise<boolean>;
+    relay?: () => Promise<Pick<RegistryRelay, "registerGit">>;
+  };
   /**
    * `sandbox.allowedHosts`' proxy (`egressProxy.ts`): under MXC, Seatbelt, or landstrip on Linux. The
    * hosts it refuses while a command runs are named after the command's output.
@@ -610,6 +628,9 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
     let tail = "";
     let sqliteCannotOpen = false;
     let sqliteTail = "";
+    // An MSYS2 program git started (its credential helper, its shell) dying at start (#616).
+    let msysObjectRefused = false;
+    let msysTail = "";
     // A connection the container refused (WSAEACCES): reads as a network failure otherwise (#552, #554).
     let socketRefused = false;
     let socketTail = "";
@@ -624,6 +645,11 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
             const text = sqliteTail + data.toString();
             if (text.includes(SQLITE_CANNOT_OPEN)) sqliteCannotOpen = true;
             sqliteTail = text.slice(-SQLITE_CANNOT_OPEN.length);
+          }
+          if (!msysObjectRefused) {
+            const text = msysTail + data.toString();
+            if (MSYS_OBJECT_DIRECTORY_REFUSED.test(text)) msysObjectRefused = true;
+            msysTail = text.slice(-80);
           }
           if (!swiftSandboxRefused) {
             const text = swiftTail + data.toString();
@@ -759,6 +785,16 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         Object.assign(env, toolchains.env);
         // The user's uv.toml, pip.ini and .npmrc, as they are now, without credentials.
         await carryUserConfigs(toolchains.carried ?? [], toolchains.relayRoute);
+        // The user's saved git hosts, through the relay: git then asks no credential helper, which
+        // in this container is an MSYS2 shell that cannot start (#616).
+        const gitRelay = options.gitRelay;
+        if (gitRelay && toolchains.relayRoute) {
+          const hosts = await gitRelay.hosts();
+          if (hosts.length > 0) {
+            const relay = await (gitRelay.relay ?? registryRelay)();
+            appendGitConfig(env, gitRelayConfig(hosts, relay, toolchains.relayRoute, { key: gitRelay.key, askPush: (target) => gitRelay.askPush(target, command) }));
+          }
+        }
       }
       // A Linux container holds no folder of the user's: a Windows path there would only mislead.
       if (wslc) delete env.PI_OUTPOST_USER_HOME;
@@ -1002,6 +1038,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         if (bunInstallRefused && diagnosable) onData(Buffer.from(`\n${bunInstallNote()}\n`));
         if (swiftSandboxRefused && !diagnose) onData(Buffer.from(`\n${swiftSandboxNote()}\n`));
         if (sqliteCannotOpen && !diagnose && directories.grantedRead.length > 0) onData(Buffer.from(`\n${sqliteReadOnlyNote()}\n`));
+        if (msysObjectRefused && !diagnose) onData(Buffer.from(`\n${msysObjectNote()}\n`));
         // The project's automation absent when the command started and there now, no grant naming it:
         // created past the runner's hold — a rename onto a denied name gets through MXC on Windows
         // (measured), and Bubblewrap holds no absent path at all. Moved out of the project before an

@@ -225,6 +225,22 @@ export async function listGitHosts(file: string): Promise<{ host: string; userna
   }
 }
 
+/**
+ * Each saved host with the `authorization` header its credential makes (HTTP Basic, as git sends
+ * it), for the relay that adds it to a confined command's requests (`registryRelay.ts`). The secret
+ * stays in the server. An unreadable store relays nothing.
+ */
+export async function gitHostAuthorizations(file: string): Promise<{ host: string; authorization: string }[]> {
+  try {
+    const store = await readStore(file);
+    return [...store.entries()]
+      .map(([host, { username, secret }]) => ({ host, authorization: `Basic ${Buffer.from(`${username}:${secret}`).toString("base64")}` }))
+      .sort((a, b) => a.host.localeCompare(b.host));
+  } catch {
+    return [];
+  }
+}
+
 /* ── Offering the store to git ──────────────────────────────────────────────── */
 
 /** A word for git's shell (`sh -c`): single-quoted, inner quotes closed and escaped. */
