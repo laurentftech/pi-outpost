@@ -131,3 +131,69 @@ describe("createRunWithGrantToolDefinition", () => {
     }
   });
 });
+
+describe("a refusal within one request", () => {
+  /** A context whose session's latest user message is `request`. */
+  const inRequest = (request: string) => ({
+    sessionManager: {
+      getBranch: () => [
+        { id: "u0", type: "message", message: { role: "user" } },
+        { id: "a0", type: "message", message: { role: "assistant" } },
+        { id: request, type: "message", message: { role: "user" } },
+        { id: "a1", type: "message", message: { role: "assistant" } },
+      ],
+    },
+  });
+
+  it("is not put to the user again for the same place, in the same request; a new request asks again", async () => {
+    const f = await fixture(async () => "refused");
+    try {
+      const read = { command: "cat it", reason: "read the config", directories: [{ path: f.outside, access: "read" }] };
+      const write = { ...read, command: "write it", directories: [{ path: path.join(f.outside, "inner"), access: "write" }] };
+      await assert.rejects(f.execute("call-1", read, undefined, undefined, inRequest("u1")), /The user refused the grant/);
+      // Refusing to read a folder refuses writing inside it too.
+      await assert.rejects(f.execute("call-2", write, undefined, undefined, inRequest("u1")), /Not asked again: the user already refused .*inner in this request/);
+      assert.equal(f.requests.length, 1, "the user was asked once");
+      assert.match(f.logs.at(-1)!, /refused earlier in this request/);
+      await assert.rejects(f.execute("call-3", read, undefined, undefined, inRequest("u2")), /The user refused the grant/);
+      assert.equal(f.requests.length, 2, "a new message is a new question");
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("a refusal to write leaves reading to be asked", async () => {
+    const f = await fixture(async () => "refused-always");
+    try {
+      await assert.rejects(f.execute("call-1", { command: "w", reason: "r", directories: [{ path: f.outside, access: "write" }] }, undefined, undefined, inRequest("u1")));
+      await assert.rejects(f.execute("call-2", { command: "r", reason: "r", directories: [{ path: f.outside, access: "read" }] }, undefined, undefined, inRequest("u1")), /The user refused the grant/);
+      assert.equal(f.requests.length, 2);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("a context with no session, or one that throws, remembers nothing: every call is asked", async () => {
+    const f = await fixture(async () => "refused");
+    try {
+      const params = { command: "c", reason: "r", directories: [{ path: f.outside, access: "read" }] };
+      const throwing = { sessionManager: { getBranch: () => { throw new Error("no session here"); } } };
+      for (const ctx of [throwing, { sessionManager: { getBranch: () => "not a branch" } }, { sessionManager: { getBranch: () => [] } }]) {
+        await assert.rejects(f.execute("call", params, undefined, undefined, ctx), /The user refused the grant/);
+      }
+      assert.equal(f.requests.length, 3);
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  it("an approval for always says so", async () => {
+    const f = await fixture(async () => "approved-always");
+    try {
+      const result = await f.execute("call", { command: "c", reason: "r", directories: [{ path: f.outside, access: "read" }] }, undefined, undefined, inRequest("u1"));
+      assert.match(result.content[0]?.text ?? "", /^Ran with the user's grant always, from now on: read/);
+    } finally {
+      await f.cleanup();
+    }
+  });
+});
