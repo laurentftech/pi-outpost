@@ -15,4 +15,4 @@
 
 ## 4. After merge
 
-- [ ] 4.1 Rebuild the notes of v0.69.0 with the documented command (needs a GitHub token allowed to edit releases).
+- [x] 4.1 The notes of v0.69.0 replaced, by hand on GitHub, with the text this script builds.
