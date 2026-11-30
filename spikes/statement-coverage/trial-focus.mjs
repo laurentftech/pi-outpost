@@ -68,6 +68,8 @@ for (const target of targets) {
   if (branches) {
     const taken = coverage.toSummary().branches;
     console.log(`${' '.repeat(path.relative(root, target).length)}  ${taken.covered}/${taken.total} branches (${taken.total - taken.covered} not taken)`);
+    const called = coverage.toSummary().functions;
+    console.log(`${' '.repeat(path.relative(root, target).length)}  ${called.covered}/${called.total} functions (${called.total - called.covered} never called)`);
   }
   const before = baseline && findIn(baseline, target);
   if (before) {

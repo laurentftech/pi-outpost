@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 import { before, describe, test } from "node:test";
 import { createDocxExtractToolDefinition } from "../src/docxTool.ts";
 import { realResolve } from "../src/sandbox.ts";
+import { readAllZipEntries } from "@pi-outpost/office/zip.ts";
+import { writeZip } from "@pi-outpost/office/zipWriter.ts";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 
@@ -286,5 +288,67 @@ describe("docx_extract and pictures", () => {
     const content = await call({ path: "report.docx", output_path: "out.md", images: "all" });
     assert.match(await readFile(path.join(root, "out.md"), "utf8"), /\[picture 1: PNG 2×1\]/);
     assert.equal(images(content).length, 1, "the caller asked for the bytes, whichever way the text went");
+  });
+});
+
+/**
+ * What the answer says beside the text: the pictures a model could not take this time, the
+ * size limit in the unit a reader can act on, and the file option once an answer is large.
+ */
+describe("docx_extract's notes beside the text", () => {
+  let root: string;
+  type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+  const unzip = (bytes: Uint8Array) => readAllZipEntries(Buffer.from(bytes), { maxEntries: 4096, maxInflatedBytes: 1e8, maxTotalBytes: 1e9 });
+  const zipOf = (parts: Map<string, Buffer>) => Buffer.from(writeZip([...parts].map(([name, data]) => ({ name, data }))));
+  const execute = (tool: ReturnType<typeof createDocxExtractToolDefinition>, params: Record<string, unknown>, ctx?: unknown) =>
+    (tool.execute as unknown as (id: string, params: unknown, signal?: AbortSignal, onUpdate?: unknown, ctx?: unknown) => Promise<{ content: Content[] }>)(
+      "call-notes",
+      params,
+      undefined,
+      undefined,
+      ctx,
+    ).then((result) => result.content);
+  const text = (content: Content[]) => content.filter((one) => one.type === "text").map((one) => (one as { text: string }).text).join("\n");
+  // A model that takes one image per message: the second picture has to wait.
+  const oneImageModel = { model: { inputLimits: { images: { maxPerMessage: 1 } } } };
+
+  before(async () => {
+    root = await realResolve(await mkdtemp(path.join(tmpdir(), "pi-docxnotes-")));
+    const parts = unzip(await readFile(path.join(FIXTURES, "docx-report.docx")));
+    const document = parts.get("word/document.xml")!.toString("utf8");
+    const drawing = /<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?<w:drawing>[\s\S]*?<\/w:p>/.exec(document)![0];
+    parts.set("word/document.xml", Buffer.from(document.replace(drawing, drawing + drawing), "utf8"));
+    await writeFile(path.join(root, "two.docx"), zipOf(parts));
+    // One paragraph of text long enough that the answer passes the size that names output_path.
+    const long = unzip(await readFile(path.join(FIXTURES, "docx-report.docx")));
+    const body = long.get("word/document.xml")!.toString("utf8");
+    const paragraph = `<w:p><w:r><w:t>${"word ".repeat(13_000)}</w:t></w:r></w:p>`;
+    long.set("word/document.xml", Buffer.from(body.replace("<w:body>", `<w:body>${paragraph}`), "utf8"));
+    await writeFile(path.join(root, "long.docx"), zipOf(long));
+  });
+
+  test("a picture the model cannot take this time is said, in the answer and beside a written file", async () => {
+    const tool = createDocxExtractToolDefinition({ cwd: root, allowedRoots: [root], maxBytes: 25 * 1024 * 1024, writableRoot: root });
+    const inline = await execute(tool, { path: "two.docx", images: "all" }, oneImageModel);
+    assert.equal(inline.filter((one) => one.type === "image").length, 1);
+    assert.match(text(inline), /\n\n> 1 further picture did not fit this answer \(at most 1 pictures .*the active model accepts at most 1 images per request\)\. Ask for them by number, starting at 2\./);
+
+    const written = await execute(tool, { path: "two.docx", images: "all", output_path: "two.md" }, oneImageModel);
+    assert.equal(written.filter((one) => one.type === "image").length, 1);
+    assert.match(text(written), /\n\n> 1 further picture did not fit this answer/);
+    assert.match(await readFile(path.join(root, "two.md"), "utf8"), /\[picture 2: PNG 2×1\]/);
+  });
+
+  test("a limit of a megabyte or more is said in MB", async () => {
+    await writeFile(path.join(root, "big.docx"), Buffer.alloc(2 * 1024 * 1024 + 1));
+    const tool = createDocxExtractToolDefinition({ cwd: root, allowedRoots: [root], maxBytes: 2 * 1024 * 1024, writableRoot: root });
+    await assert.rejects(() => execute(tool, { path: "big.docx" }), /larger than the 2 MB Word limit/);
+  });
+
+  test("a very large answer names output_path at its end; a short one does not", async () => {
+    const tool = createDocxExtractToolDefinition({ cwd: root, allowedRoots: [root], maxBytes: 25 * 1024 * 1024, writableRoot: root });
+    const large = text(await execute(tool, { path: "long.docx", full: true }));
+    assert.match(large, /> This answer is \d+ characters\. For a document this size, pass output_path next time to write it to a file instead\.$/);
+    assert.doesNotMatch(text(await execute(tool, { path: "two.docx" })), /pass output_path next time/);
   });
 });

@@ -110,3 +110,66 @@ describe("pptx_extract and pictures", () => {
     assert.equal(images(content).length, 1);
   });
 });
+
+/** What the answer says beside the text: pictures a model could not take, the limit's unit, the file option. */
+describe("pptx_extract's notes beside the text", () => {
+  let root: string;
+  type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+  const execute = (tool: ReturnType<typeof createPptxExtractToolDefinition>, params: Record<string, unknown>, ctx?: unknown) =>
+    (tool.execute as unknown as (id: string, params: unknown, signal?: AbortSignal, onUpdate?: unknown, ctx?: unknown) => Promise<{ content: Content[] }>)(
+      "call-notes",
+      params,
+      undefined,
+      undefined,
+      ctx,
+    ).then((result) => result.content);
+  const text = (content: Content[]) => content.filter((one) => one.type === "text").map((one) => (one as { text: string }).text).join("\n");
+  const extractor = () => createPptxExtractToolDefinition({ cwd: root, allowedRoots: [root], maxBytes: 25 * 1024 * 1024, writableRoot: root });
+  // A model that takes one image per message: the second picture has to wait.
+  const oneImageModel = { model: { inputLimits: { images: { maxPerMessage: 1 } } } };
+
+  before(async () => {
+    root = await realResolve(await mkdtemp(path.join(tmpdir(), "pi-pptxnotes-")));
+    await copyFile(path.join(FIXTURES, "pptx-template.potx"), path.join(root, "template.potx"));
+    await writeFile(path.join(root, "logo.png"), PNG);
+    const options = { cwd: root, allowedRoots: [root], writableRoot: root, maxBytes: 25 * 1024 * 1024, render: { renderer: "auto" as const, timeoutMs: 60_000 } };
+    const create = createPptxCreateToolDefinition(options).execute as unknown as (id: string, params: unknown) => Promise<unknown>;
+    await create("two", {
+      template_path: "template.potx",
+      output_path: "two.pptx",
+      slides: [
+        { title: "First", image: { path: "logo.png", alt: "first" } },
+        { title: "Second", image: { path: "logo.png", alt: "second" } },
+      ],
+    });
+    await create("long", {
+      template_path: "template.potx",
+      output_path: "long.pptx",
+      // A bullet holds at most 5000 characters: sixteen of 4500 make an answer past the threshold.
+      slides: Array.from({ length: 4 }, (_, n) => ({ title: `Slide ${n + 1}`, bullets: Array.from({ length: 4 }, () => "word ".repeat(900)) })),
+    });
+  });
+
+  test("a picture the model cannot take this time is said, in the answer and beside a written file", async () => {
+    const inline = await execute(extractor(), { path: "two.pptx", images: "all" }, oneImageModel);
+    assert.equal(inline.filter((one) => one.type === "image").length, 1);
+    assert.match(text(inline), /\n\n> 1 further picture did not fit this answer \(at most 1 pictures .*the active model accepts at most 1 images per request\)\. Ask for them by number, starting at 2\./);
+
+    const written = await execute(extractor(), { path: "two.pptx", images: "all", output_path: "two.md" }, oneImageModel);
+    assert.equal(written.filter((one) => one.type === "image").length, 1);
+    assert.match(text(written), /\n\n> 1 further picture did not fit this answer/);
+    assert.match(await readFile(path.join(root, "two.md"), "utf8"), /\[picture 2: PNG 2×1 — "second"\]/);
+  });
+
+  test("a limit of a megabyte or more is said in MB", async () => {
+    await writeFile(path.join(root, "big.pptx"), Buffer.alloc(2 * 1024 * 1024 + 1));
+    const tool = createPptxExtractToolDefinition({ cwd: root, allowedRoots: [root], maxBytes: 2 * 1024 * 1024, writableRoot: root });
+    await assert.rejects(() => execute(tool, { path: "big.pptx" }), /larger than the 2 MB presentation limit/);
+  });
+
+  test("a very large answer names output_path at its end; a short one does not", async () => {
+    const large = text(await execute(extractor(), { path: "long.pptx", full: true }));
+    assert.match(large, /> This answer is \d+ characters\. For a presentation this size, pass output_path next time to write it to a file instead\.$/);
+    assert.doesNotMatch(text(await execute(extractor(), { path: "two.pptx" })), /pass output_path next time/);
+  });
+});

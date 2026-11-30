@@ -35,6 +35,37 @@ describe("the sandbox's network verdict", () => {
     assert.deepEqual(hostsNamed("commit 1a2b: fix 10.0.0.1 handling", 12, false), [], "a bare address in output counts for nothing");
   });
 
+  test("a URL whose host is no host — a bare name, a file name — names nothing", () => {
+    assert.deepEqual(hostsNamed("curl http://localhost:3000/health; node:fs"), [], "a name needs a dot or to be an address");
+    assert.deepEqual(hostsNamed("open file://package.json and https://setup.py/x"), [], "a file name in a URL's place is not a host");
+    assert.deepEqual(hostsNamed("http://[::1]:8080/ then http://a.example/ http://a.example/ http://b.example/", 2), ["::1", "a.example"], "an IPv6 literal is unbracketed, each host once, at most the limit");
+  });
+
+  test("the machine's networks are read from every external IPv4 interface; IPv6 and missing lists add only own addresses", () => {
+    const read = localNetworks({
+      wifi: [
+        { address: "192.168.1.7", netmask: "255.255.255.0", family: "IPv4", internal: false, mac: "", cidr: "192.168.1.7/24" },
+        { address: "FE80::1", netmask: "ffff:ffff:ffff:ffff::", family: "IPv6", internal: false, mac: "", cidr: "fe80::1/64", scopeid: 1 },
+      ],
+      gone: undefined,
+    });
+    assert.deepEqual([...read.own], ["192.168.1.7", "fe80::1"]);
+    assert.equal(read.subnets.length, 1, "an IPv6 address is the machine's own, not a subnet it judges");
+    assert.equal(refusedBy("192.168.1.200", closed, read), "private network");
+    assert.equal(refusedBy("fe80::1", { privateNetwork: true, hostLoopback: false }, read), "loopback");
+    // And this machine's own, read when nothing is handed in.
+    const own = localNetworks();
+    assert.ok(Array.isArray(own.subnets) && own.own instanceof Set);
+  });
+
+  test("without a resolver, an address is taken as it is and a name the machine cannot resolve is no answer", async () => {
+    const open = { privateNetwork: false, hostLoopback: false };
+    assert.deepEqual(await refusedHost("curl http://127.0.0.1:9/", "", open), { host: "127.0.0.1", address: "127.0.0.1", why: "loopback" });
+    // `.invalid` never resolves (RFC 6761): the lookup fails or the timer ends it, and nothing is refused.
+    assert.equal(await refusedHost("curl http://nowhere.invalid/", "", open, { networks, timeoutMs: 200 }), undefined);
+    assert.equal(await refusedHost("curl http://127.0.0.1/", "", { privateNetwork: true, hostLoopback: true }), undefined, "a policy that refuses nothing asks nothing");
+  });
+
   // openlore: scenario=ASandboxRefusalIsNamed spec=sandbox-runner-bash
   test("ASandboxRefusalIsNamed: whatever the program printed, the host the policy refuses is named, resolved as the machine resolves it", async () => {
     const resolve = async (host: string) => (host === "nexus.corp.example" ? ["10.0.0.20"] : host === "pypi.org" ? ["151.101.0.223"] : []);
