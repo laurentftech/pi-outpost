@@ -19,6 +19,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { confinedBashOperations } from "../src/confinedBash.ts";
 import { startEgressProxy, type EgressProxy } from "../src/egressProxy.ts";
+import { assertConfinedBehindAParent } from "./behindAParent.ts";
 
 const RUNNER = process.env.MXC_EXEC;
 const POWERSHELL = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -65,14 +66,14 @@ describe("the agent's powershell under MXC, network only to allowed hosts", { sk
     if (base) await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
-  async function ps(command: string) {
+  async function ps(command: string, networkProxy: EgressProxy = proxy) {
     const ops = confinedBashOperations({
       runner: RUNNER!,
       shell: POWERSHELL,
       root,
       allowWrite: true,
       agentDir: path.join(base, "agent"),
-      networkProxy: proxy,
+      networkProxy,
     });
     let output = "";
     const { exitCode } = await ops.exec(command, root, { onData: (data) => (output += data.toString()) });
@@ -92,6 +93,12 @@ describe("the agent's powershell under MXC, network only to allowed hosts", { sk
     // Exact targets, compared as a set: not a search through URLs.
     const through = new Set(relayed);
     assert.ok(through.has("registry.npmjs.org:443") && through.has("github.com:443"), `not through the proxy: ${relayed.join(", ")}`);
+  });
+
+  // openlore: scenario=TheParentsCredentialsStayInTheServer spec=sandbox-runner-bash
+  // openlore: scenario=EachCauseIsNamed spec=sandbox-runner-bash
+  test("behind a parent proxy: a listed host goes through it, its password never reaches the command, and the note says each cause", { timeout: 120_000 }, async () => {
+    await assertConfinedBehindAParent(ps, "powershell");
   });
 
   // openlore: scenario=PowerShellFetchesThroughTheProxy spec=sandbox-runner-bash

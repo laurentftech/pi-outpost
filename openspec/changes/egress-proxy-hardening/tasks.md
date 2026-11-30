@@ -21,14 +21,14 @@
 
 ## 4. Real runners
 
-- [ ] 4.1 One confined test per runner through a parent with a password. Done: Seatbelt (`confinedBashSeatbelt.test.ts`, on this Mac and in CI's `mxc-macos` job) and landstrip 0.22.6 (`confinedNetworkLandstrip.test.ts`, in CI's Linux job and, under the Docker recipe's seccomp profile, `scripts/probes/egress-parent/suite.sh`). Left: MXC on macOS, Linux and Windows.
+- [x] 4.1 One confined test per runner through a parent with a password, the same for all (`server/test/behindAParent.ts`): Seatbelt, landstrip 0.22.6 and MXC on Linux run here (2026-11-30); MXC on macOS (Apple silicon only) and on Windows run in CI's `mxc-macos` and `mxc-windows` jobs, which must be green before the merge.
 - [x] 4.2 Live agent, one turn (2026-11-30, Mistral Large, `pi-outpost -p`): `scripts/probes/egress-parent/live.sh`, the Docker recipe on an internal network whose only way out is tinyproxy with a password. Instead of the bench: the bench has no landstrip and no company network. uv and npm went through the parent, the `NO_PROXY` intranet host was reached directly with no `Proxy-Authorization`, a listed name leading to 169.254.169.254 was refused, as was an unlisted host; the agent relayed each cause. Checked in the parent's and the intranet's own logs: the parent was never asked for a refused or intranet host, and the password is in no output, log or file, nor in any `/proc/*/environ` the command could read. Found on the way, not part of this change: the embedded runtime's model requests ignore `HTTPS_PROXY` unless `NODE_USE_ENV_PROXY=1`.
-- [ ] 4.3 Monkey pass: Settings apply changing `allowedHosts` while a chained tunnel is open; parent proxy killed mid-command; host question left open while the parent goes away. Read the note and the server log after each.
+- [x] 4.3 Break-it pass (2026-11-30). `storm.mts`: 1500 connections and 8 closes in the middle of them, four seeds, against a parent that stays mute, cuts, resets, answers garbage. `monkey-server.mts`, 22/22 on the real server under Seatbelt: parent killed mid-answer, turn stopped while it is mute (plain and tunnel), question answered after it has gone or left by its client, `localhost` allowed by the user, settings applied with a tunnel open (`allowedHosts` itself cannot be changed there). It found that a host answering status `000` or `099`, or a control character, stopped the whole server (v0.71.0 too, code from v0.42.0), and that `101` and a package cut in its middle left the command waiting: fixed in both relays (`server/src/relayedAnswer.ts`). Known: a tunnel whose client left while the parent is mute stays up to 30 s, as Node does not report that client gone; the proxy's close ends it.
 
 ## 5. Docs and coverage
 
-- [ ] 5.1 `docs/sandboxing.md`: parent proxy and `NO_PROXY`, credentials withheld on an open network, the address check and listing an address, the refusal causes, Basic-only auth (NTLM needs a local relay). Verify: links/anchors checked.
-- [ ] 5.2 `openspec/changes/egress-proxy-hardening/scenario-coverage.md` with every scenario mapped; `npm run check:scenarios`, `openspec validate egress-proxy-hardening --strict`, `npm run lint`, server suites.
+- [x] 5.1 `docs/sandboxing.md`: parent proxy and `NO_PROXY`, credentials withheld on an open network, the address check and listing an address, the refusal causes, Basic-only auth (NTLM needs a local relay). Verify: links/anchors checked.
+- [x] 5.2 `openspec/changes/egress-proxy-hardening/scenario-coverage.md` with every scenario mapped; `npm run check:scenarios`, `openspec validate egress-proxy-hardening --strict`, `npm run lint`, server suites.
 
 ## Workflow follow-up
 

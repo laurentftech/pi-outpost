@@ -30,6 +30,7 @@ import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import * as tls from "node:tls";
 import { gunzipSync, brotliDecompressSync, inflateSync } from "node:zlib";
+import { refuseProtocolSwitch, writeRelayedHead } from "./relayedAnswer.ts";
 
 /** The host a command names to reach the relay through its proxy. `.invalid` resolves nowhere. */
 export const RELAY_HOST = "registry-relay.pi-outpost.invalid";
@@ -211,11 +212,10 @@ async function forwardGit(
       }
       const passed: Record<string, string | string[]> = {};
       for (const [name, value] of Object.entries(reply.headers)) if (value !== undefined && !GIT_DROPPED_ANSWER.test(name)) passed[name] = value;
-      response.writeHead(reply.statusCode ?? 502, reply.statusMessage, passed);
-      reply.pipe(response);
-      reply.on("error", () => response.destroy());
+      if (writeRelayedHead(reply, response, passed)) reply.pipe(response);
     },
   );
+  refuseProtocolSwitch(upstream, response);
   upstream.on("error", (error) => {
     if (!response.headersSent) answer(response, 502, `the git host ${registry.origin} could not be reached: ${error.message.replace(/[\r\n]+/g, " ")}`);
     else response.destroy();
@@ -224,7 +224,8 @@ async function forwardGit(
 }
 
 function answer(response: ServerResponse, status: number, message: string): void {
-  response.writeHead(status, message, { "content-type": "text/plain", connection: "close" }).end(`[pi-outpost] ${message}\n`);
+  // ASCII in the status line: an error's text can hold anything (a certificate's names), and throws here.
+  response.writeHead(status, message.replace(/[^\x20-\x7e]/g, "?"), { "content-type": "text/plain", connection: "close" }).end(`[pi-outpost] ${message}\n`);
 }
 
 /** Request headers never forwarded: the relay's own, the command's credentials, hop by hop. */
@@ -258,6 +259,7 @@ function forward(request: IncomingMessage, response: ServerResponse, registry: R
     },
     (reply) => pass(reply, response, registry, relayBase, request.method === "HEAD"),
   );
+  refuseProtocolSwitch(upstream, response);
   upstream.on("error", (error) => {
     if (!response.headersSent) answer(response, 502, `the registry ${registry.origin} could not be reached: ${error.message.replace(/[\r\n]+/g, " ")}`);
     else response.destroy();
@@ -273,7 +275,7 @@ function pass(reply: IncomingMessage, response: ServerResponse, registry: Regist
   const type = String(reply.headers["content-type"] ?? "");
   const encoding = String(reply.headers["content-encoding"] ?? "identity").toLowerCase();
   if (head) {
-    response.writeHead(reply.statusCode ?? 502, reply.statusMessage, headers).end();
+    if (writeRelayedHead(reply, response, headers)) response.end();
     reply.resume();
     return;
   }
@@ -281,8 +283,7 @@ function pass(reply: IncomingMessage, response: ServerResponse, registry: Regist
     // A package itself: as it comes, never held in memory. Its encoding goes with it.
     if (reply.headers["content-length"] && encoding === "identity") headers["content-length"] = reply.headers["content-length"];
     if (encoding !== "identity") headers["content-encoding"] = encoding;
-    response.writeHead(reply.statusCode ?? 502, reply.statusMessage, headers);
-    reply.pipe(response);
+    if (writeRelayedHead(reply, response, headers)) reply.pipe(response);
     return;
   }
   const chunks: Buffer[] = [];
@@ -301,7 +302,7 @@ function pass(reply: IncomingMessage, response: ServerResponse, registry: Regist
     if (size > REWRITE_LIMIT) return answer(response, 502, `the registry ${registry.origin} sent an index too large to relay`);
     const text = toRelay(body.toString("utf8"), registry.origin, relayBase);
     const out = Buffer.from(text, "utf8");
-    response.writeHead(reply.statusCode ?? 502, reply.statusMessage, { ...headers, "content-length": String(out.length) }).end(out);
+    if (writeRelayedHead(reply, response, { ...headers, "content-length": String(out.length) })) response.end(out);
   });
   reply.on("error", () => response.destroy());
 }

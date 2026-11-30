@@ -23,6 +23,7 @@ import { createServer, request as httpRequest, type IncomingMessage, type Server
 import { BlockList, connect, createServer as createNetServer, isIP, type Server as NetServer, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
 import { RELAY_HOST, startedRegistryRelay } from "./registryRelay.ts";
+import { refuseProtocolSwitch, writeRelayedHead } from "./relayedAnswer.ts";
 
 const HOST_LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/i;
 
@@ -543,13 +544,10 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
           return;
         }
         relayed(host, port);
-        response.writeHead(answer.statusCode ?? 502, answer.statusMessage, answer.headers);
-        // Closed in its middle, it is the answer that fails, not the request: unheard, the command
-        // waited on the rest forever.
-        answer.on("error", () => response.destroy());
-        answer.pipe(response);
+        if (writeRelayedHead(answer, response, answer.headers)) answer.pipe(response);
       },
     );
+    refuseProtocolSwitch(upstream, response);
     upstream.on("error", (error) => {
       if (gone() || response.writableEnded) return;
       // Cut after its head: ending it would pass for a complete answer.

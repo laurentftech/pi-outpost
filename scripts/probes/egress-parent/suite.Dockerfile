@@ -9,4 +9,4 @@ RUN mkdir /landstrip && cd /landstrip && npm pack --silent @landstrip/landstrip-
 ENV LANDSTRIP_BIN=/landstrip/package/bin/landstrip
 USER node
 WORKDIR /work/server
-CMD ["node", "--import", "tsx/esm", "--test", "--test-reporter=spec", "test/confinedNetworkLandstrip.test.ts", "test/egressProxyAddresses.test.ts", "test/egressProxyParent.test.ts", "test/egressProxy.test.ts"]
+CMD ["node", "--import", "tsx/esm", "--test", "--test-reporter=spec", "test/confinedNetworkLandstrip.test.ts", "test/egressProxyAddresses.test.ts", "test/egressProxyParent.test.ts", "test/egressProxy.test.ts", "test/relayedAnswers.test.ts", "test/registryRelay.test.ts"]

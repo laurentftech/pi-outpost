@@ -59,6 +59,15 @@ A connection still being opened SHALL end when the egress proxy closes, and a pl
 - **WHEN** a command's plain request is cancelled while the parent is asked
 - **THEN** the connection to the parent is closed and no refusal is recorded
 
+### Requirement: AnAnswerThatCannotBeRelayedStopsNothing
+
+The egress proxy and the registry relay SHALL answer the command `502` when the other side's answer has a status, a status text or a header that cannot be written back, or switches protocols. The server SHALL keep running.
+
+#### Scenario: AnAnswerThatCannotBeRelayedStopsNothing
+- **GIVEN** a host that answers status `000` or `099`, a control character in its status text, or `101 Switching Protocols`
+- **WHEN** a command reaches it through the egress proxy, directly or through a parent, or through the registry relay, as a registry or a git remote
+- **THEN** the command gets a `502`, and the server raises no uncaught exception
+
 ### Requirement: AListedNameCannotLeadToThisMachine
 
 Before dialing a hostname directly, the egress proxy SHALL resolve it once and dial only an address outside the refused classes: unspecified, loopback, link-local (cloud metadata included), multicast, broadcast, and the server's own interface addresses, IPv4-mapped IPv6 included. With no address left the connection SHALL be refused. An IPv4 address listed in `sandbox.allowedHosts` SHALL stay reachable, as a literal and by a name resolving to it.

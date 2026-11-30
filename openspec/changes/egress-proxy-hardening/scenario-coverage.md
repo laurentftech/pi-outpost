@@ -13,6 +13,7 @@ Every test drives the real proxy over real sockets; only the parent proxy and th
 | AnOpeningConnectionEndsWithTheProxy | covered | `server/test/egressProxyAddresses.test.ts`, "a name leading to a private address is dialed": no connection request is left in the process |
 | ASilentAddressDoesNotHoldBackTheNext | covered | `server/test/egressProxyAddresses.test.ts`, "an address that does not answer does not hold back the next one" |
 | ACutAnswerEndsTheCommands | covered | `server/test/egressProxyParent.test.ts`, "an answer cut in its middle": reset and closed, directly and through the parent |
+| AnAnswerThatCannotBeRelayedStopsNothing | covered | `server/test/relayedAnswers.test.ts`, every answer through the four ways: direct, parent, registry and git |
 | ACommandGoneIsNoRefusal | covered | `server/test/egressProxyParent.test.ts`, "a command gone while the parent is asked" |
 | ANameResolvingToLoopbackIsRefused | covered | `server/test/egressProxyAddresses.test.ts`, "localhost, listed by name": the listening server counts no connection |
 | AMetadataAddressIsRefused | covered | `server/test/egressProxyAddresses.test.ts`, "a name resolving to the metadata service" |
@@ -24,5 +25,5 @@ Every test drives the real proxy over real sockets; only the parent proxy and th
 | TheParentsRefusalIsNotCalledAMissingEntry | covered | `server/test/egressProxyParent.test.ts`, "a parent asking for credentials, refusing, or not there" |
 | AHostileHostNameIsCleaned | covered | `server/test/egressProxyAddresses.test.ts`, "a host with < > and longer than 500 characters" |
 
-The Seatbelt test runs in CI's `mxc-macos` job (`SEATBELT_EXEC`), the landstrip one in its Linux job
-(`LANDSTRIP_BIN`). Not run yet: MXC behind a parent proxy (task 4.1) and the break-it pass (4.3).
+"behind a parent proxy" is one check (`server/test/behindAParent.ts`) run by each runner's real suite: Seatbelt
+and MXC in CI's `mxc-macos` job, landstrip in the Linux job, MXC in `mxc-linux` and `mxc-windows`.

@@ -17,6 +17,7 @@ import { after, before, describe, test } from "node:test";
 import { confinedBashOperations } from "../src/confinedBash.ts";
 import { startEgressProxy, type EgressProxy } from "../src/egressProxy.ts";
 import { checkRunner } from "../src/terminalSandbox.ts";
+import { assertConfinedBehindAParent } from "./behindAParent.ts";
 
 const RUNNER = process.env.MXC_LXC_EXEC;
 const EXPECT = process.env.MXC_LINUX_EXPECT;
@@ -142,6 +143,12 @@ describe("the agent's bash under MXC on Linux", { skip: skip || (EXPECT !== "con
     after(async () => {
       await proxy?.close();
       await new Promise((resolve) => (other ? other.close(resolve) : resolve(undefined)));
+    });
+
+    // openlore: scenario=TheParentsCredentialsStayInTheServer spec=sandbox-runner-bash
+    // openlore: scenario=EachCauseIsNamed spec=sandbox-runner-bash
+    test("behind a parent proxy: a listed host goes through it, its password never reaches the command, and the note says each cause", { timeout: 120_000 }, async () => {
+      await assertConfinedBehindAParent(bash);
     });
 
     // openlore: scenario=OnLinuxAnAllowedHostIsReachedAndOthersAreRefused spec=sandbox-runner-bash
