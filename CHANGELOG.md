@@ -7,6 +7,20 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.70.0] - 2026-11-30
+
+### Added
+
+- **On Windows under MXC, `git fetch`, `pull` and `push` reach an HTTPS remote whose credential you saved in Settings › Accounts › Git hosts.** Git's credential helpers run through MSYS2's shell, which cannot start in the sandbox, so these commands failed with `could not read Username`. Git in the agent's shell now goes through pi-outpost's relay, which adds the credential on the server's side: the agent never sees it. Fetch and pull are not asked about; **a push is put to you first**, and refused or unanswered nothing is sent. A credential the host refuses says where to update it. When git starts an MSYS2 program anyway (a host without a saved credential), the command ends with a note saying why it failed and what to do.
+  ([#617](https://github.com/laurentftech/pi-outpost/pull/617))
+
+### Fixed
+
+- **A formula with `\left( … \right)` exported to Word keeps its brackets around the group**, instead of loose parentheses that do not stretch.
+  ([#615](https://github.com/laurentftech/pi-outpost/pull/615))
+- **On Windows under MXC, commit signing in the agent's shell works when the server itself runs with git configuration in its environment** (`GIT_CONFIG_COUNT`): git refused every command with `missing config key`.
+  ([#617](https://github.com/laurentftech/pi-outpost/pull/617))
+
 ## [0.69.0] - 2026-11-30
 
 ### Added
