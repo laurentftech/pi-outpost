@@ -4030,6 +4030,8 @@ async function handleUpdateConfig(
         ...(config.sandbox?.allowedHosts === undefined ? {} : { allowedHosts: config.sandbox.allowedHosts }),
         // Or an apply would let the agent ask for grants the file turned off.
         ...(config.sandbox?.grants === undefined ? {} : { grants: config.sandbox.grants }),
+        // Or an apply would let the agent run commands outside the sandbox the file turned off.
+        ...(config.sandbox?.outsideCommands === undefined ? {} : { outsideCommands: config.sandbox.outsideCommands }),
         // Or an apply would take the user's tool directories away until the next start.
         ...(config.sandbox?.readOnlyPaths === undefined ? {} : { readOnlyPaths: config.sandbox.readOnlyPaths }),
         // Or an apply would reopen the loopback the file closed.

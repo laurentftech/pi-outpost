@@ -55,6 +55,15 @@ describe("PrintModeAnswersQuestionsByPolicy", () => {
     }
   });
 
+  test("a command outside the sandbox is refused whatever --grants says: nobody is there to approve it", async () => {
+    const outside = { type: "sandbox_grant_request", request: { ...grantRequest.request, id: "o1", kind: "outside", command: "git push", grant: { hosts: [], directories: [] } } };
+    for (const grants of ["once", "session", "refuse"] as const) {
+      const { sent, err } = await play([outside], grants);
+      assert.deepEqual(sent.find((message) => message.type === "sandbox_grant_response"), { type: "sandbox_grant_response", id: "o1", decision: "refuse", unattended: true });
+      assert.match(err, /\[grant\] outside the sandbox for "git push": refused, nobody to approve it/);
+    }
+  });
+
   test("an extension's dialog is declined, nobody being there to answer it", async () => {
     const { err, sent } = await play([{ type: "extension_ui_request", id: "d1", method: "confirm", title: "Proceed?", message: "m" }], "once");
     assert.deepEqual(sent.find((message) => message.type === "extension_ui_response"), { type: "extension_ui_response", id: "d1", cancelled: true });

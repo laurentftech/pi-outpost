@@ -164,7 +164,7 @@ describe("the rules view", () => {
 
     const rules = await store.rules();
     assert.deepEqual(
-      rules.map((r) => (r.kind === "host" ? [r.kind, r.target, r.decision] : [r.kind, r.target, r.access, r.decision])),
+      rules.map((r) => (r.kind !== "directory" ? [r.kind, r.target, r.decision] : [r.kind, r.target, r.access, r.decision])),
       [
         ["host", "pypi.org", "allow"],
         ["directory", path.resolve(beside), "write", "refuse"],

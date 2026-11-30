@@ -69,6 +69,7 @@ import { autoShellRefusal, autoUnavailableRefusal, sharedShellVerdict } from "./
 import { sharedEgressProxy } from "./egressProxy.ts";
 import type { SandboxGrantBroker } from "./sandboxGrantBroker.ts";
 import { createRunWithGrantToolDefinition } from "./sandboxGrantTool.ts";
+import { createRunOutsideSandboxToolDefinition } from "./sandboxOutsideTool.ts";
 import { createSandboxDoctorToolDefinition } from "./sandboxDoctor.ts";
 import { checkGrantRequest, EMPTY_GRANT, hostGrantsRefusal, isApproved, mergeGrants, type Grant, type GrantContext } from "./sandboxGrants.ts";
 import { gitCredentialsPath, gitHostAuthorizations } from "./gitHostCredentials.ts";
@@ -569,6 +570,20 @@ export async function createSandboxedTools(
         }),
         executionMode: "sequential" as const,
       });
+      // The way out, for what no sandbox gives (the user's credential manager behind git push):
+      // the user's own shell, unconfined, for one command the user approves — or a rule of theirs
+      // on its prefix answers (`run-outside-the-sandbox`).
+      if (sandbox.outsideCommands !== "never") {
+        tools.push({
+          ...createRunOutsideSandboxToolDefinition({
+            broker,
+            shellTool: shellTool.name,
+            ...(rules ? { rules: () => rules.rules() } : {}),
+            run: (params, toolCallId, signal, onUpdate, ctx) => shellToolFor(undefined).execute(toolCallId, params, signal, onUpdate, withCwd(ctx, realRoot)),
+          }),
+          executionMode: "sequential" as const,
+        });
+      }
     }
   }
   // The diagnostic surface (issue #573): the agent can read the sandbox's own state, bounded and

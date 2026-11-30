@@ -1123,9 +1123,16 @@ export interface SandboxGrantRequest {
   /**
    * `command`: the agent asks to run a command with directories beyond the sandbox, and nothing
    * runs before the answer. `connection`: a running command connected to a host the list does not
-   * name, and that connection waits for the answer — the agent did not ask.
+   * name, and that connection waits for the answer — the agent did not ask. `outside`: the agent
+   * asks to run a command outside the sandbox altogether, with the user's own rights; the grant is
+   * empty, and nothing runs before the answer.
    */
-  kind: "command" | "connection";
+  kind: "command" | "connection" | "outside";
+  /**
+   * `outside` only: the command prefix an "always" answer makes a rule on (`git push`), when the
+   * command is one a rule can cover and the prefix qualifies. Absent: no "always" is offered.
+   */
+  prefix?: string;
   /** `command`: exactly the command that runs if approved. `connection`: the command that is running. */
   command: string;
   grant: SandboxGrantSet;
@@ -1151,7 +1158,9 @@ export type SandboxGrantOutcome = "approved-once" | "approved-session" | "approv
 /** One of the user's durable rules for a project's confined shell: a directory with an access, or a host. */
 export type SandboxRuleView =
   | { id: string; kind: "directory"; target: string; access: "read" | "write"; decision: "allow" | "refuse"; createdAt: string }
-  | { id: string; kind: "host"; target: string; decision: "allow" | "refuse"; createdAt: string };
+  | { id: string; kind: "host"; target: string; decision: "allow" | "refuse"; createdAt: string }
+  /** A command prefix (`git push`) whose simple commands run outside the sandbox without asking. */
+  | { id: string; kind: "command"; target: string; decision: "allow" | "refuse"; createdAt: string };
 
 /** What the sandbox refused a command, as the project keeps it. */
 export interface SandboxRefusalView {

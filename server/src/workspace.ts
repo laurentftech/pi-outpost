@@ -481,7 +481,12 @@ export class Workspace {
         announce: (message) => self && options.grantEvents?.announce(self, message),
         hasClients: () => (self ? (options.grantEvents?.hasClients(self) ?? false) : false),
         onPendingChanged: () => self && options.grantEvents?.onPendingChanged?.(self),
-        ...(rulesStore ? { makeRule: (grant: Grant, decision: "allow" | "refuse") => makeRulesFromGrant(rulesStore, grant, decision) } : {}),
+        ...(rulesStore
+          ? {
+              makeRule: (grant: Grant, decision: "allow" | "refuse") => makeRulesFromGrant(rulesStore, grant, decision),
+              makeCommandRule: async (prefix: string, decision: "allow" | "refuse") => void (await rulesStore.setRule({ kind: "command", target: prefix, decision })),
+            }
+          : {}),
       });
     const withSkillRoots = { ...options, skillReadRoots: options.skillReadRoots ?? { dirs: [] }, grants, ...(rulesStore ? { rulesStore } : {}) };
     const resources = await buildResources(withSkillRoots);

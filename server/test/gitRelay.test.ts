@@ -238,7 +238,7 @@ describe("MSYS2's runtime failing in a command's output", () => {
     const line = "0 [main] sh (30960) D:\\WRK\\Scoop\\apps\\git\\2.55.0.5\\usr\\bin\\sh.exe: *** fatal error - NtCreateDirectoryObject(\\BaseNamedObjects\\msys-2.0S5-4346a4f7c2756ef3): 0xC0000022";
     assert.match(line, MSYS_OBJECT_DIRECTORY_REFUSED);
     assert.doesNotMatch("fatal: could not read Username", MSYS_OBJECT_DIRECTORY_REFUSED);
-    assert.match(msysObjectNote(), /^\[pi-outpost\] git started an MSYS2 program \(its credential helper, or its shell\) that cannot run in this sandbox: .*Settings, Accounts, Git hosts.*push or pull from outside the sandbox\.$/);
+    assert.match(msysObjectNote(), /^\[pi-outpost\] git started an MSYS2 program \(its credential helper, or its shell\) that cannot run in this sandbox: .*Settings, Accounts, Git hosts.*run_outside_sandbox.*push or pull from outside the sandbox\.$/);
   });
 
   const LANDSTRIP = process.platform === "linux" ? process.env.LANDSTRIP_BIN : undefined;

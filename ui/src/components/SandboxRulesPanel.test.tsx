@@ -30,6 +30,22 @@ describe("the sandbox rules panel", () => {
   });
 
   // openlore: scenario=ARuleIsMadeFromARecordedRefusal spec=sandbox-durable-rules
+  it("says a command rule lets its commands leave the sandbox, and revokes it the same way", () => {
+    const onRevoke = vi.fn();
+    render(
+      <SandboxRulesPanel
+        state={state({ rules: [{ id: "c1", kind: "command", target: "git push", decision: "allow", createdAt: "2026-11-30T10:00:00Z" }] })}
+        error={null}
+        onSet={() => {}}
+        onRevoke={onRevoke}
+      />,
+    );
+    const list = screen.getByTestId("sandbox-rules-list");
+    expect(list.textContent).toContain("Always run outside the sandbox: commands starting with git push");
+    fireEvent.click(within(list).getByRole("button", { name: "Revoke" }));
+    expect(onRevoke).toHaveBeenCalledWith("c1");
+  });
+
   it("makes a rule from a recorded refusal, and shows which ones a rule covers", () => {
     const onSet = vi.fn();
     render(<SandboxRulesPanel state={state()} error={null} onSet={onSet} onRevoke={() => {}} />);
