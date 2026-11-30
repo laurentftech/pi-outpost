@@ -422,7 +422,17 @@ MXC for no clipboard and no input injection. Limits:
   runs without the sandbox.
 - A folder readable but not writable can be neither listed nor entered: leave the whole root writable
   (no narrower `writableRoot`) where git runs.
-- `git push` has no credentials. Commits are signed through the server when your `~/.gitconfig`
+- **Git remotes over HTTPS go through the server's relay**, as authenticated registries do. Git's
+  credential helpers are run by its MSYS2 shell, which cannot start in the sandbox, and a credential
+  handed to the sandbox is one the agent could read. So for each host whose credential you saved in
+  Settings › Accounts › Git hosts, the shell's git is pointed (`url.<relay>.insteadOf`, through `GIT_CONFIG_*`) at
+  the relay, which forwards git's smart HTTP alone to that host with the credential added. Clone, fetch
+  and pull are not asked about; **a push is put to you first**, and refused or unanswered it fails with
+  `403` and nothing is sent. A credential the host refuses is a `403` that says to update it in
+  Settings › Accounts › Git hosts. A host without a saved credential, an SSH remote, or the terminal panel: push
+  from outside the sandbox. A command whose output carries MSYS2's failure
+  (`NtCreateDirectoryObject(\BaseNamedObjects\msys-…): 0xC0000022`) ends with a note saying so.
+- Commits are signed through the server when your `~/.gitconfig`
   asks for them (`commit.gpgsign`/`tag.gpgsign`): GnuPG for Windows is built without ASLR, which the
   sandbox enforces, so it cannot run inside, and the private keys stay out of it anyway — instead the
   shell's `gpg.program` points at a shim that POSTs the payload to pi-outpost's signing relay on this
