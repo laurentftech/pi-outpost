@@ -274,6 +274,12 @@ What the report counts, and why:
 - **Lines of code only.** MCR also reports lines TypeScript erases as covered; the report
   recomputes each file's lines over those its compilation maps back to. A types-only file has
   none and is not owed.
+- **Branches from one side.** A `shared/src` file run by both sides reaches MCR as tsx's
+  JavaScript and as Vite's, and their branches are not one list: merged, they were added (28 of
+  52 for a file whose server side alone covered 25 of 26). Each side is also converted on its own,
+  and a file's branches are those of the side covering the largest share of them — a lower bound
+  of the union, never more than was run. Lines and functions are the union. `lcov.info` keeps the
+  merged branches.
 - **No statements.** MCR counts them from the generated code's lines, and tsx emits a module on
   one line while Vite does not.
 

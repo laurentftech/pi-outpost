@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { buildReport, codeLines, convertV8ToRaw, floorFailures, missingFromReport } from "./coverage-report.mjs";
+import { bestSideBranches, buildReport, codeLines, convertV8ToRaw, floorFailures, missingFromReport } from "./coverage-report.mjs";
 import { inInventory } from "./coverage-config.mjs";
 
 // Line numbers matter: 2, 4 and 7 are a comment, a blank line and a comment.
@@ -117,6 +117,30 @@ test("CoverageBelowThresholdFailsCi: a scope below a threshold fails, naming the
   assert.ok(scopes[0].totals.functions.covered < scopes[0].totals.functions.total, "the fixture must fall short");
   assert.equal(failures.length, 1, failures.join("; "));
   assert.match(failures[0], /^shared functions .* is below 99%$/);
+});
+
+// openlore: scenario=SharedBranchesAreCountedOnce spec=test-coverage
+test("SharedBranchesAreCountedOnce: a shared file's branches are one side's list, the side that covers most of it", () => {
+  // mentions.ts on CI: every line run, 25 of 26 branches on the server side, 3 of 26 on the
+  // UI's; added together the report said 28 of 52.
+  const merged = { covered: 28, total: 52 };
+  assert.deepEqual(bestSideBranches(merged, [{ covered: 25, total: 26 }, { covered: 3, total: 26 }]), { covered: 25, total: 26 });
+  assert.deepEqual(bestSideBranches(merged, [{ covered: 3, total: 26 }, { covered: 25, total: 26 }]), { covered: 25, total: 26 });
+  // One side never loaded it: the side that did.
+  assert.deepEqual(bestSideBranches({ covered: 4, total: 10 }, [undefined, { covered: 4, total: 10 }]), { covered: 4, total: 10 });
+  // Equal shares: the longer list.
+  assert.deepEqual(bestSideBranches(merged, [{ covered: 1, total: 2 }, { covered: 5, total: 10 }]), { covered: 5, total: 10 });
+  // No side counted a branch in it (no input ran it, or it has none): the merged figure stands.
+  assert.deepEqual(bestSideBranches({ covered: 0, total: 6 }, [undefined, { covered: 0, total: 0 }]), { covered: 0, total: 6 });
+  assert.deepEqual(bestSideBranches({ covered: 0, total: 6 }, []), { covered: 0, total: 6 });
+});
+
+test("two inputs: each file's branches are those of one input, never their sum", async () => {
+  const server = (await report("branches-server", [inputs.server])).file("shared/src/both.mjs").summary.branches;
+  const ui = (await report("branches-ui", [inputs.ui])).file("shared/src/both.mjs").summary.branches;
+  const merged = (await report("branches-merged", [inputs.server, inputs.ui])).file("shared/src/both.mjs").summary.branches;
+  assert.ok([server, ui].some((side) => side.covered === merged.covered && side.total === merged.total), JSON.stringify({ server, ui, merged }));
+  assert.ok(merged.total <= Math.max(server.total, ui.total));
 });
 
 // openlore: scenario=AFileBelowTheFloorFailsCi spec=test-coverage

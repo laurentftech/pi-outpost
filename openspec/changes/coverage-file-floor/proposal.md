@@ -16,6 +16,10 @@ moving it.
   whose file reached the floor, or is no longer reported, fails the run until it is removed: the
   list only shrinks.
 - The CI summary states the floor and lists the exceptions.
+- A shared file's branches are counted from one side, the one covering most of them. The first run
+  of the floor showed the merge adding the server's and the UI's branch lists rather than uniting
+  them: `mentions.ts`, every line run and 25 of 26 branches on the server, read 28 of 52. Lines and
+  functions merge correctly and are unchanged.
 - The files below the floor are lifted by tests (#615 and this change), not excepted, except
   where a reason is given.
 
@@ -23,7 +27,7 @@ moving it.
 
 ### Modified Capabilities
 
-- `test-coverage`: `EveryFileReachesTheFloor` added.
+- `test-coverage`: `EveryFileReachesTheFloor` and `SharedBranchesAreCountedOnce` added.
 
 ## Impact
 

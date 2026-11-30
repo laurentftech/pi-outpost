@@ -179,6 +179,7 @@ export async function buildReport({ inputDirs, outputDir, baseDir = REPO, scopes
     all: { dir: scopes.map(({ root }) => path.resolve(baseDir, root)), filter: (file) => keep(file), transformer: untestedToJavaScript },
   });
   const results = await mcr.generate();
+  const sides = inputs.length > 1 ? await branchesBySide({ inputs, outputDir, baseDir, keep }) : [];
   const byScope = new Map(scopes.map((scope) => [scope.name, { ...scope, totals: empty(), files: [] }]));
   for (const file of results?.files ?? []) {
     const absolute = path.resolve(baseDir, file.sourcePath);
@@ -187,6 +188,7 @@ export async function buildReport({ inputDirs, outputDir, baseDir = REPO, scopes
     const entry = byScope.get(scope.name);
     const summary = Object.fromEntries(MEASURES.map((measure) => [measure, { covered: file.summary[measure].covered, total: file.summary[measure].total }]));
     summary.lines = lineCoverage(file, absolute);
+    summary.branches = bestSideBranches(summary.branches, sides.map((side) => side.get(path.relative(baseDir, absolute).split(path.sep).join("/"))));
     for (const measure of MEASURES) {
       entry.totals[measure].covered += summary[measure].covered;
       entry.totals[measure].total += summary[measure].total;
@@ -227,6 +229,52 @@ export function floorFailures(report, floor = FILE_FLOOR, exceptions = FLOOR_EXC
   }
   for (const file of excepted.keys()) if (!seen.has(file)) failures.push(`${file} is in FLOOR_EXCEPTIONS but not in the report: remove it`);
   return failures;
+}
+
+/**
+ * Each input's branches per file (repository-relative path), converted on its own.
+ *
+ * Lines and functions merge across inputs; branches do not. A `shared/src` file reaches the
+ * converter as tsx's JavaScript from the server suites and as Vite's from the UI's, and the
+ * branches of one are not the branches of the other: a function one side never runs is read
+ * from its syntax tree (both arms of each condition), one it runs from V8's blocks (the arm
+ * taken). Merged, the two lists are added rather than united — `mentions.ts` came out at 28 of
+ * 52 with every line run and 25 of 26 branches on the server side alone.
+ */
+async function branchesBySide({ inputs, outputDir, baseDir, keep }) {
+  const sides = [];
+  for (const [index, dir] of inputs.entries()) {
+    const mcr = MCR({
+      name: `side ${index}`,
+      outputDir: path.join(outputDir, `side-${index}`),
+      baseDir,
+      inputDir: [dir],
+      reports: ["none"],
+      cleanCache: true,
+      sourceFilter: keep,
+      sourcePath: (file) => repoSourcePath(file),
+    });
+    const results = await mcr.generate();
+    const branches = new Map();
+    for (const file of results?.files ?? []) {
+      const relative = path.relative(baseDir, path.resolve(baseDir, file.sourcePath)).split(path.sep).join("/");
+      branches.set(relative, { covered: file.summary.branches.covered, total: file.summary.branches.total });
+    }
+    sides.push(branches);
+  }
+  return sides;
+}
+
+/**
+ * A file's branches: those of the input that covers the largest share of them, when any input
+ * ran it, and the merged figure otherwise. The union of the inputs' hits cannot be computed
+ * (their branches are not the same list); the best side is a lower bound of it, so the figure
+ * never claims more than was run.
+ */
+export function bestSideBranches(merged, sides) {
+  const ran = sides.filter((side) => side !== undefined && side.total > 0);
+  if (ran.length === 0) return merged;
+  return ran.reduce((best, side) => (pct(side) > pct(best) || (pct(side) === pct(best) && side.total > best.total) ? side : best));
 }
 
 /**

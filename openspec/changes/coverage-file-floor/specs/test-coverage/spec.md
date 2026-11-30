@@ -19,3 +19,15 @@ file reached the floor or is no longer reported SHALL fail the run.
 - **GIVEN** a file below the floor listed in the exceptions, and an exception for a file that reached the floor
 - **WHEN** the coverage run completes
 - **THEN** the file below the floor is not failed, and the exception for the file at the floor fails the run until it is removed, as does one for a file no longer reported
+
+### Requirement: SharedBranchesAreCountedOnce
+
+A file run by more than one suite side (server and UI) SHALL have its branches counted from a single
+side's list: the side that covers the largest share of them. The run SHALL NOT add the sides' branch
+lists together, since the sides convert different JavaScript for the same source and their branches
+do not correspond. Lines and functions remain the union of every side's hits.
+
+#### Scenario: SharedBranchesAreCountedOnce
+- **GIVEN** a shared file whose branches the server side covers at 25 of 26 and the UI side at 3 of 26
+- **WHEN** the coverage run merges both sides
+- **THEN** the file's branches are reported as 25 of 26, not 28 of 52

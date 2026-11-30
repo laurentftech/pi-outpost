@@ -6,3 +6,4 @@
 - [x] 4. Tests on real V8 data (`scripts/coverage-report.test.mjs`).
 - [ ] 5. Lift, or except with a reason, every file CI measures below the floor.
 - [x] 6. Docs: `docs/development.md` § Coverage, `docs/quality.md`.
+- [x] 7. A shared file's branches counted from one side (`bestSideBranches`).
