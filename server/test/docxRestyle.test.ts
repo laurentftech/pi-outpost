@@ -273,6 +273,64 @@ describe("restyleDocument", () => {
   });
 });
 
+/** The drifted document without `parts`, and the relationships and declarations that named them. */
+function without(names: string[], bytes: Buffer = driftedBytes): Buffer {
+  const parts = unzip(bytes);
+  for (const name of names) parts.delete(name);
+  const targets = names.map((name) => name.replace(/^word\//, ""));
+  const rels = parts.get("word/_rels/document.xml.rels")!.toString("utf8");
+  parts.set("word/_rels/document.xml.rels", Buffer.from(rels.replace(/<Relationship [^>]*\/>/g, (rel) => (targets.some((target) => rel.includes(`Target="${target}"`)) ? "" : rel))));
+  const types = parts.get("[Content_Types].xml")!.toString("utf8");
+  parts.set("[Content_Types].xml", Buffer.from(types.replace(/<Override [^>]*\/>/g, (override) => (names.some((name) => override.includes(`PartName="/${name}"`)) ? "" : override))));
+  return Buffer.from(writeZip([...parts].map(([name, data]) => ({ name, data }))));
+}
+
+describe("restyling a document that lacks what the template brings", () => {
+  test("a document with no style sheet, numbering or theme takes the template's, each related and declared once", () => {
+    const bare = without(["word/styles.xml", "word/numbering.xml", "word/theme/theme1.xml"]);
+    const { parts, result } = restyle({}, bare);
+    const rels = text(parts, "word/_rels/document.xml.rels");
+    const types = text(parts, "[Content_Types].xml");
+    for (const [part, type] of [
+      ["word/styles.xml", "styles"],
+      ["word/numbering.xml", "numbering"],
+      ["word/theme/theme1.xml", "theme"],
+    ] as const) {
+      assert.ok(parts.has(part), `${part} is added`);
+      assert.equal(rels.match(new RegExp(`Type="[^"]*/${type}" Target="${part.replace(/^word\//, "")}"`, "g"))?.length, 1, `one ${type} relationship`);
+      assert.equal(types.match(new RegExp(`PartName="/${part}"`, "g"))?.length, 1, `${part} declared once`);
+    }
+    assert.match(text(parts, "word/styles.xml"), /w:styleId="Titre1"><w:name w:val="heading 1"\/>/, "the template's own style sheet");
+    assert.match(text(parts, "word/numbering.xml"), /<w:abstractNum\b/, "the template's heading numbering, carried whole");
+    assert.match(result.report.join("\n"), /Styles, theme and heading numbering: the template's/);
+  });
+
+  test("the template's header keeps its picture and its link: the picture is carried, the link stays external", () => {
+    const template = unzip(templateBytes);
+    template.set(
+      "word/_rels/header1.xml.rels",
+      Buffer.from(
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+          `<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/exemple.png"/>` +
+          `<Relationship Id="rIdSite" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.test/?a=1&amp;b=&quot;2&quot;" TargetMode="External"/>` +
+          `<Relationship Id="rIdGone" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/absent.png"/>` +
+          `</Relationships>`,
+      ),
+    );
+    const withPicture = Buffer.from(writeZip([...template].map(([name, data]) => ({ name, data }))));
+    const result = restyleDocument(readWordPackage(driftedBytes, "the document"), readWordPackage(withPicture), { date: DATE, include: ["headers"] });
+    const parts = unzip(result.bytes);
+    const documentRels = text(parts, "word/_rels/document.xml.rels");
+    const header = /Type="[^"]*\/header" Target="([^"]+)"/.exec(documentRels)![1];
+    const headerRels = text(parts, `word/_rels/${header}.rels`);
+    const logo = /Id="rIdLogo" [^>]*Target="([^"]+)"/.exec(headerRels)![1];
+    assert.ok(parts.has(`word/${logo}`), `the picture travels with the header: word/${logo}`);
+    assert.deepEqual(parts.get(`word/${logo}`), template.get("word/media/exemple.png"));
+    assert.match(headerRels, /Id="rIdSite" [^>]*Target="https:\/\/example\.test\/\?a=1&amp;b=&quot;2&quot;" TargetMode="External"/, "the link, escaped as it was");
+    assert.doesNotMatch(headerRels, /rIdGone/, "a relationship to a part the template does not hold is left behind");
+  });
+});
+
 describe("docx_restyle", () => {
   let root: string;
   let tool: ReturnType<typeof createDocxRestyleToolDefinition>;

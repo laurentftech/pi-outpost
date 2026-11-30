@@ -173,6 +173,27 @@ describe("collectSandboxSnapshot", () => {
     }
   });
 
+  test("the MXC-on-Windows branch read-only, or with a writable zone of its own, and with no profile, agent directory or configuration named", async () => {
+    for (const sandbox of [
+      { root: "C:\\work\\app", allowWrite: false, allowBash: true, bashRunner: "mxc", readExceptions: [] },
+      { root: "C:\\work\\app", writableRoot: "C:\\work\\app\\out", allowWrite: true, allowBash: true, bashRunner: "mxc", readExceptions: [] },
+    ]) {
+      const snapshot = await collectSandboxSnapshot({
+        version: "0.0.0-test",
+        cwd: "C:\\work\\app",
+        sandbox,
+        serverEnv: { PATH: "C:\\Windows" },
+        platform: "win32",
+        now: () => new Date("2026-11-24T00:00:00Z"),
+      });
+      assert.equal(snapshot.policy.backend, "mxc-processcontainer-windows");
+      assert.equal(snapshot.policy.denied.some((d) => d.reasonClass === "agent directory (the keys)"), false, "nothing named, nothing denied for it");
+      const writable = snapshot.policy.readwritePaths.map((p) => p.toLowerCase().replaceAll("\\", "/"));
+      if (sandbox.allowWrite) assert.ok(writable.some((p) => p.endsWith("work/app/out")), JSON.stringify(writable));
+      else assert.equal(writable.some((p) => p.endsWith("work/app")), false, "read-only: the root is not writable");
+    }
+  });
+
   test("the env filter groups dropped variables by prefix, names only", () => {
     const groups = envFilterGroups(
       { PATH: "/usr/bin:/bin", HOME: "/home/u", LANG: "C.UTF-8", UV_INDEX_PASSWORD: "secret-value", UV_DEFAULT_INDEX: "https://index.example", AWS_SECRET_ACCESS_KEY: "hunter2" },
@@ -546,4 +567,78 @@ describe("the beside-root canary replay probe", () => {
     assert.equal(beside!.status, "skipped");
     assert.match(beside!.detail, /enumeration level|Windows concept/);
   });
+});
+
+describe("the snapshot rendered in every state it can be in", () => {
+  test("a proxied network, a leaking confinement, an unavailable policy and a full denied list each read as such", () => {
+    const denied = Array.from({ length: 23 }, (_, n) => ({ path: `/denied/${n}`, reasonClass: "beside the root" }));
+    const text = renderSnapshot(
+      fixtureSnapshot({
+        identity: { version: "1.2.3", platform: "linux", arch: "x64", generatedAt: "2026-11-24T00:00:00.000Z" } as never,
+        network: { proxy: true, allowedHosts: [], internetOpen: false, privateNetwork: true, hostLoopback: false } as never,
+        confinement: { state: "leaking", runner: "/opt/landstrip", checkedAt: "2026-11-24T00:00:00.000Z", reached: ["agent-directory"], exposed: ["OPENAI_API_KEY"], reason: "two attempts got through" } as never,
+        policy: { backend: "landstrip", readwritePaths: [], readonlyPaths: [], denied, enumeratePaths: [], unavailableReason: "the runner cannot start here" } as never,
+        runtimePolicy: { readwritePaths: ["/a"], readonlyPaths: [], denied: [], enumeratePaths: [] } as never,
+        links: [{ link: "/work/app/vendor", target: "/elsewhere/lib", targetReadable: false, outsideRoot: true, granted: false }] as never,
+        relays: [{ name: "registry-relay", running: true, port: 40123, detail: "carrying npmrc" }, { name: "signing-relay", running: true, detail: "shim /cache/gpg.cmd" }] as never,
+        seeds: [],
+        held: { present: ["/work/app/.git"], absent: ["/work/app/.vscode"], absentHeld: false } as never,
+      }),
+    );
+    assert.match(text, /^backend: none$/m, "no runner, no level, no root: only what is known");
+    assert.match(text, /^network: proxy only, allowed hosts: \(none\) · private network open · loopback closed$/m);
+    assert.match(text, /^confinement: leaking \(\/opt\/landstrip\) · checked 2026-11-24T00:00:00\.000Z · reached: agent-directory · exposed: OPENAI_API_KEY · reason: two attempts got through$/m);
+    assert.match(text, /^policy: landstrip — the runner cannot start here$/m);
+    assert.match(text, /^policy at level \? \(what commands get\): 1 read-write, 0 read-only, 0 denied, 0 enumerable$/m);
+    assert.match(text, /^ {2}link \/work\/app\/vendor → \/elsewhere\/lib \(target NOT readable — OUTSIDE THE ROOT, NOT GRANTED\)$/m);
+    assert.match(text, /^ {2}… 3 more denied$/m);
+    assert.match(text, /^relay: registry-relay running on 127\.0\.0\.1:40123 — carrying npmrc$/m);
+    assert.match(text, /^relay: signing-relay running — shim \/cache\/gpg\.cmd$/m);
+    assert.doesNotMatch(text, /^seeds carried:/m);
+    assert.match(text, /^held read-only: \.git · not there yet, NOT refused at creation by this runner, and moved out of the project after a command that creates one: \.vscode$/m);
+  });
+
+  test("a closed network, a confinement with nothing to add, and held paths refused at creation", () => {
+    const text = renderSnapshot(
+      fixtureSnapshot({
+        network: { proxy: false, internetOpen: false, privateNetwork: false, hostLoopback: false } as never,
+        confinement: { state: "checking" } as never,
+        held: { present: [], absent: ["/work/app/.envrc"], absentHeld: true } as never,
+      }),
+    );
+    assert.match(text, /^network: closed · private network closed · loopback closed$/m);
+    assert.match(text, /^confinement: checking$/m);
+    assert.match(text, /^held read-only: \(none\) · not there yet, refused at creation, /m);
+  });
+
+  test("a PATH resolution outside the root is a leak unless it is granted; inside the root it is fine, on each platform's paths", () => {
+    assert.deepEqual(classifyResolution("/work/app/node_modules/.bin/tsc", "/work/app", [], "linux"), { status: "ok", layer: "filesystem", detail: "resolved to /work/app/node_modules/.bin/tsc" });
+    assert.equal(classifyResolution("/usr/local/bin/node", "/work/app", ["/usr/local/bin"], "linux").status, "ok");
+    assert.equal(classifyResolution("/opt/evil/node", "/work/app", ["/usr/local/bin"], "linux").status, "fail");
+    assert.equal(outsideRootAndUngranted("C:\\WORK\\App\\bin\\tool.exe", "c:\\work\\app", [], "win32"), false, "Windows compares without case");
+    assert.equal(outsideRootAndUngranted("D:\\tools\\tool.exe", "C:\\work\\app", ["d:\\TOOLS"], "win32"), false);
+    assert.equal(outsideRootAndUngranted("D:\\other\\tool.exe", "C:\\work\\app", ["D:\\tools"], "win32"), true);
+  });
+});
+
+const LANDSTRIP = process.platform === "linux" ? process.env.LANDSTRIP_BIN : undefined;
+
+describe("the probe battery under landstrip", { skip: !LANDSTRIP && "LANDSTRIP_BIN is not set (CI's Linux job sets it)" }, () => {
+  test("PATH tools resolve, the root is writable, and the beside-root replay is skipped off Windows", { timeout: 120_000 }, async () => {
+    const root = await tmp();
+    const probes = await runDoctorProbes({ sandbox: { root, allowWrite: true, allowBash: true, bashRunner: LANDSTRIP!, readExceptions: [] }, cwd: root });
+    const byName = new Map(probes.map((probe) => [probe.name, probe]));
+    assert.ok([...byName.keys()].some((name) => name.startsWith("PATH ")), JSON.stringify(probes));
+    assert.equal(byName.get("beside-root canary replay")?.status, "skipped");
+    for (const probe of probes) {
+      // "warn": a tool the machine lacks (CI's runner has no uv) is not on the confined PATH either.
+      assert.ok(["ok", "warn", "fail", "skipped"].includes(probe.status), JSON.stringify(probe));
+      assert.ok(!probe.detail.includes("\n"));
+    }
+  });
+});
+
+test("a read that exits 0 but says the sandbox refused it counts as refused", () => {
+  assert.equal(besideRootProbeResult({ exitCode: 0, output: "[pi-outpost] the sandbox refused reading /bait" }, 1, "bait").status, "ok");
+  assert.equal(besideRootProbeResult({ exitCode: 0, output: "the bait's contents" }, 1, "bait").status, "fail");
 });

@@ -7,7 +7,12 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { loadCanvas } from "../src/canvas.ts";
 import {
+  encodeBitmap,
+  encodedFormatOf,
+  pictureContentFor,
+  type Bitmap,
   MAX_MARKERS,
   MAX_ONE_PICTURE_BYTES,
   MAX_PICTURES_PER_CALL,
@@ -211,5 +216,58 @@ describe("what travels, and what is said about the rest", () => {
     assert.deepEqual(chosen.returned.map((p) => p.number), [3]);
     assert.match(chosen.notes[0], /^Pictures 1, 2 are over 2 MB/);
     assert.match(chosen.notes[0], /Ask for them by number to get them\.$/);
+  });
+});
+
+describe("a vector picture, and a bitmap to encode", () => {
+  const svg = (number: number, size?: { width: number; height: number }): FoundPicture => ({
+    number,
+    format: "SVG",
+    ...(size ?? {}),
+    bytes: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10"/></svg>`),
+    mimeType: "image/svg+xml",
+  });
+
+  test("an SVG travels as the PNG it is drawn into, at the picture's own proportions", async () => {
+    const asked: Array<[number, number]> = [];
+    const png = Buffer.from("a png");
+    const { blocks, notes } = await pictureContentFor([svg(1, { width: 200, height: 100 }), svg(2)], "all", async (_bytes, width, height) => {
+      asked.push([width, height]);
+      return png;
+    });
+    assert.deepEqual(notes, []);
+    assert.deepEqual(asked.map(([width, height]) => height / width), [0.5, 1], "a picture that states no size is drawn square");
+    assert.deepEqual(blocks.filter((block) => block.type === "image").map((block) => (block as { mimeType: string }).mimeType), ["image/png", "image/png"]);
+  });
+
+  test("an SVG that cannot be drawn, or with nothing to draw it, is named in a note and sends no bytes", async () => {
+    const one = await pictureContentFor([svg(1)], "all");
+    assert.deepEqual(one.blocks, []);
+    assert.deepEqual(one.notes, ["Picture 1 is a vector drawing that could not be turned into an image here, so its bytes did not travel. The text still names it."]);
+    const two = await pictureContentFor([svg(1), svg(3)], "all", async () => null);
+    assert.deepEqual(two.notes, ["Pictures 1, 3 are a vector drawing that could not be turned into an image here, so their bytes did not travel. The text still names them."]);
+  });
+
+  test("each kind of bitmap is encoded to its format; no canvas, no size, too few bytes or an unknown kind is none", async () => {
+    const canvas = loadCanvas();
+    const bitmap = (kind: number, width: number, height: number, bytes: number): Bitmap => ({ kind, width, height, data: new Uint8Array(bytes).fill(200) });
+    const cases: Array<[Bitmap, "PNG" | "JPEG" | null, string | null]> = [
+      [bitmap(3, 2, 2, 16), "PNG", "image/png"],
+      [bitmap(2, 2, 2, 12), "JPEG", "image/jpeg"],
+      [bitmap(1, 9, 2, 4), "PNG", "image/png"],
+      [bitmap(3, 2, 2, 15), null, null],
+      [bitmap(2, 2, 2, 11), null, null],
+      [bitmap(1, 9, 2, 3), null, null],
+      [bitmap(3, 0, 2, 16), null, null],
+      [bitmap(7, 2, 2, 64), null, null],
+    ];
+    for (const [given, format, mimeType] of cases) {
+      assert.equal(encodedFormatOf(given, canvas), format, `kind ${given.kind}, ${given.width}×${given.height}, ${given.data.length} bytes`);
+      const encoded = await encodeBitmap(given, canvas);
+      assert.equal(encoded?.mimeType ?? null, mimeType, `the encoding agrees with the format said: kind ${given.kind}`);
+      if (encoded) assert.ok(encoded.bytes.length > 0);
+      assert.equal(encodedFormatOf(given, null), null, "no canvas, no format");
+      assert.equal(await encodeBitmap(given, null), null, "no canvas, no bytes");
+    }
   });
 });

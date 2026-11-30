@@ -121,6 +121,25 @@ describe("the signing relay", () => {
     }
   });
 
+  test("without a signer handed in, the program is run with git's arguments; one that fails or is missing answers 500", async () => {
+    const otherCache = await mkdtemp(path.join(tmpdir(), "signing-relay-program-"));
+    // Node stands in for gpg: it refuses `-b` as gpg would refuse a key it does not have.
+    const real = await startSigningRelay({ cacheDir: otherCache, program: process.execPath, serverEnv: {} });
+    const missing = await startSigningRelay({ cacheDir: otherCache, program: path.join(otherCache, "no-such-signer") });
+    try {
+      const refused = await post(real, { args: ["-b"], body: Buffer.from("the commit object") });
+      assert.equal(refused.status, 500);
+      assert.match(refused.body.toString(), /^the signer failed: .*-b/, refused.body.toString());
+      const absent = await post(missing, { args: ["-b"] });
+      assert.equal(absent.status, 500);
+      assert.match(absent.body.toString(), /the signer failed: Error: spawn .*ENOENT/, absent.body.toString());
+    } finally {
+      await real.close();
+      await missing.close();
+      await rm(otherCache, { recursive: true, force: true });
+    }
+  });
+
   test("the shim is written into the cache as a .cmd handing the inner PowerShell script git's args", async () => {
     const shim = await readFile(path.join(cacheDir, SIGNING_SHIM_NAME), "utf8");
     assert.ok(shim.includes("powershell.exe"), shim);

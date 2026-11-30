@@ -921,3 +921,57 @@ describe("RpcProcessFailureIsContained", () => {
     }
   });
 });
+
+describe("a reply assembled from its deltas", () => {
+  test("text, thinking and a tool call are kept where their index says, a delta of no kind is ignored, and a client joining mid-turn sees them", async () => {
+    const toolCall = { type: "toolCall", id: "call-1", name: "read", arguments: { path: "README.md" } };
+    const { runtime } = await startFake({
+      state: { isStreaming: true },
+      commands_: {
+        prompt: {
+          after: [
+            { type: "message_start", message: { role: "assistant" } },
+            { type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } },
+            { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Hello" } },
+            { type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 1 } },
+            { type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 1, delta: "hmm" } },
+            { type: "message_update", assistantMessageEvent: { type: "toolcall_end", contentIndex: 2, toolCall } },
+            // A delta with no index goes to the first block; one of no kind, or of a kind not drawn, changes nothing.
+            { type: "message_update", assistantMessageEvent: { type: "text_delta", delta: ", world" } },
+            { type: "message_update", assistantMessageEvent: { contentIndex: 0, delta: "lost" } },
+            { type: "message_update", assistantMessageEvent: { type: "toolcall_delta", contentIndex: 2, delta: "{" } },
+            { type: "message_update" },
+            { type: "tool_execution_start", toolCallId: "marker", toolName: "read", args: {} },
+          ],
+        },
+      },
+    });
+    const marker = waitForEvent(runtime, (event) => event.type === "tool_start");
+    await runtime.prompt("look");
+    await marker;
+    const partial = runtime.snapshot().messages.at(-1) as { role: string; content: unknown[] };
+    assert.equal(partial.role, "assistant");
+    assert.deepEqual(partial.content, [{ type: "text", text: "Hello, world" }, { type: "thinking", thinking: "hmm" }, toolCall]);
+  });
+
+  test("a custom message reaches the browser only when it asks to be displayed; both are kept in the history", async () => {
+    const { runtime } = await startFake({
+      state: { isStreaming: true },
+      commands_: {
+        prompt: {
+          after: [
+            { type: "message_end", message: { role: "custom", customType: "note", content: "hidden", display: false } },
+            { type: "message_end", message: { role: "custom", customType: "note", content: "shown", display: true } },
+            { type: "message_end" },
+          ],
+        },
+      },
+    });
+    const shown = waitForEvent(runtime, (event) => event.type === "custom_message");
+    await runtime.prompt("look");
+    const event = (await shown) as { message: { content: string } };
+    assert.equal(event.message.content, "shown");
+    const contents = runtime.snapshot().messages.filter((message) => (message as { role?: string }).role === "custom").map((message) => (message as { content: string }).content);
+    assert.deepEqual(contents, ["hidden", "shown"]);
+  });
+});

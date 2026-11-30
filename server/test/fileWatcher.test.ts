@@ -288,3 +288,63 @@ describe("createDirectoryWatcher", () => {
     assert.match(stdout, /watching/);
   });
 });
+
+describe("a watcher between two moves", () => {
+  test("a watch asked for once the watcher is closed, or closed while it resolved, watches nothing", async () => {
+    const root = await workspace();
+    await mkdir(path.join(root, "a"));
+    const late = createDirectoryWatcher({ root, onChange: () => {}, coalesceMs: COALESCE_MS });
+    late.close();
+    await late.watch("a");
+    assert.deepEqual(late.watched(), []);
+
+    const racing = createDirectoryWatcher({ root, onChange: () => {}, coalesceMs: COALESCE_MS });
+    const pending = racing.watch("a");
+    racing.close();
+    await pending;
+    assert.deepEqual(racing.watched(), [], "closed while the path resolved: no handle left open");
+  });
+
+  test("two listings of one directory at once leave one watch", async () => {
+    const root = await workspace();
+    await mkdir(path.join(root, "a"));
+    const watcher = createDirectoryWatcher({ root, onChange: () => {}, coalesceMs: COALESCE_MS });
+    await Promise.all([watcher.watch("a"), watcher.watch("a")]);
+    assert.deepEqual(watcher.watched(), ["a"]);
+    watcher.close();
+  });
+
+  test("a path that is not inside the root, or not there, is not watched and does not throw", async () => {
+    const root = await workspace();
+    const watcher = createDirectoryWatcher({ root, onChange: () => {}, coalesceMs: COALESCE_MS });
+    await watcher.watch("../outside");
+    await watcher.watch("missing");
+    assert.deepEqual(watcher.watched(), []);
+    watcher.close();
+  });
+
+  test("with room for none, the directory just listed is the one kept", async () => {
+    const root = await workspace();
+    await mkdir(path.join(root, "a"));
+    const watcher = createDirectoryWatcher({ root, onChange: () => {}, coalesceMs: COALESCE_MS, maxWatched: 0 });
+    await watcher.watch("a");
+    assert.deepEqual(watcher.watched(), ["a"], "the newest is never evicted to make room for itself");
+    watcher.close();
+  });
+
+  test("a change pending on a directory evicted meanwhile is not announced", async () => {
+    const root = await workspace();
+    await mkdir(path.join(root, "a"));
+    await mkdir(path.join(root, "b"));
+    const seen = recorder();
+    const watcher = createDirectoryWatcher({ root, onChange: seen.onChange, coalesceMs: 200, maxWatched: 1 });
+    await watcher.watch("a");
+    await writeFile(path.join(root, "a", "file.txt"), "x");
+    // Give the platform a moment to deliver the change, then evict "a" before its window ends.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await watcher.watch("b");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.ok(!seen.seen.includes("a"), "nobody listens for an evicted directory any more");
+    watcher.close();
+  });
+});

@@ -197,6 +197,8 @@ export interface BuildOptions {
   inputsFrom?: string;
   /** Skips running the result. For a cross-built artifact, which by definition cannot run here. */
   skipSmokeTest?: boolean;
+  /** Overridable for tests: runs `node --build-sea` and `npx postject`. The real one spawns them. */
+  run?: (command: string, args: string[]) => { ok: boolean; output: string; missing: boolean };
 }
 
 export interface BuildResult {
@@ -363,6 +365,7 @@ export function buildExecutable(options: BuildOptions = {}): BuildResult {
   const cwd = options.cwd ?? process.cwd();
   const log = options.log ?? ((line: string) => console.log(line));
   const version = options.nodeVersion ?? process.version;
+  const exec = options.run ?? run;
 
   const target = path.resolve(cwd, options.out ?? executableName("pi-outpost", platform));
   if (fs.existsSync(target) && options.force !== true) {
@@ -381,7 +384,7 @@ export function buildExecutable(options: BuildOptions = {}): BuildResult {
     fs.writeFileSync(configPath, seaConfigBytes(seaConfigFor(bundle, target)));
     try {
       log(`[build-exe] building with node --build-sea (node ${version})`);
-      const built = run(process.execPath, ["--build-sea", configPath]);
+      const built = exec(process.execPath, ["--build-sea", configPath]);
       if (!built.ok) throw new BuildExeError(`node --build-sea failed: ${built.output}`);
     } finally {
       fs.rmSync(path.dirname(configPath), { recursive: true, force: true });
@@ -440,7 +443,7 @@ export function buildExecutable(options: BuildOptions = {}): BuildResult {
   // writable even by its owner, so postject fails with "Can't read and write to
   // target executable" on a file the operator can see perfectly well.
   fs.chmodSync(target, 0o755);
-  const injected = run("npx", [
+  const injected = exec("npx", [
     "--yes",
     "postject",
     target,

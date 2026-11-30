@@ -4,15 +4,24 @@
  * shell, and which policy a terminal's runner takes. The canary itself is `confinementCanary.test.ts`'s.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
 import type { ConfinementVerdict } from "@pi-outpost/shared";
-import type { SandboxConfig } from "../src/config.ts";
+import { loadConfig, type SandboxConfig } from "../src/config.ts";
 import {
+  agentShellVerdict,
+  autoShellRefusal,
   autoShown,
   autoUnavailableRefusal,
+  describeConfinementAttempt,
+  onShellVerdictSettled,
+  settledShellVerdict,
+  sharedShellVerdict,
+  shellIsUnconfined,
+  terminalVerdict,
+  windowsUpdateRefusal,
   autoVerdictRefusal,
   buildTerminalConfinement,
   confineSuggestion,
@@ -171,5 +180,136 @@ describe("buildTerminalConfinement", () => {
     const { allowWrite } = (policy as { filesystem: { allowWrite: string[] } }).filesystem;
     assert.ok(!allowWrite.includes(spelled(root)));
     assert.ok(allowWrite.includes(spelled(terminal.tmp)));
+  });
+});
+
+describe("the shared verdict, and the refusals read from it", () => {
+  const sandbox = (runner: string): SandboxConfig => ({ allowBash: true, bashRunner: runner }) as unknown as SandboxConfig;
+  const remedy = { kind: "windows-update" as const, build: "22631", needed: "26100", update: "the 24H2 feature update" };
+
+  test("one check per sandbox, told to every listener as it settles; a failed check is asked again", async () => {
+    const heard: ConfinementVerdict[] = [];
+    const stop = onShellVerdictSettled((verdict) => heard.push(verdict));
+    let checks = 0;
+    const failing = async (): Promise<ConfinementVerdict> => {
+      checks++;
+      return { state: "failed", runner: "/opt/runner-a", checkedAt: "now", reason: "no namespaces" };
+    };
+    const box = sandbox("/opt/runner-a");
+    const [first, second] = await Promise.all([sharedShellVerdict(box, {}, failing), sharedShellVerdict(box, {}, failing)]);
+    assert.equal(first, second);
+    assert.equal(checks, 1, "asked once while it ran");
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(settledShellVerdict(box, {}), first, "kept as the last verdict reached");
+    assert.ok(heard.includes(first));
+    await sharedShellVerdict(box, {}, failing);
+    assert.equal(checks, 2, "a failure is not kept: the next asks again");
+    stop();
+    // A listener that arrives after a verdict settled is told it at once.
+    const late: ConfinementVerdict[] = [];
+    onShellVerdictSettled((verdict) => late.push(verdict))();
+    assert.ok(late.some((verdict) => verdict.state === "failed"));
+  });
+
+  test("an auto shell's refusal comes from its verdict; a Windows without its update is told to update first", async () => {
+    const verified: ConfinementVerdict = { state: "verified", runner: "/opt/runner-b", checkedAt: "now" } as ConfinementVerdict;
+    assert.equal(await autoShellRefusal(sandbox("/opt/runner-b"), {}, async () => verified), undefined);
+    const outdated = { state: "failed", runner: "C:\\mxc\\wxc-exec.exe", checkedAt: "now", reason: "0x80070032", remedy } as ConfinementVerdict;
+    const refusal = await autoShellRefusal(sandbox("C:\\mxc\\wxc-exec.exe"), {}, async () => outdated);
+    assert.equal(refusal, windowsUpdateRefusal(remedy));
+    assert.match(refusal!, /this Windows \(build 22631\) lacks the 24H2 feature update \(build 26100\).*Update Windows to build 26100 or later/);
+    assert.deepEqual(autoShown(outdated), { state: "unavailable", runner: "C:\\mxc\\wxc-exec.exe", reason: refusal, remedy });
+  });
+
+  test("a terminal shell the canary does not speak fails without running anything", async () => {
+    const verdict = await terminalVerdict({ kind: "landstrip", runner: "/opt/landstrip", root: "/work" } as never, "C:\\Windows\\System32\\cmd.exe", undefined);
+    assert.equal(verdict.state, "failed");
+    assert.match((verdict as { reason: string }).reason, /the canary speaks POSIX sh and PowerShell, not cmd\.exe/);
+  });
+
+  test("an attempt the canary names is said in words; one it does not know is said as it is", () => {
+    assert.equal(describeConfinementAttempt("agent-directory"), "read the agent directory (the provider keys)");
+    assert.equal(describeConfinementAttempt("something-new" as never), "something-new");
+  });
+
+  test("an unconfined shell is one with bash on and nothing chosen to confine it", () => {
+    assert.equal(shellIsUnconfined({ allowBash: true } as SandboxConfig), true);
+    assert.equal(shellIsUnconfined({ allowBash: true, bashRunner: "/opt/r" } as unknown as SandboxConfig), false);
+    assert.equal(shellIsUnconfined({ allowBash: false } as SandboxConfig), false);
+    assert.equal(shellIsUnconfined(undefined), false);
+  });
+});
+
+describe("a terminal's policy, runner by runner", () => {
+  const base = mkdtempSync(path.join(tmpdir(), "terminal-policy-"));
+  after(() => rmSync(base, { recursive: true, force: true }));
+  const root = path.join(base, "root");
+  const terminal = { tmp: path.join(base, "tmp"), shell: "/bin/sh", shellArgs: [], cwd: root, env: { PATH: "/usr/bin:/bin" } };
+
+  test("MXC's Windows container takes the network settings and the enumeration level it is given", () => {
+    const confinement = buildTerminalConfinement({
+      runner: "C:\\mxc\\wxc-exec.exe",
+      root,
+      allowWrite: true,
+      hostLoopback: true,
+      privateNetwork: false,
+      cacheDir: path.join(base, "cache"),
+      toolEnvironment: { UV_INDEX_URL: "https://pypi.example.test/simple" },
+    });
+    assert.equal(confinement.hostLoopback, true);
+    const document = JSON.stringify(confinement.policy(terminal as never, 1));
+    assert.ok(document.length > 0, "a document for MXC");
+    // Left unsaid, the network settings are the container's defaults, not written into the terminal.
+    const bare = buildTerminalConfinement({ runner: "C:\\mxc\\wxc-exec.exe", root, allowWrite: false });
+    assert.equal("hostLoopback" in bare, false);
+    assert.ok(JSON.stringify(bare.policy(terminal as never)).length > 0);
+  });
+
+  test("Seatbelt and MXC on macOS or Linux each build their own document, with the sandbox cache where it is kept", { skip: process.platform === "win32" }, () => {
+    const cacheDir = path.join(base, "cache");
+    const seatbelt = buildTerminalConfinement({ runner: "/usr/bin/sandbox-exec", root, allowWrite: true, cacheDir });
+    assert.equal(seatbelt.toolchains?.cacheDir, cacheDir);
+    assert.match((seatbelt.policy(terminal as never) as { seatbelt: string }).seatbelt, /\(version 1\)/, "a Seatbelt profile");
+    const posixMxc = buildTerminalConfinement({ runner: "/opt/mxc/lxc-exec", root, allowWrite: true, cacheDir });
+    assert.ok(JSON.stringify(posixMxc.policy(terminal as never)).includes(root));
+  });
+});
+
+const LANDSTRIP = process.platform === "linux" ? process.env.LANDSTRIP_BIN : undefined;
+
+describe("the terminal's canary under landstrip", { skip: !LANDSTRIP && "LANDSTRIP_BIN is not set (CI's Linux job sets it)" }, () => {
+  test("a POSIX shell confined by landstrip passes the canary", async () => {
+    const base = mkdtempSync(path.join(tmpdir(), "terminal-canary-"));
+    try {
+      const agentDir = path.join(base, "agent");
+      mkdirSync(agentDir);
+      mkdirSync(path.join(base, "root"));
+      const confinement = buildTerminalConfinement({ runner: LANDSTRIP!, root: path.join(base, "root"), allowWrite: true, agentDir });
+      const verdict = await terminalVerdict(confinement, "/bin/sh", agentDir, path.join(base, "root"));
+      assert.equal(verdict.state, "verified", JSON.stringify(verdict));
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the agent's shell checked under landstrip", { skip: !LANDSTRIP && "LANDSTRIP_BIN is not set (CI's Linux job sets it)" }, () => {
+  test("its canary passes, the verdict doctor reports is the same, and a runner that cannot start fails with why", { timeout: 120_000 }, async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "agent-canary-")));
+    try {
+      const configFile = path.join(dir, "config.json");
+      writeFileSync(configFile, JSON.stringify({ sandbox: { allowBash: true, bashRunner: LANDSTRIP } }));
+      const sandbox = loadConfig(dir, { config: configFile }, process.env, { quiet: true }).sandbox!;
+      const neverReadable = { agentDir: path.join(dir, ".agent"), configFile };
+      const verdict = await agentShellVerdict(sandbox, neverReadable);
+      assert.equal(verdict.state, "verified", JSON.stringify(verdict));
+      assert.equal((await shellVerdict(sandbox, neverReadable))?.state, "verified");
+      const missing = await agentShellVerdict({ ...sandbox, bashRunner: path.join(dir, "no-such-runner") }, neverReadable);
+      assert.equal(missing.state, "failed");
+      assert.equal(missing.runner, path.join(dir, "no-such-runner"));
+      assert.ok((missing as { reason: string }).reason.length > 0, "and says why");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

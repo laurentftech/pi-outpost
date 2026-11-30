@@ -162,3 +162,49 @@ test("a catch the hook does not recognise arms nothing, and says nothing false",
   assert.doesNotMatch(stderr, /probe armed on /, "nothing claims to have been armed");
   assert.match(stderr, /the SDK's catch has moved/, "and the startup line already warned this could happen");
 });
+
+// The same rewrite, driven in this process: the child-process tests above show the end
+// result, these show each decision `load` makes, one input at a time.
+test("the rewrite leaves a module without the catch, or without a source, as it was", async () => {
+  const { load } = await import("../src/providerStackRewrite.mjs");
+  const plain = { format: "module", source: "export const answer = 42;" };
+  assert.equal(await load("file:///plain.js", {}, async () => plain), plain, "no catch: the very result it was given");
+  for (const source of [undefined, null]) {
+    const builtin = { format: "builtin", source };
+    assert.equal(await load("node:fs", {}, async () => builtin), builtin, `a ${String(source)} source is passed through`);
+  }
+});
+
+test("the rewrite prepends the probe to the catch, keeps the assignment, and announces the module once", async () => {
+  const { initialize, load } = await import("../src/providerStackRewrite.mjs");
+  const announced = [];
+  initialize({ postMessage: (url) => announced.push(url) });
+  const needle = "output.errorMessage = formatProviderError(normalizeProviderError(error));";
+  const source = Buffer.from(`try { run(); } catch (error) { ${needle} }`);
+  const result = await load("file:///provider.js", { format: "module" }, async (url, context) => ({ format: context.format, source }));
+  assert.deepEqual(announced, ["file:///provider.js"]);
+  assert.equal(result.format, "module");
+  assert.match(result.source, /provider_transport_failure[\s\S]*output\.errorMessage = formatProviderError\(normalizeProviderError\(error\)\);/);
+  assert.equal(result.source.split(needle).length, 2, "the assignment still runs, once");
+});
+
+test("arming is a no-op when the flag says no, and raises the stack limit and registers when it says yes", async () => {
+  const { armProviderStackProbe, STACK_TRACE_LIMIT } = await import("../src/providerStackHook.mjs");
+  assert.equal(armProviderStackProbe({ PI_OUTPOST_PROVIDER_STACK: "0" }), undefined);
+  const limit = Error.stackTraceLimit;
+  const errors = [];
+  const error = console.error;
+  console.error = (...args) => errors.push(args.join(" "));
+  try {
+    const port = armProviderStackProbe({ PI_OUTPOST_PROVIDER_STACK: "1" });
+    assert.ok(port, "the announcements' port");
+    assert.equal(Error.stackTraceLimit, STACK_TRACE_LIMIT);
+    port.emit("message", "file:///provider.js");
+    port.close();
+  } finally {
+    console.error = error;
+    Error.stackTraceLimit = limit;
+  }
+  assert.match(errors[0], /provider stack probe on \(PI_OUTPOST_PROVIDER_STACK\)/);
+  assert.match(errors[1], /provider stack probe armed on file:\/\/\/provider\.js/);
+});

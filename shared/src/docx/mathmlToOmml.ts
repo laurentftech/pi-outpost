@@ -272,11 +272,13 @@ export function latexToOmml(latex: string, displayMode: boolean): MathComponent[
   if (findMathNode([math], (node) => hasClass(node, "katex-error")) !== undefined) throw new UnsupportedMathError("katex-error");
 
   const semantics = findMathNode(math.children, (node) => node.tagName.toLowerCase() === "semantics");
-  const top = semantics === undefined ? elementChildren(math) : elementChildren(semantics);
+  // The TeX source KaTeX attaches sits beside the row: left out first, or the row is never
+  // alone and a `\left( … \right)` is never seen as a bracketed group.
+  const top = (semantics === undefined ? elementChildren(math) : elementChildren(semantics)).filter((node) => node.tagName.toLowerCase() !== "annotation");
   // A single row is the usual shape; unwrap it so bracket detection sees the
   // operators as siblings rather than through a wrapper.
   const nodes = top.length === 1 && top[0].tagName.toLowerCase() === "mrow" ? elementChildren(top[0]) : top;
-  const components = groupBrackets(nodes.filter((node) => node.tagName.toLowerCase() !== "annotation"));
+  const components = groupBrackets(nodes);
   if (components.length === 0) throw new UnsupportedMathError("empty");
   return components;
 }

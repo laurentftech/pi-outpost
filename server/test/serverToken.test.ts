@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -49,6 +49,21 @@ describe("generated token", () => {
     const first = generatedToken(agentDir);
     rmSync(path.join(agentDir, GENERATED_TOKEN_FILE));
     assert.notEqual(generatedToken(agentDir), first);
+  });
+
+  test("a token file that cannot be read is an error, not a missing token", () => {
+    const agentDir = fresh();
+    mkdirSync(path.join(agentDir, GENERATED_TOKEN_FILE));
+    assert.throws(() => generatedToken(agentDir), (error: NodeJS.ErrnoException) => error.code === "EISDIR");
+  });
+
+  // A dangling link reads as no file, yet the name is taken: the publish fails with EEXIST and
+  // finds nothing to agree on. Windows needs a privilege to make a symbolic link.
+  test("a name taken by something that holds no token is refused, and the draft is removed", { skip: process.platform === "win32" }, () => {
+    const agentDir = fresh();
+    symlinkSync(path.join(agentDir, "nowhere"), path.join(agentDir, GENERATED_TOKEN_FILE));
+    assert.throws(() => generatedToken(agentDir), /exists but holds no token/);
+    assert.deepEqual(readdirSync(agentDir), [GENERATED_TOKEN_FILE]);
   });
 
   test("an empty file is refused, not taken for a token", () => {

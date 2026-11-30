@@ -29,9 +29,13 @@ export interface CanvasModule {
   loadImage(source: Buffer): Promise<{ width: number; height: number }>;
 }
 
-export function loadCanvas(): CanvasModule | null {
+/**
+ * The native canvas, or null where it is not installed (an optional dependency) and drawing
+ * is to be skipped. `load` stands in for Node's require in a test.
+ */
+export function loadCanvas(load: (id: string) => unknown = createRequire(import.meta.url)): CanvasModule | null {
   try {
-    return createRequire(import.meta.url)("@napi-rs/canvas") as CanvasModule;
+    return load("@napi-rs/canvas") as CanvasModule;
   } catch {
     return null;
   }
