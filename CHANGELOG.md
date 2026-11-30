@@ -7,6 +7,43 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.72.0] - 2026-11-30
+
+### Added
+
+- **Under `sandbox.allowedHosts`, the agent's commands work behind a company's proxy.** What the list or
+  you allow now goes out through the proxy the server's `HTTPS_PROXY` names (`HTTP_PROXY` for plain HTTP;
+  each stands in for the other, then `ALL_PROXY`). Its user and password stay in the server: no command,
+  target or log sees them. Only `http://` proxies and Basic authentication are used, and the startup line
+  names the proxy used, or the one ignored. Requests to the model are not affected.
+  ([#622](https://github.com/laurentftech/pi-outpost/pull/622))
+
+### Changed
+
+- **Check `NO_PROXY` before updating if you use both `sandbox.allowedHosts` and a company proxy.** Allowed
+  hosts were reached directly; they now go through the proxy, **your intranet's included**. Name in the
+  server's `NO_PROXY` the ones to keep reaching directly (for example `.corp.example`).
+  ([#622](https://github.com/laurentftech/pi-outpost/pull/622))
+- **A name you allowed can no longer lead back to this machine.** Connecting directly, the server's proxy
+  refuses a name that leads only to the loopback, to a link-local address, to a cloud's metadata service
+  or to one of this machine's own addresses. To reach a service of this machine, list its IPv4 address
+  (`127.0.0.1`) instead of `localhost`. Private addresses stay reachable. A name sent to the company's
+  proxy is resolved there, not here: if that proxy runs on this machine (cntlm, px), have it refuse local
+  addresses. ([#622](https://github.com/laurentftech/pi-outpost/pull/622))
+- **A refused connection says why, and what to do about it**: a host not in the list, a name that leads to
+  a refused address, or a company proxy that asks for credentials, refuses the host or cannot be reached.
+  ([#622](https://github.com/laurentftech/pi-outpost/pull/622))
+
+### Fixed
+
+- **An invalid answer from a host a command may reach no longer stops the server.** This concerned plain
+  HTTP requests under `sandbox.allowedHosts`, and the relay to your registries and git hosts. The command
+  now gets a 502 and the server keeps running.
+  ([#622](https://github.com/laurentftech/pi-outpost/pull/622))
+- **A command no longer waits forever when an answer is cut in its middle**, such as a package download
+  through the relay to your registries.
+  ([#622](https://github.com/laurentftech/pi-outpost/pull/622))
+
 ## [0.71.0] - 2026-11-30
 
 ### Added
