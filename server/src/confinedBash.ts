@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
 import type { ConfinementRemedy, SandboxGrantOutcome } from "@pi-outpost/shared";
-import { startEgressProxy, type EgressProxy, type EgressProxyOptions } from "./egressProxy.ts";
+import { serverParentProxies, startEgressProxy, type EgressProxy, type EgressProxyOptions, type NetworkRefusal, type RefusalCause } from "./egressProxy.ts";
 import { EMPTY_GRANT, forbiddenHost, isApproved, isEmptyGrant, mergeGrants, type Grant } from "./sandboxGrants.ts";
 import { RUN_WITH_GRANT_TOOL } from "./sandboxGrantTool.ts";
 import { linuxMxcExecutor, mxcMissingReason, mxcRunsInProcess } from "./mxcExecutor.ts";
@@ -309,10 +309,33 @@ export function diagnosisNote(refusals: readonly Refusal[]): string {
   return lines.join("\n");
 }
 
-/** What ends a command whose hosts the proxy refused without anyone to ask: which ones, and the way through. */
-export function refusalNote(hosts: string[]): string {
-  const them = hosts.length > 1 ? "them" : "it";
-  return `[pi-outpost] network refused: ${hosts.join(", ")} — not in sandbox.allowedHosts. Ask the user to add ${them} there if the command needs ${them}.`;
+/** What the model is told to do about a refusal, by its cause. */
+const REFUSAL_WAY_THROUGH: Record<Exclude<RefusalCause, "unlisted">, string> = {
+  denied: "",
+  address: " If the user means this machine's or a metadata address, they can list the address itself in sandbox.allowedHosts; a name is never enough.",
+  "parent-auth": " The server's HTTPS_PROXY needs the proxy's user and password (http://user:password@host:port): ask the user, do not retry.",
+  "parent-unreachable": " This network may go out only through that proxy: tell the user, do not retry.",
+  "parent-refused": " The network's own proxy refuses it, not pi-outpost's sandbox: tell the user.",
+};
+
+/**
+ * What ends a command whose connections the proxy refused without anyone to ask: the hosts, by
+ * cause, and for each cause the way through.
+ */
+export function refusalNote(refusals: readonly NetworkRefusal[]): string {
+  const lines: string[] = [];
+  const unlisted = [...new Set(refusals.filter((refusal) => refusal.cause === "unlisted").map((refusal) => refusal.host))];
+  if (unlisted.length > 0) {
+    const them = unlisted.length > 1 ? "them" : "it";
+    lines.push(`[pi-outpost] network refused: ${unlisted.join(", ")} — not in sandbox.allowedHosts. Ask the user to add ${them} there if the command needs ${them}.`);
+  }
+  const seen = new Set<string>();
+  for (const refusal of refusals) {
+    if (refusal.cause === "unlisted" || seen.has(refusal.reason)) continue;
+    seen.add(refusal.reason);
+    lines.push(`[pi-outpost] network refused: ${refusal.reason}.${REFUSAL_WAY_THROUGH[refusal.cause]}`);
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -725,6 +748,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
     if (networkProxy !== undefined && askHost !== undefined && !wslc) {
       dedicated = await (options.startProxy ?? startEgressProxy)({
         allowedHosts: [...(options.allowedHosts ?? []), ...session.hosts],
+        parent: serverParentProxies(),
         ask: async (host) => {
           // What can never be granted, then the user's rules, then the user.
           const forbidden = forbiddenHost(host);
@@ -983,11 +1007,13 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
       };
       // curl, git and PowerShell print only "403" for a refused tunnel: the model is told which
       // host, and why. Commands of the agent's shell run one at a time, so these are this one's.
-      const refused = new Set<string>();
-      const unwatch = wslc ? undefined : networkProxy?.watchRefusals((host) => {
-        refused.add(host);
+      const refused = new Map<string, NetworkRefusal>();
+      const unwatch = wslc ? undefined : networkProxy?.watchRefusals((refusal) => {
+        refused.set(`${refusal.cause} ${refusal.reason}`, refusal);
         // A host the user was asked about was recorded with the answer; this is one nobody was.
-        if (!answers.has(host.toLowerCase())) refusals.add(hostRefusal(host, command));
+        // Only an unlisted one: a rule allowing it is the way through. A name refused for its
+        // address, or by the parent proxy, would stay refused whatever a rule said.
+        if (refusal.cause === "unlisted" && !answers.has(refusal.host.toLowerCase())) refusals.add(hostRefusal(refusal.host, command));
       });
       try {
         const result = await (wslc ? oneWslcAtATime(launch) : launch());
@@ -1028,7 +1054,9 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         // With someone to ask, every unlisted host was asked about: what each answer was. Without,
         // the hosts refused, and that the list is where they would go.
         if (answers.size > 0) onData(Buffer.from(`\n${networkNote(answers)}\n`));
-        else if (refused.size > 0) onData(Buffer.from(`\n${refusalNote([...refused])}\n`));
+        // The refusals the answers do not already say: all of them, when nobody was asked.
+        const unanswered = [...refused.values()].filter((refusal) => !((refusal.cause === "unlisted" || refusal.cause === "denied") && answers.has(refusal.host.toLowerCase())));
+        if (unanswered.length > 0) onData(Buffer.from(`\n${refusalNote(unanswered)}\n`));
         // The directories refused while it ran, gathered at the end where the agent reads last.
         const directoriesNote = diagnose ? undefined : refusedDirectoriesNote(refusals.all());
         if (directoriesNote !== undefined) onData(Buffer.from(`\n${directoriesNote}\n`));

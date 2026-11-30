@@ -1,0 +1,27 @@
+# Scenario coverage
+
+Every test drives the real proxy over real sockets; only the parent proxy and the name resolver are stand-ins.
+`Addresses` is `server/test/egressProxyAddresses.test.ts`, `Parent` is `server/test/egressProxyParent.test.ts`.
+
+| Scenario | Status | Evidence |
+| --- | --- | --- |
+| AListedHostIsReachedThroughTheParent | covered | `server/test/egressProxyParent.test.ts`, "a listed host is reached through the parent": the parent's own record of the `CONNECT` and the absolute-form request |
+| TheParentsCredentialsStayInTheServer | covered | `server/test/egressProxyParent.test.ts`, "the parent's credentials go to the parent alone": parent, target, refusals and log; `server/test/confinedBashSeatbelt.test.ts`, "behind a parent proxy": a real command's environment |
+| AnUnlistedHostNeverReachesTheParent | covered | `server/test/egressProxyParent.test.ts`, "an unlisted host is refused as before": the parent recorded nothing |
+| NoProxyHostsAreDialedDirectly | covered | `server/test/egressProxyParent.test.ts`, "a host NO_PROXY names is dialed directly", by name |
+| AnAddressOfThisMachineIsNeverChained | covered | `server/test/egressProxyParent.test.ts`, "an address that means something only from this machine" |
+| AnOpeningConnectionEndsWithTheProxy | covered | `server/test/egressProxyAddresses.test.ts`, "a name leading to a private address is dialed": no connection request is left in the process |
+| ASilentAddressDoesNotHoldBackTheNext | covered | `server/test/egressProxyAddresses.test.ts`, "an address that does not answer does not hold back the next one" |
+| ACommandGoneIsNoRefusal | covered | `server/test/egressProxyParent.test.ts`, "a command gone while the parent is asked" |
+| ANameResolvingToLoopbackIsRefused | covered | `server/test/egressProxyAddresses.test.ts`, "localhost, listed by name": the listening server counts no connection |
+| AMetadataAddressIsRefused | covered | `server/test/egressProxyAddresses.test.ts`, "a name resolving to the metadata service" |
+| TheAddressThatPassedIsTheOneDialed | covered | `server/test/egressProxyAddresses.test.ts`, "of a name's addresses the refused ones are dropped": both addresses listen on the same port |
+| AListedAddressStaysReachable | covered | `server/test/egressProxyAddresses.test.ts`, "an address the list names stays reachable" |
+| APrivateAddressIsNotRefused | covered | `server/test/egressProxyAddresses.test.ts`, "every refused class" and "a name leading to a private address is dialed" |
+| AChainedConnectionIsLeftToTheParent | covered | `server/test/egressProxyParent.test.ts`, "a chained connection is not resolved here" |
+| EachCauseIsNamed | covered | `server/test/egressProxyAddresses.test.ts`, "one line for the unlisted hosts": the note from real refusals; `server/test/confinedBashSeatbelt.test.ts`, "behind a parent proxy": the end of a real confined command |
+| TheParentsRefusalIsNotCalledAMissingEntry | covered | `server/test/egressProxyParent.test.ts`, "a parent asking for credentials, refusing, or not there" |
+| AHostileHostNameIsCleaned | covered | `server/test/egressProxyAddresses.test.ts`, "a host with < > and longer than 500 characters" |
+
+The Seatbelt test runs in CI's `mxc-macos` job (`SEATBELT_EXEC`). Not run yet: MXC and landstrip behind a
+parent proxy, and the live agent and break-it passes (tasks 4.1 to 4.3).

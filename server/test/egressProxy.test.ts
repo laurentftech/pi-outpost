@@ -138,7 +138,7 @@ describe("the proxy", () => {
   // openlore: scenario=AnotherHostIsRefusedWithTheReason spec=sandbox-runner-bash
   test("another host is refused with the host and the key in the status line, and logged", async () => {
     const watched: string[] = [];
-    const unwatch = proxy.watchRefusals((host) => watched.push(host));
+    const unwatch = proxy.watchRefusals((refusal) => watched.push(refusal.host));
     const { status, body } = await tunnel(proxyPort, "example.com:443", "");
     unwatch();
     await tunnel(proxyPort, "other.example:443", "");
@@ -171,7 +171,7 @@ describe("the proxy", () => {
 
   test("plain HTTP to another host is refused with the host and the key, and told to a watcher", async () => {
     const watched: string[] = [];
-    const unwatch = proxy.watchRefusals((host) => watched.push(host));
+    const unwatch = proxy.watchRefusals((refusal) => watched.push(refusal.host));
     const answer = await viaProxy("http://c.pki.goog/r/gsr1.crl");
     unwatch();
     assert.equal(answer.code, 403);
@@ -200,6 +200,7 @@ describe("a proxy that asks about an unlisted host", () => {
     const proxy = await startEgressProxy({
       allowedHosts: [],
       onRefused: () => {},
+      refusedAddress: () => undefined,
       ask: (host) => {
         asked.push(host);
         return new Promise((resolve) => (release = resolve));
@@ -228,7 +229,7 @@ describe("a proxy that asks about an unlisted host", () => {
     const proxy = await startEgressProxy({ allowedHosts: [], onRefused: (line) => lines.push(line), ask: async () => ({ allowed: false, why: "the user refused 127.0.0.1" }) });
     try {
       const watched: string[] = [];
-      proxy.watchRefusals((host) => watched.push(host));
+      proxy.watchRefusals((refusal) => watched.push(refusal.host));
       const { status } = await tunnel(Number(new URL(proxy.url).port), `127.0.0.1:${upstreamPort}`, get);
       assert.equal(status, "HTTP/1.1 403 the user refused 127.0.0.1");
       assert.deepEqual(watched, ["127.0.0.1"]);
@@ -394,6 +395,7 @@ describe("the proxy's edges", () => {
     await withProxy(
       {
         allowedHosts: [],
+        refusedAddress: () => undefined,
         onRelayed: (target) => relayed.push(target),
         ask: () => {
           asked++;

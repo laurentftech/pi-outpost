@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { confinedBashOperations } from "../src/confinedBash.ts";
-import { startEgressProxy, type EgressProxy } from "../src/egressProxy.ts";
+import { parentProxiesFrom, startEgressProxy, type EgressProxy } from "../src/egressProxy.ts";
 import { checkRunner } from "../src/terminalSandbox.ts";
 
 const RUNNER = process.env.SEATBELT_EXEC;
@@ -147,6 +147,37 @@ describe("the agent's bash under Seatbelt (sandbox-exec)", { skip }, () => {
     after(async () => {
       await proxy?.close();
       await new Promise((resolve) => (other ? other.close(resolve) : resolve(undefined)));
+    });
+
+    // openlore: scenario=TheParentsCredentialsStayInTheServer spec=sandbox-runner-bash
+    // openlore: scenario=EachCauseIsNamed spec=sandbox-runner-bash
+    test("behind a parent proxy: a listed host goes through it, its password never reaches the command, and the note says each cause", async () => {
+      const asked: string[] = [];
+      const parent = createServer((req, res) => {
+        asked.push(`${req.url} ${req.headers["proxy-authorization"]}`);
+        res.end("via-parent");
+      });
+      await new Promise<void>((resolve) => parent.listen(0, "127.0.0.1", resolve));
+      const env = { HTTP_PROXY: `http://corp:s3cr3t@127.0.0.1:${(parent.address() as { port: number }).port}` };
+      const saved = process.env.HTTP_PROXY;
+      process.env.HTTP_PROXY = env.HTTP_PROXY;
+      const chained = await startEgressProxy({ allowedHosts: ["registry.example", "localhost"], onRefused: () => {}, parent: parentProxiesFrom(env) });
+      try {
+        const { output } = await bash(
+          `curl -sS http://registry.example/index; echo; env; curl -s -o /dev/null http://localhost:${otherPort}/; curl -s -o /dev/null http://unlisted.example/; true`,
+          chained,
+        );
+        assert.match(output, /via-parent/);
+        assert.deepEqual(asked, [`http://registry.example/index Basic ${Buffer.from("corp:s3cr3t").toString("base64")}`], "only the listed host, with the account");
+        assert.ok(!output.includes("s3cr3t") && !output.includes(Buffer.from("corp:s3cr3t").toString("base64")), "the command never sees the password");
+        assert.match(output, /\[pi-outpost\] network refused: unlisted\.example — not in sandbox\.allowedHosts\./);
+        assert.match(output, /\[pi-outpost\] network refused: localhost leads only to a loopback address.*list the address itself in sandbox\.allowedHosts/);
+      } finally {
+        if (saved === undefined) delete process.env.HTTP_PROXY;
+        else process.env.HTTP_PROXY = saved;
+        await chained.close();
+        await new Promise((resolve) => parent.close(resolve));
+      }
     });
 
     // openlore: scenario=UnderSeatbeltAnAllowedHostIsReachedAndOthersAreRefused spec=sandbox-runner-bash

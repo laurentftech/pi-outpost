@@ -530,7 +530,22 @@ A confined command, and the confined terminal, get your `HTTPS_PROXY`, `HTTP_PRO
 nothing else gets out, and every download would time out. A variable whose proxy names a user or password
 (`http://user:password@proxy:8080`) is a credential and is not passed; the startup line names it. A proxy
 set only by a PAC file or WinHTTP, not by these variables, is not read. Under `sandbox.allowedHosts` none
-is passed — `NO_PROXY` would route around the server's proxy — and the server's proxy connects directly.
+is passed — `NO_PROXY` would route around the server's proxy: the server's proxy uses them itself.
+
+It sends what it allows through the proxy `HTTPS_PROXY` names (`HTTP_PROXY` for plain HTTP; each stands in
+for the other, then `ALL_PROXY`; lowercase first), and connects directly to what `NO_PROXY` names. The list and
+your answers are decided first. Only `http://` proxies are used; the startup line names the one used, or the
+one ignored. A user and password in that variable (`http://user:password@proxy:8080`, special characters
+percent-encoded) stay in the server: no command, target or log sees them. Only Basic authentication is sent:
+for a proxy that wants NTLM or Kerberos, run a local relay (cntlm, px) and name it in `HTTPS_PROXY`.
+
+**A name is never trusted with an address.** Before connecting directly to a listed host, the server's proxy
+resolves it once and connects only to an address that is not the loopback, link-local, a cloud's metadata
+service, multicast or one of this machine's own; with none left the connection is refused, and the note says
+why. To reach a service of this machine, list its IPv4 address itself (`127.0.0.1`). Private ranges
+(`10.0.0.0/8`, `192.168.0.0/16`, …) are reachable: an intranet host is a legitimate thing to list. `localhost`
+and those addresses never go to the company's proxy. **Any other name that does is resolved by that proxy,
+and is not checked here**: if it runs on this machine, as cntlm and px do, have it refuse local addresses.
 
 ### Toolchains and the sandbox cache
 
@@ -749,7 +764,7 @@ would start, is the "Remaining work" of the `windows-sandbox-reach` change's `de
 | A tool installed in a layout pi-outpost does not know (beyond Git, scoop, WinGet, nvm, a `.venv`) is not readable | list its folder in [`sandbox.readOnlyPaths`](#tools-installed-for-you-sandboxreadonlypaths), or grant it when asked |
 | Yarn Berry's, bun's, Poetry's, conda's, RubyGems' and Composer's configuration is not carried in | set the mirror in the project's own configuration, or run that install outside the sandbox |
 | A registry authenticated by Gradle's properties, Cargo's token, or an encrypted Maven or NuGet password answers 401: those credentials are left out, not relayed | run that build's dependency download outside the sandbox once; the sandbox cache keeps what it downloaded |
-| Under `sandbox.allowedHosts`, a network reached only through a company proxy is not reached: the server's proxy connects directly | leave `allowedHosts` unset there, so commands use your `HTTPS_PROXY` |
+| Under `sandbox.allowedHosts`, a company proxy set only by a PAC file or WinHTTP, or that is not `http://`, is not used | name an `http://` proxy in the server's `HTTPS_PROXY` ([above](#behind-a-company-proxy)) |
 | A proxy configured by PAC or WinHTTP alone is not seen | set `HTTPS_PROXY` (and `NO_PROXY`) for the server |
 | A connection refused to a host the command never names (a library's, deep in a build) is told only when the program's own error says so — MXC does not report refused connections ([microsoft/mxc#1843](https://github.com/microsoft/mxc/issues/1843)) | if a build fails on the network, check the intranet hosts it uses against `sandbox.privateNetwork` |
 | Two pi-outpost servers of the same Windows user share the sandbox cache, and with it the carried configuration: one's commands may meet the other's relay and get a 404 | run one server per user, or give each its own `sandbox.cacheDir` |

@@ -92,6 +92,12 @@ describe("the user's proxy variables", () => {
     const sandbox = { allowWrite: true, allowBash: true, bashRunner: "mxc" } as never;
     assert.match(networkSummary(sandbox, "linux", [], env) ?? "", /^http_proxy left out: a proxy with credentials is not handed to commands/);
     assert.equal(networkSummary(sandbox, "linux", [], { HTTPS_PROXY: "http://proxy:8080" }), undefined);
-    assert.equal(networkSummary({ ...(sandbox as object), allowedHosts: ["pypi.org"], grants: "never" } as never, "linux", [], env), "network only to pypi.org", "under the list's proxy the user's is not handed over anyway");
+    const listed = { ...(sandbox as object), allowedHosts: ["pypi.org"], grants: "never" } as never;
+    const line = networkSummary(listed, "linux", [], env) ?? "";
+    assert.match(line, /^network only to pypi\.org.* through the parent proxy proxy\.corp\.example:8080$/, "under the list the server's proxy uses it; it is not handed over");
+    const withPassword = networkSummary(listed, "linux", [], { HTTPS_PROXY: "http://bob:s3cret@proxy:8080" }) ?? "";
+    assert.match(withPassword, /through the parent proxy proxy:8080$/);
+    assert.doesNotMatch(withPassword, /bob|s3cret/);
+    assert.match(networkSummary(listed, "linux", [], { HTTPS_PROXY: "socks5://bob:s3cret@socks:1080" }) ?? "", /parent proxy socks5:\/\/socks:1080 not used: only http:\/\/ proxies are supported$/);
   });
 });
