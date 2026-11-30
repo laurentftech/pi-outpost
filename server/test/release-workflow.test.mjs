@@ -60,6 +60,18 @@ test("AReleaseWithoutASectionIsRefused: the changelog is checked before npm, and
   const gate = publishJob.indexOf('node scripts/changelog-section.mjs "${GITHUB_REF_NAME#v}"');
   assert.ok(gate >= 0, "the publish job must refuse a release the changelog does not describe");
   assert.ok(gate < publishJob.indexOf("npm publish"), "and refuse it before anything is published");
-  assert.match(attachJob, /node scripts\/changelog-section\.mjs "\$\{GITHUB_REF_NAME#v\}" > release-notes\.md/);
-  assert.match(attachJob, /gh release create[\s\S]+--notes-file release-notes\.md[\s\S]+--generate-notes/);
+  // The notes open with that section (scripts/release-notes.mjs reads it through
+  // changelog-section.mjs, and refuses a release without one): built from GitHub's
+  // generated list, before the release is created with them and nothing else.
+  const generated = attachJob.indexOf('gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes"');
+  const built = attachJob.indexOf(
+    'node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" "$GITHUB_REPOSITORY" generated-notes.md > release-notes.md',
+  );
+  const created = attachJob.indexOf('gh release create "$GITHUB_REF_NAME"');
+  assert.ok(generated >= 0, "the attach job must ask GitHub for the merged pull requests");
+  assert.match(attachJob.slice(generated), /^gh api[^\n]+\\\n\s+-f tag_name="\$GITHUB_REF_NAME" --jq \.body > generated-notes\.md/);
+  assert.ok(built > generated, "the notes must be built from GitHub's list");
+  assert.ok(created > built, "and the release created after they are built");
+  assert.match(attachJob, /gh release create[\s\S]+--notes-file release-notes\.md/);
+  assert.doesNotMatch(attachJob, /--generate-notes/, "GitHub's flat list must not be appended after the built notes");
 });

@@ -8,6 +8,7 @@
 ## 2. Tests
 
 - [x] 2.1 `scripts/release-notes.test.mjs`: grouping (from v0.68.1's published body), downloads against the workflow's own matrix, bundles and images, order of the notes.
+- [x] 2.2 `server/test/release-workflow.test.mjs`: the attach job asks for GitHub's list, builds the notes from it, then creates the release with them, without `--generate-notes`.
 
 ## 3. Documentation
 
