@@ -314,13 +314,16 @@ jobs:
           channel=$(node scripts/release-channel.mjs "${GITHUB_REF_NAME#v}")
           prerelease=""
           if [ "$channel" != "latest" ]; then prerelease="--prerelease"; fi
-          # The release's own section of CHANGELOG.md, with GitHub's list of merged PRs after it
-          node scripts/changelog-section.mjs "${GITHUB_REF_NAME#v}" > release-notes.md
+          # The release's own section of CHANGELOG.md, where to get it, then the PRs merged
+          # since the previous release — GitHub's generated list, grouped by kind
+          # (scripts/release-notes.mjs). The PRs carry no labels for .github/release.yml.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" --jq .body > generated-notes.md
+          node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" "$GITHUB_REPOSITORY" generated-notes.md > release-notes.md
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" \
               --verify-tag \
               --notes-file release-notes.md \
-              --generate-notes \
               $prerelease \
               --title "$GITHUB_REF_NAME" \
               --repo "$GITHUB_REPOSITORY"
