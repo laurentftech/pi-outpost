@@ -147,6 +147,10 @@ const defaultRunSigner = (program: string, serverEnv: NodeJS.ProcessEnv) => (arg
     child.stderr.on("data", (chunk) => stderr.push(chunk));
     child.on("error", (error) => resolve({ code: 127, stdout: Buffer.alloc(0), stderr: Buffer.from(String(error)) }));
     child.on("close", (code) => resolve({ code: code ?? 1, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr) }));
+    // A signer that exits before reading the payload (a bad argument, a missing key) closes its
+    // stdin under the write: EPIPE, which with no listener is an uncaught exception that takes
+    // the server down. Its exit status already says it failed.
+    child.stdin.on("error", () => {});
     child.stdin.write(payload);
     child.stdin.end();
   });
