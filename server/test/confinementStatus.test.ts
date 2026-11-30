@@ -185,7 +185,7 @@ describe("buildTerminalConfinement", () => {
 
 describe("the shared verdict, and the refusals read from it", () => {
   const sandbox = (runner: string): SandboxConfig => ({ allowBash: true, bashRunner: runner }) as unknown as SandboxConfig;
-  const remedy = { kind: "windows-update" as const, build: 22631, needed: 26100, update: "the 24H2 feature update" };
+  const remedy = { kind: "windows-update" as const, build: "22631", needed: "26100", update: "the 24H2 feature update" };
 
   test("one check per sandbox, told to every listener as it settles; a failed check is asked again", async () => {
     const heard: ConfinementVerdict[] = [];

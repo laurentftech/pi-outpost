@@ -97,7 +97,7 @@ describe("a socket the sandbox refused", () => {
 
 describe("why a runner cannot confine", () => {
   test("its own reason and remedy are told; another error is its message, with no remedy", () => {
-    const remedy = { kind: "windows-update" as const, build: 22631, needed: 26100, update: "the 24H2 feature update" };
+    const remedy = { kind: "windows-update" as const, build: "22631", needed: "26100", update: "the 24H2 feature update" };
     const refusal = new RunnerCannotConfine("mxc: the process container needs Windows 24H2", remedy, "this Windows lacks the 24H2 update");
     assert.equal(refusal.name, "RunnerCannotConfine");
     assert.equal(reasonOf(refusal), "this Windows lacks the 24H2 update");
@@ -137,7 +137,7 @@ describe("what stops a command before it starts", () => {
   });
 
   test("a runner that fails its self-check refuses the command, with its reason and remedy", async () => {
-    const remedy = { kind: "windows-update" as const, build: 22631, needed: 26100, update: "the 24H2 feature update" };
+    const remedy = { kind: "windows-update" as const, build: "22631", needed: "26100", update: "the 24H2 feature update" };
     const refused = ops({ check: async () => ({ ok: false, reason: "no user namespaces", remedy }) });
     await assert.rejects(refused.exec("true", root, quiet), (error: unknown) => {
       assert.ok(error instanceof RunnerCannotConfine);
