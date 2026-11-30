@@ -631,7 +631,8 @@ describe("the probe battery under landstrip", { skip: !LANDSTRIP && "LANDSTRIP_B
     assert.ok([...byName.keys()].some((name) => name.startsWith("PATH ")), JSON.stringify(probes));
     assert.equal(byName.get("beside-root canary replay")?.status, "skipped");
     for (const probe of probes) {
-      assert.ok(["ok", "fail", "skipped"].includes(probe.status), JSON.stringify(probe));
+      // "warn": a tool the machine lacks (CI's runner has no uv) is not on the confined PATH either.
+      assert.ok(["ok", "warn", "fail", "skipped"].includes(probe.status), JSON.stringify(probe));
       assert.ok(!probe.detail.includes("\n"));
     }
   });
