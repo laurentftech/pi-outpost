@@ -161,7 +161,8 @@ try {
 
   // 6. A question left open by a client that leaves; a new one finds the server as it was.
   next = await prompt(curl("http://left.example/"));
-  question = await next((m) => m.type === "sandbox_grant_request");
+  const left = await next((m) => m.type === "sandbox_grant_request");
+  check("the client leaves on a question: it was asked", left?.request.grant.hosts[0] === "left.example", JSON.stringify(left));
   client.close();
   await sleep(500);
   client = connect(server.wsUrl());

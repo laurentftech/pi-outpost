@@ -79,7 +79,7 @@ async function fakeParent(upstreamPort: number, answer: (req: IncomingMessage) =
       res.writeHead(code, code === 407 ? { "proxy-authenticate": 'Basic realm="corp"' } : {}).end();
       return;
     }
-    res.end(`via-parent ${req.url}`);
+    res.writeHead(200, { "content-type": "text/plain" }).end(`via-parent ${req.url}`);
   });
   server.on("connection", (socket) => {
     sockets.add(socket);
