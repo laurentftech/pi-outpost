@@ -7,6 +7,18 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.71.0] - 2026-11-30
+
+### Added
+
+- **The agent can ask to run one command outside the sandbox, and nothing runs until you answer.** Some commands need what no sandbox gives: under MXC on Windows, `git push` to a remote whose credential lives in your Windows Credential Manager failed with exit 128, because git's credential helper cannot start in the sandbox. The agent now asks to run that command by your own shell, as you. The dialog shows the command as it will run and says in red that it runs with no sandbox. **Run once** runs it, **Refuse** or no answer leaves it unrun. For a simple command, **Always for `git push`** keeps the answer as a rule of the project, listed and revoked under the shell's lock. A rule never covers a chained command (`git push; …`), and is never offered on an interpreter (`python`, `powershell`, …). `sandbox.outsideCommands: "never"` turns it off; `pi-outpost -p` never runs one.
+  ([#620](https://github.com/laurentftech/pi-outpost/pull/620))
+
+### Fixed
+
+- **A commit signer that fails at once no longer takes the server down.** Under MXC on Windows, signing goes through the server; a `gpg` that refused before reading the commit (a missing key, a bad argument) made the server stop.
+  ([#618](https://github.com/laurentftech/pi-outpost/pull/618))
+
 ## [0.70.0] - 2026-11-30
 
 ### Added
