@@ -175,8 +175,9 @@ describe("the lines that end a refused command", () => {
   });
 
   test("hosts refused without asking are named, one or several", () => {
-    assert.match(refusalNote(["pypi.org"]), /pypi\.org — not in sandbox\.allowedHosts\. Ask the user to add it there if the command needs it\.$/);
-    assert.match(refusalNote(["pypi.org", "files.pythonhosted.org"]), /Ask the user to add them there if the command needs them\.$/);
+    const unlisted = (host: string) => ({ host, cause: "unlisted" as const, reason: `${host} is not in sandbox.allowedHosts` });
+    assert.match(refusalNote([unlisted("pypi.org")]), /pypi\.org — not in sandbox\.allowedHosts\. Ask the user to add it there if the command needs it\.$/);
+    assert.match(refusalNote([unlisted("pypi.org"), unlisted("files.pythonhosted.org")]), /Ask the user to add them there if the command needs them\.$/);
   });
 
   test("the user's answers end the output, and a refusal among them says not to retry", () => {

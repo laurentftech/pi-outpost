@@ -17,6 +17,8 @@
 - [x] 3.3 Dropped: the open network's proxy variables shipped with #555 (`TheCompanyProxyReachesTheCommand`).
 - [x] 3.4 Found while rebasing, each reproduced by a failing test first (`egressProxyAddresses.test.ts`, `egressProxyParent.test.ts`): a connection still opening outlived its command and the proxy; an address that does not answer held back the next; a parent closing without an answer was waited on forever; a command gone while the parent is asked was told as a refusal; `:80` read as 1080, a lone `%` in a password threw, a `#` named part of it; this machine's addresses were sent to the parent (D4b).
 
+- [x] 3.5 From Mistral Large 4's review (2026-11-30), each reproduced first: an answer closed in its middle left the command waiting (it did not crash the server, as the review said); other spellings of an address, and the command's `Host`, went to the parent; NAT64; `confinedBashNotes.test.ts` did not typecheck; `landstripNotes.test.ts` depended on the machine's proxy. Not taken: a plain request's 407 from the target itself reads as the parent's, which nothing tells apart.
+
 ## 4. Real runners
 
 - [ ] 4.1 One confined test per runner through a parent with a password. Done: Seatbelt (`confinedBashSeatbelt.test.ts`, on this Mac and in CI's `mxc-macos` job) and landstrip 0.22.6 (`confinedNetworkLandstrip.test.ts`, in CI's Linux job and, under the Docker recipe's seccomp profile, `scripts/probes/egress-parent/suite.sh`). Left: MXC on macOS, Linux and Windows.

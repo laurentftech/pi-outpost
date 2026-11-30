@@ -28,16 +28,16 @@ When the server's environment names an `http://` proxy in `HTTPS_PROXY`, `HTTP_P
 
 ### Requirement: WhatOnlyThisMachineReachesIsNeverChained
 
-With a parent proxy, the egress proxy SHALL NOT send it `localhost` or an address of a refused class: such an address is dialed directly when `sandbox.allowedHosts` names it, and refused otherwise.
+With a parent proxy, the egress proxy SHALL NOT send it `localhost` or an address of a refused class: such an address, in any spelling the system's resolver reads, is dialed directly when `sandbox.allowedHosts` names it, and refused otherwise.
 
 #### Scenario: AnAddressOfThisMachineIsNeverChained
 - **GIVEN** a parent proxy, no `NO_PROXY`, and `sandbox.allowedHosts` naming `127.0.0.1` in one configuration and `localhost` in another whose user allows every host asked about
-- **WHEN** a command connects to `127.0.0.1` under the first, and to `169.254.169.254`, `::1` and `localhost` under the second
+- **WHEN** a command connects to `127.0.0.1` under the first, and to `169.254.169.254`, `::1`, `localhost` and `127.0.0.1` spelled `2130706433`, `127.1`, `0x7f.0.0.1` and `127.0.0.1.` under the second
 - **THEN** the first connection reaches the local service, the others are refused for their address, and the parent receives nothing
 
 ### Requirement: AConnectionBeingOpenedDoesNotOutliveTheProxy
 
-A connection still being opened SHALL end when the egress proxy closes, and a plain request's when its client leaves; none SHALL wait more than 30 seconds to open. An address that does not answer SHALL NOT hold back the next one.
+A connection still being opened SHALL end when the egress proxy closes, and a plain request's when its client leaves; none SHALL wait more than 30 seconds to open. An address that does not answer SHALL NOT hold back the next one. An answer cut in its middle SHALL end the client's.
 
 #### Scenario: AnOpeningConnectionEndsWithTheProxy
 - **GIVEN** a listed name whose address does not answer
@@ -48,6 +48,11 @@ A connection still being opened SHALL end when the egress proxy closes, and a pl
 - **GIVEN** a listed name leading to an address that does not answer, then to one that does
 - **WHEN** a command connects to it
 - **THEN** the second address is reached within 5 seconds
+
+#### Scenario: ACutAnswerEndsTheCommands
+- **GIVEN** a listed host, reached directly or through a parent, that resets or closes its connection in the middle of an answer
+- **WHEN** a command fetches it over plain HTTP
+- **THEN** the command's answer is cut within 5 seconds, and no refusal is recorded
 
 #### Scenario: ACommandGoneIsNoRefusal
 - **GIVEN** a parent proxy that does not answer

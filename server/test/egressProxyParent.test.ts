@@ -273,15 +273,62 @@ describe("a parent proxy", () => {
         assert.equal((await viaProxy(port, `http://127.0.0.1:${upstreamPort}/direct`)).text, "from-upstream");
       });
       await withProxy({ allowedHosts: ["localhost"], ask: async () => ({ allowed: true }), parent: parentAt(parent.port) }, async (port, refusals) => {
-        for (const target of ["169.254.169.254:80", "[::1]:80", "localhost:80"]) assert.match((await tunnel(port, target, "")).status, /^HTTP\/1\.1 403 .*never reaches by name$/, target);
+        for (const target of ["169.254.169.254:80", "[::1]:80", "localhost:80", "2130706433:80", "127.1:80", "0x7f.0.0.1:80", "127.0.0.1.:80"]) assert.match((await tunnel(port, target, "")).status, /^HTTP\/1\.1 403 .*never reaches by name$/, target);
         assert.equal((await viaProxy(port, "http://169.254.169.254/latest/meta-data")).code, 403);
-        assert.deepEqual(refusals.map((refusal) => refusal.cause), ["address", "address", "address", "address"]);
+        assert.deepEqual(refusals.map((refusal) => refusal.cause), Array(8).fill("address"));
       });
       assert.deepEqual(parent.asked, []);
     } finally {
       await parent.close();
     }
   });
+
+  test("the parent is told one host: a command's own Host header never goes with another", async () => {
+    const hosts: Array<string | undefined> = [];
+    const parent = createServer((req, res) => (hosts.push(req.headers.host), res.end("ok")));
+    await new Promise<void>((resolve) => parent.listen(0, "127.0.0.1", resolve));
+    try {
+      await withProxy({ allowedHosts: ["registry.example"], parent: parentAt((parent.address() as { port: number }).port) }, async (port) => {
+        await new Promise<void>((resolve, reject) => {
+          request({ host: "127.0.0.1", port, path: "http://registry.example:8080/x", headers: { host: "unlisted.example" } }, (res) => res.resume().on("end", resolve)).on("error", reject).end();
+        });
+      });
+      assert.deepEqual(hosts, ["registry.example:8080"]);
+    } finally {
+      await new Promise((resolve) => parent.close(resolve));
+    }
+  });
+
+  for (const [through, how] of [["directly", "reset"], ["directly", "closed"], ["through the parent", "reset"], ["through the parent", "closed"]] as const) {
+    // openlore: scenario=ACutAnswerEndsTheCommands spec=sandbox-runner-bash
+    test(`an answer cut in its middle, ${through}, its connection ${how}, ends the client's at once and nothing else`, async () => {
+      const cutting = createNetServer((socket) => {
+        socket.on("error", () => {});
+        socket.once("data", () => socket.write("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npart", () => setTimeout(() => (how === "reset" ? socket.resetAndDestroy() : socket.destroy()), 50)));
+      });
+      await new Promise<void>((resolve) => cutting.listen(0, "127.0.0.1", resolve));
+      const at = (cutting.address() as { port: number }).port;
+      const direct = through === "directly";
+      try {
+        await withProxy({ allowedHosts: ["127.0.0.1", "registry.example"], ...(direct ? {} : { parent: parentAt(at) }) }, async (port, refusals) => {
+          const outcome = await new Promise<string>((resolve) => {
+            setTimeout(() => resolve("nothing after 5 s"), 5000).unref();
+            const req = request({ host: "127.0.0.1", port, path: direct ? `http://127.0.0.1:${at}/` : "http://registry.example/", headers: { host: "x" } }, (res) => {
+              res.on("error", () => resolve("cut"));
+              res.on("end", () => resolve("complete"));
+              res.resume();
+            });
+            req.on("error", () => resolve("request failed"));
+            req.end();
+          });
+          assert.equal(outcome, "cut");
+          assert.deepEqual(refusals, []);
+        });
+      } finally {
+        await new Promise((resolve) => cutting.close(resolve));
+      }
+    });
+  }
 
   test("a parent that closes without answering is said as unreachable, at once", async () => {
     const silent = createNetServer((socket) => socket.once("data", () => socket.end()));

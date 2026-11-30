@@ -107,18 +107,28 @@ const REFUSED_CLASSES: ReadonlyArray<readonly [string, BlockList]> = [
 
 /**
  * An address as one spelling: brackets and a zone removed, IPv6 canonical, an IPv4-mapped IPv6
- * address as the IPv4 address it is. Undefined when it is not an IP address.
+ * address as the IPv4 address it is, and IPv4 as the system's resolver reads it, though `isIP` does
+ * not: `2130706433`, `127.1`, `0x7f.0.0.1`. Undefined when it is not an IP address.
  */
 export function normalAddress(address: string): string | undefined {
   const bare = address.replace(/^\[|\]$/g, "").replace(/%.*$/, "");
   const family = isIP(bare);
   if (family === 4) return bare;
-  if (family !== 6) return undefined;
+  if (family !== 6) {
+    // `URL` reads the same forms; only what could be one of them is given to it.
+    if (!/^[0-9a-fx.]+$/i.test(bare) || !URL.canParse(`http://${bare}/`)) return undefined;
+    const read = new URL(`http://${bare}/`).hostname;
+    return isIP(read) === 4 ? read : undefined;
+  }
   const canonical = new URL(`http://[${bare}]/`).hostname.slice(1, -1);
   const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(canonical);
-  if (!mapped) return canonical;
-  const [high, low] = [parseInt(mapped[1], 16), parseInt(mapped[2], 16)];
-  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+  return mapped ? dotted(mapped[1], mapped[2]) : canonical;
+}
+
+/** An IPv4 address from the two last groups of an IPv6 one. */
+function dotted(high: string, low: string): string {
+  const [first, second] = [parseInt(high, 16), parseInt(low, 16)];
+  return [first >> 8, first & 255, second >> 8, second & 255].join(".");
 }
 
 /** This machine's own addresses, read each time: interfaces come and go. */
@@ -137,6 +147,9 @@ function ownAddresses(): Set<string> {
 export function refusedAddressClass(address: string, own: ReadonlySet<string> = ownAddresses()): string | undefined {
   const normal = normalAddress(address);
   if (normal === undefined) return "unparsable";
+  // Through NAT64 (64:ff9b::/96, 64:ff9b:1::/96) an address leads to the IPv4 one it embeds.
+  const nat64 = /^64:ff9b:(?:1:)?:(?:([0-9a-f]{1,4}):)?([0-9a-f]{1,4})$/.exec(normal);
+  if (nat64) return refusedAddressClass(dotted(nat64[1] ?? "0", nat64[2]), own);
   const family = isIP(normal) === 4 ? "ipv4" : "ipv6";
   for (const [label, list] of REFUSED_CLASSES) if (list.check(normal, family)) return label;
   return own.has(normal) ? "this machine's own" : undefined;
@@ -518,7 +531,8 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
         port: parent?.port ?? port,
         method: request.method,
         path: parent ? url.href : `${url.pathname}${url.search}`,
-        headers: parent?.authorization ? { ...headers, "proxy-authorization": parent.authorization } : headers,
+        // The parent is told one host, the one decided: never a `Host` of the command's choosing.
+        headers: parent ? { ...headers, host: url.host, ...(parent.authorization ? { "proxy-authorization": parent.authorization } : {}) } : headers,
         createConnection: () => socket,
       },
       (answer) => {
@@ -530,6 +544,9 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
         }
         relayed(host, port);
         response.writeHead(answer.statusCode ?? 502, answer.statusMessage, answer.headers);
+        // Closed in its middle, it is the answer that fails, not the request: unheard, the command
+        // waited on the rest forever.
+        answer.on("error", () => response.destroy());
         answer.pipe(response);
       },
     );

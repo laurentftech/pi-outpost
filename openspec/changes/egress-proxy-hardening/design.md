@@ -70,7 +70,10 @@ the class of the first refused address. Refused classes: `0.0.0.0/8`, `127.0.0.0
 **D4b. What only means something from this machine is never chained.** `localhost` and any literal of a
 refused class skip the parent, whatever `NO_PROXY` says, and take the direct path: dialed when the list
 names the address, refused otherwise. Sent on, a listed `127.0.0.1` would reach the parent's loopback, and
-an unlisted metadata address would escape the check. Names are still left to the parent (D2).
+an unlisted metadata address would escape the check. A literal is one in any spelling
+`getaddrinfo` reads (`2130706433`, `127.1`, `0x7f.0.0.1`): `isIP` takes those for names, and the parent was
+sent them. A NAT64 address has the class of the IPv4 address it embeds. The parent also gets a `Host` made
+from the URL that was decided, never the command's. Names are still left to the parent (D2).
 
 **D5. Host grants go through the same check.** A host the user allowed when asked, or a durable rule, is
 still checked: the user allowed a name, not this machine. An address-class refusal is *not* recorded as a

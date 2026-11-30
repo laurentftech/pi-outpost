@@ -103,6 +103,18 @@ describe("the classes of address a name may not lead to", () => {
       "0:0:0:0:0:ffff:7f00:1": "loopback",
       "[::ffff:7f00:1]": "loopback",
       "::ffff:169.254.169.254": "cloud metadata",
+      // As the system's resolver reads them, though `isIP` does not.
+      "2130706433": "loopback",
+      "127.1": "loopback",
+      "0x7f.0.0.1": "loopback",
+      "0177.0.0.1": "loopback",
+      "127.0.0.1.": "loopback",
+      "0xa9fea9fe": "cloud metadata",
+      // NAT64 leads to the IPv4 address it embeds.
+      "64:ff9b::7f00:1": "loopback",
+      "64:ff9b::a9fe:a9fe": "cloud metadata",
+      "64:ff9b:1::7f00:1": "loopback",
+      "64:ff9b::5db8:d70e": undefined,
       "169.254.1.1": "link-local",
       "fe80::1%en0": "link-local",
       "224.0.0.251": "multicast",
@@ -117,7 +129,8 @@ describe("the classes of address a name may not lead to", () => {
     };
     for (const [address, expected] of Object.entries(cases)) assert.equal(refusedAddressClass(address, none), expected, address);
     assert.equal(normalAddress("::FFFF:7F00:1"), "127.0.0.1");
-    assert.equal(normalAddress("example.com"), undefined);
+    assert.equal(normalAddress("64:ff9b::5db8:d70e"), "64:ff9b::5db8:d70e", "dialed as it is: only its class is the embedded address's");
+    for (const name of ["example.com", "abc.de", "1.example", "1.2.3.4.5", "x@127.0.0.1", ""]) assert.equal(normalAddress(name), undefined, name);
   });
 
   test("this machine's own addresses are refused, read from its interfaces", (t) => {
@@ -220,6 +233,8 @@ describe("a listed name leading to a refused address", () => {
       socket.on("data", (chunk) => (data += chunk));
       socket.on("error", () => {});
       await new Promise((resolve) => setTimeout(resolve, 400));
+      // Being dialed, or already found unreachable: a host that was never dialed is neither.
+      assert.ok(process.getActiveResourcesInfo().includes("ConnectWrap") || data.startsWith("HTTP/1.1 502"), `never dialed: ${data}`);
       socket.destroy();
       assert.doesNotMatch(data, /^HTTP\/1\.1 403/, data);
       assert.deepEqual(refusals, []);

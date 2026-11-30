@@ -138,14 +138,14 @@ describe("networkSummary", () => {
 
   // openlore: scenario=TheStartupLineSaysAnEmptyListAsks spec=sandbox-runner-bash
   test("an empty list under host questions asks about every host; without questions it is closed", () => {
-    assert.equal(networkSummary({ ...base, allowedHosts: [] }), "network: every host asked about");
-    assert.equal(networkSummary({ ...base, allowedHosts: [], grants: "never" }), "network closed");
+    assert.equal(networkSummary({ ...base, allowedHosts: [] }, process.platform, [], {}), "network: every host asked about");
+    assert.equal(networkSummary({ ...base, allowedHosts: [], grants: "never" }, process.platform, [], {}), "network closed");
   });
 
   test("a list names its hosts, and says the others are asked about when they are; no list says nothing", () => {
-    assert.equal(networkSummary({ ...base, allowedHosts: ["pypi.org", "github.com"] }), "network only to pypi.org, github.com, other hosts asked about");
-    assert.equal(networkSummary({ ...base, allowedHosts: ["pypi.org"], grants: "never" }), "network only to pypi.org");
-    assert.equal(networkSummary(base), undefined);
+    assert.equal(networkSummary({ ...base, allowedHosts: ["pypi.org", "github.com"] }, process.platform, [], {}), "network only to pypi.org, github.com, other hosts asked about");
+    assert.equal(networkSummary({ ...base, allowedHosts: ["pypi.org"], grants: "never" }, process.platform, [], {}), "network only to pypi.org");
+    assert.equal(networkSummary(base, process.platform, [], {}), undefined);
   });
 
   const mxc = { ...base, bashRunner: "mxc", cacheDir: "D:/cache" } as never as Parameters<typeof networkSummary>[0];
