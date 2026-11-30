@@ -7,6 +7,43 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.69.0] - 2026-11-30
+
+### Added
+
+- **On Windows under MXC, one policy for the agent's shell and the confined terminal: a whitelist.** A command can read or write only what it opens — the project, the shell's folder, the tools on its path, your grants, and Windows' own folders — and the agent directory and the configuration stay denied. The drive roots and the folders on the way down to those are listable, not readable: file names there are visible, never their contents. The strict deny-list mode is gone, and with it the leak where a project on another drive than your profile could read the temporary folder. When Windows refuses the policy, the server retries once with less listed; refused again, the shell and terminal say why instead of failing silently.
+  ([#595](https://github.com/laurentftech/pi-outpost/pull/595), [#592](https://github.com/laurentftech/pi-outpost/pull/592))
+- **The project's automation files are held read-only, like `.git`.** `.vscode`, `.idea`, `.devcontainer`, `.claude`, `.husky`, `.pi`, `.gitmodules`, `.mcp.json` and `.envrc` name what an editor, a tool or direnv runs as you, outside the sandbox. A confined command can no longer change them, nor create them where they do not exist yet; one created anyway (a rename MXC on Windows lets through) is moved out of the project after the command, into the agent directory, and the agent is told. Open them for one command with `run_with_grant`, or for good with `sandbox.automationWritable: true`.
+  ([#598](https://github.com/laurentftech/pi-outpost/pull/598), [#606](https://github.com/laurentftech/pi-outpost/pull/606))
+- **landstrip 0.22 is supported.** pi-outpost reads its new refusal format, so a refusal is one line for the agent and reaches the refusal log, as with 0.20. The full-app Docker image now ships landstrip 0.22.6, with its seccomp profile allowing exactly the namespaces 0.22 creates.
+  ([#601](https://github.com/laurentftech/pi-outpost/pull/601), [#609](https://github.com/laurentftech/pi-outpost/pull/609))
+- **On macOS and Linux, a sandbox cache shared by your projects.** Go, Cargo, npm, uv, pip and clang keep their downloads in `~/Library/Caches/pi-outpost/sandbox-cache` (macOS) or `~/.cache/pi-outpost/sandbox-cache` (Linux), writable by confined commands only, so a dependency is downloaded once rather than on every command — and nothing lands in your project any more (Go's `go/`, `.cargo/`, `.cache/clang`). `sandbox.cacheDir` moves it, as on Windows.
+  ([#611](https://github.com/laurentftech/pi-outpost/pull/611))
+- **The Docker image includes uv, and Python's headers.** uv is pinned by hash; C extensions (`pip install --no-binary …`) now build against `Python.h` instead of silently falling back to pure Python.
+  ([#610](https://github.com/laurentftech/pi-outpost/pull/610), [#611](https://github.com/laurentftech/pi-outpost/pull/611))
+
+### Fixed
+
+- **In the Docker image, the pinned npm runs in the confined shell and terminal.** The agent's shell could not read npm's own package, and the terminal's login shell lost the image's search path: both fell back to an older npm.
+  ([#610](https://github.com/laurentftech/pi-outpost/pull/610))
+- **On macOS, a `pi-outpost.json` in the project no longer breaks pytest**, and nothing leaves a `Library/` folder in the project. The configuration's content stays refused; only `stat` answers now.
+  ([#610](https://github.com/laurentftech/pi-outpost/pull/610))
+- **On macOS, Go downloads verify their certificates** (they failed with `x509: OSStatus -26276`), and when SwiftPM's own sandbox is refused inside pi-outpost's, the agent is told to pass `--disable-sandbox`.
+  ([#611](https://github.com/laurentftech/pi-outpost/pull/611))
+- **On Windows, PowerShell by name is PowerShell 7 where it is installed**, so `&&` and `||` work; an access denied on a held path says which grant opens it; uv no longer warns about hard links on every install; the `uv.toml` made from `UV_DEFAULT_INDEX` is one uv accepts.
+  ([#604](https://github.com/laurentftech/pi-outpost/pull/604), [#599](https://github.com/laurentftech/pi-outpost/pull/599))
+- **A prompt sent while the session changes waits for it** instead of being refused after the composer was cleared, and an edited prompt stays on screen until its echo.
+  ([#607](https://github.com/laurentftech/pi-outpost/pull/607))
+- **The agent's sandbox notes are shorter**: the same refusal is told once per command, and a refused `bind` says that listening is off. Under `pi-outpost -p`, a host refused by `--grants` is no longer reported as refused by you.
+  ([#610](https://github.com/laurentftech/pi-outpost/pull/610), [#611](https://github.com/laurentftech/pi-outpost/pull/611))
+- **`npm run dev` opens Vite's interface with the server's token**, in a fresh clone too.
+  ([#596](https://github.com/laurentftech/pi-outpost/pull/596))
+
+### Changed
+
+- pi-coding-agent 1.7.0 and mermaid 12.4, with patch and minor dependency updates.
+  ([#597](https://github.com/laurentftech/pi-outpost/pull/597), [#600](https://github.com/laurentftech/pi-outpost/pull/600))
+
 ## [0.68.1] - 2026-11-27
 
 ### Fixed
