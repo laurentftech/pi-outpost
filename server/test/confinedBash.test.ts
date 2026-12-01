@@ -16,6 +16,7 @@ import { after, before, describe, test } from "node:test";
 import type { SandboxGrantOutcome } from "@pi-outpost/shared";
 import { confinedBashOperations } from "../src/confinedBash.ts";
 import type { EgressProxyOptions, NetworkRefusal } from "../src/egressProxy.ts";
+import { COMMAND_ENDED } from "../src/commandEnded.ts";
 
 /** A refusal of a host the list does not name, as the proxy tells it. */
 const unlistedRefusal = (host: string): NetworkRefusal => ({ host, cause: "unlisted", reason: `${host} is not in sandbox.allowedHosts` });
@@ -335,6 +336,44 @@ describe("confinedBashOperations", () => {
       rule = undefined;
       await exec("0", { ops });
       assert.deepEqual(asked, ["example.com"], "revoked: asked, as before the rule existed");
+    });
+
+    // openlore: scenario=AQuestionEndsWithItsCommand spec=sandbox-approved-grants
+    test("AQuestionEndsWithItsCommand: a command stopped while its host waits closes the question, names the host and records it", async () => {
+      const told: Refusal[] = [];
+      let signal: AbortSignal | undefined;
+      const { startEgressProxy } = await import("../src/egressProxy.ts");
+      const ops = operations({
+        ...LINUX_POLICY,
+        networkProxy: base,
+        allowedHosts: [],
+        startProxy: startEgressProxy,
+        onRefusal: (refusal) => told.push(refusal),
+        // The broker's part: a question is over only once answered, or once its signal aborts.
+        askHost: ({ signal: given }) =>
+          new Promise((resolve) => {
+            signal = given;
+            given?.addEventListener("abort", () => resolve("aborted"), { once: true });
+          }),
+      });
+      // A real connection, through the command's own proxy, that nobody answers about.
+      const command = `const u = new URL(process.env.HTTPS_PROXY);
+require("node:net").connect(u.port, u.hostname, function () { this.write("CONNECT pypi.org:443 HTTP/1.1\\r\\nHost: pypi.org:443\\r\\n\\r\\n"); });
+setInterval(() => {}, 1000);`;
+      let output = "";
+      await assert.rejects(ops.exec(command, root, { onData: (data) => void (output += data.toString()), timeout: 4 }), /^Error: timeout:4$/);
+      assert.equal(signal?.aborted, true, "the dialog closes with the command");
+      assert.equal(signal?.reason, COMMAND_ENDED);
+      assert.match(output, /\[pi-outpost\] network: the command ended while it was waiting for the user's answer about pypi\.org, which nobody gave\./);
+      assert.doesNotMatch(output, /cancelled with the turn/);
+      assert.deepEqual(told.map(({ kind, target }) => ({ kind, target })), [{ kind: "host", target: "pypi.org" }], "once, for a rule to be made on it");
+    });
+
+    test("a host nobody answered about a moment ago is refused saying so, and that it was not asked", async () => {
+      const ops = operations({ ...LINUX_POLICY, networkProxy: base, allowedHosts: [], askHost: async () => ({ unanswered: "quiet" }), startProxy: proxies(["pypi.org"]).start });
+      const { output } = await exec("0", { ops });
+      assert.match(output, /network: nobody answered about pypi\.org a few minutes ago: it is refused without asking for now/);
+      assert.match(output, /Do not retry a refused host/);
     });
 
     test("without someone to ask, the shared proxy refuses, and the note names the list", async () => {

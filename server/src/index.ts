@@ -984,7 +984,7 @@ function tokenValid(candidate: unknown): boolean {
 /** WS close code for a bad/missing token (app-reserved range): tells the client to show the token screen instead of retrying. */
 const WS_CLOSE_UNAUTHORIZED = 4401;
 
-let handleWsConnection: (socket: WebSocket, workspaceRoot?: string) => void = (socket) => {
+let handleWsConnection: (socket: WebSocket, workspaceRoot?: string, resume?: string) => void = (socket) => {
   socket.close(1013, "starting up");
 };
 let getHealth: () => { ok: boolean; sessionId?: string } = () => ({ ok: false });
@@ -1143,7 +1143,9 @@ app.get("/ws", { websocket: true }, (socket, req) => {
   // default rather than failing: a client from before this existed names nothing,
   // and an embed host pinned to a project that has since closed should still get a
   // working widget instead of a dead socket.
-  handleWsConnection(socket, url.searchParams.get("workspace") ?? undefined);
+  // `resume` is the workspace a client was shown before its connection dropped, by the id the
+  // server gave it: a side session has no path to name it by.
+  handleWsConnection(socket, url.searchParams.get("workspace") ?? undefined, url.searchParams.get("resume") ?? undefined);
 });
 app.get("/health", (req, reply) => {
   const health = getHealth();
@@ -2673,7 +2675,9 @@ function workspaceActivity(target: Workspace): WorkspaceActivity {
     // build: otherwise starting would be announced and immediately read stopped.
     starting: starting.has(target.id),
     started,
-    waiting: target.needsAttention,
+    // A question nobody saw is for the user to read, but holds nothing up: said once the work is
+    // done, and no reason to keep an idle project from being retired (`needsAttention` is).
+    waiting: target.needsAttention || (target.grants.hasUnseenNotice && !target.isBusy()),
     busy: target.isBusy(),
     workPlanReadyForReview: workspaceWorkPlanReadyForReview(target),
   });
@@ -2720,6 +2724,8 @@ function bindClient(socket: WebSocket, target: Workspace, kind: "hello" | "works
   // A content search started under the project being left has no one to answer any more.
   if (clients.get(socket) !== target) fileMessages.abortContentSearch(socket);
   clients.set(socket, target);
+  // Its questions wait for an answer from here on: they are in the snapshot.
+  target.grants.clientArrived();
   send(socket, { type: kind, ...snapshot(target) });
   // While its agent starts there are no dialogs and no warnings yet: they come with workspace_switched.
   if (target.started) sendBindingExtras(socket, target);
@@ -3303,6 +3309,11 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       void maybeNameSession(workspace);
       break;
     }
+    case "agent_settled":
+      // The embedded session still says it is streaming at `agent_end`: announced there alone,
+      // the project stayed "working" in the selector after its turn.
+      announceWorkspaceActivity();
+      break;
     case "assistant_start":
       broadcast(workspace, { type: "assistant_start" });
       break;
@@ -6673,6 +6684,11 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
       workspace.grants.answer(message.id, message.decision, { unattended: message.unattended === true });
       break;
     }
+    case "sandbox_grant_notice_dismiss": {
+      if (typeof message.id !== "string") return;
+      workspace.grants.dismissNotice(message.id);
+      break;
+    }
     // The user's rules, from the interface alone: no tool reaches these.
     case "sandbox_rules_get": {
       void workspace.sandboxRules().then(
@@ -7060,7 +7076,7 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
 
 // --- Wire up the real /ws and /health handlers, now that the runtime is ready ------
 
-handleWsConnection = (socket, workspaceRoot) => {
+handleWsConnection = (socket, workspaceRoot, resume) => {
   // `workspaceRoot` is whatever the embed host typed into `mount({ workspace })`
   // (ui/src/useAgent.ts sends it on the wire completely unmodified), while
   // `workspaces` is keyed by `fs.realpath()`'d roots (see Workspace.create and
@@ -7070,6 +7086,9 @@ handleWsConnection = (socket, workspaceRoot) => {
   // default project, with no error the host or the person using the widget can see.
   // Canonicalize the same way a workspace's own root is computed before comparing.
   const resolveBound = async (): Promise<Workspace> => {
+    // An open workspace only, as `switch_workspace`, and by exact id. Closed meanwhile: as a new connection.
+    const resumed = resume === undefined || config.workspaceLock ? undefined : workspaces.get(resume);
+    if (resumed) return resumed;
     if (!workspaceRoot) return workspaces.default ?? workspace;
     try {
       const canonical = await fs.realpath(path.resolve(workspaceRoot));

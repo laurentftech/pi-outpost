@@ -51,6 +51,7 @@ const MALFORMED = [
   { type: "history_before", sessionId: "s", requestId: "r", have: "1", count: 1 },
   { type: "sandbox_grant_response", id: 1, decision: "once" },
   { type: "sandbox_grant_response", id: "g", decision: "always" },
+  { type: "sandbox_grant_notice_dismiss", id: 1 },
   { type: "extension_ui_response", id: 1 },
   { type: "extension_ui_response", id: "unknown-ui-request" },
   { type: "list_directory", path: 1, requestId: "r" },

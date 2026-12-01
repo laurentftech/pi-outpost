@@ -64,14 +64,14 @@ import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
-import { confinedBashOperations, DIAGNOSE_OPTION, isPowerShell, isWindowsPowerShell51, type ConfinedBashOperations, type ConfinedBashOptions } from "./confinedBash.ts";
+import { confinedBashOperations, DIAGNOSE_OPTION, isPowerShell, isWindowsPowerShell51, type ConfinedBashOperations, type ConfinedBashOptions, type HostAnswer } from "./confinedBash.ts";
 import { autoShellRefusal, autoUnavailableRefusal, sharedShellVerdict } from "./confinementStatus.ts";
 import { parentProxiesFrom, sharedEgressProxy } from "./egressProxy.ts";
-import type { SandboxGrantBroker } from "./sandboxGrantBroker.ts";
+import { grantLogLine, type SandboxGrantBroker } from "./sandboxGrantBroker.ts";
 import { createRunWithGrantToolDefinition } from "./sandboxGrantTool.ts";
 import { createRunOutsideSandboxToolDefinition } from "./sandboxOutsideTool.ts";
 import { createSandboxDoctorToolDefinition } from "./sandboxDoctor.ts";
-import { checkGrantRequest, EMPTY_GRANT, hostGrantsRefusal, isApproved, mergeGrants, type Grant, type GrantContext } from "./sandboxGrants.ts";
+import { checkGrantRequest, describeGrant, EMPTY_GRANT, hostGrantsRefusal, isApproved, mergeGrants, type Grant, type GrantContext } from "./sandboxGrants.ts";
 import { gitCredentialsPath, gitHostAuthorizations } from "./gitHostCredentials.ts";
 import type { Refusal } from "./sandboxRefusals.ts";
 import { hostDecision, type SandboxRulesStore } from "./sandboxRules.ts";
@@ -455,7 +455,7 @@ export async function createSandboxedTools(
                 gitRelay: {
                   key: realRoot,
                   hosts: () => gitHostAuthorizations(gitCredentialsPath(neverReadable.agentDir!)),
-                  askPush: async (target: string, command: string) =>
+                  askPush: async (target: string, command: string, signal: AbortSignal) =>
                     broker
                       ? isApproved(
                           await broker.ask({
@@ -464,6 +464,7 @@ export async function createSandboxedTools(
                             grant: { hosts: [new URL(target).host], directories: [] },
                             reason: `Push to ${target}, with the credential saved in pi-outpost for that host.`,
                             overridesReadOnly: false,
+                            signal,
                           }),
                         )
                       : false,
@@ -482,15 +483,21 @@ export async function createSandboxedTools(
           // where a command is shown to reach no other command's proxy (`hostGrantsRefusal`).
           ...(broker && asksAboutHosts(sandbox)
             ? {
-                askHost: ({ command, host, signal }: { command: string; host: string; signal?: AbortSignal }) =>
-                  broker.ask({
+                askHost: async ({ command, host, signal }: { command: string; host: string; signal?: AbortSignal }): Promise<HostAnswer> => {
+                  const grant = { hosts: [host], directories: [] };
+                  if (broker.isQuiet(host)) {
+                    broker.log(grantLogLine("quiet", describeGrant(grant), command, "nobody answered about it a few minutes ago"));
+                    return { unanswered: "quiet" };
+                  }
+                  return broker.ask({
                     kind: "connection",
                     command,
-                    grant: { hosts: [host], directories: [] },
+                    grant,
                     reason: `The running command is connecting to ${host}, which sandbox.allowedHosts does not list.`,
                     overridesReadOnly: false,
                     ...(signal ? { signal } : {}),
-                  }),
+                  });
+                },
               }
             : {}),
         })

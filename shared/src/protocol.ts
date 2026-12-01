@@ -1197,6 +1197,24 @@ export interface SandboxGrantState {
   pending: SandboxGrantRequest[];
   /** The session's grants, every later command of it keeps. */
   active: SandboxGrantSet;
+  /** The questions nobody answered, until the user dismisses each. Absent: none. */
+  notices?: SandboxGrantNotice[];
+}
+
+/**
+ * A question nobody answered, kept in view until the user dismisses it. `unattended`: it was never
+ * shown, no client being connected to the project. `unanswered`: it was shown, about a host a
+ * command connected to, and nobody answered; that host is then refused without asking until
+ * `quietUntil`. Dismissing says someone is there: the host is asked about again.
+ */
+export interface SandboxGrantNotice {
+  id: string;
+  cause: "unattended" | "unanswered";
+  kind: SandboxGrantRequest["kind"];
+  command: string;
+  grant: SandboxGrantSet;
+  /** `unanswered` only. Epoch milliseconds. */
+  quietUntil?: number;
 }
 
 /** One thing the confinement canary tries, which a confined command must not be able to do. */
@@ -1508,6 +1526,8 @@ export type ServerMessage =
   | { type: "sandbox_grant_resolved"; id: string; outcome: SandboxGrantOutcome }
   /** The session's grants changed: a session grant approved, or every grant ended with the session. */
   | { type: "sandbox_grants"; active: SandboxGrantSet }
+  /** The questions nobody answered, all of them, whenever one is added or dismissed. */
+  | { type: "sandbox_grant_notices"; notices: SandboxGrantNotice[] }
   /** The project's rules and recorded refusals: asked for, or changed by any client. */
   | { type: "sandbox_rules"; state: SandboxRulesState }
   /** A rule could not be made or revoked, and why: to the client that asked. */
@@ -2010,6 +2030,8 @@ export type ClientMessage =
   /** The user's answer to a `sandbox_grant_request`. The first answer decides. */
   // `unattended`: a client answering for nobody (`pi-outpost -p`'s --grants refuse) — told as such, not as the user's refusal.
   | { type: "sandbox_grant_response"; id: string; decision: SandboxGrantDecision; unattended?: boolean }
+  /** The user has read a notice: it goes, and the host it is about is asked about again. */
+  | { type: "sandbox_grant_notice_dismiss"; id: string }
   /** The project's rules and recorded refusals: answered with `sandbox_rules`. */
   | { type: "sandbox_rules_get" }
   /** The user makes a rule from a recorded refusal; any rule on the same resource is replaced. */

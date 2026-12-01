@@ -486,6 +486,9 @@ export class EmbeddedRuntime implements AgentRuntime {
         this.executionTools = undefined;
         this.emit({ type: "agent_end" });
         break;
+      case "agent_settled":
+        this.emit({ type: "agent_settled" });
+        break;
       case "message_start":
         if (event.message.role === "assistant") this.emit({ type: "assistant_start" });
         break;

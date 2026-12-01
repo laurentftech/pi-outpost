@@ -4,18 +4,37 @@
  *
  * Only a client's `sandbox_grant_response` answers a request — never the model, never an
  * extension (theirs is `extension_ui_response`, a different message). No answer refuses: five
- * minutes without one, the turn aborted, the session replaced, or no client there to ask. The
- * first answer decides, and every client is told so its dialog closes.
+ * minutes without one, the turn aborted, the session replaced, its command ended, or no client
+ * there to ask. The first answer decides, and every client is told so its dialog closes.
+ *
+ * With no client there, a question waits a short grace: a browser whose connection dropped is back
+ * within seconds, and finds it. The grace is given once per absence, so that a server nobody
+ * watches does not wait it out for every host. A question nobody answered leaves a notice, and
+ * about a host it quiets that host for a while: the agent running its command again would
+ * otherwise wait the whole time out again.
  *
  * Session grants live here, in memory, and nowhere else: never in the configuration or the
  * project's settings. Replacing the session ends them (`endSession`), as does a restart.
  */
 import { randomUUID } from "node:crypto";
-import type { SandboxGrantDecision, SandboxGrantOutcome, SandboxGrantRequest, SandboxGrantState, ServerMessage } from "@pi-outpost/shared";
+import type { SandboxGrantDecision, SandboxGrantNotice, SandboxGrantOutcome, SandboxGrantRequest, SandboxGrantState, ServerMessage } from "@pi-outpost/shared";
+import { COMMAND_ENDED } from "./commandEnded.ts";
 import { describeGrant, EMPTY_GRANT, isEmptyGrant, mergeGrants, type Grant } from "./sandboxGrants.ts";
 
 /** How long a request waits for an answer. */
 export const GRANT_REQUEST_TIMEOUT_MS = 5 * 60_000;
+/** How long a request waits for a client to come back when none is connected to the project. */
+export const GRANT_ABSENCE_GRACE_MS = 15_000;
+/** How long a host is refused without asking after nobody answered about it. */
+export const GRANT_QUIET_MS = 5 * 60_000;
+/**
+ * A question its command ended under counts as unanswered past this long. A command's own limit is
+ * five minutes by default, so it ends before the question expires: without this, nothing would.
+ * Less, and the user had no fair chance to answer (`curl -m 5`).
+ */
+export const GRANT_UNANSWERED_MS = 60_000;
+/** The most notices kept: the oldest goes first. */
+const MAX_NOTICES = 20;
 
 export interface GrantBrokerOptions {
   /** To every client of the project. */
@@ -27,6 +46,9 @@ export interface GrantBrokerOptions {
   /** Told when the pending requests change: the project's attention follows them. */
   onPendingChanged?(): void;
   timeoutMs?: number;
+  graceMs?: number;
+  quietMs?: number;
+  unansweredMs?: number;
   /**
    * Makes the user's durable rule from an "always" answer, on every target of the request
    * (`sandboxRules.ts`). Absent: the project keeps no rules, and no request offers them.
@@ -54,6 +76,8 @@ export interface GrantAsk {
 interface Pending {
   request: SandboxGrantRequest;
   grant: Grant;
+  /** Asked with no client there: nobody has seen it yet. */
+  unseen: boolean;
   settle(outcome: SandboxGrantOutcome): void;
 }
 
@@ -69,14 +93,20 @@ const LOGGED: Record<SandboxGrantOutcome, string> = {
 };
 
 /** The server's line for a grant request: outcome, targets, command, reason. */
-export function grantLogLine(outcome: SandboxGrantOutcome | "forbidden", targets: string, command: string, reason: string): string {
-  const said = outcome === "forbidden" ? "forbidden" : LOGGED[outcome];
+export function grantLogLine(outcome: SandboxGrantOutcome | "forbidden" | "quiet", targets: string, command: string, reason: string): string {
+  const said = outcome === "forbidden" ? "forbidden" : outcome === "quiet" ? "refused without asking" : LOGGED[outcome];
   return `[sandbox] grant ${said}: ${targets} for ${JSON.stringify(command)} — ${reason.replace(/[\r\n]+/g, " ")}`;
 }
 
 export class SandboxGrantBroker {
   private readonly pending = new Map<string, Pending>();
   private active: Grant = EMPTY_GRANT;
+  private notices: SandboxGrantNotice[] = [];
+  /** Host, lower case, to when it is asked about again. */
+  private readonly quiet = new Map<string, number>();
+  private graceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A whole grace passed with nobody there: until someone is, a question is refused at once. */
+  private absent = false;
 
   constructor(private readonly options: GrantBrokerOptions) {}
 
@@ -86,11 +116,41 @@ export class SandboxGrantBroker {
   }
 
   state(): SandboxGrantState {
-    return { pending: [...this.pending.values()].map((entry) => entry.request), active: this.active };
+    return { pending: [...this.pending.values()].map((entry) => entry.request), active: this.active, notices: this.notices };
   }
 
   get hasPending(): boolean {
     return this.pending.size > 0;
+  }
+
+  /** Whether a question went unseen and the user has not dismissed its notice. */
+  get hasUnseenNotice(): boolean {
+    return this.notices.some((notice) => notice.cause === "unattended");
+  }
+
+  /** Whether `host` is refused without asking, nobody having answered about it a moment ago. */
+  isQuiet(host: string): boolean {
+    const name = host.toLowerCase();
+    const until = this.quiet.get(name);
+    if (until === undefined) return false;
+    if (Date.now() < until) return true;
+    this.quiet.delete(name);
+    return false;
+  }
+
+  /** A client is there: what waited for one now waits for its answer, the usual time. */
+  clientArrived(): void {
+    this.absent = false;
+    this.endGrace();
+    for (const entry of this.pending.values()) entry.unseen = false;
+  }
+
+  /** The user has read a notice. Someone is there: its host is asked about again. */
+  dismissNotice(id: string): void {
+    const notice = this.notices.find((entry) => entry.id === id);
+    if (!notice) return;
+    if (notice.cause === "unanswered") for (const host of notice.grant.hosts) this.quiet.delete(host.toLowerCase());
+    this.setNotices(this.notices.filter((entry) => entry !== notice));
   }
 
   log(line: string): void {
@@ -105,10 +165,14 @@ export class SandboxGrantBroker {
       record("aborted");
       return Promise.resolve("aborted");
     }
-    if (!this.options.hasClients()) {
+    const unseen = !this.options.hasClients();
+    if (!unseen) this.clientArrived();
+    else if (this.absent) {
       record("unattended");
+      this.addNotice("unattended", input);
       return Promise.resolve("unattended");
     }
+    const asked = Date.now();
     const timeoutMs = this.options.timeoutMs ?? GRANT_REQUEST_TIMEOUT_MS;
     const request: SandboxGrantRequest = {
       id: randomUUID(),
@@ -117,7 +181,7 @@ export class SandboxGrantBroker {
       grant: input.grant,
       reason: input.reason,
       overridesReadOnly: input.overridesReadOnly,
-      expiresAt: Date.now() + timeoutMs,
+      expiresAt: asked + timeoutMs,
       // Outside the sandbox, a rule is on a prefix: offered only for one that qualifies.
       ...(input.kind === "outside"
         ? input.prefix !== undefined && this.options.makeCommandRule
@@ -131,8 +195,17 @@ export class SandboxGrantBroker {
       const timer = setTimeout(() => settle("expired"), timeoutMs);
       const onAbort = () => settle("aborted");
       const settle = (outcome: SandboxGrantOutcome) => {
-        if (!this.pending.delete(request.id)) return;
+        const entry = this.pending.get(request.id);
+        if (!entry) return;
+        this.pending.delete(request.id);
         clearTimeout(timer);
+        const ended = outcome === "aborted" && input.signal?.reason === COMMAND_ENDED;
+        if (entry.unseen) {
+          // Never shown: the grace ran out, or the command ended within it.
+          if (outcome === "unattended" || ended) this.addNotice("unattended", input);
+        } else if (input.kind === "connection" && (outcome === "expired" || (ended && Date.now() - asked >= (this.options.unansweredMs ?? GRANT_UNANSWERED_MS)))) {
+          this.addNotice("unanswered", input);
+        }
         input.signal?.removeEventListener("abort", onAbort);
         if (outcome === "approved-session" && input.kind !== "outside") this.addSessionGrant(input.grant);
         record(outcome);
@@ -141,8 +214,10 @@ export class SandboxGrantBroker {
         resolve(outcome);
       };
       input.signal?.addEventListener("abort", onAbort, { once: true });
-      this.pending.set(request.id, { request, grant: input.grant, settle });
-      this.options.announce({ type: "sandbox_grant_request", request });
+      this.pending.set(request.id, { request, grant: input.grant, unseen, settle });
+      // Shown to nobody yet: a client arriving finds it in its snapshot.
+      if (unseen) this.startGrace();
+      else this.options.announce({ type: "sandbox_grant_request", request });
       this.options.onPendingChanged?.();
     });
   }
@@ -177,14 +252,58 @@ export class SandboxGrantBroker {
     return true;
   }
 
-  /** The session is replaced, or its sandbox changed: pending requests are aborted, its grants end. */
+  /**
+   * The session is replaced, or its sandbox changed: pending requests are aborted, its grants end,
+   * and so do its quiet hosts with their notices. A question nobody saw is still to be told.
+   */
   endSession(): void {
     // Each settle removes its own entry, which a Map's iteration allows.
     for (const entry of this.pending.values()) entry.settle("aborted");
+    this.quiet.clear();
+    if (this.notices.some((notice) => notice.cause === "unanswered")) this.setNotices(this.notices.filter((notice) => notice.cause !== "unanswered"));
     if (!isEmptyGrant(this.active)) {
       this.active = EMPTY_GRANT;
       this.options.announce({ type: "sandbox_grants", active: this.active });
     }
+  }
+
+  /**
+   * Runs from an absence's first question until it is over or a client arrives, whatever becomes of
+   * the question: ended with it, each short command would be given a grace of its own.
+   */
+  private startGrace(): void {
+    if (this.graceTimer !== undefined) return;
+    this.graceTimer = setTimeout(() => this.graceOver(), this.options.graceMs ?? GRANT_ABSENCE_GRACE_MS);
+    // It may outlast its questions, and is no reason to keep the process alive.
+    this.graceTimer.unref();
+  }
+
+  private endGrace(): void {
+    clearTimeout(this.graceTimer);
+    this.graceTimer = undefined;
+  }
+
+  private graceOver(): void {
+    this.graceTimer = undefined;
+    if (this.options.hasClients()) return this.clientArrived();
+    this.absent = true;
+    for (const entry of this.pending.values()) if (entry.unseen) entry.settle("unattended");
+  }
+
+  /** One notice per question, however often it is asked: the latest replaces the one before. */
+  private addNotice(cause: SandboxGrantNotice["cause"], { kind, command, grant }: GrantAsk): void {
+    const quietUntil = cause === "unanswered" ? Date.now() + (this.options.quietMs ?? GRANT_QUIET_MS) : undefined;
+    if (quietUntil !== undefined) for (const host of grant.hosts) this.quiet.set(host.toLowerCase(), quietUntil);
+    const same = (notice: SandboxGrantNotice) =>
+      notice.cause === cause && notice.kind === kind && describeGrant(notice.grant) === describeGrant(grant) && (kind === "connection" || notice.command === command);
+    const notice: SandboxGrantNotice = { id: randomUUID(), cause, kind, command, grant, ...(quietUntil === undefined ? {} : { quietUntil }) };
+    this.setNotices([...this.notices.filter((entry) => !same(entry)), notice].slice(-MAX_NOTICES));
+  }
+
+  private setNotices(notices: SandboxGrantNotice[]): void {
+    this.notices = notices;
+    this.options.announce({ type: "sandbox_grant_notices", notices });
+    this.options.onPendingChanged?.();
   }
 
   private addSessionGrant(grant: Grant): void {

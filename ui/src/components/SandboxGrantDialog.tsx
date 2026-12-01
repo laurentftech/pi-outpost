@@ -4,12 +4,23 @@ import { projectAutomationIn, type SandboxGrantDecision, type SandboxGrantReques
 interface SandboxGrantDialogProps {
   request: SandboxGrantRequest;
   onRespond: (id: string, decision: SandboxGrantDecision) => void;
+  /** Whether the server can hear an answer. Without it, one would be lost and look given. */
+  connected?: boolean;
 }
 
 const buttonBase =
   "rounded-md border px-3 py-1.5 text-sm border-zinc-200 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-800 dark:hover:bg-zinc-800";
 const primaryButton =
   "rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white";
+
+/** When it is refused; or, the connection lost, why it cannot be answered now. */
+function Deadline({ request, connected }: { request: SandboxGrantRequest; connected: boolean }) {
+  return (
+    <span data-testid="sandbox-grant-deadline" className="mr-auto text-xs text-zinc-500 dark:text-zinc-400">
+      {connected ? `Refused if unanswered by ${until(request.expiresAt)}` : "Reconnecting: you can answer once the connection is back"}
+    </span>
+  );
+}
 
 const until = (epoch: number) => new Date(epoch).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -24,22 +35,24 @@ const until = (epoch: number) => new Date(epoch).toLocaleTimeString([], { hour: 
  * deliberate choice and never the default. The dialog closes when the server says the request is
  * resolved — answered here, in another tab, expired or aborted — not when a button is pressed.
  */
-export function SandboxGrantDialog({ request, onRespond }: SandboxGrantDialogProps) {
+export function SandboxGrantDialog({ request, onRespond, connected = true }: SandboxGrantDialogProps) {
   const headingId = useId();
   const [answered, setAnswered] = useState<SandboxGrantDecision | null>(null);
 
-  // A new request in the same place starts unanswered.
-  useEffect(() => setAnswered(null), [request.id]);
+  // A new request in the same place starts unanswered. So does one still shown once the connection
+  // is back: the server has no answer to it, the last one was lost with the connection.
+  useEffect(() => setAnswered(null), [request.id, connected]);
 
   function answer(decision: SandboxGrantDecision) {
-    if (answered) return;
+    if (answered || !connected) return;
     setAnswered(decision);
     onRespond(request.id, decision);
   }
 
+  const locked = answered !== null || !connected;
   const { hosts, directories } = request.grant;
   const connection = request.kind === "connection";
-  if (request.kind === "outside") return <OutsideDialog request={request} headingId={headingId} answered={answered} answer={answer} />;
+  if (request.kind === "outside") return <OutsideDialog request={request} headingId={headingId} locked={locked} connected={connected} answer={answer} />;
   // The project automation a write grant reaches (`.vscode`, `.claude`, …), named in the warning.
   const automation = directories.map((directory) => (directory.access === "write" ? projectAutomationIn(directory.path) : undefined)).find(Boolean);
   return (
@@ -111,37 +124,37 @@ export function SandboxGrantDialog({ request, onRespond }: SandboxGrantDialogPro
         )}
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-200 p-3 dark:border-zinc-700">
-        <span className="mr-auto text-xs text-zinc-500 dark:text-zinc-400">Refused if unanswered by {until(request.expiresAt)}</span>
+        <Deadline request={request} connected={connected} />
         {request.offersRules && (
           // A rule outlasts the session and the server: set apart, never the default, and saying so.
           <button
             type="button"
             className={buttonBase}
-            disabled={answered !== null}
+            disabled={locked}
             title="Refuse, and refuse it from now on in this project without asking. Revoke it from the shell's lock."
             onClick={() => answer("always-refuse")}
           >
             Always refuse
           </button>
         )}
-        <button type="button" className={buttonBase} disabled={answered !== null} onClick={() => answer("refuse")}>
+        <button type="button" className={buttonBase} disabled={locked} onClick={() => answer("refuse")}>
           Refuse
         </button>
         {request.offersRules && (
           <button
             type="button"
             className={buttonBase}
-            disabled={answered !== null}
+            disabled={locked}
             title="Allow, and allow it from now on in this project without asking, across sessions and restarts. Revoke it from the shell's lock."
             onClick={() => answer("always-allow")}
           >
             Always allow
           </button>
         )}
-        <button type="button" className={buttonBase} disabled={answered !== null} onClick={() => answer("session")}>
+        <button type="button" className={buttonBase} disabled={locked} onClick={() => answer("session")}>
           Allow for this session
         </button>
-        <button type="button" className={primaryButton} disabled={answered !== null} onClick={() => answer("once")}>
+        <button type="button" className={primaryButton} disabled={locked} onClick={() => answer("once")}>
           {connection ? "Allow for this command" : "Allow once"}
         </button>
       </div>
@@ -159,12 +172,14 @@ export function SandboxGrantDialog({ request, onRespond }: SandboxGrantDialogPro
 function OutsideDialog({
   request,
   headingId,
-  answered,
+  locked,
+  connected,
   answer,
 }: {
   request: SandboxGrantRequest;
   headingId: string;
-  answered: SandboxGrantDecision | null;
+  locked: boolean;
+  connected: boolean;
   answer: (decision: SandboxGrantDecision) => void;
 }) {
   return (
@@ -197,22 +212,22 @@ function OutsideDialog({
         </blockquote>
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-200 p-3 dark:border-zinc-700">
-        <span className="mr-auto text-xs text-zinc-500 dark:text-zinc-400">Refused if unanswered by {until(request.expiresAt)}</span>
-        <button type="button" className={buttonBase} disabled={answered !== null} onClick={() => answer("refuse")}>
+        <Deadline request={request} connected={connected} />
+        <button type="button" className={buttonBase} disabled={locked} onClick={() => answer("refuse")}>
           Refuse
         </button>
         {request.offersRules && request.prefix && (
           <button
             type="button"
             className={buttonBase}
-            disabled={answered !== null}
+            disabled={locked}
             title="Run it, and from now on run every simple command starting with these words outside the sandbox without asking, in this project. Revoke it from the shell's lock."
             onClick={() => answer("always-allow")}
           >
             Always for <code className="font-mono">{request.prefix}</code>
           </button>
         )}
-        <button type="button" className={primaryButton} disabled={answered !== null} onClick={() => answer("once")}>
+        <button type="button" className={primaryButton} disabled={locked} onClick={() => answer("once")}>
           Run once
         </button>
       </div>

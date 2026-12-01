@@ -86,6 +86,7 @@ describe("run_outside_sandbox through the broker and the store", () => {
         if (decision) queueMicrotask(() => broker.answer(message.request.id, decision));
       },
       hasClients: () => answers !== null,
+      graceMs: 20,
       log: (line) => logs.push(line),
       makeRule: async () => {},
       makeCommandRule: async (prefix, decision) => void (await store.setRule({ kind: "command", target: prefix, decision })),

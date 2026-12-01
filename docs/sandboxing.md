@@ -811,7 +811,8 @@ the same.
 A confined command sometimes needs one thing the policy refuses: a host `sandbox.allowedHosts` does not
 list, a directory beside the root. Rather than widening the configuration for every later command, you
 are asked — and you answer in the interface, for that command only, for the rest of the session, or not
-at all. No answer within five minutes, an aborted turn, or no browser connected to the project refuses.
+at all. No answer within five minutes, an aborted turn, or no browser connected to the project refuses
+(see [questions nobody answers](#questions-nobody-answers)).
 A grant never takes a command out of the sandbox: it widens it, and nothing more. Nothing is written to
 the configuration or to the project's settings. To keep an answer for good, make it a
 [rule](#rules-always-allow-always-refuse) for the project, or add the host to `sandbox.allowedHosts`.
@@ -838,6 +839,33 @@ Permission requests appear below the conversation, leaving its evidence readable
 Long commands, target lists and explanations scroll within a panel limited to 40% of the screen's
 height. The refusal and approval buttons stay visible while you inspect the details. Reading the
 conversation or resizing the window does not answer the request; nothing is approved by default.
+
+#### Questions nobody answers
+
+- **No browser on the project**: a question waits up to 15 seconds for one, and other projects' browsers
+  see this one as waiting for you. A browser that comes back in time finds the question, with the usual
+  five minutes to answer. Otherwise it is refused, and later questions are refused at once until a
+  browser connects to the project. A tab that loses its connection comes back to the project or side
+  session it was showing.
+- **A command that ends first**, stopped by its time limit for instance (five minutes by default),
+  closes its host questions. Its output names each host, which is listed among the
+  [recorded refusals](#rules-always-allow-always-refuse), ready for a rule:
+
+  ```
+  [pi-outpost] network: the command ended while it was waiting for the user's answer about pypi.org, which nobody gave.
+  ```
+
+- **A host nobody answered about** is refused without asking for five minutes in that session, so that
+  running the command again does not block again. This applies when its question expires, or when its
+  command ends after the question waited at least a minute. Your rules still apply.
+
+A question that was never shown, or one about a connection left unanswered, leaves a notice above the message
+box until you dismiss it. For an unanswered host, **Ask me again** also brings the question back at the
+next connection. You cannot answer while the interface is reconnecting.
+
+On a network with no Internet access, a program that tries to reach it (telemetry, an update check, a
+package index) can make a command look stuck while its question waits. Choose **Always refuse** for
+that host to refuse it at once from then on, or turn the request off in the program itself.
 
 **A directory is asked for by the agent**, with the command that needs it — a file access cannot wait
 the way a connection does. Its `run_with_grant` tool names the command, the directories (read, or

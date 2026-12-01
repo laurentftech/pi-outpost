@@ -1738,7 +1738,9 @@ function reduce(state: AgentState, action: Action): AgentState {
       if (!state.sandboxGrants) return state;
       return { ...state, sandboxGrants: { ...state.sandboxGrants, pending: state.sandboxGrants.pending.filter((request) => request.id !== message.id) } };
     case "sandbox_grants":
-      return { ...state, sandboxGrants: { pending: state.sandboxGrants?.pending ?? [], active: message.active } };
+      return { ...state, sandboxGrants: { ...state.sandboxGrants, pending: state.sandboxGrants?.pending ?? [], active: message.active } };
+    case "sandbox_grant_notices":
+      return { ...state, sandboxGrants: { pending: [], active: { hosts: [], directories: [] }, ...state.sandboxGrants, notices: message.notices } };
     case "sandbox_rules":
       return { ...state, sandboxRules: message.state, sandboxRuleError: null };
     case "sandbox_rule_refused":
@@ -2110,7 +2112,7 @@ function reduce(state: AgentState, action: Action): AgentState {
 }
 
 /** `serverUrl.replace(/^http/, "ws") + "/ws"`, or same-origin `/ws` when unset. */
-function wsUrlFor(serverUrl: string, token: string | null, workspace?: string): string {
+function wsUrlFor(serverUrl: string, token: string | null, workspace?: string, resume?: string): string {
   const base = serverUrl
     ? `${serverUrl.replace(/^http/, "ws")}/ws`
     : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
@@ -2122,6 +2124,7 @@ function wsUrlFor(serverUrl: string, token: string | null, workspace?: string): 
   const query = new URLSearchParams();
   if (token) query.set("token", token);
   if (workspace) query.set("workspace", workspace);
+  if (resume) query.set("resume", resume);
   const search = query.toString();
   return search ? `${base}?${search}` : base;
 }
@@ -2248,6 +2251,10 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     socket: WebSocket | null;
   }>());
   const boundKey = state.workspace ? workspaceKey(state.workspace) : null;
+  // The workspace the server last bound this client to. A dropped connection goes back to it: the
+  // default project's instead, and this one's questions would find nobody to ask (#628).
+  const resumeRef = useRef<string | undefined>(undefined);
+  const resumeTargetRef = useRef<string | undefined>(undefined);
   // A file read can finish after a workspace switch was requested or acknowledged.
   // Old tree callbacks must not send their bytes on the newly bound socket.
   const uploadScopeRef = useRef({
@@ -2527,9 +2534,13 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
   useEffect(() => {
     let retryTimer: number | undefined;
     let disposed = false;
+    // Another server, or another project asked for by the embedding page: not the one to go back to.
+    const target = JSON.stringify([serverUrl, workspaceRoot]);
+    if (resumeTargetRef.current !== target) resumeRef.current = undefined;
+    resumeTargetRef.current = target;
 
     function connect() {
-      const socket = new WebSocket(wsUrlFor(serverUrl, tokenRef.current, workspaceRoot));
+      const socket = new WebSocket(wsUrlFor(serverUrl, tokenRef.current, workspaceRoot, resumeRef.current));
       socketRef.current = socket;
 
       socket.onopen = () => {
@@ -2627,6 +2638,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
           const previous = uploadScopeRef.current;
           if (message.type === "hello" || previous.key !== nextScope.key || previous.root !== nextScope.root || previous.writableRoot !== nextScope.writableRoot) uploadGenerationRef.current++;
           uploadScopeRef.current = nextScope;
+          if (nextScope.key !== null) resumeRef.current = nextScope.key;
           writableRootRef.current = message.writableRoot;
         }
         if (message.type === "file_uploaded") {
@@ -3087,6 +3099,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
       dispatch({ type: "dialog_answered" });
     },
     /** Answer a grant request. Its dialog stays until the server resolves it, whoever answered first. */
+    dismissGrantNotice: (id: string) => sendMessage({ type: "sandbox_grant_notice_dismiss", id }),
     respondToGrant: (id: string, decision: SandboxGrantDecision) => sendMessage({ type: "sandbox_grant_response", id, decision }),
     /** Ask for the project's rules and recorded refusals: `sandboxRules` holds them once answered. */
     getSandboxRules: () => sendMessage({ type: "sandbox_rules_get" }),

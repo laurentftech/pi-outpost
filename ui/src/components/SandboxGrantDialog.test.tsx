@@ -15,6 +15,25 @@ const request = (overrides: Partial<SandboxGrantRequest> = {}): SandboxGrantRequ
 });
 
 describe("the grant dialog", () => {
+  // openlore: scenario=AnAnswerIsNotLostWithTheConnection spec=sandbox-approved-grants
+  it.each(["command", "connection", "outside"] as const)("takes no answer while disconnected, and one again once back: %s", (kind) => {
+    const onRespond = vi.fn();
+    const shown = request({ kind });
+    const { rerender } = render(<SandboxGrantDialog request={shown} onRespond={onRespond} />);
+    fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
+    expect(onRespond).toHaveBeenCalledTimes(1);
+    // The connection goes before the server resolves it: that answer may be lost.
+    rerender(<SandboxGrantDialog request={shown} onRespond={onRespond} connected={false} />);
+    for (const button of screen.getAllByRole("button")) expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("sandbox-grant-deadline").textContent).toContain("Reconnecting");
+    fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
+    expect(onRespond).toHaveBeenCalledTimes(1);
+    rerender(<SandboxGrantDialog request={shown} onRespond={onRespond} connected />);
+    expect(screen.getByTestId("sandbox-grant-deadline").textContent).toContain("Refused if unanswered by");
+    fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
+    expect(onRespond).toHaveBeenCalledTimes(2);
+  });
+
   it("shows the command verbatim, every target with its access, and the reason as the agent's words", () => {
     render(<SandboxGrantDialog request={request()} onRespond={() => {}} />);
     expect(screen.getByTestId("sandbox-grant-command").textContent).toBe("curl -sI https://example.com/ && cp out.txt ../beside/");
