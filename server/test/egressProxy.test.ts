@@ -224,6 +224,22 @@ describe("a proxy that asks about an unlisted host", () => {
     }
   });
 
+  // openlore: scenario=ARefusalNobodyGaveIsAskedAgain spec=sandbox-approved-grants
+  test("ARefusalNobodyGaveIsAskedAgain: with nobody there, the next connection asks again; a refusal somebody gave is kept", async () => {
+    const asked: string[] = [];
+    const answers = [{ allowed: false as const, why: "no one was connected", askAgain: true }, { allowed: false as const, why: "the user refused" }];
+    const proxy = await startEgressProxy({ allowedHosts: [], onRefused: () => {}, ask: async (host) => (asked.push(host), answers[asked.length - 1]) });
+    try {
+      const port = Number(new URL(proxy.url).port);
+      const statuses: string[] = [];
+      for (let i = 0; i < 3; i++) statuses.push((await tunnel(port, "pypi.org:443", "")).status);
+      assert.deepEqual(statuses, ["HTTP/1.1 403 no one was connected", "HTTP/1.1 403 the user refused", "HTTP/1.1 403 the user refused"]);
+      assert.deepEqual(asked, ["pypi.org", "pypi.org"]);
+    } finally {
+      await proxy.close();
+    }
+  });
+
   test("a refusal answers 403 with the reason, and is logged and watched as any refusal", async () => {
     const lines: string[] = [];
     const proxy = await startEgressProxy({ allowedHosts: [], onRefused: (line) => lines.push(line), ask: async () => ({ allowed: false, why: "the user refused 127.0.0.1" }) });

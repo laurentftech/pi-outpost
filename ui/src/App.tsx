@@ -39,6 +39,7 @@ import {
 import { Composer } from "./components/Composer";
 import { ExtensionDialog } from "./components/ExtensionDialog";
 import { SandboxGrantDialog } from "./components/SandboxGrantDialog";
+import { SandboxGrantNotices } from "./components/SandboxGrantNotices";
 import { ExtensionApprovalDialog } from "./components/ExtensionApprovalDialog";
 import { ShellUnavailableDialog, shellNoticeKey, shellNoticeSeen } from "./components/ShellUnavailableDialog";
 import { ExtensionNotifications } from "./components/ExtensionNotifications";
@@ -233,6 +234,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     browseServerDirectory,
     closeServerBrowser,
     switchWorkspace,
+    dismissGrantNotice,
     openProject,
     closeProject,
     openSideSession,
@@ -1920,10 +1922,11 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
             className="min-w-0 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800"
             style={{ gridColumn: viewerBeside ? 2 : 1, gridRow: 3 }}
           >
+            <SandboxGrantNotices notices={state.sandboxGrants?.notices ?? []} onDismiss={dismissGrantNotice} connected={state.connected} />
             {(question || grant || extensionQuestion) && (
               <div className="mx-auto max-w-3xl">
                 {question && <ExtensionDialog key={question.id} request={question} onRespond={respondToDialog} />}
-                {grant && <SandboxGrantDialog key={grant.id} request={grant} onRespond={respondToGrant} />}
+                {grant && <SandboxGrantDialog key={grant.id} request={grant} onRespond={respondToGrant} connected={state.connected} />}
                 {extensionQuestion && (
                   <ExtensionApprovalDialog
                     key={extensionQuestion.id}

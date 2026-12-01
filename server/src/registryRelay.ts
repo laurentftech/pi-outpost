@@ -31,6 +31,7 @@ import type { Duplex } from "node:stream";
 import * as tls from "node:tls";
 import { gunzipSync, brotliDecompressSync, inflateSync } from "node:zlib";
 import { contained, refuseProtocolSwitch, writeRelayedHead } from "./relayedAnswer.ts";
+import { COMMAND_ENDED } from "./commandEnded.ts";
 
 /** The host a command names to reach the relay through its proxy. `.invalid` resolves nowhere. */
 export const RELAY_HOST = "registry-relay.pi-outpost.invalid";
@@ -51,8 +52,11 @@ interface Registry {
 export interface GitAccess {
   /** Whose remote this is (a project): the same host for two projects is two registrations. */
   key: string;
-  /** Asks the user before a push to `target` (`<origin>/<repository path>`); true to let it through. */
-  askPush(target: string): Promise<boolean>;
+  /**
+   * Asks the user before a push to `target` (`<origin>/<repository path>`); true to let it through.
+   * `signal` aborts when git is gone: past it, an answer changes nothing.
+   */
+  askPush(target: string, signal: AbortSignal): Promise<boolean>;
 }
 
 /** How long an approved push stays approved: `info/refs` is asked about, the `POST` that follows is not. */
@@ -180,11 +184,18 @@ async function forwardGit(
     const where = `${registry.origin}${repository}`;
     if (request.method === "GET") {
       let approved = false;
+      // By its own connection: the registration is shared, so a command's end is not this git's.
+      const gone = new AbortController();
+      const onClose = () => gone.abort(COMMAND_ENDED);
+      response.once("close", onClose);
       try {
-        approved = await registry.git.askPush(where);
+        approved = await registry.git.askPush(where, gone.signal);
       } catch {
         approved = false;
+      } finally {
+        response.off("close", onClose);
       }
+      if (gone.signal.aborted) return;
       if (!approved) return answer(response, 403, `the user did not approve this push to ${where}: nothing was sent`);
       registry.git.approved.set(repository, Date.now());
     } else if (Date.now() - (registry.git.approved.get(repository) ?? 0) > PUSH_APPROVAL_MS) {

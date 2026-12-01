@@ -2962,6 +2962,55 @@ describe("assembling a turn", () => {
     expect(result.current.state.sandboxGrants?.active).toEqual(request.grant);
   });
 
+  it("keeps the questions nobody answered until the server says they are dismissed, whatever else changes", async () => {
+    const notice = { id: "n1", cause: "unattended" as const, kind: "connection" as const, command: "uv sync", grant: { hosts: ["pypi.org"], directories: [] } };
+    const result = await connected([], { sandboxGrants: { pending: [], active: { hosts: [], directories: [] }, notices: [notice] } });
+    expect(result.current.state.sandboxGrants?.notices).toEqual([notice]);
+    act(() => mockWs!.receive({ type: "sandbox_grants", active: { hosts: ["example.com"], directories: [] } }));
+    await waitFor(() => expect(result.current.state.sandboxGrants?.active.hosts).toEqual(["example.com"]));
+    expect(result.current.state.sandboxGrants?.notices).toEqual([notice]);
+    act(() => result.current.dismissGrantNotice("n1"));
+    expect(JSON.parse(mockWs!.sent.at(-1)!)).toEqual({ type: "sandbox_grant_notice_dismiss", id: "n1" });
+    expect(result.current.state.sandboxGrants?.notices).toEqual([notice]);
+    act(() => mockWs!.receive({ type: "sandbox_grant_notices", notices: [] }));
+    await waitFor(() => expect(result.current.state.sandboxGrants?.notices).toEqual([]));
+    expect(result.current.state.sandboxGrants?.active.hosts).toEqual(["example.com"]);
+  });
+
+  // openlore: scenario=AReconnectingClientKeepsItsWorkspace spec=multi-project-workspaces
+  describe("after its connection drops", () => {
+    const resumeOf = (url: string) => new URL(url).searchParams.get("resume");
+    const hello = (workspace: object) => ({ type: "hello", sessionId: "s", model: "", models: [], commands: [], items: [], isStreaming: false, thinkingLevel: "off", contextUsage: null, gitAvailable: false, workspace });
+    const reconnected = async (previous: unknown) => waitFor(() => expect(mockWs).not.toBe(previous), { timeout: 4000 });
+
+    it("asks for the workspace it was bound to last, a side session by its id, and names none at first", async () => {
+      renderHook(() => useAgent());
+      expect(resumeOf(mockWs!.url)).toBeNull();
+      act(() => mockWs!.open());
+      act(() => mockWs!.receive(hello({ root: "/a", id: "/a", name: "a", activity: "idle" })));
+      act(() => mockWs!.receive({ ...hello({ root: "/b", id: "/b#2", name: "b", activity: "idle" }), type: "workspace_switched" }));
+      const first = mockWs!;
+      act(() => first.disconnect(1006));
+      await reconnected(first);
+      expect(resumeOf(mockWs!.url)).toBe("/b#2");
+      // Dropped again before any answer: still the same one.
+      const second = mockWs!;
+      act(() => second.disconnect(1006));
+      await reconnected(second);
+      expect(resumeOf(mockWs!.url)).toBe("/b#2");
+    });
+
+    it("forgets it when the embedding page asks for another project", () => {
+      const { rerender } = renderHook(({ project }) => useAgent("", undefined, true, project), { initialProps: { project: "/a" } });
+      act(() => mockWs!.open());
+      act(() => mockWs!.receive(hello({ root: "/a", id: "/a", name: "a", activity: "idle" })));
+      rerender({ project: "/b" });
+      const url = new URL(mockWs!.url);
+      expect(url.searchParams.get("workspace")).toBe("/b");
+      expect(resumeOf(mockWs!.url)).toBeNull();
+    });
+  });
+
   it("asks for the rules, keeps what the server sends, shows a refusal, and drops them with a new snapshot", async () => {
     const result = await connected();
     act(() => result.current.getSandboxRules());

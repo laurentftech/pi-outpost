@@ -171,6 +171,41 @@ test("under MXC on Windows: diagnose asked at once is ignored — the command co
   }
 });
 
+// openlore: scenario=AQuestionEndsWithItsCommand spec=sandbox-approved-grants
+// openlore: scenario=AnUnansweredHostIsQuietForAWhile spec=sandbox-approved-grants
+// openlore: scenario=DismissingAsksAgain spec=sandbox-approved-grants
+test("under MXC on Windows: a command stopped on an unanswered host names it and closes its question; the host is then refused at once, until asked for again", async ({ page }) => {
+  const fetch = (timeout: number) => ({ tool: "powershell", args: { command: "Invoke-WebRequest https://example.com -UseBasicParsing -TimeoutSec 300", timeout } });
+  // Over a minute unanswered, so that its end counts as no answer.
+  const app = await start(() => [fetch(80), fetch(60)]);
+  try {
+    await page.goto(`${app.server.base}/?token=${encodeURIComponent(app.server.token)}`);
+    await expect(page.getByRole("textbox", { name: /message pi/i })).toBeEnabled();
+    await rm(path.join(app.root, "results.json"), { force: true });
+    app.client.send({ type: "prompt", text: "Go." });
+    const panel = page.getByRole("region", { name: "A running command is connecting to example.com" });
+    await expect(panel).toBeVisible({ timeout: 60_000 });
+    const [stopped, refused] = await app.results(2, false);
+    expect(stopped).toContain("the command ended while it was waiting for the user's answer about example.com, which nobody gave");
+    expect(refused).toContain("nobody answered about example.com a few minutes ago: it is refused without asking for now");
+    expect(app.client.received.filter((m: { type: string }) => m.type === "sandbox_grant_request")).toHaveLength(1);
+    await expect(panel).toHaveCount(0);
+
+    const notice = page.getByTestId("sandbox-grant-notices");
+    await expect(notice).toContainText("A question about example.com was not answered, so it was refused.");
+    await notice.getByRole("button", { name: "Ask me again" }).click();
+    await expect(notice).toHaveCount(0);
+    await rm(path.join(app.root, "results.json"), { force: true });
+    app.client.send({ type: "prompt", text: "Again." });
+    await expect(panel).toBeVisible({ timeout: 60_000 });
+    await panel.getByRole("button", { name: "Allow for this session", exact: true }).click();
+    const [allowed] = await app.results(2, false);
+    expect(allowed).toContain("the user allowed example.com for the rest of the session");
+  } finally {
+    await app.stop();
+  }
+});
+
 test("break it under MXC on Windows: always allow clicked twice, the directory deleted under its rule, the panel open across turns", async ({ page }) => {
   const app = await start();
   try {

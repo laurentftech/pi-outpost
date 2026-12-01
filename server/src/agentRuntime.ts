@@ -118,6 +118,8 @@ export interface RuntimeSnapshot {
 export type RuntimeEvent =
   | { type: "agent_start" }
   | { type: "agent_end" }
+  /** The runtime no longer counts as streaming, where that comes after `agent_end`. */
+  | { type: "agent_settled" }
   | { type: "assistant_start" }
   | { type: "block_delta"; block: "text" | "thinking"; contentIndex: number; delta: string }
   | { type: "assistant_end"; message: unknown }

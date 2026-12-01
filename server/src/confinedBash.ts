@@ -21,6 +21,7 @@ import path from "node:path";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
 import type { ConfinementRemedy, SandboxGrantOutcome } from "@pi-outpost/shared";
 import { serverParentProxies, startEgressProxy, type EgressProxy, type EgressProxyOptions, type NetworkRefusal, type RefusalCause } from "./egressProxy.ts";
+import { COMMAND_ENDED } from "./commandEnded.ts";
 import { EMPTY_GRANT, forbiddenHost, isApproved, isEmptyGrant, mergeGrants, type Grant } from "./sandboxGrants.ts";
 import { RUN_WITH_GRANT_TOOL } from "./sandboxGrantTool.ts";
 import { linuxMxcExecutor, mxcMissingReason, mxcRunsInProcess } from "./mxcExecutor.ts";
@@ -98,7 +99,7 @@ export interface ConfinedBashOptions {
     key: string;
     hosts: () => Promise<{ host: string; authorization: string }[]>;
     /** Asks the user about a push to `target` by `command`; true lets it through. */
-    askPush(target: string, command: string): Promise<boolean>;
+    askPush(target: string, command: string, signal: AbortSignal): Promise<boolean>;
     relay?: () => Promise<Pick<RegistryRelay, "registerGit">>;
   };
   /**
@@ -123,7 +124,7 @@ export interface ConfinedBashOptions {
    * and the session's hosts — that asks, and is closed after the command. Absent: an unlisted
    * host is refused at once, by the shared proxy.
    */
-  askHost?: (request: { command: string; host: string; signal?: AbortSignal }) => Promise<SandboxGrantOutcome>;
+  askHost?: (request: { command: string; host: string; signal?: AbortSignal }) => Promise<HostAnswer>;
   /** How a command's own proxy is started. A parameter for tests. */
   startProxy?: (options: EgressProxyOptions) => Promise<EgressProxy>;
   /** Whose rules. A parameter so the Windows path is tested everywhere. */
@@ -430,11 +431,21 @@ export function landstripStderr(onData: (data: Buffer) => void, onLine?: (line: 
 }
 
 /** What the user answered about a host a command connected to, or why nobody was asked. */
-export type HostAnswer = SandboxGrantOutcome | { forbidden: string } | { rule: "refuse" };
+export type HostAnswer =
+  | SandboxGrantOutcome
+  | { forbidden: string }
+  | { rule: "refuse" }
+  /** `quiet`: nobody answered about it a moment ago, so nobody was asked. `ended`: the command ended first. */
+  | { unanswered: "quiet" | "ended" };
 
 /** How an answer reads, in the proxy's refusal and in the note after the command. */
 export function hostAnswerText(host: string, answer: HostAnswer): string {
   if (typeof answer === "object") {
+    if ("unanswered" in answer) {
+      return answer.unanswered === "quiet"
+        ? `nobody answered about ${host} a few minutes ago: it is refused without asking for now, or until the user dismisses the notice about it`
+        : `the command ended while it was waiting for the user's answer about ${host}, which nobody gave`;
+    }
     return "rule" in answer
       ? `a rule of the user's always refuses ${host}: it is refused without asking, until the user revokes the rule`
       : `${host} is never granted: ${answer.forbidden}`;
@@ -744,8 +755,20 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
     let dedicated: EgressProxy | undefined;
     const answers = new Map<string, HostAnswer>();
     const refusals = refusalCollector(options.onRefusal);
+    // A question lasts no longer than the command it is about: past it, an answer changes nothing.
+    const ended = new AbortController();
+    const waiting = new Set<string>();
     const askHost = options.askHost;
     if (networkProxy !== undefined && askHost !== undefined && !wslc) {
+      const questionSignal = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal;
+      const askWhileRunning = async (host: string): Promise<HostAnswer> => {
+        waiting.add(host);
+        try {
+          return await askHost({ command, host, signal: questionSignal });
+        } finally {
+          waiting.delete(host);
+        }
+      };
       dedicated = await (options.startProxy ?? startEgressProxy)({
         allowedHosts: [...(options.allowedHosts ?? []), ...session.hosts],
         parent: serverParentProxies(),
@@ -754,10 +777,12 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           const forbidden = forbiddenHost(host);
           const rule = forbidden ? undefined : await options.hostRule?.(host).catch(() => undefined);
           if (rule === "allow") return { allowed: true };
-          const answer: HostAnswer = forbidden ? { forbidden } : rule === "refuse" ? { rule: "refuse" } : await askHost({ command, host, ...(signal ? { signal } : {}) });
+          const answer: HostAnswer = forbidden ? { forbidden } : rule === "refuse" ? { rule: "refuse" } : await askWhileRunning(host);
+          // Already told, as the command ended.
+          if (ended.signal.aborted) return { allowed: false, why: hostAnswerText(host, { unanswered: "ended" }) };
           answers.set(host, answer);
           if (!isApproved(answer)) refusals.add(hostRefusal(host, command));
-          return isApproved(answer) ? { allowed: true } : { allowed: false, why: hostAnswerText(host, answer) };
+          return isApproved(answer) ? { allowed: true } : { allowed: false, why: hostAnswerText(host, answer), ...(answer === "unattended" ? { askAgain: true } : {}) };
         },
       });
       networkProxy = dedicated;
@@ -816,7 +841,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           const hosts = await gitRelay.hosts();
           if (hosts.length > 0) {
             const relay = await (gitRelay.relay ?? registryRelay)();
-            appendGitConfig(env, gitRelayConfig(hosts, relay, toolchains.relayRoute, { key: gitRelay.key, askPush: (target) => gitRelay.askPush(target, command) }));
+            appendGitConfig(env, gitRelayConfig(hosts, relay, toolchains.relayRoute, { key: gitRelay.key, askPush: (target, gone) => gitRelay.askPush(target, command, gone) }));
           }
         }
       }
@@ -1049,6 +1074,13 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         return result;
       } finally {
         unwatch?.();
+        // Still waiting for the user: told here, before its dialog closes. A turn the user stopped
+        // has closed its dialogs already.
+        for (const host of signal?.aborted ? [] : waiting) {
+          answers.set(host, { unanswered: "ended" });
+          refusals.add(hostRefusal(host, command));
+        }
+        ended.abort(COMMAND_ENDED);
         // A last line held back while it could still have been PowerShell's drive line.
         filtered?.flush();
         // With someone to ask, every unlisted host was asked about: what each answer was. Without,
@@ -1123,6 +1155,8 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
       if (asked === undefined && !diagnose && error instanceof Error && error.message.startsWith("timeout:")) shown(Buffer.from(`\n${defaultTimeoutNote(timeout)}\n`));
       throw error;
     } finally {
+      // Again, for a command that never started.
+      ended.abort(COMMAND_ENDED);
       if (reportDir !== undefined) await rm(reportDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
       await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
       await dedicated?.close().catch(() => {});

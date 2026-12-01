@@ -274,7 +274,10 @@ export interface EgressProxy {
 }
 
 /** The answer to a connection to a host the list does not name: through, or refused and why. */
-export type HostDecision = { allowed: true } | { allowed: false; why: string };
+export type HostDecision =
+  | { allowed: true }
+  /** `askAgain`: nobody was there to answer. It stands for the connections waiting on it alone. */
+  | { allowed: false; why: string; askAgain?: boolean };
 
 export interface EgressProxyOptions {
   allowedHosts: readonly string[];
@@ -285,7 +288,7 @@ export interface EgressProxyOptions {
   /**
    * Asked about a host the list does not name, while the connection waits: the user decides
    * (`sandboxGrantBroker.ts`). Asked once per host for the proxy's life — every connection to it
-   * waits on the same answer, and keeps it. Absent: such a host is refused at once.
+   * waits on the same answer, and keeps it unless it says to ask again. Absent: such a host is refused at once.
    */
   ask?: (host: string) => Promise<HostDecision>;
   /** The proxies allowed connections go out through (`serverParentProxies()`). Absent: direct. */
@@ -416,6 +419,9 @@ export async function startEgressProxy(options: EgressProxyOptions): Promise<Egr
     if (!answer) {
       answer = options.ask(name).catch((error: unknown) => ({ allowed: false as const, why: `${host} could not be asked about: ${(error as Error).message}` }));
       answers.set(name, answer);
+      void answer.then((decision) => {
+        if (!decision.allowed && decision.askAgain) answers.delete(name);
+      });
     }
     return answer;
   };

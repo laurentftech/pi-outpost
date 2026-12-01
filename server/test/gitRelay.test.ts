@@ -7,6 +7,7 @@
  * Bitbucket does. The client is real git, configured as a confined command's git is.
  */
 import assert from "node:assert/strict";
+import { COMMAND_ENDED } from "../src/commandEnded.ts";
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -194,6 +195,41 @@ describe("git remotes through the relay", () => {
     assert.equal(await remoteHead(), (await git(["rev-parse", "HEAD"], app)).stdout.trim(), "the push landed");
     assert.deepEqual(asked, [`${host.origin}/team/app.git`, `${host.origin}/team/app.git`]);
     assert.equal(existsSync(marker), false);
+  });
+
+  // openlore: scenario=APushQuestionEndsWithItsGit spec=sandbox-approved-grants
+  test("APushQuestionEndsWithItsGit: git gone, its question is over and approves nothing; another git's stays", async () => {
+    const signals: AbortSignal[] = [];
+    let answer!: (approved: boolean) => void;
+    const [[key]] = gitRelayConfig([{ host: host.origin, authorization: AUTH }], relay, "loopback", {
+      key: "gone",
+      askPush: (_target, signal) => {
+        signals.push(signal);
+        return new Promise((resolve) => {
+          if (signals.length === 1) answer = resolve;
+          else resolve(false);
+        });
+      },
+    });
+    const url = `${key.slice(4, -".insteadOf".length)}team/app.git`;
+    const git = new AbortController();
+    const pushing = fetch(`${url}/info/refs?service=git-receive-pack`, { signal: git.signal }).catch(() => "gone");
+    while (signals.length === 0) await new Promise((resolve) => setTimeout(resolve, 10));
+    // The registration is shared: another command's git, ending, is not this one's end.
+    const other = await fetch(`${url}/info/refs?service=git-receive-pack`);
+    assert.equal(other.status, 403);
+    await other.text();
+    assert.equal(signals[0].aborted, false);
+    git.abort();
+    assert.equal(await pushing, "gone");
+    while (!signals[0].aborted) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(signals[0].reason, COMMAND_ENDED);
+    assert.equal(signals[1].aborted, false, "one answered is not aborted by its own end");
+    // Too late: a yes to a git that is gone lets nothing through.
+    answer(true);
+    const late = await fetch(`${url}/git-receive-pack`, { method: "POST", body: "0000" });
+    assert.equal(late.status, 403);
+    await late.text();
   });
 
   test("a POST to git-receive-pack with no approved info/refs before it is refused", async () => {
