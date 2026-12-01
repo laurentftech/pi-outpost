@@ -66,7 +66,7 @@ import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
 import { confinedBashOperations, DIAGNOSE_OPTION, isPowerShell, isWindowsPowerShell51, type ConfinedBashOperations, type ConfinedBashOptions } from "./confinedBash.ts";
 import { autoShellRefusal, autoUnavailableRefusal, sharedShellVerdict } from "./confinementStatus.ts";
-import { sharedEgressProxy } from "./egressProxy.ts";
+import { parentProxiesFrom, sharedEgressProxy } from "./egressProxy.ts";
 import type { SandboxGrantBroker } from "./sandboxGrantBroker.ts";
 import { createRunWithGrantToolDefinition } from "./sandboxGrantTool.ts";
 import { createRunOutsideSandboxToolDefinition } from "./sandboxOutsideTool.ts";
@@ -784,10 +784,14 @@ export function networkSummary(
   // The user's proxy goes with each command when the network is open — but not one carrying a password.
   const withCredentials = sandbox.allowedHosts === undefined && sandbox.bashImage === undefined ? proxyCredentialsLeftOut(serverEnv) : [];
   if (withCredentials.length > 0) parts.push(`${withCredentials.join(", ")} left out: a proxy with credentials is not handed to commands`);
+  const parents = parentProxiesFrom(serverEnv);
   if (sandbox.allowedHosts !== undefined) {
     const asks = asksAboutHosts(sandbox);
     if (sandbox.allowedHosts.length === 0) parts.push(asks ? "network: every host asked about" : "network closed");
     else parts.push(`network only to ${sandbox.allowedHosts.join(", ")}${asks ? ", other hosts asked about" : ""}`);
+    // The server's own proxy: where the agent's allowed connections go out.
+    if (parents.https !== undefined) parts.push(`through the parent proxy ${parents.https.label}`);
+    for (const ignored of parents.ignored) parts.push(`parent proxy ${ignored} not used: only http:// proxies are supported`);
   }
   if (onWindowsMxcProcessContainer(sandbox, platform)) {
     parts.push(

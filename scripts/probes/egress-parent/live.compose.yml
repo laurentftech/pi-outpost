@@ -1,0 +1,25 @@
+# A company's network, over the Docker recipe: the app has no way out but a proxy with a password.
+services:
+  pi-outpost:
+    networks: [corp]
+    environment:
+      HTTPS_PROXY: http://corp:s3cr3t@proxy:8888
+      HTTP_PROXY: http://corp:s3cr3t@proxy:8888
+      NO_PROXY: .corp.example,localhost,127.0.0.1
+      # The model's requests: the embedded runtime does not read HTTPS_PROXY by itself (the pi CLI
+      # does), so without this every turn ends with "fetch failed" (measured 2026-11-30, pi 1.7.0).
+      NODE_USE_ENV_PROXY: "1"
+    # A listed name whose DNS leads to the cloud's metadata service.
+    extra_hosts: ["trap.corp.example:169.254.169.254"]
+    volumes:
+      - ${SEED_DIR}:/seed:ro
+  proxy:
+    build: { context: ., dockerfile: proxy.Dockerfile }
+    networks: [corp, out]
+  intra:
+    image: node:24-bookworm-slim
+    command: [node, -e, "require('http').createServer((q,s)=>{console.log(q.method,q.url,q.headers['proxy-authorization']??'no-proxy-auth');s.end('intranet-ok 1.2.3\\n')}).listen(8080)"]
+    networks: { corp: { aliases: [intra.corp.example] } }
+networks:
+  corp: { internal: true }
+  out: {}

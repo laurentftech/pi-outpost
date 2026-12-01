@@ -15,7 +15,10 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { SandboxGrantOutcome } from "@pi-outpost/shared";
 import { confinedBashOperations } from "../src/confinedBash.ts";
-import type { EgressProxyOptions } from "../src/egressProxy.ts";
+import type { EgressProxyOptions, NetworkRefusal } from "../src/egressProxy.ts";
+
+/** A refusal of a host the list does not name, as the proxy tells it. */
+const unlistedRefusal = (host: string): NetworkRefusal => ({ host, cause: "unlisted", reason: `${host} is not in sandbox.allowedHosts` });
 import type { Refusal } from "../src/sandboxRefusals.ts";
 
 const FAKE_RUNNER = `
@@ -289,7 +292,7 @@ describe("confinedBashOperations", () => {
       ]);
 
       const unasked: Refusal[] = [];
-      const shared = { url: base.url, watchRefusals: (listener: (host: string) => void) => (listener("example.net"), listener("example.net"), () => {}) };
+      const shared = { url: base.url, watchRefusals: (listener: (refusal: NetworkRefusal) => void) => (listener(unlistedRefusal("example.net")), listener(unlistedRefusal("example.net")), () => {}) };
       await exec("0", { ops: operations({ ...LINUX_POLICY, networkProxy: shared, allowedHosts: [], onRefusal: (refusal) => unasked.push(refusal) }) });
       assert.deepEqual(unasked, [{ kind: "host", target: "example.net", command: "0" }]);
     });
@@ -337,7 +340,7 @@ describe("confinedBashOperations", () => {
     test("without someone to ask, the shared proxy refuses, and the note names the list", async () => {
       const spy = proxies();
       // The shared proxy refuses a host while the command runs: told to the launch's watcher.
-      const shared = { url: base.url, watchRefusals: (listener: (host: string) => void) => (listener("example.com"), () => {}) };
+      const shared = { url: base.url, watchRefusals: (listener: (refusal: NetworkRefusal) => void) => (listener(unlistedRefusal("example.com")), () => {}) };
       const ops = operations({ ...LINUX_POLICY, networkProxy: shared, allowedHosts: [], startProxy: spy.start });
       const { output } = await exec("0", { ops });
       assert.equal(spy.started.length, 0, "no proxy of its own");

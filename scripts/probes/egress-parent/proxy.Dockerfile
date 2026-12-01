@@ -1,0 +1,4 @@
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends tinyproxy && rm -rf /var/lib/apt/lists/*
+RUN printf '%s\n' 'User tinyproxy' 'Group tinyproxy' 'Port 8888' 'Timeout 120' 'MaxClients 100' 'LogLevel Connect' 'BasicAuth corp s3cr3t' > /etc/tinyproxy/tinyproxy.conf
+CMD ["tinyproxy", "-d"]

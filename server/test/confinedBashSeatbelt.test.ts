@@ -19,6 +19,7 @@ import { after, before, describe, test } from "node:test";
 import { confinedBashOperations } from "../src/confinedBash.ts";
 import { startEgressProxy, type EgressProxy } from "../src/egressProxy.ts";
 import { checkRunner } from "../src/terminalSandbox.ts";
+import { assertConfinedBehindAParent } from "./behindAParent.ts";
 
 const RUNNER = process.env.SEATBELT_EXEC;
 const skip = process.platform !== "darwin" ? "sandbox-exec runs on macOS" : !RUNNER ? "SEATBELT_EXEC is not set (the path of sandbox-exec)" : false;
@@ -147,6 +148,12 @@ describe("the agent's bash under Seatbelt (sandbox-exec)", { skip }, () => {
     after(async () => {
       await proxy?.close();
       await new Promise((resolve) => (other ? other.close(resolve) : resolve(undefined)));
+    });
+
+    // openlore: scenario=TheParentsCredentialsStayInTheServer spec=sandbox-runner-bash
+    // openlore: scenario=EachCauseIsNamed spec=sandbox-runner-bash
+    test("behind a parent proxy: a listed host goes through it, its password never reaches the command, and the note says each cause", { timeout: 120_000 }, async () => {
+      await assertConfinedBehindAParent(bash);
     });
 
     // openlore: scenario=UnderSeatbeltAnAllowedHostIsReachedAndOthersAreRefused spec=sandbox-runner-bash

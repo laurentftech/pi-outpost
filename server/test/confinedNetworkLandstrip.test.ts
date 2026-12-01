@@ -17,6 +17,7 @@ import { after, before, describe, test } from "node:test";
 import { confinedBashOperations } from "../src/confinedBash.ts";
 import { startEgressProxy, type EgressProxy } from "../src/egressProxy.ts";
 import { checkRunner } from "../src/terminalSandbox.ts";
+import { assertConfinedBehindAParent } from "./behindAParent.ts";
 
 const RUNNER = process.env.LANDSTRIP_BIN;
 const skip = process.platform !== "linux" ? "landstrip holds the network on Linux only" : !RUNNER ? "LANDSTRIP_BIN is not set (CI's Linux job sets it)" : false;
@@ -77,6 +78,12 @@ describe("the agent's bash under landstrip, the network", { skip }, () => {
     const { exitCode } = await ops.exec(command, root, { onData: (data) => (output += data.toString()) });
     return { output, exitCode };
   }
+
+  // openlore: scenario=TheParentsCredentialsStayInTheServer spec=sandbox-runner-bash
+  // openlore: scenario=EachCauseIsNamed spec=sandbox-runner-bash
+  test("behind a parent proxy: a listed host goes through it, its password never reaches the command, and the note says each cause", { timeout: 120_000 }, async () => {
+    await assertConfinedBehindAParent(bash);
+  });
 
   // openlore: scenario=ALandstripRefusalIsToldInWords spec=sandbox-runner-bash
   test("ALandstripRefusalIsToldInWords: a refused bind and a refused write read as the sandbox's, not as JSON", async () => {
