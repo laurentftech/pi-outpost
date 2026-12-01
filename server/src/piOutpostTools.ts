@@ -26,6 +26,7 @@
 import fs from "node:fs/promises";
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { DEFERRED_TOOLS, deferOnDemandTools, TOOL_SEARCH_TOOL } from "./documentTools.ts";
+import { createToolSearchLoadedExtension } from "./toolSearchLoaded.ts";
 import { registerPendingWriteHooks } from "./pendingWrites.ts";
 import { registerPosterPictureHooks } from "./posterPictureHooks.ts";
 import { createBtwExtension } from "./btwExtension.ts";
@@ -181,4 +182,5 @@ export default async function (pi: ExtensionAPI): Promise<void> {
   registerPendingWriteHooks(pi);
   createBtwExtension()(pi);
   createImageLimitExtension()(pi);
+  createToolSearchLoadedExtension()(pi);
 }

@@ -61,6 +61,9 @@ export interface EmbeddedRuntimeOptions {
  */
 const BIND_STALL_MS = 1000;
 
+/** How long tool changes are gathered before they are told: an MCP server registers its tools one by one. */
+const TOOLS_CHANGED_MS = 50;
+
 /** Told to the client when a prompt waiting for the extensions is cancelled by abort. */
 const PROMPT_CANCELLED_WHILE_BINDING = "The message was not sent: it was waiting for the extensions to finish starting.";
 
@@ -292,9 +295,50 @@ export class EmbeddedRuntime implements AgentRuntime {
     }));
   }
 
+  private toolsChangedTimer?: ReturnType<typeof setTimeout>;
+  private observedSessions = new WeakSet<AgentSession>();
+
+  /**
+   * Say when the session's tools change. The SDK has no event for it, but it assigns
+   * `agent.state.tools` each time a tool is registered, hidden, activated or deactivated, and
+   * once per request with nothing changed: so the list is compared, and with the one at the
+   * previous assignment, not the last one told. A snapshot sent between two changes that cancel
+   * out showed a list that is now wrong, and only telling it again corrects that.
+   */
+  private observeTools(session: AgentSession): void {
+    clearTimeout(this.toolsChangedTimer);
+    if (this.observedSessions.has(session)) return;
+    const state = session.agent?.state as object | undefined;
+    const tools = state && Object.getOwnPropertyDescriptor(state, "tools");
+    if (!state || !tools?.get || !tools.set || !tools.configurable) return;
+    const assign = tools.set;
+    this.observedSessions.add(session);
+    const listed = () => JSON.stringify(this.toolsOf(session));
+    let previous = listed();
+    Object.defineProperty(state, "tools", {
+      ...tools,
+      set: (next: unknown) => {
+        assign.call(state, next);
+        if (this.session !== session) return;
+        const current = listed();
+        if (current === previous) return;
+        previous = current;
+        clearTimeout(this.toolsChangedTimer);
+        this.toolsChangedTimer = setTimeout(() => {
+          if (this.session === session) this.emit({ type: "tools_changed" });
+        }, TOOLS_CHANGED_MS);
+        this.toolsChangedTimer.unref?.();
+      },
+    });
+  }
+
   private tools(): { name: string; active: boolean }[] {
-    const active = new Set(this.session.getActiveToolNames());
-    return this.session
+    return this.toolsOf(this.session);
+  }
+
+  private toolsOf(session: AgentSession): { name: string; active: boolean }[] {
+    const active = new Set(session.getActiveToolNames());
+    return session
       .getAllTools()
       .map((tool) => ({ name: tool.name, active: active.has(tool.name) }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -441,6 +485,7 @@ export class EmbeddedRuntime implements AgentRuntime {
       };
     }
     this.unsubscribe = this.session.subscribe((event: any) => this.translate(event));
+    this.observeTools(this.session);
     const bound = this.session;
     const startedAt = Date.now();
     const binding = this.bindExtensions();
@@ -833,6 +878,7 @@ export class EmbeddedRuntime implements AgentRuntime {
   };
 
   async dispose(): Promise<void> {
+    clearTimeout(this.toolsChangedTimer);
     this.unsubscribe();
     this.bridge.cancelAll();
     await this.runtime.dispose();

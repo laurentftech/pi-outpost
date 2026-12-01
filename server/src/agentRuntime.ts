@@ -149,6 +149,11 @@ export type RuntimeEvent =
    * during the wait is holding one from before they existed.
    */
   | { type: "extensions_bound"; elapsedMs: number }
+  /**
+   * The tools, or which are active, changed within the session: an MCP server connected after
+   * the session started, a search loaded one. Changes made together are told once.
+   */
+  | { type: "tools_changed" }
   /** An extension asked the user something; the answer comes back via `answerExtensionUI`. */
   | { type: "extension_ui_request"; request: ExtensionUIRequest }
   /** Something went wrong but the runtime is still usable (an extension threw, a command failed). */

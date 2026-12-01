@@ -1539,6 +1539,8 @@ function reduce(state: AgentState, action: Action): AgentState {
       // dialog one of them raised while binding — is untouched on purpose, which is
       // why this is not a snapshot.
       return { ...state, commands: message.commands, tools: message.tools ?? state.tools, extensionsBinding: false };
+    case "tools_changed":
+      return { ...state, tools: message.tools };
     case "thinking_changed":
       return { ...state, thinkingLevel: message.level };
     case "work_plan_changed":
