@@ -2562,6 +2562,18 @@ describe("extensions_bound", () => {
     expect(result.current.state.tools).toEqual([{ name: "lens_diagnostics", active: true }]);
   });
 
+  it("takes a changed tool list alone: the commands stay, and the extensions are still starting", async () => {
+    const commands = [{ name: "skill:one", source: "skill" }];
+    const result = await connected([], { commands, extensionsBinding: true, tools: [{ name: "read", active: true }] });
+    const tools = [{ name: "mcp__probe__zebra_lookup", active: false }, { name: "read", active: true }];
+
+    act(() => mockWs!.receive({ type: "tools_changed", tools }));
+
+    await waitFor(() => expect(result.current.state.tools).toEqual(tools));
+    expect(result.current.state.commands).toEqual(commands);
+    expect(result.current.state.extensionsBinding).toBe(true);
+  });
+
   it("knows the extensions are still starting from the greeting, and that they are done when they bind", async () => {
     const result = await connected([], { extensionsBinding: true });
     expect(result.current.state.extensionsBinding).toBe(true);

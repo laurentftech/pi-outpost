@@ -209,6 +209,7 @@ import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createWorkPlanExtendedToolDefinition, createWorkPlanToolDefinition, WORK_PLAN_EXTENDED_TOOL, WORK_PLAN_TOOL } from "./workPlanTool.ts";
 import { DOCUMENT_TOOL_IDLE_LIMIT, restoredDocumentTools } from "./documentToolState.ts";
+import { createToolSearchLoadedExtension } from "./toolSearchLoaded.ts";
 import { DEFERRED_TOOLS, deferOnDemandTools, documentToolsFor, documentToolsForToolCall, documentToolsForWrittenPaths, TOOL_SEARCH_TOOL } from "./documentTools.ts";
 import {
   PROJECT_MODEL_TOOL,
@@ -1659,6 +1660,8 @@ const makeCreateRuntime =
         // The images a request may carry, as the active model declares them: pi reads the
         // limit but does not apply it, and a gateway that does refuses the whole turn (#526).
         { name: "image-limit", factory: createImageLimitExtension() },
+        // A search names the matching tools already loaded, which pi's answers as not found.
+        { name: "tool-search-loaded", factory: createToolSearchLoadedExtension() },
         // The Pi CLI loads these built-ins itself; SDK sessions do not. Keep the
         // embedded runtime's extension set in step with the CLI, including MCP's
         // codemode/tool_search activation when configured servers need them.
@@ -3518,6 +3521,11 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       workspace.grants.endSession();
       announceWorkspaceActivity();
       break;
+    case "tools_changed": {
+      const { tools } = workspace.agent.snapshot();
+      if (tools) broadcast(workspace, { type: "tools_changed", tools });
+      break;
+    }
     case "extensions_bound": {
       const state = workspace.agent.snapshot();
       // The startup banner named the skills that existed when it printed. Say what

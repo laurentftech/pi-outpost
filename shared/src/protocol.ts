@@ -1383,6 +1383,12 @@ export type ServerMessage =
    * waiting, drop their file tree and diff, and wipe live extension dialogs.
    */
   | { type: "extensions_bound"; commands: CommandInfo[]; tools?: { name: string; active: boolean }[] }
+  /**
+   * The session's tools changed: MCP servers connect in the background, after the snapshot
+   * that listed the tools. Narrow like `extensions_bound`, and apart from it: that one also
+   * says the extensions are done starting, which this does not.
+   */
+  | { type: "tools_changed"; tools: { name: string; active: boolean }[] }
   | { type: "thinking_changed"; level: string }
   | { type: "user"; text: string; images?: WireImage[] }
   /**

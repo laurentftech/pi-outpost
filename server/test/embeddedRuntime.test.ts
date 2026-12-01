@@ -274,3 +274,87 @@ describe("EmbeddedRuntime session replacement timing", () => {
     assert.deepEqual(warned, ["[pi] new session took 3.0s — extension bind 0.0s"]);
   });
 });
+
+describe("EmbeddedRuntime tool changes", () => {
+  /** A session with the SDK's accessor: every assignment copies the tools given. */
+  const makeSession = () => {
+    let active: { name: string }[] = [];
+    const all = ["one", "two"];
+    const state = {
+      get tools() {
+        return active;
+      },
+      set tools(next: { name: string }[]) {
+        active = next.slice();
+      },
+    };
+    return {
+      agent: { prepareRequest: undefined, state },
+      subscribe: () => () => {},
+      bindExtensions: async () => {},
+      getActiveToolNames: () => active.map((tool) => tool.name),
+      getAllTools: () => all.map((name) => ({ name })),
+      register: (name: string) => {
+        all.push(name);
+        state.tools = active;
+      },
+      activate: (...names: string[]) => (state.tools = names.map((name) => ({ name }))),
+    };
+  };
+  /** Longer than changes are gathered for. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
+
+  async function bound() {
+    const current = { session: makeSession() };
+    const runtime = new EmbeddedRuntime({ get session() { return current.session; } } as never, "/nowhere");
+    await runtime.bind();
+    let told = 0;
+    runtime.subscribe((event) => {
+      if (event.type === "tools_changed") told += 1;
+    });
+    return { current, runtime, told: () => told };
+  }
+
+  // openlore: scenario=ChangesTogetherAreToldOnce spec=agent
+  it("ChangesTogetherAreToldOnce: tells nothing for an unchanged assignment, and changes made together once, even when they cancel out", async () => {
+    const { current, told } = await bound();
+    current.session.activate();
+    await settle();
+    assert.equal(told(), 0, "assigned again, unchanged");
+
+    current.session.register("three");
+    current.session.register("four");
+    await settle();
+    assert.equal(told(), 1, "a tool registered without being active counts, and two together are told once");
+    assert.deepEqual(current.session.agent.state.tools, [], "the assignment itself still happened");
+
+    current.session.activate("one");
+    current.session.activate();
+    await settle();
+    assert.equal(told(), 2, "a snapshot may have been sent between the two");
+  });
+
+  // openlore: scenario=AReplacedSessionTellsNothing spec=agent
+  it("AReplacedSessionTellsNothing: a replaced session's changes are not told, pending or late; the new one's are", async () => {
+    const { current, runtime, told } = await bound();
+    const old = current.session;
+    old.register("pending");
+    current.session = makeSession();
+    await runtime.bind();
+    old.register("late");
+    await settle();
+    assert.equal(told(), 0);
+
+    current.session.register("three");
+    await settle();
+    assert.equal(told(), 1);
+  });
+
+  it("binds a session bound before without telling its changes twice", async () => {
+    const { current, runtime, told } = await bound();
+    await runtime.bind();
+    current.session.register("three");
+    await settle();
+    assert.equal(told(), 1);
+  });
+});

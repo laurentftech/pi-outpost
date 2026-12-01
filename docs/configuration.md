@@ -528,6 +528,11 @@ unconfined ones (a sandbox without `allowBash` stays without `bash`). A `tools` 
 server's config replaces `defaultTools` entirely, so name `codemode` and `tool_search` there
 if you use one.
 
+MCP servers connect in the background, so their tools can appear in **Settings → Agent resources**
+shortly after a session starts, or after you return to a project that was idle. Pi's `tool_search`
+looks only for tools that are not loaded yet. When a tool already loaded matches the search,
+pi-outpost names it in the result so that the agent calls it directly.
+
 An extension of your own that keeps a tool out of the prompt until needed should register it
 with `exposure: "deferred"`, not as an inactive tool (`defaultActive: false`). `tool_search`
 only finds deferred tools: an inactive `direct` tool that leaves the active set — on a resume,
