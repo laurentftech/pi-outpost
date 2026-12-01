@@ -1114,6 +1114,12 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         }
       }
     } catch (error) {
+      // Exactly the command's own timeout: one MXC spent starting it (`spawnWithin`) says more, and
+      // no Python ran. Before the default limit's note, which then still ends the output.
+      const loopbackClosedBy = networkProxy !== undefined ? "sandbox.allowedHosts is set" : options.hostLoopback === false ? "sandbox.hostLoopback is false" : undefined;
+      if (diagnosable && !diagnose && loopbackClosedBy !== undefined && mayRunPython(command) && error instanceof Error && error.message === `timeout:${timeout}`) {
+        shown(Buffer.from(`\n${asyncioTimeoutNote(loopbackClosedBy)}\n`));
+      }
       if (asked === undefined && !diagnose && error instanceof Error && error.message.startsWith("timeout:")) shown(Buffer.from(`\n${defaultTimeoutNote(timeout)}\n`));
       throw error;
     } finally {
@@ -1249,6 +1255,33 @@ export function defaultTimeoutNote(seconds: number = DEFAULT_COMMAND_TIMEOUT_SEC
     `It was stopped after ${seconds} seconds, the limit for a command given no timeout: it had not ended. ` +
     "A command that keeps running until stopped, such as a server, needs a timeout of its own — a few seconds to check it starts. " +
     "A command that needs longer needs a larger one."
+  );
+}
+
+/**
+ * Whether a command looks like it runs Python: an interpreter, a tool that starts one, or a script.
+ * Only to word a note: a Python started by something else (`npm test`) is missed, and one that never
+ * uses asyncio is not told apart, so the note says "may".
+ */
+export function mayRunPython(command: string): boolean {
+  return /(?:^|[^\w.-])(?:python[\d.]*w?|py|ipython|jupyter|pytest|uvx|uvicorn|hypercorn|tox|nox|(?:uv|poetry|pdm|hatch|pipenv)\s[^\r\n;|&]*\brun)(?:\.exe)?(?![\w-])|\.pyw?(?!\w)/i.test(command);
+}
+
+/** Prints "ok" where asyncio can start, else a traceback through socketpair after 5 seconds. */
+export const ASYNCIO_CHECK = `python -c "import faulthandler, asyncio; faulthandler.dump_traceback_later(5, exit=True); asyncio.run(asyncio.sleep(0)); print('ok')"`;
+
+/**
+ * What a timed-out command that may run Python ends with, under MXC on Windows with the loopback
+ * closed: asyncio hangs there as it starts, printing nothing, and it was taken for uv's fault or the
+ * network's (#628, #630). Windows' bug, fixed on some machines before others (microsoft/mxc#1261,
+ * #1731): the check tells on which side this one is, and the note claims no more.
+ */
+export function asyncioTimeoutNote(closedBy: string): string {
+  return (
+    `[pi-outpost] If this command uses Python's asyncio (pytest-asyncio, uvicorn, MCP servers, some libraries as they are imported), that may be why it did not end: ` +
+    `in this sandbox ${closedBy}, and on Windows asyncio can then hang as it starts, printing nothing, with no network involved. ` +
+    `To check, run: ${ASYNCIO_CHECK} — if it prints ok, the cause is elsewhere. ` +
+    "If it ends in socketpair, retrying will not help, and neither will reinstalling Python or its packages: tell the user, who alone can change the sandbox."
   );
 }
 

@@ -6,11 +6,12 @@
 
 A confined command given no timeout SHALL be stopped after a default limit long enough for an install
 to finish. Its output SHALL then end saying it was stopped at that limit, that a command which keeps
-running until stopped needs a timeout of its own, and nothing about the sandbox. A command given its own
+running until stopped needs a timeout of its own, and nothing about the sandbox, except for the asyncio
+note under MXC on Windows (`ATimedOutPythonCommandNamesAsyncio`). A command given its own
 timeout SHALL run to it, with no such sentence.
 
 #### Scenario: ACommandGivenNoTimeoutStillEnds
-- **GIVEN** a confined shell
+- **GIVEN** a confined shell in which the asyncio note does not apply
 - **WHEN** a command that never ends, such as a server, is run with no timeout
 - **THEN** it is stopped at the default limit, and its output says so, says a server needs a timeout of its own, and names neither the sandbox nor a diagnosis
 
