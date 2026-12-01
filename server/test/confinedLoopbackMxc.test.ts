@@ -7,8 +7,8 @@
  * loopback open (`sandbox.hostLoopback`, default true), and the server answers a command only
  * with its token. Checked from the command's side, with a real server beside it.
  *
- * The first test watches MXC itself: if a Windows update lets a process reach its own loopback
- * with the loopback closed, it fails, and the default can be reconsidered.
+ * The first two tests watch MXC itself: if a Windows update lets a process reach its own loopback
+ * with the loopback closed, or under a proxy, one fails, and says what to reconsider.
  *
  * Only where `MXC_EXEC` names the executor and a Python is on the search path: no CI runner has
  * MXC tier 1.
@@ -21,7 +21,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { WebSocket } from "ws";
-import { confinedBashOperations } from "../src/confinedBash.ts";
+import { ASYNCIO_CHECK, confinedBashOperations } from "../src/confinedBash.ts";
+import { startEgressProxy } from "../src/egressProxy.ts";
 import { buildTerminalConfinement } from "../src/confinementStatus.ts";
 import { TerminalManager } from "../src/terminalManager.ts";
 import { checkRunner } from "../src/terminalSandbox.ts";
@@ -129,7 +130,7 @@ describe("the host's loopback under MXC's real executor", { skip }, () => {
 
   const serverAgentDir = () => path.join(server.root, ".pi-agent");
 
-  async function ps(command: string, hostLoopback?: boolean) {
+  async function ps(command: string, hostLoopback?: boolean, extra: Partial<Parameters<typeof confinedBashOperations>[0]> = {}) {
     const ops = confinedBashOperations({
       runner: RUNNER!,
       shell: POWERSHELL,
@@ -137,6 +138,7 @@ describe("the host's loopback under MXC's real executor", { skip }, () => {
       allowWrite: true,
       agentDir: serverAgentDir(),
       ...(hostLoopback === undefined ? {} : { hostLoopback }),
+      ...extra,
     });
     let output = "";
     const { exitCode } = await ops.exec(command, root, { onData: (data) => (output += data.toString()), timeout: 60 });
@@ -151,6 +153,37 @@ describe("the host's loopback under MXC's real executor", { skip }, () => {
       "Windows now lets a contained process reach its own loopback: reconsider sandbox.hostLoopback's default (docs/sandboxing.md)",
     );
     assert.match(closed.output, /_fallback_socketpair|accept/, "the hang is socketpair's accept, as measured");
+  });
+
+  // openlore: scenario=TheAsyncioCheckTellsTheSandboxApart spec=sandbox-runner-bash
+  test("MXC itself: under sandbox.allowedHosts a process cannot reach its own listener (microsoft/mxc#1731), and the check the note gives says so; it prints ok with the loopback open", async () => {
+    const proxy = await startEgressProxy({ allowedHosts: [], onRefused: () => {} });
+    try {
+      const listed = await ps(ASYNCIO_CHECK, undefined, { networkProxy: proxy, allowedHosts: [] });
+      assert.doesNotMatch(
+        listed.output,
+        /^ok\s*$/m,
+        "Windows now lets a contained process reach its own loopback under a proxy: update the asyncio note, the startup line and docs/sandboxing.md (#630)",
+      );
+      assert.match(listed.output, /socketpair/, listed.output);
+    } finally {
+      await proxy.close();
+    }
+    assert.match((await ps(ASYNCIO_CHECK)).output, /^ok\s*$/m);
+  });
+
+  // openlore: scenario=ATimedOutPythonCommandNamesAsyncio spec=sandbox-runner-bash
+  test("ATimedOutPythonCommandNamesAsyncio, for real: asyncio under sandbox.allowedHosts prints nothing until its limit, then the note", async () => {
+    const proxy = await startEgressProxy({ allowedHosts: [], onRefused: () => {} });
+    let output = "";
+    try {
+      const ops = confinedBashOperations({ runner: RUNNER!, shell: POWERSHELL, root, allowWrite: true, agentDir: serverAgentDir(), networkProxy: proxy, allowedHosts: [] });
+      await assert.rejects(ops.exec(`python -c "import asyncio; asyncio.run(asyncio.sleep(0)); print('started')"`, root, { onData: (data) => void (output += data.toString()), timeout: 8 }), /^Error: timeout:8$/);
+    } finally {
+      await proxy.close();
+    }
+    assert.match(output, /^\s*\[pi-outpost\] If this command uses Python's asyncio/, `nothing but the note: ${output}`);
+    assert.match(output, /sandbox\.allowedHosts is set/);
   });
 
   // openlore: scenario=OnWindowsPythonAsyncioRunsConfined spec=sandbox-runner-bash

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { SandboxGrantOutcome } from "@pi-outpost/shared";
-import { confinedBashOperations } from "../src/confinedBash.ts";
+import { confinedBashOperations, mayRunPython } from "../src/confinedBash.ts";
 import type { EgressProxyOptions, NetworkRefusal } from "../src/egressProxy.ts";
 
 /** A refusal of a host the list does not name, as the proxy tells it. */
@@ -104,6 +104,19 @@ describe("confinedBashOperations", () => {
     let own = "";
     await assert.rejects(() => ops.exec(`setInterval(() => {}, 1000);`, root, { onData: (data) => void (own += data.toString()), timeout: 3 }), /^Error: timeout:3$/);
     assert.doesNotMatch(own, /It was stopped after/);
+  });
+
+  // openlore: scenario=OtherTimeoutsDoNotNameAsyncio spec=sandbox-runner-bash
+  test("OtherTimeoutsDoNotNameAsyncio, another runner: landstrip says nothing of asyncio, its loopback closed by the proxy or by the setting", async () => {
+    const shared = { url: "http://127.0.0.1:4100", watchRefusals: () => () => {} };
+    // Looks like Python, as a command that gets the note under MXC does.
+    const command = `/* python app.py */ setInterval(() => {}, 1000);`;
+    assert.equal(mayRunPython(command), true);
+    for (const closed of [{ networkProxy: shared, allowedHosts: [] }, { hostLoopback: false }]) {
+      let output = "";
+      await assert.rejects(operations({ platform: "linux", ...closed }).exec(command, root, { onData: (data) => void (output += data.toString()), timeout: 1 }), /^Error: timeout:1$/);
+      assert.doesNotMatch(output, /asyncio/);
+    }
   });
 
   // openlore: scenario=OutputAndExitStatusComeBack spec=sandbox-runner-bash

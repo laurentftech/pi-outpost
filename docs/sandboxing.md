@@ -478,7 +478,18 @@ To close the loopback again, at the price of asyncio:
 Under `sandbox.allowedHosts` the loopback reaches the proxy alone and asyncio hangs: MXC accepts no other
 loopback rule beside its proxy ([microsoft/mxc#1731](https://github.com/microsoft/mxc/issues/1731)). The
 server's startup line says which way it is (`loopback open: …` or `loopback closed: Python's asyncio
-cannot start in the shell`).
+cannot start in the shell`). An empty list closes it too: to use asyncio, remove `allowedHosts` and leave
+`hostLoopback` unset. **Commands are then no longer limited to a list of hosts, and you are no longer asked
+about them.** They can also reach this machine's local services, and the private network if
+`privateNetwork` is `true`.
+
+Microsoft says KB5132057 (Windows 11 25H2 and 26H2) fixes the case without a proxy, and plans a fix for
+the `allowedHosts` case in late January 2027, for 24H2 and later. pi-outpost has not tested either one, and
+follows them in [#630](https://github.com/laurentftech/pi-outpost/issues/630).
+
+With the loopback closed, when a command that looks like Python reaches its time limit, its output says
+that asyncio may be why. It also gives a five-second check for the agent to run: `ok` means that asyncio
+starts in this sandbox, and the cause is elsewhere.
 
 ### The private network
 
