@@ -7,6 +7,28 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.72.1] - 2026-12-02
+
+### Fixed
+
+- **MCP tools that connect late now appear, and a loaded one is found again.** The settings' tool list is
+  sent again when a server finishes connecting in the background, so a project opened, shown again after it
+  was retired, or given a new session lists its MCP tools without a reload. And a `tool_search` that matches
+  a tool already loaded names it and says to call it directly, instead of "No matching tools found."
+  ([#632](https://github.com/laurentftech/pi-outpost/pull/632))
+- **A host or grant question no longer slips past, and none outlives its command.** A reconnecting tab is
+  bound to the project it was showing from its first message, so its questions reach it. With no client on
+  the project, a question waits up to 15 s once per absence, and a refusal nobody gave is asked again on the
+  next connection. A question ends with its command — the output names the host — and an unanswered host is
+  refused without asking for five minutes in that session, or until **Ask me again** is clicked. An answer
+  clicked while disconnected is no longer lost, and a project no longer stays "working" after its turn ended.
+  ([#629](https://github.com/laurentftech/pi-outpost/pull/629))
+- **On Windows under MXC, a timed-out Python command says asyncio may be why.** With `sandbox.allowedHosts`
+  set (even to `[]`) or `sandbox.hostLoopback: false`, Python's `asyncio` can hang as it starts; when a
+  command that looks like Python reaches its time limit, its output now names the setting responsible and how
+  to check in five seconds whether the machine already has Microsoft's fix.
+  ([#631](https://github.com/laurentftech/pi-outpost/pull/631))
+
 ## [0.72.0] - 2026-12-01
 
 ### Added
