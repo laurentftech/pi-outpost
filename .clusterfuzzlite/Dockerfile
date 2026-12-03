@@ -1,6 +1,6 @@
 # OSS-Fuzz / ClusterFuzzLite build image for fuzz/ (docs/development.md § Fuzzing). OSS-Fuzz's JavaScript
 # builder, pinned by digest; Dependabot refreshes it.
-FROM gcr.io/oss-fuzz-base/base-builder-javascript@sha256:e834d2c0b8a9c4c41a08d0cec9f298e64e443c3059157f8ee43ec65b0fd17294
+FROM gcr.io/oss-fuzz-base/base-builder-javascript@sha256:7d89a078ed0279725efe16b8b61bb46511b5778985dad3211c7c9c57c462be39
 
 # The repository installs with its pinned npm 12.2.2, which needs Node 22 or later; the image's
 # Node 20 is the one that runs the fuzzers, and the targets are bundled for it. This Node builds only.
