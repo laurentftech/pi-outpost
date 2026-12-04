@@ -110,7 +110,10 @@ Allowed while the agent is idle, the session restarts with it; while it works, i
 session. Both answers are kept, per project, under the agent directory, out of every confined command's
 reach. A change to the file asks again. Settings → Extensions lists what you decided, and withdrawing a
 decision asks at the next session. A package you install into the project from Settings is allowed by
-that act. Extensions of your own (`~/.pi/agent`) are not asked about.
+that act. Extensions of your own (`~/.pi/agent`) are not asked about. A project server named like one of
+your global servers replaces it only once allowed: until then, yours starts in its place. A third-party
+MCP extension that replaces pi's, such as `pi-mcp-adapter`, reads the configuration itself and is not
+covered by this question: it has its own.
 
 With no one to ask (`pi-outpost -p`), an extension not allowed is left out and named on stderr. The pi
 CLI run in the folder has its own question, about the whole folder.
