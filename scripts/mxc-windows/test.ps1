@@ -30,6 +30,13 @@ Write-Host "TEMP=$tempRoot"
 node -p "require('path').join('tools','npm')" | ForEach-Object { Set-Location $_; npm ci; Set-Location (git rev-parse --show-toplevel) }
 
 Set-Location server
+
+# On some runners every command of the agent's shell is refused with 0x8007000F (#633): the drives,
+# and which path of the policy is refused. Diagnosis only: it never fails the job.
+Write-Host "::group::PSEC diagnosis (#633)"
+node --import tsx/esm ../scripts/mxc-windows/diagnose-psec.mts
+Write-Host "::endgroup::"
+
 $tests = @(
   'test/confinementCanaryMxcForeignDrive.test.ts',
   'test/terminalSandboxMxc.test.ts',
