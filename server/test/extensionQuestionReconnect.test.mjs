@@ -25,12 +25,13 @@ for (const mode of ["embedded", "rpc"]) {
   test(`${mode}: the last client can leave past the idle timeout and answer the same question on return`, async t => {
     const root = await realpath(await makeWorkspace());
     const beta = await realpath(await makeWorkspace());
-    // The final command requests thinking=off. Keep that capability explicit:
+    // The final command requests thinking=off. Keep that capability explicit (claude-sonnet-4-5
+    // left pi's catalog in 1.8.0):
     // provider defaults can change to a model that requires reasoning.
     const agentDir = path.join(root, ".pi-agent");
     await mkdir(agentDir, { recursive: true });
     await writeFile(path.join(agentDir, "settings.json"), JSON.stringify({
-      defaultProvider: "anthropic", defaultModel: "claude-sonnet-4-5",
+      defaultProvider: "anthropic", defaultModel: "claude-haiku-4-5",
     }));
     const answers = path.join(root, "answers.jsonl");
     const extension = path.join(root, "question.mjs");

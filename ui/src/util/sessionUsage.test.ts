@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { ChatItem, TurnUsage } from "@pi-outpost/shared";
+import type { ChatItem, RecordedUsage, TurnUsage } from "@pi-outpost/shared";
 import { formatCost, formatTokens, sessionUsage } from "./sessionUsage";
 
 /** A turn that reported figures. Without `cost`, it is an unpriced one. */
@@ -54,12 +54,24 @@ describe("sessionUsage", () => {
     expect(sessionUsage(items).turns).toBe(1);
   });
 
+  // openlore: scenario=SideQuestionsAreCounted spec=session-usage
+  it("SideQuestionsAreCounted: adds usage recorded outside the conversation to the totals, by kind, not as turns", () => {
+    const btw = (usage: Partial<TurnUsage> = {}): RecordedUsage => ({ kind: "btw", usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, totalTokens: 150, ...usage } });
+    const total = sessionUsage([turn({ cost: 0.01 })], [btw({ cost: 0.02 }), btw()]);
+    expect(total.turns).toBe(1);
+    expect(total.recorded).toEqual({ btw: 2 });
+    expect(total.totalTokens).toBe(18 + 150 + 150);
+    expect(total.cost).toBeCloseTo(0.03);
+    expect(total.unpriced).toBe(1);
+  });
+
   it("reports zeroes for an empty conversation", () => {
     const total = sessionUsage([]);
     expect(total).toEqual({
       cost: 0,
       unpriced: 0,
       turns: 0,
+      recorded: {},
       input: 0,
       output: 0,
       cacheRead: 0,

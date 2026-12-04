@@ -449,6 +449,11 @@ export class EmbeddedRuntime implements AgentRuntime {
     return this.session.sessionManager.getBranch() as RuntimeEntry[];
   }
 
+  takeDiagnostics(): { type: "info" | "warning" | "error"; message: string }[] {
+    const runtime = this.runtime as { takeUnreportedDiagnostics?: () => { type: "info" | "warning" | "error"; message: string }[] };
+    return typeof runtime.takeUnreportedDiagnostics === "function" ? runtime.takeUnreportedDiagnostics() : [];
+  }
+
   // --- binding -------------------------------------------------------------
 
   private executionTools?: AgentSession["agent"]["state"]["tools"];
@@ -546,6 +551,9 @@ export class EmbeddedRuntime implements AgentRuntime {
         }
         break;
       }
+      case "entry_appended":
+        if (event.entry?.type === "usage") this.emit({ type: "usage_recorded" });
+        break;
       case "message_end":
         if (event.message.role === "assistant") {
           this.emit({ type: "assistant_end", message: event.message });

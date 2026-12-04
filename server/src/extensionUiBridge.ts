@@ -12,7 +12,13 @@
  */
 import { randomUUID } from "node:crypto";
 import { getThemeByName, SYSTEM_THEME_NAME } from "../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
-import type { ExtensionUIRequest, ExtensionUIResponse } from "@pi-outpost/shared";
+import type { DialogKind, ExtensionUIRequest, ExtensionUIResponse } from "@pi-outpost/shared";
+
+/** A dialog's options as pi passes them, `blockedKind` included (pi 1.6.1). */
+type DialogOptions = { signal?: AbortSignal; timeout?: number; blockedKind?: DialogKind };
+
+/** What the dialog waits for, when the extension said: the interface names it above the title. */
+const kindOf = (opts: DialogOptions | undefined) => (opts?.blockedKind ? { blockedKind: opts.blockedKind } : {});
 
 type PendingExtensionRequest = { resolve: (response: ExtensionUIResponse) => void };
 
@@ -84,30 +90,30 @@ export class ExtensionUiBridge {
   createContext() {
     const bridge = this;
     return {
-      select(title: string, options: string[], opts?: { signal?: AbortSignal; timeout?: number }) {
+      select(title: string, options: string[], opts?: DialogOptions) {
         const id = randomUUID();
         return bridge.dialog(
           opts,
           undefined,
-          { type: "extension_ui_request", id, method: "select", title, options, timeout: opts?.timeout },
+          { type: "extension_ui_request", id, method: "select", title, options, timeout: opts?.timeout, ...kindOf(opts) },
           (r) => ("cancelled" in r && r.cancelled ? undefined : "value" in r ? r.value : undefined),
         );
       },
-      confirm(title: string, message: string, opts?: { signal?: AbortSignal; timeout?: number }) {
+      confirm(title: string, message: string, opts?: DialogOptions) {
         const id = randomUUID();
         return bridge.dialog(
           opts,
           false,
-          { type: "extension_ui_request", id, method: "confirm", title, message, timeout: opts?.timeout },
+          { type: "extension_ui_request", id, method: "confirm", title, message, timeout: opts?.timeout, ...kindOf(opts) },
           (r) => ("cancelled" in r && r.cancelled ? false : "confirmed" in r ? r.confirmed : false),
         );
       },
-      input(title: string, placeholder?: string, opts?: { signal?: AbortSignal; timeout?: number }) {
+      input(title: string, placeholder?: string, opts?: DialogOptions) {
         const id = randomUUID();
         return bridge.dialog(
           opts,
           undefined,
-          { type: "extension_ui_request", id, method: "input", title, placeholder, timeout: opts?.timeout },
+          { type: "extension_ui_request", id, method: "input", title, placeholder, timeout: opts?.timeout, ...kindOf(opts) },
           (r) => ("cancelled" in r && r.cancelled ? undefined : "value" in r ? r.value : undefined),
         );
       },

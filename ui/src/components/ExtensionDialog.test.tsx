@@ -435,3 +435,22 @@ describe("ExtensionDialog", () => {
     });
   });
 });
+
+// openlore: scenario=ADialogSaysWhatItWaitsFor spec=components
+describe("what a dialog waits for", () => {
+  it("ADialogSaysWhatItWaitsFor: names a permission, a question or a sign-in above the title, and nothing when the extension says nothing", () => {
+    const base = { type: "extension_ui_request", id: "1", method: "confirm", title: "Run the deploy script?", message: "It pushes to production." } as const;
+    const labels: [DialogRequest, string | null][] = [
+      [{ ...base, blockedKind: "permission" }, "Permission requested"],
+      [{ ...base, id: "2", blockedKind: "question" }, "Question"],
+      [{ ...base, id: "3", blockedKind: "auth" }, "Sign-in needed"],
+      [{ ...base, id: "4" }, null],
+    ];
+    for (const [request, label] of labels) {
+      const { unmount } = render(<ExtensionDialog request={request} onRespond={vi.fn()} />);
+      expect(screen.queryByTestId("dialog-kind")?.textContent ?? null).toBe(label);
+      expect(screen.getByRole("heading", { name: "Run the deploy script?" })).toBeTruthy();
+      unmount();
+    }
+  });
+});

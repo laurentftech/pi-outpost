@@ -154,6 +154,8 @@ export type RuntimeEvent =
    * the session started, a search loaded one. Changes made together are told once.
    */
   | { type: "tools_changed" }
+  /** An extension recorded model usage the conversation's messages do not carry (`pi.appendUsage()`). */
+  | { type: "usage_recorded" }
   /** An extension asked the user something; the answer comes back via `answerExtensionUI`. */
   | { type: "extension_ui_request"; request: ExtensionUIRequest }
   /** Something went wrong but the runtime is still usable (an extension threw, a command failed). */
@@ -287,6 +289,11 @@ export interface AgentRuntime {
    * presented as whole is the one thing worse than a transcript that admits it is cut.
    */
   branchEntries?(): RuntimeEntry[];
+  /**
+   * Problems pi found building or replacing the session (an extension that failed to load, an
+   * invalid `models.json`), each returned once. Absent where the runtime cannot report them.
+   */
+  takeDiagnostics?(): { type: "info" | "warning" | "error"; message: string }[];
 
   /** False once the runtime has failed; `/health` reports it and commands are refused. */
   readonly ok: boolean;

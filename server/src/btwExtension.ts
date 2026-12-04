@@ -192,7 +192,9 @@ function show(ctx: ExtensionContext, lines: string[] | undefined): void {
   }
 }
 
-type Outcome = { answered: true; text: string } | { answered: false; reason: string };
+/** What an answer cost, to be recorded in the session: the provider billed it whatever came of it. */
+type Spent = Omit<Parameters<ExtensionAPI["appendUsage"]>[0], "kind">;
+type Outcome = ({ answered: true; text: string } | { answered: false; reason: string }) & { spent?: Spent };
 
 async function answer(ctx: ExtensionContext, question: string, budget: number, thread: readonly SideExchange[], signal: AbortSignal): Promise<Outcome> {
   const model = ctx.model;
@@ -204,9 +206,10 @@ async function answer(ctx: ExtensionContext, question: string, budget: number, t
   const reply = await ctx.modelRegistry
     .streamSimple(model, context, { signal, cacheRetention: "none", sessionId: randomUUID() })
     .result();
-  if (reply.stopReason === "error") return { answered: false, reason: reply.errorMessage ?? "the provider failed" };
+  const spent: Spent | undefined = reply.usage ? { provider: model.provider, model: model.id, usage: reply.usage } : undefined;
+  if (reply.stopReason === "error") return { answered: false, reason: reply.errorMessage ?? "the provider failed", spent };
   const text = textOf(reply.content);
-  return text ? { answered: true, text } : { answered: false, reason: "the model returned nothing" };
+  return text ? { answered: true, text, spent } : { answered: false, reason: "the model returned nothing", spent };
 }
 
 export function createBtwExtension(options: { budget?: number } = {}) {
@@ -242,6 +245,15 @@ export function createBtwExtension(options: { budget?: number } = {}) {
         void answer(ctx, question, budget, earlier, controller.signal)
           .catch((error: unknown): Outcome => ({ answered: false, reason: error instanceof Error ? error.message : String(error) }))
           .then((outcome) => {
+            // Recorded even for a question since replaced by another: its answer was billed. The
+            // session's cost counts it (`pi.appendUsage()`); a session gone since refuses it.
+            if (outcome.spent) {
+              try {
+                pi.appendUsage({ kind: "btw", ...outcome.spent });
+              } catch {
+                // Nothing to record it in any more.
+              }
+            }
             if (pending !== controller) return;
             pending = undefined;
             // Only an answered question joins the thread: a failure has nothing to follow up on.

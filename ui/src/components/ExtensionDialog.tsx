@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import type { DialogKind } from "@pi-outpost/shared";
 import type { DialogRequest } from "../useAgent";
 
 type DialogResponse = { id: string; value: string } | { id: string; confirmed: boolean } | { id: string; cancelled: true };
@@ -83,6 +84,13 @@ function choiceLayout(options: string[]): string {
 }
 
 /** In-flow question panel: the conversation stays readable while the agent waits. */
+/** The words for what a dialog waits for (`blockedKind`, pi's program status kinds). */
+export const DIALOG_KIND_LABELS: Record<DialogKind, string> = {
+  permission: "Permission requested",
+  question: "Question",
+  auth: "Sign-in needed",
+};
+
 export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
   const headingId = useId();
   const [text, setText] = useState(request.method === "editor" ? (request.prefill ?? "") : "");
@@ -125,6 +133,12 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
     >
       {/* The one deliberate refusal: none of the options fit, and the extension
           hears "cancelled" rather than an answer nobody meant to give. */}
+      {/* What the extension says it waits for, when it says: a permission reads differently from a question. */}
+      {"blockedKind" in request && request.blockedKind && (
+        <p data-testid="dialog-kind" className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+          {DIALOG_KIND_LABELS[request.blockedKind]}
+        </p>
+      )}
       <div className="mb-3 flex items-start gap-3">
         <h2 id={headingId} className="min-w-0 flex-1 break-words text-sm font-semibold text-zinc-900 dark:text-zinc-100">{heading}</h2>
         <button

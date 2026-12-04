@@ -8,6 +8,7 @@ const NOTHING: SessionUsage = {
   cost: 0,
   unpriced: 0,
   turns: 0,
+  recorded: {},
   input: 0,
   output: 0,
   cacheRead: 0,
@@ -57,6 +58,16 @@ describe("ModelBar usage indicator", () => {
   it("marks an amount that covers only some of the turns", () => {
     renderBar({ ...NOTHING, turns: 4, unpriced: 2, totalTokens: 9_000, cost: 0.1 });
     expect(screen.getByText(/\$0\.10\*/)).toBeTruthy();
+  });
+
+  // openlore: scenario=SideQuestionsAreCounted spec=session-usage
+  it("SideQuestionsAreCounted: shows a session with only /btw questions, and names them in the breakdown", () => {
+    renderBar({ ...NOTHING, recorded: { btw: 2, subagent: 1 }, totalTokens: 3_000, cost: 0.03, input: 2_000, output: 1_000 });
+    expect(screen.getByText("3k tok")).toBeTruthy();
+    expect(screen.getByText("$0.03")).toBeTruthy();
+    const title = screen.getByTitle(/0 turns/).getAttribute("title");
+    expect(title).toContain("2 /btw questions");
+    expect(title).toContain("1 subagent");
   });
 
   it("puts the breakdown in the title", () => {

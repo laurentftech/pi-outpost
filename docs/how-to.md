@@ -730,7 +730,8 @@ conversation for good. Ask it with `/btw` instead:
   command, so it says when the conversation does not show the answer.
 - The running turn is not interrupted, steered or slowed down. The agent never sees the question
   or the answer, and neither is saved in the session. Reloading the conversation does not bring
-  them back.
+  them back. What the answer cost is saved, though: the session's usage beside the model counts
+  it, and its breakdown names the side questions.
 - The question and its answer appear in a side note above the composer, marked as not part of
   the conversation. A new `/btw` replaces the question shown, and cancels it if it is still
   waiting. A failure, such as a model with no credentials or a provider error, is written in the

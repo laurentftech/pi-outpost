@@ -33,8 +33,11 @@ const textOf = (content) =>
 const conversation = (context) =>
   (context.messages ?? []).filter((item) => item.role !== "system").map((item) => ({ role: item.role, text: textOf(item.content) }));
 
-function reply(out, model, text) {
-  const partial = message(model, [{ type: "text", text }], "stop");
+/** What a side answer reports: priced, so that its cost has something to add up. */
+const SIDE_USAGE = { input: 120, output: 30, cacheRead: 0, cacheWrite: 0, totalTokens: 150, cost: { input: 0.0012, output: 0.0009, cacheRead: 0, cacheWrite: 0, total: 0.0021 } };
+
+function reply(out, model, text, extra = {}) {
+  const partial = message(model, [{ type: "text", text }], "stop", extra);
   out.push({ type: "start", partial });
   out.push({ type: "text_start", contentIndex: 0, partial });
   out.push({ type: "text_end", contentIndex: 0, content: text, partial });
@@ -64,7 +67,7 @@ function stream(model, context, options) {
     } else if (/long/.test(question)) {
       queueMicrotask(() => reply(out, model, Array.from({ length: 80 }, (_, i) => `Line ${i + 1} of a long side answer.`).join("\n")));
     } else {
-      queueMicrotask(() => reply(out, model, `Side answer to: ${question}`));
+      queueMicrotask(() => reply(out, model, `Side answer to: ${question}`, { usage: SIDE_USAGE }));
     }
     return out;
   }

@@ -35,7 +35,7 @@ test("a real model requiring reasoning clamps an off preference to low and never
     await expect(button).toHaveText(/\blow\b/);
 
     // Switching to a model with optional reasoning must restore its genuine off stop.
-    client.send({ type: "set_model", provider: "anthropic", id: "claude-sonnet-4-5" });
+    client.send({ type: "set_model", provider: "anthropic", id: "claude-haiku-4-5" });
     expect((await client.waitFor("model_changed")).thinkingLevels).toEqual(["off", "minimal", "low", "medium", "high"]);
     await button.click();
     await expect(slider).toHaveAttribute("max", "4");

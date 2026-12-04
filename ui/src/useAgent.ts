@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { randomId } from "./util/randomId";
-import type { LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, SessionSnapshot } from "@pi-outpost/shared";
+import type { LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, RecordedUsage, SessionSnapshot } from "@pi-outpost/shared";
 type PiPackageScope = PiPackageInfo["scope"];
 import type { ProjectAppearance, StructuredConformance } from "@pi-outpost/shared/structured-exchange/profile";
 import { workspaceKey } from "./util/workspaceKey";
@@ -509,6 +509,8 @@ export interface AgentState {
   /** Whether the deployment forbids editing extension paths from the interface. */
   extensionLock: boolean;
   tools: { name: string; active: boolean }[];
+  /** Usage recorded outside the conversation's messages, such as /btw's. */
+  recordedUsage: RecordedUsage[];
   sandbox: { root: string; allowWrite: boolean; allowBash: boolean; writableRoot?: string; projectRoot?: string; rootEditable?: boolean } | null;
   /** Terminal configuration — whether the terminal is enabled and locked. */
   terminal?: { enabled: boolean; locked?: boolean; confined?: boolean; unavailable?: string; shells?: Array<{ id: string; label: string }> } | null;
@@ -654,6 +656,7 @@ const initialState: AgentState = {
   userExtensionPaths: [],
   extensionLock: false,
   tools: [],
+  recordedUsage: [],
   sandbox: null,
   terminal: null,
   userSkillPaths: [],
@@ -894,6 +897,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     userExtensionPaths: message.userExtensionPaths ?? [],
     extensionLock: message.extensionLock === true,
     tools: message.tools ?? [],
+    recordedUsage: message.recordedUsage ?? [],
     sandbox: message.sandbox ?? null,
     terminal: message.terminal ?? null,
     confinement: message.confinement ?? null,
@@ -1541,6 +1545,8 @@ function reduce(state: AgentState, action: Action): AgentState {
       return { ...state, commands: message.commands, tools: message.tools ?? state.tools, extensionsBinding: false };
     case "tools_changed":
       return { ...state, tools: message.tools };
+    case "recorded_usage":
+      return { ...state, recordedUsage: message.recordedUsage };
     case "thinking_changed":
       return { ...state, thinkingLevel: message.level };
     case "work_plan_changed":

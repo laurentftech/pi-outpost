@@ -39,6 +39,7 @@ import {
   type ModelChoice,
   type ServerMessage,
   type ChatItem,
+  type RecordedUsage,
   type OutpostChanges,
   type OutpostUpdateNotice,
   type PiPackageInfo,
@@ -155,7 +156,7 @@ import {
   validBaseUrl,
   validProviderId,
 } from "./credentials.ts";
-import { assistantToItem, contentText, customMessageToItem, historyToItems, structuredExchangeField, toProgressFraction, truncate, userMessageText } from "./convert.ts";
+import { assistantToItem, contentText, customMessageToItem, historyToItems, messageUsage, structuredExchangeField, toProgressFraction, truncate, userMessageText } from "./convert.ts";
 
 import { HistoryUnavailableError, type HistoryContext, historyWindow, olderItemCount } from "./history.ts";
 import { isStackExhaustion, noteCompaction, noteToolOutcome, noteTurnOutcome, recordTurnFailure } from "./turnFailureLog.ts";
@@ -700,6 +701,14 @@ const LAUNCH_PI_CODING_AGENT_DIR = process.env.PI_CODING_AGENT_DIR;
  * browser is there to be told, and told again to each that binds to the project.
  */
 const shadowedBashWarnings = new Map<string, string>();
+
+/**
+ * Per workspace, the problems pi reported for it, each once: an extension that failed to load, an
+ * invalid `models.json`. Told to the project's clients as they arrive — the first, at startup, is
+ * usually found before any browser is there to be told.
+ */
+const piDiagnostics = new Map<string, { id: string; message: string; notifyType: "info" | "warning" | "error" }[]>();
+let piDiagnosticCount = 0;
 if (config.agentDir !== undefined && config.agentRuntime.mode !== "rpc" && process.env.PI_CODING_AGENT_DIR !== config.agentDir) {
   if (LAUNCH_PI_CODING_AGENT_DIR !== undefined) {
     console.log(`[pi] PI_CODING_AGENT_DIR ${LAUNCH_PI_CODING_AGENT_DIR} replaced by agentDir ${config.agentDir} for this server's extensions`);
@@ -2021,6 +2030,7 @@ const builtRuntime: AgentRuntime = await (async () => {
 // agent through it: there is no second name for the runtime, which is what stops a
 // handler from driving the wrong project once the server holds more than one.
 workspace.attachRuntime(builtRuntime);
+reportPiDiagnostics(workspace);
 await keepToAllowedModel(workspace);
 
 // Nothing to race with at boot: this is the first, so it is its own winner — and
@@ -2734,9 +2744,40 @@ function bindClient(socket: WebSocket, target: Workspace, kind: "hello" | "works
   if (target.started) sendBindingExtras(socket, target);
 }
 
+/**
+ * Take what pi found building or replacing the session and tell the project's clients. pi returns
+ * each problem once per runtime; a project retired and started again reports it anew, and is not
+ * told twice.
+ */
+function reportPiDiagnostics(workspace: Workspace): void {
+  const found = workspace.agent.takeDiagnostics?.() ?? [];
+  if (found.length === 0) return;
+  const kept = piDiagnostics.get(workspace.id) ?? [];
+  for (const diagnostic of found) {
+    const message = `pi: ${diagnostic.message}`;
+    if (kept.some((notice) => notice.message === message && notice.notifyType === diagnostic.type)) continue;
+    console.warn(`[pi] ${diagnostic.type}: ${diagnostic.message}`);
+    const notice = { id: `pi-diagnostic-${++piDiagnosticCount}`, message, notifyType: diagnostic.type };
+    kept.push(notice);
+    broadcast(workspace, { type: "extension_ui_request", method: "notify", ...notice });
+  }
+  piDiagnostics.set(workspace.id, kept);
+}
+
+/** Usage an extension recorded outside the conversation (`pi.appendUsage()`), on the displayed branch. */
+function recordedUsage(workspace: Workspace): RecordedUsage[] {
+  const entries = (workspace.agent.branchEntries?.() ?? []) as { type: string; kind?: unknown; usage?: unknown }[];
+  return entries.flatMap((entry) => {
+    if (entry.type !== "usage" || typeof entry.kind !== "string") return [];
+    const usage = messageUsage({ usage: entry.usage } as Parameters<typeof messageUsage>[0]);
+    return usage ? [{ kind: entry.kind, usage }] : [];
+  });
+}
+
 /** What a client bound to a project with a running agent gets after its snapshot. */
 function sendBindingExtras(socket: WebSocket, target: Workspace): void {
   for (const request of target.pendingDialogs.values()) send(socket, request);
+  for (const notice of piDiagnostics.get(target.id) ?? []) send(socket, { type: "extension_ui_request", method: "notify", ...notice });
   const shadowed = shadowedBashWarnings.get(target.root);
   if (shadowed !== undefined) {
     send(socket, { type: "extension_ui_request", id: "sandbox-shadowed-bash", method: "notify", message: shadowed, notifyType: "warning" });
@@ -2991,6 +3032,7 @@ function snapshot(workspace: Workspace): SessionSnapshot {
     // of them is ours to state.
     ...(state.extensionPaths ? { extensionPaths: state.extensionPaths } : {}),
     tools: state.tools,
+    recordedUsage: recordedUsage(workspace),
     // One line for what answers prompts: the SDK in this process, or the child.
     versions: {
       piOutpost: VERSION,
@@ -3506,6 +3548,8 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
     case "session_replaced":
       // A new session has a new, empty queue: nothing sent to the old one is coming.
       workspace.queuedPrompts.reset();
+      // What pi found building it: an extension that no longer loads, a models.json gone wrong.
+      reportPiDiagnostics(workspace);
       // The runtime has already rebound itself; renderers may belong to a new
       // extension runner, so refresh the HTML bridge before the snapshot goes out.
       refreshExtensionRender(workspace);
@@ -3531,6 +3575,9 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       // Its grants were the user's answer to that session: the new one starts without any.
       workspace.grants.endSession();
       announceWorkspaceActivity();
+      break;
+    case "usage_recorded":
+      broadcast(workspace, { type: "recorded_usage", recordedUsage: recordedUsage(workspace) });
       break;
     case "tools_changed": {
       const { tools } = workspace.agent.snapshot();
@@ -4459,6 +4506,7 @@ async function ensureStarted(target: Workspace): Promise<void> {
     }
     const runtime = await buildRuntimeFor(target);
     target.attachRuntime(runtime);
+    reportPiDiagnostics(target);
     await keepToAllowedModel(target);
     await startResourceInventory(target);
     runtime.subscribe((event) => onRuntimeEvent(target, event));
