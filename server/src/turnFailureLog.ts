@@ -153,9 +153,9 @@ export function inspectShape(root: unknown): ShapeCensus {
 /**
  * Serialized size, or null when the value cannot be serialized at all.
  *
- * Null is itself a finding rather than a gap: `JSON.stringify` throws on a cycle
- * and overflows on a deep enough value, which are the two conditions this file
- * is looking for.
+ * Null is itself a finding rather than a gap: `JSON.stringify` throws on a cycle,
+ * and overflows on a deep enough value where the engine has a recursive one (Node
+ * 24 on 200 000 levels; Node 26 serializes them), the conditions this file looks for.
  */
 export function serializedBytes(value: unknown): number | null {
   try {
