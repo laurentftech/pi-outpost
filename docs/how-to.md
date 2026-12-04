@@ -778,7 +778,7 @@ transcript happens to have loaded and whatever the conversation filters hide —
 
 - It opens from a disk, with no network, no application and no JavaScript. Workspace images travel
   inside it, diagrams as vector graphics, equations as MathML, tool calls as sections the reader
-  unfolds.
+  unfolds. The agent's reasoning is kept too, folded under its length ("reasoning · 120 words").
 - It is named after the session and the day, so several exports do not collide in a downloads
   folder.
 - Either it holds the whole conversation or you get no file at all. A partial archive cannot be

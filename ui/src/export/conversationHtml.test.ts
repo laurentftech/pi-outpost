@@ -261,6 +261,19 @@ describe("the less common shapes", () => {
     expect(html).toContain("<dt>Messages</dt><dd>0</dd>");
   });
 
+  // openlore: scenario=ReasoningFoldsWithoutScript spec=conversation-html-export
+  it("ReasoningFoldsWithoutScript: each reasoning block is folded, its length in the summary, its text kept, the answer beside it shown", async () => {
+    const html = await conversationToHtml(
+      [{ kind: "assistant", blocks: [{ type: "thinking", text: "weigh the **two** options" }, { type: "text", text: "Take the first." }] }] as ChatItem[],
+      options(),
+    );
+    const folded = /<details class="reasoning"><summary>reasoning · (\d+) words?<\/summary><div class="body">([\s\S]*?)<\/div><\/details>/.exec(html);
+    expect(folded?.[1]).toBe("4");
+    expect(folded?.[2]).toContain("<strong>two</strong>");
+    expect(html).not.toMatch(/<details class="reasoning" open/);
+    expect(html).toMatch(/<\/details>\s*<div class="body"><p>Take the first\.<\/p>\s*<\/div>/);
+  });
+
   it("a reply of reasoning alone is marked as reasoning, and a failed reply keeps its error", async () => {
     const html = await conversationToHtml(
       [
