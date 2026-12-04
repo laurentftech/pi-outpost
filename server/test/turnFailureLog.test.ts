@@ -93,11 +93,20 @@ describe("serializedBytes", () => {
     assert.equal(serializedBytes({ a: 1 }), Buffer.byteLength(JSON.stringify({ a: 1 })));
   });
 
-  it("returns null rather than throwing on the two shapes under investigation", () => {
+  it("returns null rather than throwing on a cycle, and never throws on a deep chain", () => {
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
     assert.equal(serializedBytes(cyclic), null);
-    assert.equal(serializedBytes(deepChain(200_000)), null);
+    // Node 24's JSON.stringify overflows on 200 000 levels, Node 26's does not: either way the
+    // answer is what this engine can say, null or the exact weight, and never a throw.
+    const deep = deepChain(200_000);
+    let weight: number | null;
+    try {
+      weight = Buffer.byteLength(JSON.stringify(deep));
+    } catch {
+      weight = null;
+    }
+    assert.equal(serializedBytes(deep), weight);
   });
 
   it("returns null for what JSON cannot write at all", () => {
