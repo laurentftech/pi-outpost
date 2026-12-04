@@ -270,7 +270,8 @@ header.doc dd { margin: 0; }
 article { margin: 1.25rem 0; }
 article > .who { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 0.3rem; }
 article.user .body { background: var(--user-bg); border-radius: 0.6rem; padding: 0.6rem 0.9rem; }
-article.reasoning .body { border-left: 2px solid var(--line); padding-left: 0.9rem; color: var(--muted); font-style: italic; }
+details.reasoning > summary { cursor: pointer; font-size: 0.8rem; color: var(--muted); }
+details.reasoning .body { border-left: 2px solid var(--line); padding-left: 0.9rem; margin-top: 0.4rem; color: var(--muted); font-style: italic; }
 details.tool { background: var(--tool-bg); border: 1px solid var(--line); border-radius: 0.6rem; padding: 0.4rem 0.7rem; }
 details.tool > summary { cursor: pointer; font-size: 0.85rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 details.tool pre { white-space: pre-wrap; word-break: break-word; }
@@ -286,6 +287,12 @@ th, td { border: 1px solid var(--line); padding: 0.3rem 0.5rem; text-align: left
 blockquote { margin: 0.8rem 0; padding-left: 0.9rem; border-left: 3px solid var(--line); color: var(--muted); }
 footer.doc { margin-top: 3rem; border-top: 1px solid var(--line); padding-top: 0.8rem; font-size: 0.75rem; color: var(--muted); }
 `.trim();
+
+/** A text's length in words, for a folded block's summary: whether it is worth opening. */
+function wordCount(text: string): string {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return `${words} word${words === 1 ? "" : "s"}`;
+}
 
 /** How the two sides of the exchange are named in the document. */
 const WHO = { user: "You", assistant: "Agent" } as const;
@@ -308,11 +315,12 @@ async function itemToHtml(
       const parts: string[] = [];
       for (const block of item.blocks) {
         const body = await markdownToHtml(block.text, options, state);
-        // Reasoning is kept and marked as reasoning. An archive that drops it would be
+        // Reasoning is kept, marked as reasoning, and folded like a tool call: there to read,
+        // without standing between the reader and the answers. An archive that drops it would be
         // hiding how an answer was reached from the only reader who still has it.
         parts.push(
           block.type === "thinking"
-            ? `<div class="body"><p class="who">reasoning</p>${body}</div>`
+            ? `<details class="reasoning"><summary>reasoning · ${wordCount(block.text)}</summary><div class="body">${body}</div></details>`
             : `<div class="body">${body}</div>`,
         );
       }

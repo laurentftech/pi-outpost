@@ -52,7 +52,7 @@
 - Take the conversation away: **↓ html** saves the whole exchange — everything above the
   compaction point included — as one self-contained HTML file. It opens with no network, no
   application and no JavaScript: images and diagrams travel inside it, equations as MathML,
-  tool calls as sections you unfold. Either the file holds the whole conversation or there is no
+  tool calls and the agent's reasoning as sections you unfold. Either the file holds the whole conversation or there is no
   file; nothing is written into the workspace
 - Attachments: drop or paste images and text files into the composer. A PDF, `.docx`,
   `.xlsx` or `.pptx` is uploaded into the workspace and attached as a **path**, so the agent
