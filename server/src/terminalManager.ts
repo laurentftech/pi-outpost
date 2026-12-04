@@ -99,6 +99,26 @@ function answersAsBash(candidate: string): boolean {
   }
 }
 
+/**
+ * The `bash.exe` files on a Windows `PATH`, in its order, but not WSL's launchers. Those answer
+ * "GNU bash" too, and would open a Linux shell whose paths (`/mnt/c/...`) mean nothing to the
+ * server: `System32\bash.exe`, and the app execution alias WSL can put in `WindowsApps`. A Git Bash
+ * the user put on the `PATH` elsewhere is kept. Paths are compared as Windows does, ignoring case.
+ */
+export function bashOnPath(pathEnv: string | undefined, systemRoot: string | undefined, localAppData: string | undefined): string[] {
+  const win = path.win32;
+  const same = (a: string, b: string) => win.resolve(a).toLowerCase() === win.resolve(b).toLowerCase();
+  const launchers = [
+    ...(systemRoot ? [win.join(systemRoot, "System32"), win.join(systemRoot, "Sysnative")] : []),
+    ...(localAppData ? [win.join(localAppData, "Microsoft", "WindowsApps")] : []),
+  ];
+  return (pathEnv ?? "")
+    .split(";")
+    .map((dir) => dir.trim().replace(/^"(.*)"$/, "$1"))
+    .filter((dir) => dir && win.isAbsolute(dir) && !launchers.some((launcher) => same(dir, launcher)))
+    .map((dir) => win.join(dir, "bash.exe"));
+}
+
 const gitBashCache = new Map<string, string | undefined>();
 
 export function resetGitBashCache(): void {
@@ -138,11 +158,11 @@ export function findWindowsGitBash(configuredGitPath?: string): string | undefin
       path.join(base, "Git", "usr", "bin", "bash.exe"),
     );
   }
-  candidates.push("bash.exe");
+  candidates.push(...bashOnPath(env("PATH") ?? env("Path"), env("SystemRoot"), env("LOCALAPPDATA")));
 
   let result: string | undefined;
   for (const candidate of candidates) {
-    if (candidate === "bash.exe" || fsSync.existsSync(candidate)) {
+    if (fsSync.existsSync(candidate)) {
       if (answersAsBash(candidate)) {
         result = candidate;
         break;
