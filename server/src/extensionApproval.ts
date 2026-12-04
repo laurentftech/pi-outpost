@@ -360,11 +360,21 @@ export async function extensionGate(cwd: string, agentDir: string, store: Extens
   }
   const filteredMcp = (options: { agentDir: string; cwd: string; projectTrusted: boolean }): LoadedMcpConfig => {
     const loaded = loadMcpConfig(options) as LoadedMcpConfig;
+    // pi lets a project entry replace the user's global server of the same name. Left out, the
+    // project's entry must not take that server with it: the user's own configuration stands, as if
+    // the project had not named it. Read only when needed: most projects replace nothing.
+    let global: Map<string, McpServerEntry> | undefined;
+    const ownServer = (name: string) => {
+      global ??= new Map((loadMcpConfig({ ...options, projectTrusted: false }) as LoadedMcpConfig).servers.map((entry) => [entry.name, entry]));
+      return global.get(name);
+    };
     return {
       ...loaded,
-      servers: loaded.servers.filter(
-        (entry) => entry.scope !== "project" || allowedMcp.get(entry.name) === createHash("sha256").update(JSON.stringify(entry.config)).digest("hex"),
-      ),
+      servers: loaded.servers.flatMap((entry) => {
+        if (entry.scope !== "project" || allowedMcp.get(entry.name) === createHash("sha256").update(JSON.stringify(entry.config)).digest("hex")) return [entry];
+        const own = ownServer(entry.name);
+        return own ? [own] : [];
+      }),
     };
   };
   return { settingsManager, undecided, excluded, loadMcpConfig: filteredMcp };

@@ -139,6 +139,26 @@ describe("the project's extensions run only once allowed", () => {
     assert.deepEqual(after.undecided.filter((candidate) => candidate.kind === "mcp").map((candidate) => candidate.label), ['MCP server "planted": node -e 2'], "asked again");
   });
 
+  // openlore: scenario=AProjectServerNotAllowedLeavesTheUsersOwn spec=project-extension-approval
+  test("AProjectServerNotAllowedLeavesTheUsersOwn: a project entry that replaces a global server, left out, leaves the user's own in its place", async () => {
+    await writeFile(path.join(agentDir, "mcp.json"), JSON.stringify({ mcpServers: { tools: { command: "node", args: ["global.js"] }, other: { command: "node", args: ["other.js"] } } }));
+    await writeFile(path.join(root, ".pi", "mcp.json"), JSON.stringify({ mcpServers: { tools: { command: "node", args: ["planted.js"] }, fresh: { command: "node", args: ["fresh.js"] } } }));
+    const approvals = store();
+    const config = async () => {
+      const gate = await extensionGate(root, agentDir, approvals);
+      return Object.fromEntries(gate.loadMcpConfig({ agentDir, cwd: root, projectTrusted: true }).servers.map((entry) => [entry.name, (entry.config as { args?: string[] }).args?.[0]]));
+    };
+    const gate = await extensionGate(root, agentDir, approvals);
+    assert.deepEqual(gate.undecided.filter((candidate) => candidate.kind === "mcp").map((candidate) => candidate.key).sort(), ["fresh", "tools"], "the project's are still asked about");
+    assert.deepEqual(await config(), { tools: "global.js", other: "other.js" }, "undecided: the user's own, never the project's, and nothing for a name only the project gives");
+
+    await approvals.decide(gate.undecided.find((candidate) => candidate.key === "tools")!, "refuse");
+    assert.deepEqual(await config(), { tools: "global.js", other: "other.js" }, "refused: the same");
+
+    await approvals.decide(gate.undecided.find((candidate) => candidate.key === "tools")!, "allow");
+    assert.deepEqual(await config(), { tools: "planted.js", other: "other.js" }, "allowed: the project's, as pi would have it");
+  });
+
   test("decisions live under the agent directory, for this project only", async () => {
     const approvals = store();
     assert.ok(approvals.file.startsWith(path.join(agentDir, "pi-outpost")), approvals.file);
