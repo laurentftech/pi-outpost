@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, describe, test } from "node:test";
-import { CONFINED_POWERSHELL_ARGS, TERMINAL_KILL_GRACE_MS, TerminalManager as RealTerminalManager, findWindowsGitBash, setPtyModuleForTesting, terminalEnvironment, withTemporaryDirectoryRestored } from "../src/terminalManager.ts";
+import { CONFINED_POWERSHELL_ARGS, TERMINAL_KILL_GRACE_MS, TerminalManager as RealTerminalManager, bashOnPath, findWindowsGitBash, resetGitBashCache, setPtyModuleForTesting, terminalEnvironment, withTemporaryDirectoryRestored } from "../src/terminalManager.ts";
 import type { WebSocket } from "ws";
 
 /**
@@ -118,6 +121,60 @@ describe("TerminalManager", () => {
       );
       const bash = findWindowsGitBash("C:\\nonexistent\\path\\to\\git.exe");
       assert.ok(bash === undefined || typeof bash === "string");
+    }
+  });
+
+  // openlore: scenario=WslBashIsNotGitBash spec=terminal
+  test("WslBashIsNotGitBash: a bash.exe on the PATH is a candidate unless it is one of WSL's launchers", () => {
+    const pathEnv = [
+      "C:\\WINDOWS\\system32",
+      "C:\\Windows\\Sysnative\\",
+      "\"C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\"",
+      "D:\\tools\\git\\bin",
+      "relative\\bin",
+      "",
+      "C:\\msys64\\usr\\bin",
+    ].join(";");
+    assert.deepEqual(bashOnPath(pathEnv, "C:\\Windows", "C:\\Users\\me\\AppData\\Local"), ["D:\\tools\\git\\bin\\bash.exe", "C:\\msys64\\usr\\bin\\bash.exe"]);
+    assert.deepEqual(bashOnPath(undefined, "C:\\Windows", undefined), []);
+    // Without SystemRoot nothing is known to be a launcher: every absolute entry stays.
+    assert.deepEqual(bashOnPath("C:\\Windows\\System32", undefined, undefined), ["C:\\Windows\\System32\\bash.exe"]);
+  });
+
+  // A WSL that works answers "GNU bash" from System32\bash.exe. Git's own bash, copied with its DLLs
+  // into a System32 under a SystemRoot of the test's, plays it: it answers the same, and must be
+  // passed over, while the same copy elsewhere on the PATH is taken.
+  const gitUsrBin = [process.env.ProgramFiles, process.env.ProgramW6432].filter(Boolean).map((base) => path.join(base!, "Git", "usr", "bin")).find((dir) => existsSync(path.join(dir, "bash.exe")));
+  // openlore: scenario=WslBashIsNotGitBash spec=terminal
+  test("WslBashIsNotGitBash: Git Bash detection passes over a bash.exe in System32 that answers as bash, and takes one elsewhere on the PATH", { skip: process.platform !== "win32" ? "Windows only" : !gitUsrBin ? "needs Git for Windows to play the launcher" : false }, () => {
+    const root = mkdtempSync(path.join(tmpdir(), "wsl-bash-"));
+    const copyBash = (dir: string) => {
+      mkdirSync(dir, { recursive: true });
+      for (const name of readdirSync(gitUsrBin!).filter((file) => file === "bash.exe" || file.endsWith(".dll"))) copyFileSync(path.join(gitUsrBin!, name), path.join(dir, name));
+    };
+    const saved = Object.fromEntries(["PATH", "Path", "SystemRoot", "LOCALAPPDATA", "ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"].map((name) => [name, process.env[name]]));
+    try {
+      const launcher = path.join(root, "Windows", "System32");
+      const elsewhere = path.join(root, "tools", "bin");
+      copyBash(launcher);
+      copyBash(elsewhere);
+      for (const name of ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"]) process.env[name] = path.join(root, "no-program-files");
+      process.env.LOCALAPPDATA = path.join(root, "no-local-app-data");
+      process.env.SystemRoot = path.join(root, "Windows");
+      delete process.env.Path;
+      process.env.PATH = launcher;
+      resetGitBashCache();
+      assert.equal(findWindowsGitBash(), undefined, "the launcher answers as bash and is still passed over");
+      process.env.PATH = [launcher, elsewhere].join(";");
+      resetGitBashCache();
+      assert.equal(findWindowsGitBash(), path.join(elsewhere, "bash.exe"), "the same bash elsewhere on the PATH is taken");
+    } finally {
+      for (const [name, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      resetGitBashCache();
+      rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   });
 

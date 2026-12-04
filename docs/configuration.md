@@ -429,7 +429,7 @@ install that must stay small can omit it and name no `"mxc"`.
 
 Drag the terminal’s top border up or down to adjust its height; the browser remembers the setting. The focused border also accepts Up/Down and Home. Maximizing then restoring keeps the chosen height.
 
-Choose an installed shell beside the terminal’s `+` button before opening a new tab. Existing tabs keep their shell. On Windows, PowerShell is the default unless `terminal.shell` is configured; Git Bash is offered only without terminal confinement. `Ctrl+C` copies selected output, or interrupts the command when nothing is selected. `Ctrl+V` and `Ctrl+Shift+V` paste into the terminal (`Cmd+C/V` on macOS). After a connection loss, open terminals start a new shell session and say so in their buffer; previous running processes are not resumed.
+Choose an installed shell beside the terminal’s `+` button before opening a new tab. Existing tabs keep their shell. On Windows, PowerShell is the default unless `terminal.shell` is configured; Git Bash is offered only without terminal confinement, and WSL's `bash.exe` (in `System32` or `WindowsApps`) is never taken for it. `Ctrl+C` copies selected output, or interrupts the command when nothing is selected. `Ctrl+V` and `Ctrl+Shift+V` paste into the terminal (`Cmd+C/V` on macOS). After a connection loss, open terminals start a new shell session and say so in their buffer; previous running processes are not resumed.
 
 ### Git
 
