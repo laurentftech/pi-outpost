@@ -464,6 +464,18 @@ export interface Branding {
  * when the provider does not report one, which is why every consumer has to
  * treat an unpriced turn as unknown rather than as zero.
  */
+/**
+ * Model usage the conversation's messages do not carry, recorded in the session by an extension
+ * (`pi.appendUsage()`): a /btw side question's, for one. `kind` names its source.
+ */
+/** What an extension dialog waits for, when the extension says (`blockedKind`): pi's program status kinds. */
+export type DialogKind = "permission" | "question" | "auth";
+
+export interface RecordedUsage {
+  kind: string;
+  usage: TurnUsage;
+}
+
 export interface TurnUsage {
   /** Fresh input tokens — a cache miss, the expensive kind. */
   input: number;
@@ -502,9 +514,9 @@ import type { WorkPlan } from "./workPlan.ts";
  * server can reuse the same request/response semantics over the WebSocket.
  */
 export type ExtensionUIRequest =
-  | { type: "extension_ui_request"; id: string; method: "select"; title: string; options: string[]; timeout?: number }
-  | { type: "extension_ui_request"; id: string; method: "confirm"; title: string; message: string; timeout?: number }
-  | { type: "extension_ui_request"; id: string; method: "input"; title: string; placeholder?: string; timeout?: number }
+  | { type: "extension_ui_request"; id: string; method: "select"; title: string; options: string[]; timeout?: number; blockedKind?: DialogKind }
+  | { type: "extension_ui_request"; id: string; method: "confirm"; title: string; message: string; timeout?: number; blockedKind?: DialogKind }
+  | { type: "extension_ui_request"; id: string; method: "input"; title: string; placeholder?: string; timeout?: number; blockedKind?: DialogKind }
   | { type: "extension_ui_request"; id: string; method: "editor"; title: string; prefill?: string }
   | { type: "extension_ui_request"; id: string; method: "notify"; message: string; notifyType?: "info" | "warning" | "error" }
   | { type: "extension_ui_request"; id: string; method: "setStatus"; statusKey: string; statusText?: string }
@@ -1007,6 +1019,8 @@ export interface SessionSnapshot {
   userSkillPaths?: string[];
   /** Tools the active agent session can call; `active` means the model receives it in its prompt. */
   tools?: { name: string; active: boolean }[];
+  /** Usage recorded outside the conversation's messages, on the displayed branch, oldest first. */
+  recordedUsage?: RecordedUsage[];
   /**
    * Versions for the settings display: exactly one of `piSdk` and `agent`, naming
    * whatever is actually answering prompts.
@@ -1407,6 +1421,8 @@ export type ServerMessage =
    * says the extensions are done starting, which this does not.
    */
   | { type: "tools_changed"; tools: { name: string; active: boolean }[] }
+  /** Usage recorded outside the conversation changed, a /btw answer having arrived: the whole list. */
+  | { type: "recorded_usage"; recordedUsage: RecordedUsage[] }
   | { type: "thinking_changed"; level: string }
   | { type: "user"; text: string; images?: WireImage[] }
   /**

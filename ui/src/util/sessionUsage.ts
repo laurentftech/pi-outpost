@@ -1,4 +1,4 @@
-import type { ChatItem, TurnUsage } from "@pi-outpost/shared";
+import type { ChatItem, RecordedUsage, TurnUsage } from "@pi-outpost/shared";
 
 /**
  * What a session has consumed so far, summed from the turns that reported it.
@@ -16,6 +16,11 @@ export interface SessionUsage {
   unpriced: number;
   /** Turns that reported anything at all. */
   turns: number;
+  /**
+   * Usage recorded outside the conversation (a /btw question's), by kind. Counted in the totals,
+   * and in `unpriced` when it carried no price, but not among the turns.
+   */
+  recorded: Record<string, number>;
   input: number;
   output: number;
   cacheRead: number;
@@ -27,6 +32,7 @@ const EMPTY: SessionUsage = {
   cost: 0,
   unpriced: 0,
   turns: 0,
+  recorded: {},
   input: 0,
   output: 0,
   cacheRead: 0,
@@ -34,12 +40,9 @@ const EMPTY: SessionUsage = {
   totalTokens: 0,
 };
 
-export function sessionUsage(items: ChatItem[]): SessionUsage {
-  const total = { ...EMPTY };
-  for (const item of items) {
-    if (item.kind !== "assistant" || !item.usage) continue;
-    const usage: TurnUsage = item.usage;
-    total.turns += 1;
+export function sessionUsage(items: ChatItem[], recorded: readonly RecordedUsage[] = []): SessionUsage {
+  const total: SessionUsage = { ...EMPTY, recorded: {} };
+  const add = (usage: TurnUsage) => {
     total.input += usage.input;
     total.output += usage.output;
     total.cacheRead += usage.cacheRead;
@@ -47,8 +50,23 @@ export function sessionUsage(items: ChatItem[]): SessionUsage {
     total.totalTokens += usage.totalTokens;
     if (usage.cost === undefined) total.unpriced += 1;
     else total.cost += usage.cost;
+  };
+  for (const record of recorded) {
+    total.recorded[record.kind] = (total.recorded[record.kind] ?? 0) + 1;
+    add(record.usage);
+  }
+  for (const item of items) {
+    if (item.kind !== "assistant" || !item.usage) continue;
+    const usage: TurnUsage = item.usage;
+    total.turns += 1;
+    add(usage);
   }
   return total;
+}
+
+/** How many usage records there are outside the conversation, all kinds together. */
+export function recordedCount(usage: SessionUsage): number {
+  return Object.values(usage.recorded).reduce((sum, count) => sum + count, 0);
 }
 
 /**

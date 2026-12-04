@@ -13,7 +13,7 @@ const bar = (shellConfinement?: ConfinementVerdict, shellGrants?: SandboxGrantSe
       modelSupportsReasoning={false}
       isStreaming={false}
       contextUsage={null}
-      sessionUsage={{ turns: 0, unpriced: 0 } as never}
+      sessionUsage={{ turns: 0, unpriced: 0, recorded: {} } as never}
       analysisOpen={false}
       onToggleAnalysis={() => {}}
       isCompacting={false}

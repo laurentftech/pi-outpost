@@ -519,6 +519,10 @@ to pay for itself. These provider requests can be billed. Set `cacheWarming` in
 `<agentDir>/settings.json`, Pi's global settings: `"streaming"` retains the previous
 behavior, and `"off"` disables warming. See [Pi's settings](https://github.com/earendil-works/pi/blob/v1.5.1/packages/coding-agent/docs/settings.md#model-and-thinking).
 
+On Windows, an MCP server's `command` holds the program only: since Pi 1.8.0 a command written with
+its arguments, such as `"npx -y some-server"`, fails to start. Put the arguments in `args`
+(`"command": "npx", "args": ["-y", "some-server"]`).
+
 With extensions enabled, the embedded session loads Pi's built-in `codemode`, `tool_search`
 and MCP extensions too. Their activation follows Pi's settings and MCP configuration: add
 `"defaultTools": ["+codemode", "+tool_search"]` to `~/.pi/agent/settings.json` to switch them

@@ -100,7 +100,7 @@ describe("the padlock of a shell that cannot be confined", () => {
         modelSupportsReasoning={false}
         isStreaming={false}
         contextUsage={null}
-        sessionUsage={{ turns: 0, unpriced: 0 } as never}
+        sessionUsage={{ turns: 0, unpriced: 0, recorded: {} } as never}
         analysisOpen={false}
         onToggleAnalysis={() => {}}
         isCompacting={false}

@@ -954,7 +954,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
 
   // Recomputed only when the transcript itself changes, not on every unrelated
   // render of a component this tall.
-  const usage = useMemo(() => sessionUsage(state.items), [state.items]);
+  const usage = useMemo(() => sessionUsage(state.items, state.recordedUsage), [state.items, state.recordedUsage]);
   // The breakdown behind that total. Derived only while the panel is open: the
   // walk is linear but the rankings sort, and the panel is closed most of the time.
   const analysis = useMemo(

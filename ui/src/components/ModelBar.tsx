@@ -3,7 +3,7 @@ import type { ConfinementVerdict, ContextUsage, ModelChoice, SandboxGrantSet, Sa
 import { ConfinementLock } from "./ConfinementLock";
 import { SandboxRulesPanel } from "./SandboxRulesPanel";
 import { THINKING_LEVELS } from "@pi-outpost/shared";
-import { formatCost, formatTokens, type SessionUsage } from "../util/sessionUsage";
+import { formatCost, formatTokens, recordedCount, type SessionUsage } from "../util/sessionUsage";
 import { eventHitsNode } from "../util/clickOutside";
 
 interface ModelBarProps {
@@ -71,11 +71,14 @@ function UsageIndicator({
   analysisOpen?: boolean;
   onToggleAnalysis?: () => void;
 }) {
-  if (usage.turns === 0) return null;
+  const recorded = recordedCount(usage);
+  if (usage.turns === 0 && recorded === 0) return null;
 
-  const priced = usage.turns - usage.unpriced;
+  const priced = usage.turns + recorded - usage.unpriced;
+  const outside = Object.entries(usage.recorded).map(([kind, count]) => (kind === "btw" ? `${count} /btw question${count === 1 ? "" : "s"}` : `${count} ${kind}`));
   const breakdown = [
     `${usage.turns} turn${usage.turns === 1 ? "" : "s"}`,
+    ...outside,
     `input ${usage.input.toLocaleString()}`,
     `output ${usage.output.toLocaleString()}`,
     `cache read ${usage.cacheRead.toLocaleString()}`,

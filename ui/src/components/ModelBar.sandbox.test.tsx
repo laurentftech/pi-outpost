@@ -4,7 +4,7 @@ import type { ConfinementVerdict, SandboxRulesState } from "@pi-outpost/shared";
 import { ModelBar } from "./ModelBar";
 import type { SessionUsage } from "../util/sessionUsage";
 
-const NOTHING: SessionUsage = { cost: 0, unpriced: 0, turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
+const NOTHING: SessionUsage = { cost: 0, unpriced: 0, turns: 0, recorded: {}, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
 const VERIFIED: ConfinementVerdict = { state: "verified", runner: "landstrip", checkedAt: "2026-11-30T10:00:00Z", refused: [], notChecked: [] };
 const UNAVAILABLE: ConfinementVerdict = { state: "unavailable", runner: "mxc", reason: "MXC is not installed" };
 const RULES: SandboxRulesState = { enabled: true, files: "reported", rules: [], refusals: [] };
