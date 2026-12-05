@@ -256,6 +256,7 @@ import { seaExtensionFactories } from "./sea-extensions.ts";
 // Generated at build time (cli/scripts/build.mjs, server/scripts/build-sea.mjs).
 // Empty map in dev — see the comment at the static-serving block below.
 import { EMBEDDED_WEB } from "./embedded-web.ts";
+import { listSessions as readSessionList } from "./sessionList.ts";
 import { cacheControlFor } from "./webAssetCache.ts";
 import { recordRunningVersion } from "./changelog.ts";
 
@@ -5294,9 +5295,12 @@ async function editPrompt(workspace: Workspace, socket: WebSocket, entryId: stri
  * Session paths come from clients: only accept ones SessionManager.list
  * returns for this cwd (authoritative allowlist — no path traversal, and no
  * reading/persisting to attacker-chosen files via switch_session).
+ *
+ * `readSessionList` answers what SessionManager.list answers, reading again only the files
+ * that changed — and the directory every time, so a file deleted since is not accepted.
  */
 async function isKnownSessionPath(workspace: Workspace, path: string): Promise<boolean> {
-  const sessions = await SessionManager.list(workspace.settings.cwd, SESSION_DIR);
+  const sessions = await readSessionList(workspace.settings.cwd, SESSION_DIR);
   return sessions.some((info) => info.path === path);
 }
 
@@ -5361,9 +5365,10 @@ async function replaceSessionSaying(
 
 const SESSION_LIST_LIMIT = 50;
 /**
- * `SessionManager.list` reads every session file, transcripts included — and the
- * session search fires one per (debounced) keystroke. Reuse the scan for a moment:
- * a session the user is typing about does not change between two keystrokes.
+ * Listing stats every session file even when none changed (`readSessionList` rereads
+ * only those that did), and the session search fires one per (debounced) keystroke.
+ * Reuse the scan for a moment: a session the user is typing about does not change
+ * between two keystrokes.
  */
 const SESSION_SCAN_TTL_MS = 1000;
 /**
@@ -5376,7 +5381,7 @@ const sessionScans = new Map<string, { at: number; sessions: SessionInfo[] }>();
 async function scanSessions(workspace: Workspace, ): Promise<SessionInfo[]> {
   const cached = sessionScans.get(workspace.root);
   if (cached && Date.now() - cached.at < SESSION_SCAN_TTL_MS) return cached.sessions;
-  const sessions = await SessionManager.list(workspace.settings.cwd, SESSION_DIR);
+  const sessions = await readSessionList(workspace.settings.cwd, SESSION_DIR);
   sessionScans.set(workspace.root, { at: Date.now(), sessions });
   return sessions;
 }
