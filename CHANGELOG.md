@@ -7,6 +7,48 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.73.0] - 2026-12-05
+
+### Added
+
+- **Scanned PDFs are read on Windows.** A page with no text layer is read by Windows' built-in OCR engine —
+  the one Edge and PowerToys use, on the machine, nothing sent anywhere — and `pdf_extract` returns its text
+  line by line under "Recognized by Windows OCR". It needs an OCR language pack for your Windows profile;
+  without one, or when PowerShell is held in ConstrainedLanguage mode by AppLocker or WDAC, the result says so
+  and returns the page as before. One call reads at most 20 pages this way. `"pdf": { "ocr": "never" }` turns
+  it off. ([#648](https://github.com/laurentftech/pi-outpost/pull/648))
+- **Files up to 512 MB can be dropped in the composer or on the file tree.** The file is sent as it is and
+  written to disk as it arrives, instead of as one 25 MB message; `uploads.maxBytes` sets the ceiling.
+  ([#645](https://github.com/laurentftech/pi-outpost/pull/645))
+- **The HTML export folds the agent's reasoning.** Each reasoning block is closed under its length
+  ("reasoning · 120 words"), like a tool call, so the answers come first; opening it needs no script, and the
+  archive still holds the whole conversation. ([#642](https://github.com/laurentftech/pi-outpost/pull/642))
+- **Pi 1.8.0, and what it reports.** A problem Pi finds while starting a session — an extension that no longer
+  loads, an invalid `models.json`, an `enabledModels` pattern that matches nothing — is shown in the page. A
+  dialog says what it is waiting for ("Permission requested", "Question", "Sign-in needed"), and a `/btw`
+  side question counts in the session's usage. ([#641](https://github.com/laurentftech/pi-outpost/pull/641))
+
+### Changed
+
+- **On Windows, an MCP server's arguments go in `args`.** A `command` that holds them (`"npx -y foo"`) no longer
+  starts, since Pi 1.8.0: write `"command": "npx", "args": ["-y", "foo"]`.
+  ([#641](https://github.com/laurentftech/pi-outpost/pull/641))
+- **Word documents and presentations up to 512 MB.** `docx_extract` and `pptx_extract` read the parts they need
+  in place instead of loading the whole file, and a package may hold up to 20 000 parts, so a document heavy
+  with pictures opens. The default `docx.maxBytes` and `pptx.maxBytes` go from 25 MB to 512 MB; the Word export
+  into a template keeps its 25 MB. ([#644](https://github.com/laurentftech/pi-outpost/pull/644))
+- **MXC 1.2.0**, Microsoft's sandbox for the agent's shell on Windows (and an option on Linux and macOS).
+  ([#646](https://github.com/laurentftech/pi-outpost/pull/646))
+
+### Fixed
+
+- **A project's MCP server that is not allowed no longer hides your own of the same name.** Until you allow the
+  project's, your global server runs in its place. ([#637](https://github.com/laurentftech/pi-outpost/pull/637))
+- **The Git Bash terminal no longer opens WSL's bash.** On a machine with WSL, the `bash.exe` in `System32` or
+  `WindowsApps` is passed over. ([#638](https://github.com/laurentftech/pi-outpost/pull/638))
+- **Dependency advisories:** `minimatch` 11.0.10 in the app, and `tar` 8 in the fuzzing tools.
+  ([#649](https://github.com/laurentftech/pi-outpost/pull/649))
+
 ## [0.72.1] - 2026-12-02
 
 ### Fixed
