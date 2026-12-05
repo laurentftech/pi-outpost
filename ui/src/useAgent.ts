@@ -45,7 +45,9 @@ import type {
 } from "@pi-outpost/shared";
 import { HISTORY_CHUNK } from "@pi-outpost/shared";
 import { HistoryError, type HistoryWindow } from "./conversationHistory";
-import { UPLOADS_DIRECTORY, UploadError, UploadContextChangedError } from "./uploads";
+import { UPLOADS_DIRECTORY, UploadError, UploadContextChangedError, describeBytes, readBlobAsBase64, uploadLimit } from "./uploads";
+import { rawFileWorkspace } from "./util/workspacePath";
+import type { FileBrowserErrorReason } from "@pi-outpost/shared";
 import { FileIoError, type FileIo } from "./fileIo";
 import { isImageFile, isPdfFile } from "./util/workspacePath";
 
@@ -480,6 +482,8 @@ export interface AgentState {
   browserRoot?: string;
   /** The Word template the export can write into; see SessionSnapshot.docxTemplate. */
   docxTemplate?: string;
+  /** The upload route's ceiling; absent from a server without it. See SessionSnapshot.uploadMaxBytes. */
+  uploadMaxBytes?: number;
   /** Which providers can answer; drives the onboarding screen. Never carries a key. */
   credentials: CredentialStatus | null;
   /** The provider sign-in this browser is running, if any: what it showed, what it asks, how it ended. */
@@ -889,6 +893,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     writableRoot: message.writableRoot,
     browserRoot: message.browserRoot,
     docxTemplate: message.docxTemplate,
+    uploadMaxBytes: message.uploadMaxBytes,
     gitAvailable: message.gitAvailable === true,
     gitUnavailable: message.gitUnavailable ?? null,
     credentials: message.credentials ?? null,
@@ -2962,6 +2967,70 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     };
   }, [sendMessage]);
 
+  /**
+   * A copy over the websocket: the whole file as one base64 message. What a server
+   * without `POST /files/upload` takes, up to 25 MB.
+   */
+  function uploadOverSocket(name: string, contentBase64: string, destinationDirectory: string, existingDirectory: boolean): Promise<string> {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new UploadError("not connected to the server"));
+    }
+    const requestId = `upload:${randomId()}`;
+    return new Promise<string>((resolve, reject) => {
+      // A dropped socket already rejects every waiter. This covers the other
+      // shape: the socket stays up and the answer never comes. Without it the
+      // promise never settles, the pending chip never clears, and submission
+      // stays disabled — the composer is wedged until the page is reloaded,
+      // which is a worse failure than the one the guard exists to prevent.
+      const timer = window.setTimeout(() => {
+        if (!uploadWaitersRef.current.delete(requestId)) return;
+        reject(new UploadError("the upload timed out"));
+      }, UPLOAD_TIMEOUT_MS);
+      const settle = <T,>(run: (value: T) => void) => (value: T) => {
+        clearTimeout(timer);
+        run(value);
+      };
+      uploadWaitersRef.current.set(requestId, { resolve: settle(resolve), reject: settle(reject) });
+      sendMessage({ type: "upload_file", destinationDirectory, name, contentBase64, requestId, ...(existingDirectory ? { existingDirectory: true, workspaceId: boundKey ?? undefined } : {}) });
+    });
+  }
+
+  /**
+   * A copy over HTTP: the file's own bytes, streamed by the browser and written to disk
+   * by the server as they arrive — nothing held whole on either side, and the websocket
+   * left free for the conversation meanwhile.
+   *
+   * The project is named, as for `/files/raw`: the file lands in the project this page
+   * shows, whichever the server considers its default.
+   */
+  async function uploadOverHttp(name: string, file: Blob, destinationDirectory: string, existingDirectory: boolean): Promise<string> {
+    const workspace = rawFileWorkspace(state.workspace);
+    const query = new URLSearchParams({ name, directory: destinationDirectory, ...(workspace === undefined ? {} : { workspace }), ...(existingDirectory ? { existing: "1" } : {}) });
+    const token = tokenRef.current;
+    // No answer within the time a slow link needs for this size is a hung request, not a
+    // slow one: the chip must clear. One minute per 64 MB, on top of the usual wait.
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS + Math.ceil(file.size / (64 * 1024 * 1024)) * 60_000);
+    let response: Response;
+    try {
+      response = await fetch(`${serverUrl}/files/upload?${query}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: file,
+        signal: controller.signal,
+      });
+    } catch {
+      throw new UploadError(controller.signal.aborted ? "the upload timed out" : "not connected to the server");
+    } finally {
+      clearTimeout(timer);
+    }
+    const answer = (await response.json().catch(() => ({}))) as { path?: unknown; error?: unknown; message?: unknown };
+    if (response.ok && typeof answer.path === "string") return answer.path;
+    const reason = typeof answer.error === "string" ? (answer.error as FileBrowserErrorReason) : undefined;
+    throw new UploadError(typeof answer.message === "string" ? answer.message : `the server answered ${response.status}`, reason);
+  }
+
   return {
     state,
     /** Read, write and watch one file for a caller that is not the file viewer (a diagram in a reply). */
@@ -3163,50 +3232,29 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
      * here rather than over the wire: the client already knows there is no
      * writable zone, and a round trip would only delay the same answer.
      */
-    uploadFile: (name: string, contentBase64: string, directory?: string): Promise<string> => {
+    uploadFile: async (name: string, file: Blob, directory?: string): Promise<string> => {
       if (directory !== undefined && (state.switching || uploadGeneration !== uploadGenerationRef.current)) {
-        return Promise.reject(new UploadContextChangedError());
+        throw new UploadContextChangedError();
       }
       const writableRoot = writableRootRef.current;
       if (writableRoot === null) {
-        return Promise.reject(new UploadError("the workspace is read-only", "denied"));
+        throw new UploadError("the workspace is read-only", "denied");
       }
-      const socket = socketRef.current;
-      if (!socket || socket.readyState !== WebSocket.OPEN) {
-        return Promise.reject(new UploadError("not connected to the server"));
-      }
+      // Checked before anything is read or sent: a file over the ceiling is refused
+      // without spending the transfer to be told the same thing.
+      const maxBytes = uploadLimit(state.uploadMaxBytes);
+      if (file.size > maxBytes) throw new UploadError(`Files are limited to ${describeBytes(maxBytes)}`, "too-large");
       const destinationDirectory = directory ?? (writableRoot ? `${writableRoot}/${UPLOADS_DIRECTORY}` : UPLOADS_DIRECTORY);
-      const requestId = `upload:${randomId()}`;
-      return new Promise<string>((resolve, reject) => {
-        // A dropped socket already rejects every waiter. This covers the other
-        // shape: the socket stays up and the answer never comes. Without it the
-        // promise never settles, the pending chip never clears, and submission
-        // stays disabled — the composer is wedged until the page is reloaded,
-        // which is a worse failure than the one the guard exists to prevent.
-        const timer = window.setTimeout(() => {
-          if (!uploadWaitersRef.current.delete(requestId)) return;
-          reject(new UploadError("the upload timed out"));
-        }, UPLOAD_TIMEOUT_MS);
-        const settle = <T,>(run: (value: T) => void) => (value: T) => {
-          clearTimeout(timer);
-          run(value);
-        };
-        uploadWaitersRef.current.set(requestId, {
-          resolve: settle((saved: string) => {
-            if (directory !== undefined) {
-              if (uploadGeneration !== uploadGenerationRef.current) {
-                reject(new UploadContextChangedError());
-                return;
-              }
-              // The returned path may be canonical while the tree shows a symlink alias.
-              requestDirectory(directory, true);
-            }
-            resolve(saved);
-          }),
-          reject: settle(reject),
-        });
-        sendMessage({ type: "upload_file", destinationDirectory, name, contentBase64, requestId, ...(directory === undefined ? {} : { existingDirectory: true, workspaceId: boundKey ?? undefined }) });
-      });
+      const saved =
+        state.uploadMaxBytes === undefined
+          ? await uploadOverSocket(name, await readBlobAsBase64(file), destinationDirectory, directory !== undefined)
+          : await uploadOverHttp(name, file, destinationDirectory, directory !== undefined);
+      if (directory !== undefined) {
+        if (uploadGeneration !== uploadGenerationRef.current) throw new UploadContextChangedError();
+        // The returned path may be canonical while the tree shows a symlink alias.
+        requestDirectory(directory, true);
+      }
+      return saved;
     },
     /** Create one directory; answered with its (empty) listing. */
     createDirectory: (path: string) => {

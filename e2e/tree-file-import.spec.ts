@@ -47,7 +47,7 @@ async function transfer(page: Page, files: FileSpec[]) {
     }
     for (const spec of specs) {
       const file = new File([new Uint8Array(spec.bytes)], spec.name, { type: spec.type ?? "application/octet-stream" });
-      if (spec.oversized) Object.defineProperty(file, "size", { value: 25 * 1024 * 1024 + 1 });
+      if (spec.oversized) Object.defineProperty(file, "size", { value: 512 * 1024 * 1024 + 1 });
       dt.items.add(file);
     }
     return dt;
@@ -60,30 +60,25 @@ async function drop(page: Page, row: Locator, files: FileSpec[]) {
   await row.dispatchEvent("drop", { dataTransfer });
   await dataTransfer.dispose();
 }
+type Sent = { name: string; directory: string; existing?: string; workspace?: string };
+/** Every upload the page sends, as the query of its POST /files/upload. */
 function uploadsSent(page: Page) {
-  const messages: { name: string; destinationDirectory: string; existingDirectory?: boolean }[] = [];
-  page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => {
-    const message = JSON.parse(String(payload));
-    if (message.type === "upload_file") messages.push(message);
-  }));
-  return messages;
-}
-async function holdFileReading(page: Page) {
-  await page.addInitScript(() => {
-    const original = FileReader.prototype.readAsDataURL;
-    FileReader.prototype.readAsDataURL = function (file) {
-      this.addEventListener("loadend", () => {
-        const state = window as unknown as { treeReadsFinished?: number };
-        state.treeReadsFinished = (state.treeReadsFinished ?? 0) + 1;
-      }, { once: true });
-      if (file instanceof File && file.name === "slow.txt") {
-        Object.assign(window, { releaseTreeRead: () => original.call(this, file) });
-      } else original.call(this, file);
-    };
+  const sent: Sent[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (request.method() === "POST" && url.pathname === "/files/upload") sent.push(Object.fromEntries(url.searchParams) as Sent);
   });
+  return sent;
 }
-async function releaseReading(page: Page) {
-  await page.evaluate(() => (window as unknown as { releaseTreeRead: () => void }).releaseTreeRead());
+/** Holds the upload of `name` on its way to the server until the returned function is called. */
+async function holdUpload(page: Page, name: string) {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/files\/upload\?/, async (route) => {
+    if (new URL(route.request().url()).searchParams.get("name") === name) await held;
+    await route.continue();
+  });
+  return release;
 }
 async function switchProject(page: Page, other: string) {
   await page.getByTitle(/^Project:/).click();
@@ -113,7 +108,7 @@ test("ImportIntoAFolder and ImportReportsCollisions: binary files land in the ho
   expect(await readFile(path.join(workspace.root, "writable", "target", "report.bin"))).toEqual(Buffer.from([0, 255, 17]));
   expect(await readFile(path.join(workspace.root, "writable", "target", "report-1.bin"))).toEqual(Buffer.from([1, 2]));
   expect(messages).toHaveLength(2);
-  expect(messages.every((message) => message.existingDirectory === true && message.destinationDirectory === "writable/target")).toBe(true);
+  expect(messages.every((message) => message.existing === "1" && message.directory === "writable/target")).toBe(true);
   await expect(page.getByTitle("remove attachment")).toHaveCount(0);
   await expect(page.getByText(/Drop files to attach/)).toHaveCount(0);
 });
@@ -132,17 +127,20 @@ test("ReadOnlyDropIsNotAnAttachment: a read-only folder refuses images instead o
 // openlore: scenario=ImportReportsIndividualFailures spec=file
 // openlore: scenario=FolderDropsAreRefused spec=file
 test("ImportReportsIndividualFailures and FolderDropsAreRefused: continues past invalid items and shows each result", async ({ page, workspace }) => {
+  const messages = uploadsSent(page);
   await openTree(page, workspace);
   const row = await target(page);
   await drop(page, row, [{ name: "folder", bytes: [], directory: true }, { name: "big.bin", bytes: [1], oversized: true }, { name: "ok.txt", bytes: [111, 107] }]);
   await expect(page.getByText("Imported: writable/target/ok.txt")).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "Folders cannot be imported" })).toBeVisible();
-  await expect(page.getByRole("alert").filter({ hasText: "big.bin: Files are limited" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "big.bin: Files are limited to 512 MB" })).toBeVisible();
   expect((await readdir(path.join(workspace.root, "writable", "target"))).sort()).toEqual(["keep.txt", "ok.txt"]);
+  // Refused before it is sent: only the valid file travelled.
+  expect(messages.map((message) => message.name)).toEqual(["ok.txt"]);
 });
 
 test("Monkey: duplicate drops and collapsing a pending destination do not duplicate or lose the import", async ({ page, workspace }) => {
-  await holdFileReading(page);
+  const release = await holdUpload(page, "slow.txt");
   const messages = uploadsSent(page);
   await openTree(page, workspace);
   const row = await target(page);
@@ -155,7 +153,7 @@ test("Monkey: duplicate drops and collapsing a pending destination do not duplic
   await expect(page.getByText("Importing files…")).toBeVisible();
   await drop(page, row, [file]);
   await row.getByRole("button").first().click();
-  await releaseReading(page);
+  release();
   await expect(page.getByText("Imported: writable/target/slow.txt")).toBeVisible();
   expect(messages).toHaveLength(1);
   expect((await readdir(path.join(workspace.root, "writable", "target"))).sort()).toEqual(["keep.txt", "slow.txt"]);
@@ -173,64 +171,32 @@ test.describe("a fully writable workspace", () => {
     await expect(page.getByTitle("remove attachment")).toHaveCount(0);
   });
   // openlore: scenario=AWorkspaceSwitchDoesNotRedirectImports spec=file
-  test("AWorkspaceSwitchDoesNotRedirectImports: a delayed file read never writes into the next project", async ({ page, workspace }) => {
-    await holdFileReading(page);
+  test("AWorkspaceSwitchDoesNotRedirectImports: an upload in flight cannot continue the batch in another project", async ({ page, workspace }) => {
+    const release = await holdUpload(page, "one.txt");
     const messages = uploadsSent(page);
     await openTree(page, workspace);
-    await drop(page, await target(page), [{ name: "slow.txt", bytes: [97] }, { name: "later.txt", bytes: [98] }]);
-    await expect(page.getByText("Importing files…")).toBeVisible();
-    await switchProject(page, workspace.other);
-    await releaseReading(page);
-    await expect.poll(() => page.evaluate(() => (window as unknown as { treeReadsFinished?: number }).treeReadsFinished)).toBe(1);
-    await page.getByRole("textbox", { name: /message pi/i }).fill("new project draft");
-    await expect(page.getByText("Importing files…")).toHaveCount(0);
-    await expect(page.getByRole("alert")).toHaveCount(0);
-    expect(messages).toHaveLength(0);
-    expect(await readdir(path.join(workspace.root, "writable", "target"))).toEqual(["keep.txt"]);
-    expect(await readdir(path.join(workspace.other, "writable", "target"))).toEqual(["other.txt"]);
-  });
-  test("AWorkspaceSwitchDoesNotRedirectImports: an in-flight reply cannot continue the batch in another project", async ({ page, workspace }) => {
-    let releaseReply: (() => void) | undefined;
-    const uploaded: string[] = [];
-    await page.routeWebSocket(/\/ws(?:\?|$)/, (socket) => {
-      const server = socket.connectToServer();
-      socket.onMessage((message) => {
-        const parsed = JSON.parse(String(message));
-        if (parsed.type === "upload_file") uploaded.push(parsed.name);
-        server.send(message);
-      });
-      server.onMessage((message) => {
-        if (JSON.parse(String(message)).type === "file_uploaded") {
-          releaseReply = () => {
-            socket.send(message);
-            // A FIFO checkpoint proves the old reply and its promise continuation were processed.
-            socket.send(JSON.stringify({ type: "extension_ui_request", id: "import-checkpoint", method: "notify", message: "Upload response checkpoint", notifyType: "info" }));
-          };
-        } else socket.send(message);
-      });
-    });
-    await openTree(page, workspace);
     await drop(page, await target(page), [{ name: "one.txt", bytes: [97] }, { name: "two.txt", bytes: [98] }]);
-    await expect.poll(() => releaseReply !== undefined).toBe(true);
-    expect(await readFile(path.join(workspace.root, "writable", "target", "one.txt"), "utf8")).toBe("a");
+    await expect.poll(() => messages.length).toBe(1);
     await switchProject(page, workspace.other);
-    releaseReply!();
-    await expect(page.getByText("Upload response checkpoint")).toBeVisible();
-    expect(uploaded).toEqual(["one.txt"]);
-    expect((await readdir(path.join(workspace.root, "writable", "target"))).sort()).toEqual(["keep.txt", "one.txt"]);
+    release();
+    // The held upload names the project it was dropped in, and lands there.
+    await expect.poll(async () => (await readdir(path.join(workspace.root, "writable", "target"))).sort()).toEqual(["keep.txt", "one.txt"]);
+    await page.getByRole("textbox", { name: /message pi/i }).fill("new project draft");
+    expect(messages.map((message) => message.name)).toEqual(["one.txt"]);
     expect(await readdir(path.join(workspace.other, "writable", "target"))).toEqual(["other.txt"]);
+    await expect(page.getByText("Importing files…")).toHaveCount(0);
     await expect(page.getByRole("complementary", { name: "Files" }).getByRole("alert")).toHaveCount(0);
     await expect(page.getByText(/^Imported:/)).toHaveCount(0);
   });
 });
 
-test("ImportDoesNotResurrectAMissingDirectory: a destination removed during reading is refused", async ({ page, workspace }) => {
-  await holdFileReading(page);
+test("ImportDoesNotResurrectAMissingDirectory: a destination removed while the upload travels is refused", async ({ page, workspace }) => {
+  const release = await holdUpload(page, "slow.txt");
   await openTree(page, workspace);
   await drop(page, await target(page), [{ name: "slow.txt", bytes: [97] }]);
   await expect(page.getByText("Importing files…")).toBeVisible();
   await rm(path.join(workspace.root, "writable", "target"), { recursive: true });
-  await releaseReading(page);
+  release();
   await expect(page.getByRole("alert")).toContainText(/slow.txt:.*does not exist/);
   await expect(page.getByText("Importing files…")).toHaveCount(0);
   await expect(stat(path.join(workspace.root, "writable", "target"))).rejects.toMatchObject({ code: "ENOENT" });
@@ -246,4 +212,43 @@ test.describe("a read-only workspace", () => {
     expect(messages).toHaveLength(0);
     expect(await readdir(path.join(workspace.root, "writable", "target"))).toEqual(["keep.txt"]);
   });
+});
+
+/** A file of `megabytes`, made in the page: 30 MB do not travel well through the test runner. */
+async function largeTransfer(page: Page, name: string, megabytes: number) {
+  return page.evaluateHandle(({ name, megabytes }) => {
+    const bytes = new Uint8Array(megabytes * 1024 * 1024);
+    for (let i = 0; i < bytes.length; i += 4096) bytes[i] = i % 251;
+    const dt = new DataTransfer();
+    dt.items.add(new File([bytes], name, { type: "application/pdf" }));
+    return dt;
+  }, { name, megabytes });
+}
+
+// openlore: scenario=LargeDropInTheRunningApp spec=file
+test("LargeDropInTheRunningApp: a 30 MB file dropped on a folder and in the composer is copied in whole", async ({ page, workspace }) => {
+  const messages = uploadsSent(page);
+  const socketUploads: string[] = [];
+  page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => {
+    if (String(payload).includes('"upload_file"')) socketUploads.push(String(payload).slice(0, 40));
+  }));
+  await openTree(page, workspace);
+  const row = await target(page);
+  const onTree = await largeTransfer(page, "tree.pdf", 30);
+  await row.dispatchEvent("dragenter", { dataTransfer: onTree });
+  await row.dispatchEvent("dragover", { dataTransfer: onTree });
+  await row.dispatchEvent("drop", { dataTransfer: onTree });
+  await onTree.dispose();
+  await expect(page.getByText("Imported: writable/target/tree.pdf")).toBeVisible({ timeout: 30_000 });
+  expect((await stat(path.join(workspace.root, "writable", "target", "tree.pdf"))).size).toBe(30 * 1024 * 1024);
+
+  const composer = page.getByRole("textbox", { name: /message pi/i });
+  const inComposer = await largeTransfer(page, "composer.pdf", 30);
+  await composer.dispatchEvent("drop", { dataTransfer: inComposer });
+  await inComposer.dispose();
+  await expect(page.getByText("writable/uploads/composer.pdf")).toBeVisible({ timeout: 30_000 });
+  expect((await stat(path.join(workspace.root, "writable", "uploads", "composer.pdf"))).size).toBe(30 * 1024 * 1024);
+
+  expect(messages.map((message) => message.name)).toEqual(["tree.pdf", "composer.pdf"]);
+  expect(socketUploads).toEqual([]);
 });

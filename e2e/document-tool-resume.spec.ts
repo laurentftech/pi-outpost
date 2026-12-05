@@ -52,16 +52,12 @@ test("Reuse the tool after four exchanges and a session reload extracts the pres
     });
     await client.waitFor("model_changed");
     let uploaded = "";
-    page.on("websocket", (socket) =>
-      socket.on("framereceived", (event) => {
-        try {
-          const message = JSON.parse(String(event.payload));
-          if (message.type === "file_uploaded") uploaded = message.path;
-        } catch {
-          /* other frames */
-        }
-      }),
-    );
+    // The dropped deck is copied in over HTTP; the path the server wrote is its answer.
+    page.on("response", async (response) => {
+      if (new URL(response.url()).pathname !== "/files/upload" || !response.ok()) return;
+      const answer = (await response.json()) as { path?: string };
+      if (typeof answer.path === "string") uploaded = answer.path;
+    });
     await page.goto(`${server.base}/?token=${encodeURIComponent(server.token)}`);
     await expect(page.getByTitle("connected", { exact: true })).toBeVisible();
     const composer = page.getByRole("textbox", { name: /message pi/i });

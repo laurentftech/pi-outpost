@@ -899,7 +899,7 @@ describe("App — dropping files", () => {
     fireEvent.drop(dropZone(), { dataTransfer: dataTransfer(["Files"], [dropped]) });
 
     await waitFor(() => expect(screen.getByText("uploads/report.pdf")).toBeInTheDocument());
-    expect(api.uploadFile).toHaveBeenCalledWith("report.pdf", expect.any(String));
+    expect(api.uploadFile).toHaveBeenCalledWith("report.pdf", dropped);
   });
 
   it("produces the same attachment from the attach button as from a drop", async () => {

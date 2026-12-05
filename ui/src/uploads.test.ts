@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readUploadFile, UploadError } from "./uploads";
+import { readBlobAsBase64, UploadError } from "./uploads";
 
-describe("readUploadFile failures", () => {
+describe("readBlobAsBase64 failures", () => {
   afterEach(() => vi.unstubAllGlobals());
   it.each(["error", "abort"])("reports a FileReader %s instead of leaving the import pending", async (event) => {
     vi.stubGlobal("FileReader", class {
@@ -9,9 +9,9 @@ describe("readUploadFile failures", () => {
       onabort?: () => void;
       readAsDataURL() { queueMicrotask(() => event === "error" ? this.onerror?.() : this.onabort?.()); }
     });
-    await expect(readUploadFile(new File(["bytes"], "file.txt"))).rejects.toThrow(
+    await expect(readBlobAsBase64(new File(["bytes"], "file.txt"))).rejects.toThrow(
       event === "error" ? "The file could not be read" : "Reading the file was cancelled",
     );
-    await expect(readUploadFile(new File(["bytes"], "file.txt"))).rejects.toBeInstanceOf(UploadError);
+    await expect(readBlobAsBase64(new File(["bytes"], "file.txt"))).rejects.toBeInstanceOf(UploadError);
   });
 });

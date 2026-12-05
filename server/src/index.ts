@@ -166,6 +166,7 @@ import {
   rawFileLimit,
   readFileRaw,
   resolveConfined,
+  uploadStreamFromBrowser,
 } from "./fileBrowser.ts";
 import { attachmentDisposition, prepareDownload } from "./download.ts";
 import { Trash } from "./trash.ts";
@@ -1375,6 +1376,63 @@ app.get("/files/download", async (req, reply) => {
     },
   );
   return reply.header("Content-Type", "application/zip").header("X-Pi-Outpost-Skipped", String(download.skipped)).send(body);
+});
+
+// A file copied into the project from the browser — dropped in the composer or onto the
+// tree — sent as its own bytes and streamed to disk. The websocket's `upload_file` carries
+// a file as one base64 message, held whole on both sides and blocking the connection while
+// it travels, which is why it stops at 25 MB; this route stops at `uploads.maxBytes`.
+//
+// The body is handed over as the stream it is, not buffered: `uploadStreamFromBrowser`
+// counts what it writes and enforces the ceiling itself.
+app.addContentTypeParser("application/octet-stream", (_req, payload, done) => done(null, payload));
+const UPLOAD_STATUS: Partial<Record<string, number>> = { "too-large": 413, denied: 403, "outside-root": 403, "not-found": 404, conflict: 409, invalid: 400 };
+app.post("/files/upload", async (req, reply) => {
+  if (!hostAllowed(req.headers.host)) {
+    console.warn("[server] rejected /files/upload request with foreign host");
+    return reply.code(403).send({ error: "forbidden" });
+  }
+  // A write, so a page from elsewhere is refused outright, as on the websocket — not
+  // merely left unable to read the answer.
+  const origin = req.headers.origin;
+  if (origin !== undefined && !originAllowed(origin)) {
+    console.warn("[server] rejected /files/upload request from a foreign origin");
+    return reply.code(403).send({ error: "forbidden" });
+  }
+  // The header only: a token in the URL ends up in logs and history, and `fetch` can
+  // send headers where `<img>` cannot.
+  const auth = req.headers.authorization;
+  if (!tokenValid(auth?.startsWith("Bearer ") ? auth.slice("Bearer ".length) : undefined)) {
+    console.warn("[server] rejected /files/upload request with bad or missing token");
+    return reply.code(401).send({ error: "unauthorized" });
+  }
+  // Only this type: it is not one a form can send, so a cross-site page cannot post here
+  // without a preflight, which an origin not allowed fails.
+  const type = (req.headers["content-type"] ?? "").split(";", 1)[0].trim().toLowerCase();
+  if (type !== "application/octet-stream") return reply.code(415).send({ error: "unsupported", message: "Send the file as application/octet-stream." });
+  const query = req.query as Record<string, unknown>;
+  if (typeof query.name !== "string" || typeof query.directory !== "string") return reply.code(400).send({ error: "invalid", message: "name and directory are required" });
+  const target = rawFileWorkspace(typeof query.workspace === "string" ? query.workspace : undefined);
+  if (!target) return reply.code(404).send({ error: "not-found", message: "That project is not open" });
+  const declared = Number(req.headers["content-length"]);
+  try {
+    const written = await uploadStreamFromBrowser(
+      target.browserRoot,
+      target.writableRoot,
+      query.directory,
+      query.name,
+      req.body as AsyncIterable<Uint8Array>,
+      { maxBytes: config.uploads.maxBytes, ...(Number.isSafeInteger(declared) && declared >= 0 ? { declaredBytes: declared } : {}) },
+      query.existing === "1",
+    );
+    broadcast(target, { type: "file_changed", path: written });
+    return reply.header("Cache-Control", "no-store").send({ path: written });
+  } catch (error) {
+    if (error instanceof FileBrowserError) {
+      return reply.code(UPLOAD_STATUS[error.reason] ?? 500).send({ error: error.reason, message: error.message });
+    }
+    throw error;
+  }
 });
 
 // Serve the built web UI as a single deployable unit when present (`npm run build
@@ -2914,6 +2972,7 @@ function projectFields(workspace: Workspace) {
     // Not merely "a repository was found on disk": one git will actually read.
     gitAvailable: workspace.repos.length > 0 && workspace.gitUnavailable === undefined,
     ...(config.docx.template !== undefined ? { docxTemplate: path.basename(config.docx.template) } : {}),
+    uploadMaxBytes: config.uploads.maxBytes,
     ...(workspace.gitUnavailable ? { gitUnavailable: workspace.gitUnavailable } : {}),
     // What is configured, not what got loaded; only these are the user's to edit.
     skillPaths: config.skillPaths,

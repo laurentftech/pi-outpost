@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { DirEntry, GitFileState } from "@pi-outpost/shared";
 import type { DirState, FileOperationState } from "../useAgent";
-import { readUploadFile, UploadContextChangedError } from "../uploads";
+import { UploadContextChangedError } from "../uploads";
 import {
   deleteConfirmation,
   isDirectoryEntry,
@@ -159,7 +159,7 @@ interface TreeProps {
   /** Save entries on this machine: a single file as itself, anything else as one archive. */
   onDownload?: (paths: string[], singleFile: boolean) => Promise<{ skipped: number }>;
   /** Import external bytes into an existing directory, returning the actual saved path. */
-  onUploadFile?: (name: string, contentBase64: string, destinationDirectory: string) => Promise<string>;
+  onUploadFile?: (name: string, file: Blob, destinationDirectory: string) => Promise<string>;
   /** Internal: the batch shared by every target in this tree. */
   imports?: ImportState;
   fileOperation?: FileOperationState | null;
@@ -730,8 +730,7 @@ export function FileTree(props: TreeProps) {
         try {
           for (const file of files) {
             try {
-              const content = await readUploadFile(file);
-              const saved = await upload(file.name, content, directory);
+              const saved = await upload(file.name, file, directory);
               setImportPaths((paths) => [...paths, saved]);
             } catch (error) {
               setImportErrors((errors) => [...errors, `${file.name}: ${error instanceof Error ? error.message : String(error)}`]);

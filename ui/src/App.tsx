@@ -36,6 +36,7 @@ import {
   needsUpload,
   removeAttachment,
 } from "./attachments";
+import { uploadLimit } from "./uploads";
 import { Composer } from "./components/Composer";
 import { ExtensionDialog } from "./components/ExtensionDialog";
 import { SandboxGrantDialog } from "./components/SandboxGrantDialog";
@@ -659,7 +660,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     if (batchesInFlightRef.current === 0) setAttachmentErrors([]);
     batchesInFlightRef.current++;
     try {
-      const { attachments: added, errors } = await filesToAttachments(list, uploadFile);
+      const { attachments: added, errors } = await filesToAttachments(list, uploadFile, uploadLimit(state.uploadMaxBytes));
       if (added.length > 0) setAttachments((current) => [...current, ...added]);
       if (errors.length > 0) setAttachmentErrors((current) => [...current, ...errors]);
     } finally {
