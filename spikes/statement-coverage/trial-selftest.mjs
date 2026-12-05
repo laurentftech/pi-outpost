@@ -94,6 +94,10 @@ assert.ok(realData.map.files().includes(path.join(root,'server/src/config.ts')),
 const reportRun=spawnSync(process.execPath,[path.join(here,'trial-report.mjs')],{cwd:root,
   env:{...process.env,NODE_OPTIONS:'',NODE_V8_COVERAGE:'',SPIKE_TRIAL_DIR:path.join(dir,'real')},encoding:'utf8',timeout:120000});
 assert.equal(reportRun.status,1,'a Node-only sample must fail the full three-scope integrity check');
+// Exit 1 is also what a crash gives: the report is what tells the expected integrity
+// failure from a report that never got written — a source file the instrumenter cannot
+// parse stopped it before summary.json, and the run ended on an ENOENT naming nothing.
+assert.ok(existsSync(path.join(dir,'real/report/summary.json')),'trial-report.mjs exited without writing its report:\n'+reportRun.stderr);
 const report=JSON.parse(readFileSync(path.join(dir,'real/report/summary.json'),'utf8'));
 assert.deepEqual(report.errors,['ui: zero covered instructions','office: zero covered instructions','Missing server/UI/office suite completion records'],'complete inventory must compile with no source drift, but incomplete suites must remain flagged');
 assert.ok(report.files.some(f=>f.scope==='ui'&&f.summary.statements.total>0&&f.summary.statements.covered===0),'unloaded UI code counts at zero');
