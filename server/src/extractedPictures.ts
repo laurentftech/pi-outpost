@@ -20,6 +20,20 @@ import { Type } from "typebox";
 import type { CanvasModule } from "./canvas.ts";
 
 /** A picture an extractor found, before any decision about returning its bytes. */
+/**
+ * A picture whose bytes are read again from the package when, and only if, they are asked
+ * for — then kept. Extraction looks at every picture for its marker, and a document with
+ * hundreds of them would otherwise hold them all in memory for an answer that returns none.
+ * The package must still be readable when the bytes are first asked for.
+ */
+export function withLazyBytes<T extends Omit<FoundPicture, "bytes">>(picture: T, load: () => Buffer | null): T & { bytes?: Buffer } {
+  let loaded: Buffer | null | undefined;
+  return Object.defineProperty(picture, "bytes", {
+    enumerable: true,
+    get: () => (loaded === undefined ? (loaded = load()) : loaded) ?? undefined,
+  }) as T & { bytes?: Buffer };
+}
+
 export interface FoundPicture {
   /** 1-based position in document order. This is the identifier a caller names. */
   number: number;

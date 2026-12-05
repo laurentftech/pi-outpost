@@ -16,7 +16,8 @@ import { assertWritableDestination, excerptOf, extractionSummary, writeExtractio
 import { PptxError, extractPptx } from "./pptx.ts";
 import { rasterizeSvg } from "./presentationRender.ts";
 import { isWithinAny, realResolve } from "./sandbox.ts";
-import { readFileSafely } from "./readFileSafely.ts";
+import { fileZipSource } from "@pi-outpost/office/zip.ts";
+import { openFileSafely } from "./readFileSafely.ts";
 
 export interface PptxToolOptions {
   /** Paths the model gives are resolved against this. */
@@ -98,67 +99,74 @@ export function createPptxExtractToolDefinition(options: PptxToolOptions): ToolD
         throw new Error(`Access denied: "${target}" is outside the sandbox (${options.allowedRoots[0]})`);
       }
 
-      const file = await readFileSafely(resolved, options.maxBytes);
+      // Opened, not read: the extractor reads the parts it needs — the text, the directory —
+      // and a document's hundreds of pictures cost nothing until one is asked for.
+      const file = await openFileSafely(resolved, options.maxBytes);
       if (file.kind === "missing" || file.kind === "not-file") throw new Error(`No such file: ${target}`);
       if (file.kind === "too-large") throw new Error(`"${target}" is larger than the ${describeSize(options.maxBytes)} presentation limit`);
       if (file.kind === "error") throw file.error;
-
-      // Checked before any parsing: a refusal is knowable now, and spending the
-      // parse first only to refuse afterwards wastes it.
-      if (destination !== undefined) {
-        await assertWritableDestination(destination, { cwd: options.cwd, writableRoot: options.writableRoot });
-      }
-
-      // A destination writes the whole presentation: a file holding the first
-      // slides of a long deck looks finished, which is worse than no file at all.
-      const wholePresentation = full === true || destination !== undefined;
-
-      let extraction: Awaited<ReturnType<typeof extractPptx>>;
+      const source = fileZipSource(file.handle.fd, file.size);
       try {
-        extraction = await extractPptx(new Uint8Array(file.bytes), {
-          ...(slides === undefined ? {} : { slides }),
-          ...(wholePresentation ? { full: true } : {}),
+        // Checked before any parsing: a refusal is knowable now, and spending the
+        // parse first only to refuse afterwards wastes it.
+        if (destination !== undefined) {
+          await assertWritableDestination(destination, { cwd: options.cwd, writableRoot: options.writableRoot });
+        }
+
+        // A destination writes the whole presentation: a file holding the first
+        // slides of a long deck looks finished, which is worse than no file at all.
+        const wholePresentation = full === true || destination !== undefined;
+
+        let extraction: Awaited<ReturnType<typeof extractPptx>>;
+        try {
+          extraction = await extractPptx(source, {
+            ...(slides === undefined ? {} : { slides }),
+            ...(wholePresentation ? { full: true } : {}),
+          });
+        } catch (error) {
+          // The reason is the useful part: "password-protected" and "not a
+          // presentation" call for different next moves, and neither is worth retrying.
+          if (error instanceof PptxError) throw new Error(error.message);
+          throw error;
+        }
+
+        // Pictures are selected before the answer is assembled, so an identifier that
+        // names nothing is refused instead of returning text that looks complete.
+        const pictures = await pictureContentFor(extraction.pictures, images, rasterizeSvg, picturesPerResult(ctx?.model, MAX_PICTURES_PER_CALL));
+
+        if (destination === undefined) {
+          // A very large answer is the moment output_path becomes worth knowing about:
+          // saying so here reaches the caller when the cost is in front of it, which a
+          // tool description read once at session start does not.
+          const text =
+            extraction.markdown.length > LARGE_ANSWER_CHARS
+              ? `${extraction.markdown}\n\n> This answer is ${extraction.markdown.length} characters. ` +
+                `For a presentation this size, pass output_path next time to write it to a file instead.`
+              : extraction.markdown;
+          return {
+            content: [{ type: "text", text: [text, ...pictures.notes.map((note) => `> ${note}`)].join("\n\n") }, ...pictures.blocks],
+            details: undefined,
+          };
+        }
+
+        const written = await writeExtraction(destination, extraction.markdown, {
+          cwd: options.cwd,
+          writableRoot: options.writableRoot,
         });
-      } catch (error) {
-        // The reason is the useful part: "password-protected" and "not a
-        // presentation" call for different next moves, and neither is worth retrying.
-        if (error instanceof PptxError) throw new Error(error.message);
-        throw error;
-      }
-
-      // Pictures are selected before the answer is assembled, so an identifier that
-      // names nothing is refused instead of returning text that looks complete.
-      const pictures = await pictureContentFor(extraction.pictures, images, rasterizeSvg, picturesPerResult(ctx?.model, MAX_PICTURES_PER_CALL));
-
-      if (destination === undefined) {
-        // A very large answer is the moment output_path becomes worth knowing about:
-        // saying so here reaches the caller when the cost is in front of it, which a
-        // tool description read once at session start does not.
-        const text =
-          extraction.markdown.length > LARGE_ANSWER_CHARS
-            ? `${extraction.markdown}\n\n> This answer is ${extraction.markdown.length} characters. ` +
-              `For a presentation this size, pass output_path next time to write it to a file instead.`
-            : extraction.markdown;
+        const summary = extractionSummary(written, {
+          covered: `${extraction.slides.length} of ${extraction.slideCount} slides`,
+          excerpt: excerptOf(extraction.markdown),
+        });
+        // Pictures still come back when they were asked for: the file holds the markers,
+        // and a caller that wanted the bytes wanted them whichever way the text went.
         return {
-          content: [{ type: "text", text: [text, ...pictures.notes.map((note) => `> ${note}`)].join("\n\n") }, ...pictures.blocks],
+          content: [{ type: "text", text: [summary, ...pictures.notes.map((note) => `> ${note}`)].join("\n\n") }, ...pictures.blocks],
           details: undefined,
         };
+      } finally {
+        source.release();
+        await file.handle.close().catch(() => undefined);
       }
-
-      const written = await writeExtraction(destination, extraction.markdown, {
-        cwd: options.cwd,
-        writableRoot: options.writableRoot,
-      });
-      const summary = extractionSummary(written, {
-        covered: `${extraction.slides.length} of ${extraction.slideCount} slides`,
-        excerpt: excerptOf(extraction.markdown),
-      });
-      // Pictures still come back when they were asked for: the file holds the markers,
-      // and a caller that wanted the bytes wanted them whichever way the text went.
-      return {
-        content: [{ type: "text", text: [summary, ...pictures.notes.map((note) => `> ${note}`)].join("\n\n") }, ...pictures.blocks],
-        details: undefined,
-      };
     },
   } as ToolDefinition;
 }

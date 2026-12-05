@@ -394,7 +394,8 @@ install that must stay small can omit it and name no `"mxc"`.
 | Key | Effect |
 |-----|--------|
 | `pdf.maxBytes` | Largest PDF the viewer may load and `pdf_extract` may read (default `26214400` — 25 MB). Images shown inline (PNG, JPEG, GIF, WebP, SVG, AVIF) share this limit; every other file keeps the 1 MB limit |
-| `docx.maxBytes` / `xlsx.maxBytes` / `pptx.maxBytes` | The same ceiling, per format, for the Office extractors |
+| `docx.maxBytes` / `pptx.maxBytes` | Largest Word document or presentation the Office tools may open (default `536870912` — 512 MB). Pictures make a file large without making its text so: `docx_extract` and `pptx_extract` read the parts they need in place, never the whole file, so a 300 MB document full of pictures costs them little. The tools that rewrite or render a file still load all of it. Whatever the file's size, one part may expand to at most 64 MB and a package may hold at most 20 000 parts |
+| `xlsx.maxBytes` | The same ceiling for spreadsheets (default `26214400` — 25 MB) |
 | `mail.maxBytes` | The same ceiling for `mail_extract` (default `26214400` — 25 MB). A message carrying a deck is the size of the deck; what bounds one *call* is the body cap in the tool, since an attachment costs a path rather than its bytes |
 | `docx.template` | The Word template (`.dotx` or `.docx`) the viewer's Word export can write into, relative to the configuration file. A file that is missing or unusable is reported when the export is used, not at startup |
 | `office.renderer` | Which application `pptx_render` and `docx_render` draw with: `"auto"` (default — on Windows PowerPoint for decks and Word for documents, then LibreOffice, then ONLYOFFICE), `"powerpoint"`, `"word"`, `"libreoffice"` or `"onlyoffice"`. `"powerpoint"` and `"word"` each apply to their own kind of file; the other kind is drawn as with `"auto"` |

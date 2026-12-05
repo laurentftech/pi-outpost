@@ -15,11 +15,11 @@
  * the package did not legitimately state.
  */
 import { escapeCell, renderMarkdownTable } from "@pi-outpost/office/markdownTable.ts";
-import { pictureMarker, type FoundPicture, type PictureMarker } from "./extractedPictures.ts";
+import { pictureMarker, withLazyBytes, type FoundPicture, type PictureMarker } from "./extractedPictures.ts";
 import { IMAGE_CONTENT_TYPES, readImageInfo } from "@pi-outpost/office/imageInfo.ts";
 import { directoryOf, parseRelationships, relsPartOf } from "@pi-outpost/office/ooxml.ts";
 import { scanXml, XmlError } from "@pi-outpost/office/xml.ts";
-import { readZipEntry, ZipError, type ZipLimits } from "@pi-outpost/office/zip.ts";
+import { readZipEntry, ZipError, type ZipReadable, type ZipLimits, type ZipSource } from "@pi-outpost/office/zip.ts";
 
 export type PptxErrorReason =
   /** Not a PowerPoint presentation, or damaged past reading. */
@@ -80,11 +80,12 @@ export const DEFAULT_MAX_CHARS = 40_000;
 export const ABSOLUTE_MAX_CHARS = 400_000;
 export const DEFAULT_TIMEOUT_MS = 20_000;
 /**
- * A package with more entries than this is refused before anything is inflated.
- * Higher than the Word ceiling: every picture, layout and master in a deck is its
- * own entry, so an ordinary presentation carries far more parts than a document.
+ * A package with more entries than this is refused before anything is inflated. Listing them
+ * costs a directory read, nothing more — each picture is an entry, and a document with hundreds
+ * is ordinary — so this bounds only an absurd directory. What protects memory is the ceiling
+ * on what one part expands to, below, and that only the parts asked for are inflated.
  */
-export const MAX_ZIP_ENTRIES = 2048;
+export const MAX_ZIP_ENTRIES = 20_000;
 /** Ceiling on one inflated part — a slide of a very dense deck stays well under. */
 export const MAX_PART_BYTES = 64 * 1024 * 1024;
 /** A deck declaring more slides than this is pathological; stop rather than fill memory. */
@@ -99,6 +100,18 @@ const PRESENTATION_RELS = "ppt/_rels/presentation.xml.rels";
 const PACKAGE_PREFIX = "ppt/";
 /** OLE compound files (encrypted OOXML) start with this, not with "PK". */
 const OLE_MAGIC = Buffer.from([0xd0, 0xcf, 0x11, 0xe0]);
+
+/** What the reader is given: the file's bytes, or a source that reads the file in place. */
+const zipInputOf = (input: Uint8Array | ZipSource): ZipReadable =>
+  input instanceof Uint8Array ? Buffer.from(input.buffer, input.byteOffset, input.byteLength) : input;
+
+/** The first bytes, which say whether this is a password-protected (OLE) file rather than a package. */
+const startsWithOle = (input: ZipReadable): boolean => {
+  const size = Buffer.isBuffer(input) ? input.length : input.size;
+  if (size < OLE_MAGIC.length) return false;
+  const first = Buffer.isBuffer(input) ? input.subarray(0, OLE_MAGIC.length) : input.read(0, OLE_MAGIC.length);
+  return first.equals(OLE_MAGIC);
+};
 
 /* ── Presentation order ─────────────────────────────────────────────────────── */
 
@@ -468,7 +481,7 @@ function asPptxError(error: unknown): PptxError {
  * so, naming the next slide to ask for. Never returns silence: a deck whose slides
  * hold no text says that, and names the visual content this reader does not read.
  */
-export async function extractPptx(bytes: Uint8Array, options: PptxExtractOptions = {}): Promise<PptxExtraction> {
+export async function extractPptx(bytes: Uint8Array | ZipSource, options: PptxExtractOptions = {}): Promise<PptxExtraction> {
   const full = options.full === true;
   const maxSlides = options.maxSlides ?? (full ? Number.POSITIVE_INFINITY : DEFAULT_MAX_SLIDES);
   const maxChars = options.maxChars ?? (full ? ABSOLUTE_MAX_CHARS : DEFAULT_MAX_CHARS);
@@ -480,13 +493,13 @@ export async function extractPptx(bytes: Uint8Array, options: PptxExtractOptions
     }
   };
 
-  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (buffer.subarray(0, 4).equals(OLE_MAGIC)) {
+  const buffer = zipInputOf(bytes);
+  if (startsWithOle(buffer)) {
     throw new PptxError("encrypted", "This presentation is password-protected; its content cannot be read.");
   }
 
   const limits: ZipLimits = { maxEntries: MAX_ZIP_ENTRIES, maxInflatedBytes: MAX_PART_BYTES };
-  const read = (name: string): Buffer | null => readZipEntry(buffer, name, limits);
+  const read =(name: string): Buffer | null => readZipEntry(buffer, name, limits);
 
   let entries: SlideEntry[];
   let relationships: Map<string, string>;
@@ -661,7 +674,7 @@ export function readSlideParagraphs(bytes: Uint8Array): string[][] {
  * rather than read.
  */
 function slidePictureMarker(
-  buffer: Buffer,
+  buffer: ZipReadable,
   limits: ZipLimits,
   slidePart: string,
   pictures: FoundPicture[],
@@ -686,7 +699,11 @@ function slidePictureMarker(
       if (bytes === null) return { number, format: extension || "picture", ...alt, unavailable: "its part is missing from the package" };
       try {
         const info = readImageInfo(bytes, target);
-        return { number, format: info.kind.toUpperCase(), width: info.width, height: info.height, ...alt, bytes, mimeType: IMAGE_CONTENT_TYPES[info.kind] };
+        // Its bytes are let go now and read again only if the picture is asked for.
+        return withLazyBytes(
+          { number, format: info.kind.toUpperCase(), width: info.width, height: info.height, ...alt, mimeType: IMAGE_CONTENT_TYPES[info.kind] },
+          () => readSilently(buffer, target, limits),
+        );
       } catch {
         return { number, format: extension || "picture", ...alt, unavailable: `${extension || "this format"} cannot be shown as an image` };
       }
@@ -697,7 +714,7 @@ function slidePictureMarker(
 }
 
 /** A part read for a picture: absent or unreadable is an answer, not a failure. */
-function readSilently(buffer: Buffer, part: string, limits: ZipLimits): Buffer | null {
+function readSilently(buffer: ZipReadable, part: string, limits: ZipLimits): Buffer | null {
   try {
     return readZipEntry(buffer, part, limits);
   } catch {
