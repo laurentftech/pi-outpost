@@ -22,12 +22,15 @@ async function open(page: Page, server: { base: string; token?: string }) {
 async function send(page: Page, text: string) {
   const composer = page.getByRole("textbox", { name: /message pi/i });
   await composer.fill(text);
-  await composer.press("Enter");
-  // A command alone opens the suggestions, and the first Enter takes the suggestion: as a user
-  // does, Enter again sends it.
-  if ((await composer.inputValue()) !== "") await composer.press("Enter");
-  // Sent: the composer is empty, or gone behind the dialog the command opened.
-  await expect.poll(async () => ((await composer.isVisible()) ? await composer.inputValue() : "")).toBe("");
+  // A command alone opens the suggestions, and an Enter then takes the suggestion rather than
+  // sending: as a user does, Enter again sends it. Whether the first Enter lands before or after
+  // the suggestions appear is a race, so press until it is sent — the composer empty, or gone
+  // behind the dialog the command opened — and never on an empty composer, which sends nothing.
+  const pending = async () => (await composer.isVisible()) && (await composer.inputValue()) !== "";
+  await expect(async () => {
+    if (await pending()) await composer.press("Enter");
+    await expect.poll(pending, { timeout: 1_000 }).toBe(false);
+  }).toPass({ timeout: 15_000 });
 }
 
 // openlore: scenario=PiProblemsAreShown spec=extension-startup
