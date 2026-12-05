@@ -77,6 +77,14 @@ the module format and an encoding without a byte order mark, the two details tha
 used to make this fail unreadably — builds, signs the result where the platform
 requires it, and prints the path.
 
+It also puts a `pdfjs/` folder beside the executable: pdf.js's standard fonts, cMaps
+and the WebAssembly decoders of JBIG2 and JPEG 2000, which office scanners encode a
+page's text with. Keep it with the executable. Without it, `pdf_extract` and
+`pdf_render` cannot decode such a scan's text, and OCR reads a blank page. The
+executables downloaded from Releases do not carry this folder yet; copy
+`node_modules/pi-outpost/dist/pdfjs` from an installed package beside one to give it
+the decoders.
+
 ```
 --out <path>   where to write it (default: ./pi-outpost, ./pi-outpost.exe on Windows)
 --force        replace an existing file at that path

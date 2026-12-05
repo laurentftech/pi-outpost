@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { bundledMxcExecutor, MXC_FFI_NAMES, mxcExecutorName, mxcRunsInProcess } from "./mxcExecutor.ts";
+import { pdfjsAssetCandidates } from "./pdf.ts";
 
 /** What `node --build-sea` needs, and the reason each field is here. */
 export interface SeaConfig {
@@ -209,6 +210,41 @@ export interface BuildResult {
   mxcExecutor?: string;
   /** MXC's native parts placed beside the executable, which runs MXC in process from them. */
   mxcNative?: string[];
+  /** pdf.js's fonts, cMaps and decoders, placed beside the executable. */
+  pdfjs?: string;
+}
+
+/**
+ * Put pdf.js's files beside an executable, in `pdfjs/`, where `pdfjsAssetDirs()` looks
+ * last. The executable carries pdf.js in its bundle but not these files: without them a
+ * scan's JBIG2 or JPEG 2000 text never decodes, and OCR reads a blank page. Copied from
+ * the first place `pdfjsAssetCandidates()` finds them — `dist/pdfjs` of the published
+ * package, or `pdfjs-dist` in a checkout. None found is said, not refused.
+ */
+export function placePdfjsAssets(
+  target: string,
+  options: { force?: boolean; log: (line: string) => void; source?: string | undefined },
+): string | undefined {
+  const source =
+    "source" in options ? options.source : pdfjsAssetCandidates().find((candidate) => fs.existsSync(path.join(candidate, "wasm", "jbig2.wasm")));
+  const destination = path.join(path.dirname(target), "pdfjs");
+  if (source === undefined) {
+    if (fs.existsSync(destination)) return destination;
+    options.log(`[build-exe] pdf.js's files were not found: scans encoded with JBIG2 or JPEG 2000 will not decode for ${target}`);
+    return undefined;
+  }
+  if (path.resolve(source).toLowerCase() === path.resolve(destination).toLowerCase()) return destination;
+  if (fs.existsSync(destination) && options.force !== true) {
+    options.log(`[build-exe] kept the pdfjs folder already beside it — pass --force to replace it`);
+    return destination;
+  }
+  fs.rmSync(destination, { recursive: true, force: true });
+  for (const folder of ["wasm", "cmaps", "standard_fonts"]) {
+    fs.cpSync(path.join(source, folder), path.join(destination, folder), { recursive: true });
+  }
+  if (fs.existsSync(path.join(source, "LICENSE"))) fs.copyFileSync(path.join(source, "LICENSE"), path.join(destination, "LICENSE"));
+  options.log(`[build-exe] placed pdf.js's fonts, cMaps and decoders beside it: ${destination}`);
+  return destination;
 }
 
 /**
@@ -466,7 +502,13 @@ export function buildExecutable(options: BuildOptions = {}): BuildResult {
 function withMxcExecutor(result: BuildResult, platform: NodeJS.Platform, force: boolean | undefined, log: (line: string) => void): BuildResult {
   const executor = placeMxcExecutor(result.path, { platform, force, log });
   const native = placeMxcNative(result.path, { platform, arch: process.arch, force, log });
-  return { ...result, ...(executor === undefined ? {} : { mxcExecutor: executor }), ...(native.length > 0 ? { mxcNative: native } : {}) };
+  const pdfjs = placePdfjsAssets(result.path, { force, log });
+  return {
+    ...result,
+    ...(executor === undefined ? {} : { mxcExecutor: executor }),
+    ...(native.length > 0 ? { mxcNative: native } : {}),
+    ...(pdfjs === undefined ? {} : { pdfjs }),
+  };
 }
 
 /**
