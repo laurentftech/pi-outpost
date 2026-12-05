@@ -505,10 +505,19 @@ On macOS, Linux or WSL the tool is not offered. Do it by hand: in Word, Review �
 Compare…, choose both versions, save the result into the workspace, and ask the agent to read it;
 it calls `docx_extract` with `review: true`.
 
-There is no OCR. A scanned PDF has no text layer, and its words are not searchable — but
-the page *is* an image, so `pdf_extract` returns it at the resolution the file holds and
-the agent can read it by looking. For a page carrying neither text nor an image — an
-export drawn as vectors, a map, a plot — `pdf_render` draws the pages as pictures.
+A scanned PDF has no text layer. On Windows, `pdf_extract` reads such a page with Windows' own
+OCR engine — the one Edge and PowerToys use, on the machine, nothing sent anywhere — and returns
+its text, line by line, under "Recognized by Windows OCR". That text is what the engine read, not
+the document's own: check figures and names against the page. It needs an OCR language pack for
+your Windows profile: it comes with the language's features in Settings → Time & language, and an
+administrator can install it alone (`Add-WindowsCapability -Online -Name "Language.OCR~~~fr-FR~0.0.1.0"`);
+without one, or where an application-control policy holds PowerShell in ConstrainedLanguage mode,
+the result says so once and the page is handled as below. One call OCR-izes at most 20 pages and
+names the ones it left. `"pdf": { "ocr": "never" }` turns it off.
+
+Elsewhere, or when OCR cannot run, the page *is* an image, so `pdf_extract` returns it at the
+resolution the file holds and the agent can read it by looking. For a page carrying neither text
+nor an image — an export drawn as vectors, a map, a plot — `pdf_render` draws the pages as pictures.
 
 A scanned PDF is also slow to read, OCR layer or not: every page's full-resolution scan is
 decoded. `pdf_extract` gives each call 30 s plus 5 s per page it reads (at most 10 minutes),

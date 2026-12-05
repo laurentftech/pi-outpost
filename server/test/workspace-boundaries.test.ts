@@ -10,6 +10,7 @@ import { deriveWorkspaceActivity, workspaceActivityNeedsAttention } from "../src
 
 const limits: WorkspaceToolLimits = {
   pdfMaxBytes: 1_000_000,
+  pdfOcr: "never",
   docxMaxBytes: 1_000_000,
   xlsxMaxBytes: 1_000_000,
   pptxMaxBytes: 1_000_000,

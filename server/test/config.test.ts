@@ -1242,6 +1242,27 @@ describe("loadConfig — resource path resolution", () => {
     });
   });
 
+  test("pdf.ocr defaults to windows on Windows and never elsewhere, and accepts both modes", async () => {
+    await withTempDir(async (dir) => {
+      const configPath = path.join(dir, "config.json");
+      await writeFile(configPath, JSON.stringify({}, null, 2));
+      assert.equal(loadConfig(dir, { config: configPath }).pdf.ocr, process.platform === "win32" ? "windows" : "never");
+
+      for (const ocr of ["windows", "never"]) {
+        await writeFile(configPath, JSON.stringify({ pdf: { ocr } }, null, 2));
+        assert.equal(loadConfig(dir, { config: configPath }).pdf.ocr, ocr);
+      }
+    });
+  });
+
+  test("pdf.ocr refuses a value that is not a mode", async () => {
+    await withTempDir(async (dir) => {
+      const configPath = path.join(dir, "config.json");
+      await writeFile(configPath, JSON.stringify({ pdf: { ocr: "always" } }, null, 2));
+      assert.throws(() => loadConfig(dir, { config: configPath }), /"pdf\.ocr" must be one of windows, never/);
+    });
+  });
+
   test("pdf.maxBytes refuses a value that is not a positive integer", async () => {
     await withTempDir(async (dir) => {
       const configPath = path.join(dir, "config.json");

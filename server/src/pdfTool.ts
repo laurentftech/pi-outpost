@@ -12,7 +12,9 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { MAX_PICTURES_PER_CALL, imagesParameter, pictureContentFor, type PictureRequest } from "./extractedPictures.ts";
 import { picturesPerResult } from "./modelImageLimit.ts";
 import { assertWritableDestination, excerptOf, extractionSummary, writeExtraction } from "./extractionOutput.ts";
-import { extractPdf, parsePageRange, PdfError, type PdfMode } from "./pdf.ts";
+import type { PdfOcrMode } from "./config.ts";
+import { extractPdf, parsePageRange, PdfError, PER_PAGE_TIMEOUT_MS, type PdfMode } from "./pdf.ts";
+import { windowsOcrRunner } from "./pdfOcr.ts";
 import { rasterizePdf } from "./presentationRender.ts";
 import { isWithinAny, realResolve } from "./sandbox.ts";
 import { readFileSafely } from "./readFileSafely.ts";
@@ -29,6 +31,11 @@ export interface PdfToolOptions {
    * destination is refused — reading is unaffected.
    */
   writableRoot: string | null;
+  /**
+   * `pdf.ocr`: `"windows"` OCR-izes textless pages through the Windows built-in
+   * engine on Windows hosts; `"never"` keeps the text-layer-only behavior.
+   */
+  ocr?: PdfOcrMode;
 }
 
 const parameters = Type.Object({
@@ -66,7 +73,7 @@ const DESCRIPTION = [
   "A PDF records a strike as a drawn shape, not as a property of the text, so detection is best-effort: it can miss one, and it never removes or alters text.",
   "Review comments — notes, highlights, suggested deletions and insertions, replies, review states — are listed after each page's content under \"Comments on page N\", with their author, date and the text they mark; they are reviewers' remarks, not the document's text. A PDF exported from Word usually carries none, even when the Word document had comments.",
   "Each image a page draws is named where it sits, as [picture 3: JPEG 1700×2200]; pass images: \"all\" to get them as images too, or images: [\"3\"] for one by its number.",
-  "A scanned page is one such image, returned at the resolution the file holds — so a page with no text layer is still readable by looking at it. There is no OCR: the text is not searchable, and a page drawn as vectors rather than placed as an image has nothing to return, which is what pdf_render is for.",
+  "A scanned page is one such image, returned at the resolution the file holds — so a page with no text layer is still readable by looking at it. On Windows with pdf.ocr \"windows\", a textless page is instead read by the built-in Windows OCR engine and its text comes back marked \"Recognized by Windows OCR\"; that text is not searchable in the file and is not the document's own text layer. A page drawn as vectors rather than placed as an image has nothing to return, which is what pdf_render is for.",
 ].join(" ");
 
 /** Past this, an answer is large enough that the file option is worth naming again. */
@@ -88,7 +95,7 @@ export function createPdfExtractToolDefinition(options: PdfToolOptions): ToolDef
       "When the user asks for a document to be saved or converted to a file, give the extraction tool an output_path instead of returning the content and writing it afterwards.",
     ],
     parameters,
-    async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+    async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const {
         path: target,
         pages,
@@ -121,6 +128,10 @@ export function createPdfExtractToolDefinition(options: PdfToolOptions): ToolDef
       // a long report looks finished, which is worse than no file at all.
       const wholeDocument = full === true || destination !== undefined;
 
+      // OCR runs only where the Windows engine exists, and only when configured on.
+      // The runner is a fixed server-side script — the model never sees a command line.
+      const ocrRunner = options.ocr === "windows" ? windowsOcrRunner() : null;
+
       let extraction: Awaited<ReturnType<typeof extractPdf>>;
       try {
         extraction = await extractPdf(new Uint8Array(file.bytes), {
@@ -129,6 +140,20 @@ export function createPdfExtractToolDefinition(options: PdfToolOptions): ToolDef
           ...(wholeDocument ? { full: true } : {}),
           // Only the pictures this call returns are encoded; the rest are named for free.
           pictures: images,
+          ...(ocrRunner === null
+            ? {}
+            : {
+                ocr: {
+                  // A stopped call stops the engine too, rather than leaving it to its timeout.
+                  run: (png, timeoutMs) => ocrRunner(png, timeoutMs, signal),
+                  perPageTimeoutMs: PER_PAGE_TIMEOUT_MS,
+                  // Each textless page is drawn at OCR width, its own image or not.
+                  rasterizePage: async (pageNumber) => {
+                    const raster = await rasterizePdf(file.bytes, [pageNumber], 1600);
+                    return raster?.images[0]?.png ?? null;
+                  },
+                },
+              }),
         });
       } catch (error) {
         // The reason is the useful part: "password-protected" and "not a PDF"

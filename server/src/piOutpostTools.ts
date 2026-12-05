@@ -38,7 +38,7 @@ import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createMailExtractToolDefinition } from "./mailTool.ts";
 import { createPdfExtractToolDefinition } from "./pdfTool.ts";
 import { createPptxExtractToolDefinition } from "./pptxTool.ts";
-import { DEFAULT_RENDER_TIMEOUT_MS, OFFICE_RENDERERS } from "./config.ts";
+import { DEFAULT_RENDER_TIMEOUT_MS, OFFICE_RENDERERS, PDF_OCR_MODES, type PdfOcrMode } from "./config.ts";
 import type { RenderSettings } from "./presentationRender.ts";
 import {
   createPptxCreateToolDefinition,
@@ -69,6 +69,8 @@ export interface PiOutpostToolsSettings {
   maxBytes: { pdf: number; docx: number; xlsx: number; pptx: number; structuredExchange: number; mail: number };
   /** How the render tools find and run an office application. Defaults when absent. */
   officeRender?: RenderSettings;
+  /** `pdf.ocr`: OCR of textless PDF pages with the Windows engine. Defaults when absent. */
+  ocr?: PdfOcrMode;
 }
 
 export const TOOLS_ENV_VAR = "PI_OUTPOST_TOOLS";
@@ -106,10 +108,15 @@ export function parseToolsSettings(raw: string | undefined): PiOutpostToolsSetti
       if (render[key] !== undefined && typeof render[key] !== "string") throw new Error(`${TOOLS_ENV_VAR} has an invalid "officeRender.${key}"`);
     }
   }
+  const ocr = settings.ocr;
+  if (ocr !== undefined && !(PDF_OCR_MODES as readonly string[]).includes(ocr)) {
+    throw new Error(`${TOOLS_ENV_VAR} has an invalid "ocr" (must be one of ${PDF_OCR_MODES.join(", ")})`);
+  }
   return {
     cwd: settings.cwd,
     maxBytes: sizes as PiOutpostToolsSettings["maxBytes"],
     ...(render !== undefined ? { officeRender: render } : {}),
+    ...(ocr !== undefined ? { ocr } : {}),
   };
 }
 
@@ -124,7 +131,7 @@ export async function createPiOutpostTools(settings: PiOutpostToolsSettings): Pr
   const common = { cwd, allowedRoots: [root], writableRoot: root };
   const render: RenderSettings = settings.officeRender ?? { renderer: "auto", timeoutMs: DEFAULT_RENDER_TIMEOUT_MS };
   return [
-    createPdfExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.pdf }),
+    createPdfExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.pdf, ...(settings.ocr !== undefined ? { ocr: settings.ocr } : {}) }),
     createDocxExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.docx }),
     createXlsxExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.xlsx }),
     createPptxExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.pptx }),

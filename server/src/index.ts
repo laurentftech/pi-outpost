@@ -854,6 +854,7 @@ function workspaceOptions(settings: WorkspaceSettings): Omit<WorkspaceOptions, "
     settings: { cwd: settings.cwd, ...(sandbox ? { sandbox } : {}) },
     limits: {
       pdfMaxBytes: config.pdf.maxBytes,
+      pdfOcr: config.pdf.ocr,
       docxMaxBytes: config.docx.maxBytes,
       xlsxMaxBytes: config.xlsx.maxBytes,
       pptxMaxBytes: config.pptx.maxBytes,
@@ -1822,6 +1823,7 @@ const makeCreateRuntime =
                 allowedRoots: [await fs.realpath(cwd)],
                 maxBytes: config.pdf.maxBytes,
                 writableRoot: await fs.realpath(cwd),
+                ocr: config.pdf.ocr,
               }),
               createPdfRenderToolDefinition({
                 cwd,
@@ -2058,6 +2060,7 @@ async function buildRuntimeFor(target: Workspace): Promise<AgentRuntime> {
             mail: config.mail.maxBytes,
           },
           officeRender: officeRenderSettings(),
+          ocr: config.pdf.ocr,
         } satisfies PiOutpostToolsSettings),
       },
     });

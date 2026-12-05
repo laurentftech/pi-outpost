@@ -189,7 +189,9 @@
   the agent reads its text and tables through `pdf_extract` — no shell, no external binary. A page
   with no text layer is not a dead end: the images it draws are named and can be returned at the
   resolution the file holds, so a scan is readable by looking at it, and `pdf_render` draws a page
-  that carries neither text nor an image. There is still no OCR, so a scan's words are not searchable.
+  that carries neither text nor an image. On Windows, a page with no text layer is read by Windows'
+  built-in OCR engine, on the machine, and its text comes back marked as OCR output
+  ([`pdf.ocr`](configuration.md#documents)); elsewhere there is no OCR.
   A reviewed PDF's comments — notes, highlights, suggested deletions and insertions, replies and
   review states — come back after each page's content, with their author, date and the text they mark
 - Office documents: `docx_extract`, `xlsx_extract` and `pptx_extract` give the agent Word
