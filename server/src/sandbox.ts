@@ -66,7 +66,7 @@ import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
-import { confinedBashOperations, DIAGNOSE_OPTION, isPowerShell, isWindowsPowerShell51, type ConfinedBashOperations, type ConfinedBashOptions, type HostAnswer } from "./confinedBash.ts";
+import { confinedBashOperations, DIAGNOSE_OPTION, isPowerShell, isWindowsPowerShell51, type ConfinedBashOperations, type ConfinedBashOptions } from "./confinedBash.ts";
 import { autoShellRefusal, autoUnavailableRefusal, sharedShellVerdict } from "./confinementStatus.ts";
 import { parentProxiesFrom, sharedEgressProxy } from "./egressProxy.ts";
 import { grantLogLine, type SandboxGrantBroker } from "./sandboxGrantBroker.ts";
@@ -487,7 +487,10 @@ export async function createSandboxedTools(
           // where a command is shown to reach no other command's proxy (`hostGrantsRefusal`).
           ...(broker && asksAboutHosts(sandbox)
             ? {
-                askHost: async ({ command, host, signal }: { command: string; host: string; signal?: AbortSignal }): Promise<HostAnswer> => {
+                // No return type written here: `askHost`'s own type checks it, and an arrow
+                // with one inside a ternary's branch is a parse Babel refuses ("Did not expect
+                // a type annotation here"), which stopped the statement-coverage experiment.
+                askHost: async ({ command, host, signal }: { command: string; host: string; signal?: AbortSignal }) => {
                   const grant = { hosts: [host], directories: [] };
                   if (broker.isQuiet(host)) {
                     broker.log(grantLogLine("quiet", describeGrant(grant), command, "nobody answered about it a few minutes ago"));
