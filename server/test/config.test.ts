@@ -1051,6 +1051,22 @@ describe("loadConfig — resource path resolution", () => {
     });
   });
 
+  test("uploads.maxBytes defaults to 512 MB, can be changed, and refuses what is not a positive integer", async () => {
+    await withTempDir(async (dir) => {
+      const configPath = path.join(dir, "config.json");
+      await writeFile(configPath, JSON.stringify({}, null, 2));
+      assert.equal(loadConfig(dir, { config: configPath }).uploads.maxBytes, 536_870_912);
+
+      await writeFile(configPath, JSON.stringify({ uploads: { maxBytes: 4_000_000 } }, null, 2));
+      assert.equal(loadConfig(dir, { config: configPath }).uploads.maxBytes, 4_000_000);
+
+      for (const maxBytes of ["512MB", 0, -1, 1.5]) {
+        await writeFile(configPath, JSON.stringify({ uploads: { maxBytes } }, null, 2));
+        assert.throws(() => loadConfig(dir, { config: configPath }), /"uploads.maxBytes" must be a positive integer/);
+      }
+    });
+  });
+
   test("mail.maxBytes defaults to 25 MB and can be changed", async () => {
     await withTempDir(async (dir) => {
       const configPath = path.join(dir, "config.json");
