@@ -2198,8 +2198,28 @@ const INVENTORY_START_GRACE_MS = 1_000;
 
 /** The inventory a start waits for, briefly; the rest of it arrives as a message. */
 async function startResourceInventory(target: Workspace): Promise<void> {
+  // Before startup completes no client is bound yet — and this module is still being
+  // evaluated, its client table not yet declared. The snapshot every client is sent
+  // on binding carries the inventory once it has landed.
+  await inventoryWithinGrace(target, refreshResourceInventory(target), () => startupComplete);
+}
+
+/**
+ * Wait for an inventory being built, for `INVENTORY_START_GRACE_MS` at most. Landed
+ * inside it, the snapshot that follows carries it; landed later, it is sent on its own
+ * to the project's clients, when `announce` allows. Failures are reported here.
+ *
+ * A session replacement waits through this too. It used to wait for the whole inventory:
+ * a git question per repository a skill or extension comes from, which on a machine
+ * where every git start is slow held "+ new" and every switch on a blank page for minutes.
+ */
+async function inventoryWithinGrace(
+  target: Workspace,
+  building: Promise<AgentResourceInventory>,
+  announce: () => boolean = () => true,
+): Promise<void> {
   let landed = false;
-  const inventory = refreshResourceInventory(target).then(
+  const inventory = building.then(
     (value) => {
       landed = true;
       return value;
@@ -2213,16 +2233,25 @@ async function startResourceInventory(target: Workspace): Promise<void> {
   await Promise.race([inventory, new Promise((resolve) => setTimeout(resolve, INVENTORY_START_GRACE_MS).unref())]);
   if (landed) return;
   void inventory.then((value) => {
-    // Before startup completes no client is bound yet — and this module is still being
-    // evaluated, its client table not yet declared. The snapshot every client is sent
-    // on binding carries the inventory once it has landed.
-    if (value && startupComplete) broadcast(target, { type: "agent_resource_inventory", inventory: value });
+    if (value && announce()) broadcast(target, { type: "agent_resource_inventory", inventory: value });
   });
 }
 
+/** An inventory slower than this says so in the log, with what it went through. */
+const SLOW_INVENTORY_MS = 2_000;
+
 async function refreshResourceInventory(target: Workspace, updatedRepositoryPath?: string): Promise<AgentResourceInventory> {
+  const startedAt = Date.now();
+  // For the tests of a slow inventory: git cannot be made slow on every platform alike.
+  const delay = Number(process.env.PI_OUTPOST_TEST_INVENTORY_DELAY_MS);
+  if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
   const service = resourceService(target);
   let inventory = await service.buildInventory(resourceInventoryInput(target));
+  const took = Date.now() - startedAt;
+  if (took >= SLOW_INVENTORY_MS) {
+    // Mostly git: two questions per repository a skill or extension comes from.
+    console.warn(`[pi] resource inventory took ${(took / 1000).toFixed(1)}s for ${inventory.repositories.length} repositories`);
+  }
   if (updatedRepositoryPath) {
     const repository = inventory.repositories.find((candidate) => candidate.path === updatedRepositoryPath);
     if (repository) {
@@ -3629,9 +3658,8 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
         resourceReloadSyncs.set(workspace.id, sync);
         void sync.catch(reportError);
       } else {
-        const refreshed = refreshResourceInventory(workspace);
-        void refreshed.catch(reportError);
-        void queueWorkPlanSessionSync(workspace, refreshed);
+        // The snapshot carries the inventory when it lands quickly; a slow one follows it.
+        void queueWorkPlanSessionSync(workspace, inventoryWithinGrace(workspace, refreshResourceInventory(workspace)));
       }
       break;
     case "dialogs_cancelled":

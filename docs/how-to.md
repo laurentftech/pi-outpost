@@ -904,4 +904,5 @@ conversation tree as a single branch. See [Agent runtimes](configuration.md#agen
 | A remote browser cannot connect | The origin is not allowed. Add the exact origin you type to `server.allowedOrigins`; the log line names it |
 | The file tree does not follow changes | Watching may be off (`files.watch`) or the filesystem emits no events. The tree's ↻ control re-lists by hand |
 | Settings will not change the sandbox | Either a `sandboxLocks` entry, or the RPC runtime, which has no sandbox to change |
+| The Agent resources panel fills in late | Its inventory asks git about every repository a skill or extension comes from, which is slow where each git start is (an antivirus inspecting `git.exe`, say). The conversation does not wait for it — a project start or a session change waits one second at most, and the inventory follows. Past 2 s the server log says `resource inventory took 41.3s for 12 repositories` |
 | Not sure which file is in force | `pi-outpost config` prints the resolved configuration and where it came from |
