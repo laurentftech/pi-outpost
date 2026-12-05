@@ -346,11 +346,21 @@ describe("extractPptx", () => {
     assert.doesNotMatch(markdown, /## Slide \d+ —/);
   });
 
-  test("refuses an archive with more entries than it will look at", async () => {
-    const failure = await failureOf(await fixture("pptx-many-entries"));
+  test("reads a deck of thousands of parts: listing them is cheap, only the slides are inflated", async () => {
+    const { markdown } = await extractPptx(await fixture("pptx-many-entries"));
+
+    assert.match(markdown, /Buried/);
+  });
+
+  test("AbsurdDeckDirectoryRefused: refuses an archive declaring more entries than it will look at", async () => {
+    // Only the end record: the count is checked before the directory is read.
+    const many = Buffer.alloc(22);
+    many.writeUInt32LE(0x06054b50, 0);
+    many.writeUInt16LE(20_001, 10);
+    const failure = await failureOf(many);
 
     assert.equal(failure.reason, "too-large");
-    assert.match(failure.message, /entries \(limit 2048\)/);
+    assert.match(failure.message, /entries \(limit 20000\)/);
   });
 
   test("stops at the time budget", async () => {

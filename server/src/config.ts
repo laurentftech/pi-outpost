@@ -230,8 +230,12 @@ export interface DocxConfig {
   template?: string;
 }
 
-/** Default Word ceiling — 25 MiB, matching the PDF one. */
-export const DEFAULT_DOCX_MAX_BYTES = 26_214_400;
+/**
+ * Default Word ceiling — 512 MiB. Pictures make a document large without making its text so:
+ * `docx_extract` reads the parts it needs in place, so a document's size costs it little. The
+ * tools that rewrite or render a document still load all of it.
+ */
+export const DEFAULT_DOCX_MAX_BYTES = 536_870_912;
 
 export interface XlsxConfig {
   /**
@@ -280,8 +284,8 @@ export interface OfficeConfig {
   renderTimeoutMs: number;
 }
 
-/** Default presentation ceiling — 25 MiB, matching the other three. */
-export const DEFAULT_PPTX_MAX_BYTES = 26_214_400;
+/** Default presentation ceiling — 512 MiB, for the same reason as Word's (`DEFAULT_DOCX_MAX_BYTES`). */
+export const DEFAULT_PPTX_MAX_BYTES = 536_870_912;
 
 export interface MailConfig {
   /**

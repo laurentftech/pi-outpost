@@ -1,0 +1,12 @@
+# Scenario coverage
+
+Scenario inventory: `rg '^#### Scenario:' openspec/changes/office-large-files/` (6 scenarios). With the directory cache removed, `PictureHeavyDocumentIsRead` fails (reads exceed the bound).
+
+| Scenario | Status | Evidence |
+| --- | --- | --- |
+| PictureHeavyDocumentIsRead | covered | `server/test/officeLargeFiles.test.ts`, "PictureHeavyDocumentIsRead: …": a document of 601 pictures and a 30 MB incompressible part nothing refers to, asserted over 25 MB and over 512 parts, extracted from a counting source. All 601 markers are present, the last one is in the markdown, and fewer than 2 MB are read. |
+| PictureBytesReadWhenAsked | covered | `server/test/officeLargeFiles.test.ts`, "PictureBytesReadWhenAsked: …": after extraction the count of bytes read does not move until `bytes` is read. The first read returns a PNG and raises the count; the second returns the same buffer and the count stays the same. |
+| LargeDocumentUnderDefaultCeiling | covered | `server/test/officeLargeFiles.test.ts`, "LargeDocumentUnderDefaultCeiling: …": the tool, built with `DEFAULT_DOCX_MAX_BYTES`, is called on the file on disk with `images: ["601"]`. The text holds the markers and exactly one PNG image comes back. In the running app, `e2e/office-large-file.spec.ts`, "LargeDocumentUnderDefaultCeiling: …": a 30 MB document of 601 pictures sits in the project. The scripted agent calls `docx_extract` on it with `full` and `images: ["601"]`, under the server's default ceiling. The result the model receives holds `[picture 601: PNG 2×1]` and no refusal, and the opened tool card in the page shows the marker. `server/test/config.test.ts` asserts the 512 MB defaults. |
+| AbsurdDirectoryRefused | covered | `server/test/officeLargeFiles.test.ts`, "AbsurdDirectoryRefused: …": an end record declaring 20 001 entries ahead of a 1 MB directory is refused with a `DocxError` "too-large" naming "limit 20000", having read less than 128 KB. |
+| ThousandsOfPartsRead | covered | `server/test/officeLargeFiles.test.ts`, "ThousandsOfPartsRead: …": `pptx_extract`, built with `DEFAULT_PPTX_MAX_BYTES`, reads a 2 100-part deck with a 30 MB part, and the slide text "Buried" comes back. `server/test/pptx.test.ts`, "reads a deck of thousands of parts…": the same deck is read by `extractPptx`. |
+| AbsurdDeckDirectoryRefused | covered | `server/test/pptx.test.ts`, "AbsurdDeckDirectoryRefused: …": an end record declaring 20 001 entries is refused with a `PptxError` "too-large" naming "limit 20000". |

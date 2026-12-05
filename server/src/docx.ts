@@ -12,13 +12,13 @@
  * all capped, and the XML scanner refuses a DOCTYPE outright so entity expansion
  * is unreachable rather than merely disabled.
  */
-import { pictureMarker, type FoundPicture, type PictureMarker } from "./extractedPictures.ts";
+import { pictureMarker, withLazyBytes, type FoundPicture, type PictureMarker } from "./extractedPictures.ts";
 import { IMAGE_CONTENT_TYPES, readImageInfo } from "@pi-outpost/office/imageInfo.ts";
 import { renderSpans, struckThroughNotice, BOLD, ITALIC, STRIKE, type Span } from "./markdownSpans.ts";
 import { renderMarkdownTable } from "@pi-outpost/office/markdownTable.ts";
 import { parseRelationshipList, relsPartOf } from "@pi-outpost/office/ooxml.ts";
 import { scanXml, XmlError } from "@pi-outpost/office/xml.ts";
-import { readZipEntry, ZipError, type ZipLimits } from "@pi-outpost/office/zip.ts";
+import { readZipEntry, ZipError, type ZipReadable, type ZipLimits, type ZipSource } from "@pi-outpost/office/zip.ts";
 
 export type DocxMode = "text" | "tables" | "both";
 
@@ -90,8 +90,13 @@ export const DEFAULT_MAX_CHARS = 40_000;
  */
 export const ABSOLUTE_MAX_CHARS = 400_000;
 export const DEFAULT_TIMEOUT_MS = 20_000;
-/** A package with more entries than this is refused before anything is inflated. */
-export const MAX_ZIP_ENTRIES = 512;
+/**
+ * A package with more entries than this is refused before anything is inflated. Listing them
+ * costs a directory read, nothing more — each picture is an entry, and a document with hundreds
+ * is ordinary — so this bounds only an absurd directory. What protects memory is the ceiling
+ * on what one part expands to, below, and that only the parts asked for are inflated.
+ */
+export const MAX_ZIP_ENTRIES = 20_000;
 /** Ceiling on one inflated part — `document.xml` of a very long report stays well under. */
 export const MAX_PART_BYTES = 64 * 1024 * 1024;
 /** A document with more blocks than this is pathological; stop rather than fill memory. */
@@ -103,6 +108,18 @@ const COMMENTS_EXTENDED_PART = "word/commentsExtended.xml";
 const CONTENT_TYPES = "[Content_Types].xml";
 /** OLE compound files (encrypted OOXML) start with this, not with "PK". */
 const OLE_MAGIC = Buffer.from([0xd0, 0xcf, 0x11, 0xe0]);
+
+/** What the reader is given: the file's bytes, or a source that reads the file in place. */
+const zipInputOf = (input: Uint8Array | ZipSource): ZipReadable =>
+  input instanceof Uint8Array ? Buffer.from(input.buffer, input.byteOffset, input.byteLength) : input;
+
+/** The first bytes, which say whether this is a password-protected (OLE) file rather than a package. */
+const startsWithOle = (input: ZipReadable): boolean => {
+  const size = Buffer.isBuffer(input) ? input.length : input.size;
+  if (size < OLE_MAGIC.length) return false;
+  const first = Buffer.isBuffer(input) ? input.subarray(0, OLE_MAGIC.length) : input.read(0, OLE_MAGIC.length);
+  return first.equals(OLE_MAGIC);
+};
 
 /* ── Blocks ─────────────────────────────────────────────────────────────────── */
 
@@ -1069,7 +1086,7 @@ function asDocxError(error: unknown): DocxError {
  * whose body holds nothing says that, and names the parts this reader does not
  * look at.
  */
-export async function extractDocx(bytes: Uint8Array, options: DocxExtractOptions = {}): Promise<DocxExtraction> {
+export async function extractDocx(bytes: Uint8Array | ZipSource, options: DocxExtractOptions = {}): Promise<DocxExtraction> {
   const mode = options.mode ?? "both";
   const full = options.full === true;
   const maxBlocks = options.maxBlocks ?? (full ? Number.POSITIVE_INFINITY : DEFAULT_MAX_BLOCKS);
@@ -1082,8 +1099,8 @@ export async function extractDocx(bytes: Uint8Array, options: DocxExtractOptions
     }
   };
 
-  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (buffer.subarray(0, 4).equals(OLE_MAGIC)) {
+  const buffer = zipInputOf(bytes);
+  if (startsWithOle(buffer)) {
     throw new DocxError("encrypted", "This Word document is password-protected; its content cannot be read.");
   }
 
@@ -1215,7 +1232,7 @@ export async function extractDocx(bytes: Uint8Array, options: DocxExtractOptions
  * so a damaged comments part costs the hint, never the document; the review
  * reading exists to show them, and says so when it cannot.
  */
-function readComments(buffer: Buffer, limits: ZipLimits, review: boolean): Map<string, DocxComment> {
+function readComments(buffer: ZipReadable, limits: ZipLimits, review: boolean): Map<string, DocxComment> {
   try {
     return parseComments(
       readZipEntry(buffer, COMMENTS_PART, limits)?.toString("utf8"),
@@ -1276,7 +1293,7 @@ function reviewNotice(layer: ReviewParse, shown: string[], labels: Map<string, s
  * that never mentions it.
  */
 function pictureMarkerIn(
-  buffer: Buffer,
+  buffer: ZipReadable,
   limits: ZipLimits,
   pictures: FoundPicture[],
   deadline: () => void,
@@ -1309,15 +1326,11 @@ function pictureMarkerIn(
         // An SVG's bytes are not something the model can be shown; a later pass
         // rasterises it. The marker is the same either way — it names SVG and the
         // dimensions the file declares — so nothing here depends on that pass.
-        return {
-          number,
-          format: info.kind.toUpperCase(),
-          width: info.width,
-          height: info.height,
-          ...alt,
-          bytes,
-          mimeType: IMAGE_CONTENT_TYPES[info.kind],
-        };
+        // Its bytes are let go now and read again only if the picture is asked for.
+        return withLazyBytes(
+          { number, format: info.kind.toUpperCase(), width: info.width, height: info.height, ...alt, mimeType: IMAGE_CONTENT_TYPES[info.kind] },
+          () => readZipEntryQuietly(buffer, target, limits),
+        );
       } catch {
         // A format this reader does not know. Name it from the part's own extension
         // rather than calling it damaged: EMF and WMF are ordinary in Word documents.
@@ -1330,7 +1343,7 @@ function pictureMarkerIn(
 }
 
 /** A part read for a picture: absent or unreadable is an answer, not a failure. */
-function readZipEntryQuietly(buffer: Buffer, part: string, limits: ZipLimits): Buffer | null {
+function readZipEntryQuietly(buffer: ZipReadable, part: string, limits: ZipLimits): Buffer | null {
   try {
     return readZipEntry(buffer, part, limits);
   } catch {

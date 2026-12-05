@@ -988,11 +988,11 @@ describe("loadConfig — resource path resolution", () => {
     });
   });
 
-  test("docx.maxBytes defaults to 25 MB and can be changed", async () => {
+  test("docx.maxBytes defaults to 512 MB and can be changed", async () => {
     await withTempDir(async (dir) => {
       const configPath = path.join(dir, "config.json");
       await writeFile(configPath, JSON.stringify({}, null, 2));
-      assert.equal(loadConfig(dir, { config: configPath }).docx.maxBytes, 26_214_400);
+      assert.equal(loadConfig(dir, { config: configPath }).docx.maxBytes, 536_870_912);
 
       await writeFile(configPath, JSON.stringify({ docx: { maxBytes: 4_000_000 } }, null, 2));
       assert.equal(loadConfig(dir, { config: configPath }).docx.maxBytes, 4_000_000);
@@ -1030,11 +1030,11 @@ describe("loadConfig — resource path resolution", () => {
     });
   });
 
-  test("pptx.maxBytes defaults to 25 MB and can be changed", async () => {
+  test("pptx.maxBytes defaults to 512 MB and can be changed", async () => {
     await withTempDir(async (dir) => {
       const configPath = path.join(dir, "config.json");
       await writeFile(configPath, JSON.stringify({}, null, 2));
-      assert.equal(loadConfig(dir, { config: configPath }).pptx.maxBytes, 26_214_400);
+      assert.equal(loadConfig(dir, { config: configPath }).pptx.maxBytes, 536_870_912);
 
       await writeFile(configPath, JSON.stringify({ pptx: { maxBytes: 4_000_000 } }, null, 2));
       assert.equal(loadConfig(dir, { config: configPath }).pptx.maxBytes, 4_000_000);
@@ -1079,8 +1079,8 @@ describe("loadConfig — resource path resolution", () => {
       const config = loadConfig(dir, { config: configPath });
       assert.equal(config.mail.maxBytes, 1_000_000);
       assert.equal(config.pdf.maxBytes, 26_214_400);
-      assert.equal(config.docx.maxBytes, 26_214_400);
-      assert.equal(config.pptx.maxBytes, 26_214_400);
+      assert.equal(config.docx.maxBytes, 536_870_912);
+      assert.equal(config.pptx.maxBytes, 536_870_912);
       assert.equal(config.xlsx.maxBytes, 26_214_400);
     });
   });

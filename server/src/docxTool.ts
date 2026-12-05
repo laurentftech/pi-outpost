@@ -16,7 +16,8 @@ import { picturesPerResult } from "./modelImageLimit.ts";
 import { rasterizeSvg } from "./presentationRender.ts";
 import { assertWritableDestination, excerptOf, extractionSummary, writeExtraction } from "./extractionOutput.ts";
 import { isWithinAny, realResolve } from "./sandbox.ts";
-import { readFileSafely } from "./readFileSafely.ts";
+import { fileZipSource } from "@pi-outpost/office/zip.ts";
+import { openFileSafely } from "./readFileSafely.ts";
 
 export interface DocxToolOptions {
   /** Paths the model gives are resolved against this. */
@@ -124,69 +125,76 @@ export function createDocxExtractToolDefinition(options: DocxToolOptions): ToolD
         throw new Error(`Access denied: "${target}" is outside the sandbox (${options.allowedRoots[0]})`);
       }
 
-      const file = await readFileSafely(resolved, options.maxBytes);
+      // Opened, not read: the extractor reads the parts it needs — the text, the directory —
+      // and a document's hundreds of pictures cost nothing until one is asked for.
+      const file = await openFileSafely(resolved, options.maxBytes);
       if (file.kind === "missing" || file.kind === "not-file") throw new Error(`No such file: ${target}`);
       if (file.kind === "too-large") throw new Error(`"${target}" is larger than the ${describeSize(options.maxBytes)} Word limit`);
       if (file.kind === "error") throw file.error;
-
-      // Checked before any parsing: a refusal is knowable now, and spending the
-      // parse first only to refuse afterwards wastes it.
-      if (destination !== undefined) {
-        await assertWritableDestination(destination, { cwd: options.cwd, writableRoot: options.writableRoot });
-      }
-
-      // A destination writes the whole document: a file holding the first blocks of
-      // a long specification looks finished, which is worse than no file at all.
-      const wholeDocument = full === true || destination !== undefined;
-
-      let extraction: Awaited<ReturnType<typeof extractDocx>>;
+      const source = fileZipSource(file.handle.fd, file.size);
       try {
-        extraction = await extractDocx(new Uint8Array(file.bytes), {
-          ...(blocks === undefined ? {} : { blocks }),
-          ...(mode === undefined ? {} : { mode }),
-          ...(wholeDocument ? { full: true } : {}),
-          ...(review === true ? { review: true } : {}),
+        // Checked before any parsing: a refusal is knowable now, and spending the
+        // parse first only to refuse afterwards wastes it.
+        if (destination !== undefined) {
+          await assertWritableDestination(destination, { cwd: options.cwd, writableRoot: options.writableRoot });
+        }
+
+        // A destination writes the whole document: a file holding the first blocks of
+        // a long specification looks finished, which is worse than no file at all.
+        const wholeDocument = full === true || destination !== undefined;
+
+        let extraction: Awaited<ReturnType<typeof extractDocx>>;
+        try {
+          extraction = await extractDocx(source, {
+            ...(blocks === undefined ? {} : { blocks }),
+            ...(mode === undefined ? {} : { mode }),
+            ...(wholeDocument ? { full: true } : {}),
+            ...(review === true ? { review: true } : {}),
+          });
+        } catch (error) {
+          // The reason is the useful part: "password-protected" and "not a Word
+          // document" call for different next moves, and neither is worth retrying.
+          if (error instanceof DocxError) throw new Error(error.message);
+          throw error;
+        }
+
+        // Pictures are selected before the answer is assembled, so an identifier that
+        // names nothing is refused instead of returning text that looks complete.
+        const pictures = await pictureContentFor(extraction.pictures, images, rasterizeSvg, picturesPerResult(ctx?.model, MAX_PICTURES_PER_CALL));
+
+        if (destination === undefined) {
+          // A very large answer is the moment output_path becomes worth knowing about:
+          // saying so here reaches the caller when the cost is in front of it, which a
+          // tool description read once at session start does not.
+          const text =
+            extraction.markdown.length > LARGE_ANSWER_CHARS
+              ? `${extraction.markdown}\n\n> This answer is ${extraction.markdown.length} characters. ` +
+                `For a document this size, pass output_path next time to write it to a file instead.`
+              : extraction.markdown;
+          return {
+            content: [{ type: "text", text: [text, ...pictures.notes.map((note) => `> ${note}`)].join("\n\n") }, ...pictures.blocks],
+            details: undefined,
+          };
+        }
+
+        const written = await writeExtraction(destination, extraction.markdown, {
+          cwd: options.cwd,
+          writableRoot: options.writableRoot,
         });
-      } catch (error) {
-        // The reason is the useful part: "password-protected" and "not a Word
-        // document" call for different next moves, and neither is worth retrying.
-        if (error instanceof DocxError) throw new Error(error.message);
-        throw error;
-      }
-
-      // Pictures are selected before the answer is assembled, so an identifier that
-      // names nothing is refused instead of returning text that looks complete.
-      const pictures = await pictureContentFor(extraction.pictures, images, rasterizeSvg, picturesPerResult(ctx?.model, MAX_PICTURES_PER_CALL));
-
-      if (destination === undefined) {
-        // A very large answer is the moment output_path becomes worth knowing about:
-        // saying so here reaches the caller when the cost is in front of it, which a
-        // tool description read once at session start does not.
-        const text =
-          extraction.markdown.length > LARGE_ANSWER_CHARS
-            ? `${extraction.markdown}\n\n> This answer is ${extraction.markdown.length} characters. ` +
-              `For a document this size, pass output_path next time to write it to a file instead.`
-            : extraction.markdown;
+        const summary = extractionSummary(written, {
+          covered: `${extraction.blocks.length} of ${extraction.blockCount} blocks`,
+          excerpt: excerptOf(extraction.markdown),
+        });
+        // Pictures still come back when they were asked for: the file holds the markers,
+        // and a caller that wanted the bytes wanted them whichever way the text went.
         return {
-          content: [{ type: "text", text: [text, ...pictures.notes.map((note) => `> ${note}`)].join("\n\n") }, ...pictures.blocks],
+          content: [{ type: "text", text: [summary, ...pictures.notes.map((note) => `> ${note}`)].join("\n\n") }, ...pictures.blocks],
           details: undefined,
         };
+      } finally {
+        source.release();
+        await file.handle.close().catch(() => undefined);
       }
-
-      const written = await writeExtraction(destination, extraction.markdown, {
-        cwd: options.cwd,
-        writableRoot: options.writableRoot,
-      });
-      const summary = extractionSummary(written, {
-        covered: `${extraction.blocks.length} of ${extraction.blockCount} blocks`,
-        excerpt: excerptOf(extraction.markdown),
-      });
-      // Pictures still come back when they were asked for: the file holds the markers,
-      // and a caller that wanted the bytes wanted them whichever way the text went.
-      return {
-        content: [{ type: "text", text: [summary, ...pictures.notes.map((note) => `> ${note}`)].join("\n\n") }, ...pictures.blocks],
-        details: undefined,
-      };
     },
   } as ToolDefinition;
 }

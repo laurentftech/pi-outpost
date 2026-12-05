@@ -108,6 +108,19 @@ describe("POST /files/docx-template", () => {
     assert.match((await bad.json()).message, /^The Word template broken\.dotx: the template cannot be read/);
   });
 
+  test("a body over 25 MB is refused, whatever the Word ceiling the extractor reads under", async () => {
+    // The server runs with the default docx.maxBytes, 512 MB: this route holds the body and
+    // the template in memory and rewrites them whole, so it keeps a ceiling of its own.
+    // Refused on its Content-Length, before the body is read: the answer is a 413, or — when
+    // the server closes while the client is still sending, as on Windows — a reset. Accepted,
+    // the body would be read whole and answered 422 as "not a Word document".
+    const outcome = await post(configured, Buffer.alloc(26_214_400 + 1)).then(
+      (res) => res.status,
+      (error) => error.cause?.code,
+    );
+    assert.ok(outcome === 413 || outcome === "ECONNRESET" || outcome === "EPIPE", `got ${outcome}`);
+  });
+
   test("a body that is not a Word document is refused as such, not blamed on the template", async () => {
     const res = await post(configured, Buffer.from("not a docx"));
     assert.equal(res.status, 422);
