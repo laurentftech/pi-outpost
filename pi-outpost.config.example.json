@@ -20,7 +20,8 @@
     "watch": true
   },
   "pdf": {
-    "maxBytes": 26214400
+    "maxBytes": 26214400,
+    "ocr": "windows"
   },
   "docx": {
     "maxBytes": 26214400

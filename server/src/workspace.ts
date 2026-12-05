@@ -18,7 +18,7 @@
 import fs from "node:fs/promises";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { AgentRuntime } from "./agentRuntime.ts";
-import type { SandboxConfig } from "./config.ts";
+import type { PdfOcrMode, SandboxConfig } from "./config.ts";
 import { DOCUMENT_TOOLS } from "./documentTools.ts";
 import { PROJECT_MODEL_TOOL } from "./projectModelTool.ts";
 import { STRUCTURED_EXCHANGE_PROFILE_REGISTRY_PATH } from "@pi-outpost/shared/structured-exchange/profile";
@@ -62,6 +62,8 @@ const REPO_RESCAN_DEBOUNCE_MS = 500;
 /** Server-wide limits a workspace passes through when it builds its toolset. */
 export interface WorkspaceToolLimits {
   pdfMaxBytes: number;
+  /** `pdf.ocr`: OCR of textless PDF pages with the Windows engine. */
+  pdfOcr: PdfOcrMode;
   docxMaxBytes: number;
   xlsxMaxBytes: number;
   pptxMaxBytes: number;
@@ -744,6 +746,7 @@ async function buildResources(options: WorkspaceOptions): Promise<WorkspaceResou
           options.grants,
           // The project's rules, kept beside its sessions under the agent directory.
           options.rulesStore,
+          limits.pdfOcr,
         )),
         ...options.unconfinedTools,
       ])

@@ -64,6 +64,25 @@ export interface PdfExtractOptions {
    * text; only these are encoded. Omitted means all, as before.
    */
   pictures?: PictureRequest;
+  /**
+   * OCR for pages with no text layer, through the Windows built-in engine. `run`
+   * OCR-izes one PNG page image; `rasterizePage` draws each textless page to that
+   * PNG — a page's own image is not sent as it is. Omitted: no OCR, the no-text-layer
+   * report only.
+   */
+  ocr?: PdfOcrOptions;
+}
+
+/** How `extractPdf` OCR-izes a textless page. The runner is injected, so tests stub it. */
+export interface PdfOcrOptions {
+  /** OCR one PNG page image, returning the recognized text. Throws when it cannot. */
+  run: (png: Buffer, timeoutMs: number) => Promise<string>;
+  /** Draw one textless page to the PNG the engine reads. Without it, no page is OCR-ized. */
+  rasterizePage?: (pageNumber: number) => Promise<Buffer | null>;
+  /** What one page's OCR may take. Default: `PER_PAGE_TIMEOUT_MS`. */
+  perPageTimeoutMs?: number;
+  /** Most pages one call OCR-izes. Default: `DEFAULT_MAX_PAGES`. */
+  maxPages?: number;
 }
 
 export interface PdfExtraction {
@@ -79,6 +98,8 @@ export interface PdfExtraction {
    * the bytes selects from.
    */
   pictures: FoundPicture[];
+  /** Pages read by OCR rather than the text layer, in order. */
+  ocrPages?: number[];
 }
 
 /** Caps chosen so one call cannot spend a session's context on a long report. */
@@ -1067,6 +1088,12 @@ export async function extractPdf(bytes: Uint8Array, options: PdfExtractOptions =
     const sections: string[] = [];
     const covered: number[] = [];
     const withoutText: number[] = [];
+    // Pages read by OCR rather than the text layer, and why OCR did not run at all.
+    const ocrPages: number[] = [];
+    let ocrUnavailable: string | undefined;
+    // Pages sent to the engine, read or not; and textless pages left past the per-call cap.
+    let ocrDone = 0;
+    const ocrCapped: number[] = [];
     // Page content without the comments: the strike notice counts struck passages in
     // it, and a remark quoting `~~text~~` is not the document crossing anything out.
     const bodies: string[] = [];
@@ -1129,6 +1156,39 @@ export async function extractPdf(bytes: Uint8Array, options: PdfExtractOptions =
         break;
       }
       const { pieces, lines, pagePictures, annotations } = read;
+
+      // A page with no text layer is the scan case: with OCR on, the Windows engine
+      // reads it. The text comes back marked as OCR, never asserted as the document's
+      // own words — and a page OCR cannot read falls through to the routes below.
+      let ocrText: string | null = null;
+      let ocrTried = false;
+      // Once the engine is known to be unavailable (no language pack, a restricted
+      // PowerShell), every later page would only spend seconds of the budget learning it again.
+      if (lines.length === 0 && options.ocr !== undefined && ocrUnavailable === undefined && ocrDone >= (options.ocr.maxPages ?? DEFAULT_MAX_PAGES)) {
+        ocrCapped.push(pageNumber);
+      } else if (lines.length === 0 && options.ocr !== undefined && ocrUnavailable === undefined) {
+        const remaining = timeoutMs - (Date.now() - started);
+        const perPage = Math.min(options.ocr.perPageTimeoutMs ?? PER_PAGE_TIMEOUT_MS, remaining);
+        if (perPage > 0) {
+          // The page is drawn to a PNG at OCR width — probed end to end on Windows:
+          // 1600 px reads print text, accents and punctuation reliably.
+          const png = options.ocr.rasterizePage !== undefined ? await options.ocr.rasterizePage(pageNumber) : null;
+          if (png !== null) {
+            ocrTried = true;
+            try {
+              const text = await options.ocr.run(png, perPage);
+              if (text.trim() !== "") ocrText = text.trim();
+              ocrDone++;
+            } catch (error) {
+              ocrDone++;
+              const reason = (error as { reason?: string }).reason;
+              if (reason === "unavailable") ocrUnavailable ??= (error as Error).message;
+              // A failed or stopped page is reported below as having no text layer.
+            }
+          }
+        }
+      }
+
       const comments = annotations === null ? null : commentsOf(annotations, pieces);
       commentCount += comments?.count ?? 0;
       // `tables` mode returns tables; comments are counted for the notice, not listed.
@@ -1136,11 +1196,18 @@ export async function extractPdf(bytes: Uint8Array, options: PdfExtractOptions =
       const withComments = (section: string) => (commentBlock === "" ? section : `${section}\n\n${commentBlock}`);
 
       covered.push(pageNumber);
+      if (ocrText !== null) {
+        ocrPages.push(pageNumber);
+        const section = withComments(`## Page ${pageNumber}\n\n_Recognized by Windows OCR — not the document's text layer:_\n\n${ocrText}`);
+        characters += section.length;
+        sections.push(section);
+        continue;
+      }
       if (lines.length === 0 && pagePictures.length === 0) {
         withoutText.push(pageNumber);
         const section = withComments(
           `## Page ${pageNumber}\n\n_No text layer on this page, and no image to return either — it is drawn. ` +
-            `OCR is not available; call pdf_render to look at the page._`,
+            `${ocrPhrase(options.ocr, ocrUnavailable, ocrTried ? 1 : 0)} Call pdf_render to look at the page._`,
         );
         characters += section.length;
         sections.push(section);
@@ -1166,12 +1233,25 @@ export async function extractPdf(bytes: Uint8Array, options: PdfExtractOptions =
     const look =
       `Ask for the images on ${withoutText.length === 1 ? "that page" : "those pages"} with images: "all" to see what ${withoutText.length === 1 ? "it holds" : "they hold"}, ` +
       `or call pdf_render to draw the page${withoutText.length === 1 ? "" : "s"}.`;
-    if (withoutText.length === covered.length && covered.length > 0) {
+    if (ocrPages.length > 0) {
+      const one = ocrPages.length === 1;
       notes.push(
-        `> This document has no extractable text layer (pages ${describePages(withoutText)}). OCR is not available. ${look}`,
+        `> Page${one ? "" : "s"} ${describePages(ocrPages)} ${one ? "was" : "were"} read with Windows OCR; ` +
+          `${one ? "its" : "their"} text is marked as OCR output, not the document's text layer.`,
       );
+    }
+    if (ocrCapped.length > 0) {
+      notes.push(
+        `> OCR stops after ${options.ocr?.maxPages ?? DEFAULT_MAX_PAGES} pages in one call: page${ocrCapped.length === 1 ? "" : "s"} ${describePages(ocrCapped)} ` +
+          `${ocrCapped.length === 1 ? "was" : "were"} not OCR-ized. Ask for ${ocrCapped.length === 1 ? "it" : "them"} with pages to read ${ocrCapped.length === 1 ? "it" : "them"} too.`,
+      );
+    }
+    const ocrNote = ocrPhrase(options.ocr, ocrUnavailable, ocrDone);
+    if (withoutText.length === covered.length && covered.length > 0) {
+      notes.push(`> This document has no extractable text layer (pages ${describePages(withoutText)}). ${ocrNote} ${look}`);
     } else if (withoutText.length > 0) {
-      notes.push(`> No text layer on page${withoutText.length === 1 ? "" : "s"} ${describePages(withoutText)}. ${look}`);
+      // With OCR on, a textless page it could not read says so too.
+      notes.push(`> No text layer on page${withoutText.length === 1 ? "" : "s"} ${describePages(withoutText)}. ${options.ocr === undefined ? "" : `${ocrNote} `}${look}`);
     }
     if (outOfTime !== undefined && nextPage === undefined) {
       // Nothing to hand back, or the caller wanted the whole document: say where the time
@@ -1205,6 +1285,7 @@ export async function extractPdf(bytes: Uint8Array, options: PdfExtractOptions =
       ...(nextPage === undefined ? {} : { nextPage }),
       pageCount,
       pictures,
+      ...(ocrPages.length > 0 ? { ocrPages } : {}),
     };
   } catch (error) {
     throw asPdfError(error);
@@ -1248,6 +1329,19 @@ export async function pdfPageTexts(
 
 function rangeTo(count: number): number[] {
   return Array.from({ length: count }, (_, i) => i + 1);
+}
+
+/**
+ * What a no-text-layer note says about OCR: off or absent on this host, known
+ * unavailable (no language pack, a restricted PowerShell), tried and read nothing,
+ * or not tried for these pages. Each says only what happened. The route to looking
+ * at the page is appended by the caller either way.
+ */
+function ocrPhrase(ocr: PdfOcrOptions | undefined, unavailable: string | undefined, attempted: number): string {
+  if (ocr === undefined) return "OCR is off or not available on this host.";
+  if (unavailable !== undefined) return `OCR was unavailable on this machine (${unavailable}).`;
+  if (attempted > 0) return "Windows OCR read no text here.";
+  return "OCR did not run here: the call had no time left, or the page could not be drawn.";
 }
 
 /** "1-4" for a run, "1, 3, 7" otherwise — a page list should read like one. */

@@ -739,7 +739,7 @@ describe("extractPdf and the images a page draws", () => {
 
     // Saying only that OCR is unavailable leaves a caller with no next move, which is
     // where it used to stop. The routes come in the order they are worth trying.
-    assert.match(result.markdown, /OCR is not available\./);
+    assert.match(result.markdown, /OCR is off or not available on this host/);
     const note = /Ask for the images[^\n]*/.exec(result.markdown)?.[0] ?? "";
     assert.match(note, /images: "all"/);
     assert.match(note, /pdf_render/);

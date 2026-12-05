@@ -170,6 +170,13 @@ const mixedDoc = buildPdf([
 /** A page with graphics and no text at all — what a scan looks like to us. */
 const scanDoc = buildPdf(["0.5 0.5 0.5 rg 100 100 400 500 re f"]);
 
+/** Three scanned pages: what an OCR route that stops, or caps, has to be seen doing. */
+const scanThreeDoc = buildPdf([
+  "0.5 0.5 0.5 rg 100 100 400 500 re f",
+  "0.4 0.4 0.4 rg 90 90 420 520 re f",
+  "0.3 0.3 0.3 rg 80 80 440 540 re f",
+]);
+
 /** One page of text, one page that is only graphics. */
 const mixedScanDoc = buildPdf([
   contentStream([{ text: "Cover page with real text", x: 72, y: 700 }]),
@@ -373,6 +380,48 @@ const rgbImage = imagePage(40, {
 });
 const rgbImageDoc = buildPdf([rgbImage.page], { objectsExtra: [rgbImage.object] });
 
+/**
+ * A scan of real text: three lines of French drawn into a grey bitmap with the canvas
+ * the server renders with, placed as the page's only content. What OCR is for —
+ * `pdf-scan.pdf` has nothing to read. Skipped, with a line, where the canvas is not
+ * installed: the file in the repository is the one the tests read.
+ */
+const scanTextDoc = await (async () => {
+  let createCanvas;
+  try {
+    ({ createCanvas } = await import("@napi-rs/canvas"));
+  } catch {
+    console.log("pdf-scan-text.pdf: skipped, @napi-rs/canvas is not installed");
+    return null;
+  }
+  const width = 1200;
+  const height = 420;
+  const canvas = createCanvas(width, height);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = "#000000";
+  context.font = "bold 56px sans-serif";
+  context.fillText("Rapport trimestriel", 40, 90);
+  context.font = "40px sans-serif";
+  context.fillText("Les ventes progressent dans toutes les régions.", 40, 210);
+  context.fillText("Les coûts restent stables sur un an.", 40, 300);
+  const rgba = context.getImageData(0, 0, width, height).data;
+  const grey = Buffer.alloc(width * height);
+  for (let i = 0; i < grey.length; i++) grey[i] = rgba[i * 4];
+  const image = imagePage(60, {
+    width,
+    height,
+    colourSpace: "/DeviceGray",
+    bitsPerComponent: 8,
+    filter: " /Filter /FlateDecode",
+    data: deflateSync(grey).toString("latin1"),
+    drawWidth: 480,
+    drawHeight: 168,
+  });
+  return buildPdf([image.page], { objectsExtra: [image.object] });
+})();
+
 /** One bit per pixel: a scan of text, and the lossless branch of the encoder. */
 const bilevelRows = (() => {
   // 16 px wide is two bytes a row, rows padded to whole bytes.
@@ -523,6 +572,8 @@ const fixtures = {
   "pdf-table.pdf": tableDoc,
   "pdf-mixed.pdf": mixedDoc,
   "pdf-scan.pdf": scanDoc,
+  "pdf-scan-three.pdf": scanThreeDoc,
+  ...(scanTextDoc === null ? {} : { "pdf-scan-text.pdf": scanTextDoc }),
   "pdf-mixed-scan.pdf": mixedScanDoc,
   "pdf-long.pdf": longDoc,
   "pdf-strike.pdf": strikeDoc,

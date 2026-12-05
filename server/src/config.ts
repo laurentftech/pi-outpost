@@ -338,6 +338,23 @@ export interface PdfConfig {
    * screenshots exceed 1 MiB. Every other file keeps that limit.
    */
   maxBytes: number;
+  /**
+   * OCR of scanned (textless) pages through the Windows built-in engine.
+   * `"windows"` enables it on Windows hosts with an OCR language pack;
+   * `"never"` keeps the text-layer-only behavior. Default: `"windows"` on
+   * Windows, `"never"` on every other platform (no engine there).
+   */
+  ocr: PdfOcrMode;
+}
+
+/** The `pdf.ocr` modes. */
+export const PDF_OCR_MODES = ["windows", "never"] as const;
+
+export type PdfOcrMode = (typeof PDF_OCR_MODES)[number];
+
+/** Default `pdf.ocr` — the Windows engine exists only on Windows. */
+export function defaultPdfOcr(platform: NodeJS.Platform = process.platform): PdfOcrMode {
+  return platform === "win32" ? "windows" : "never";
 }
 
 /** Default PDF ceiling — 25 MiB, well above the 1 MiB that governs other files. */
@@ -1100,7 +1117,7 @@ export function loadConfig(
     // Absent means the interface embeds have always had: one project, no chooser.
     embed: { workspaceControls: "settings" },
     files: { watch: true },
-    pdf: { maxBytes: DEFAULT_PDF_MAX_BYTES },
+    pdf: { maxBytes: DEFAULT_PDF_MAX_BYTES, ocr: defaultPdfOcr() },
     docx: { maxBytes: DEFAULT_DOCX_MAX_BYTES },
     xlsx: { maxBytes: DEFAULT_XLSX_MAX_BYTES },
     pptx: { maxBytes: DEFAULT_PPTX_MAX_BYTES },
@@ -1517,6 +1534,12 @@ export function loadConfig(
         fail(`"pdf.maxBytes" must be a positive integer (bytes)`);
       }
       config.pdf.maxBytes = pdf.maxBytes;
+    }
+    if (pdf.ocr !== undefined) {
+      if (!PDF_OCR_MODES.includes(pdf.ocr as PdfOcrMode)) {
+        fail(`"pdf.ocr" must be one of ${PDF_OCR_MODES.join(", ")} (got "${pdf.ocr}")`);
+      }
+      config.pdf.ocr = pdf.ocr as PdfOcrMode;
     }
   }
 

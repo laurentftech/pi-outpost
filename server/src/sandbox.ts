@@ -36,6 +36,8 @@ import {
   DEFAULT_RENDER_TIMEOUT_MS,
   DEFAULT_STRUCTURED_EXCHANGE_MAX_BYTES,
   DEFAULT_XLSX_MAX_BYTES,
+  defaultPdfOcr,
+  type PdfOcrMode,
   type SandboxConfig,
 } from "./config.ts";
 import { createDocxExtractToolDefinition } from "./docxTool.ts";
@@ -290,6 +292,8 @@ export async function createSandboxedTools(
    * whenever it is given; rules apply only beside the broker — never under `sandbox.grants: "never"`.
    */
   rules?: SandboxRulesStore,
+  /** `pdf.ocr`: OCR of textless PDF pages with the Windows engine. */
+  pdfOcr: PdfOcrMode = defaultPdfOcr(),
 ): Promise<ToolDefinition[]> {
   const realRoot = await fs.realpath(sandbox.root);
   const readFactories: Array<(cwd: string) => ToolDefinition> = [
@@ -318,7 +322,7 @@ export async function createSandboxedTools(
   // so a skill directory outside the root stays unwritable, as it does for edit.
   const documentRoots = [realRoot, ...(readExceptions ?? [])];
   readFactories.push((cwd) =>
-    createPdfExtractToolDefinition({ cwd, allowedRoots: documentRoots, maxBytes: pdfMaxBytes, writableRoot: realWritableRoot }),
+    createPdfExtractToolDefinition({ cwd, allowedRoots: documentRoots, maxBytes: pdfMaxBytes, writableRoot: realWritableRoot, ocr: pdfOcr }),
   );
   // Drawing a page is reading it too: it opens the file and returns pictures of it,
   // writing nothing. It belongs beside the extractor, not behind a wider permission.
