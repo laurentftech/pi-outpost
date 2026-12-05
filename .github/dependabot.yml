@@ -20,6 +20,7 @@ updates:
       - /deploy/docker
       - /openwebui
       - /scripts/mxc-linux
+      - /scripts/probes/egress-parent
       - /scripts/probes/mxc-linux-rocky
     schedule:
       interval: weekly
