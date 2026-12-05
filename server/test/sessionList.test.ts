@@ -4,7 +4,7 @@
  * of its private `buildSessionInfo`, and this is where a change in the SDK shows first.
  */
 import assert from "node:assert/strict";
-import { appendFile, mkdir, mkdtemp, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, rm, unlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
@@ -90,16 +90,17 @@ describe("the cached session list", () => {
   test("reads a file again only when its size or modification time moved", async () => {
     const file = path.join(dir, "b-named.jsonl");
     // A whole-second time, which every filesystem keeps exactly, so it can be put back.
+    // The file is written here, not stat'ed: its size is the text's, known in advance.
     const when = 1_790_000_000;
+    const original = header("b", project) + line({ type: "session_info", name: "  refactor  " }) + message("user", "split it");
+    await writeFile(file, original);
     await utimes(file, when, when);
     await listSessions(project, dir);
-    const before = await stat(file);
     // Same length, same time: a rewrite the cache cannot see, and so proves it did not read.
-    const text = header("b", project) + line({ type: "session_info", name: "  REFACTOR  " }) + message("user", "split it");
-    await writeFile(file, text);
+    const rewritten = header("b", project) + line({ type: "session_info", name: "  REFACTOR  " }) + message("user", "split it");
+    assert.equal(Buffer.byteLength(rewritten), Buffer.byteLength(original));
+    await writeFile(file, rewritten);
     await utimes(file, when, when);
-    assert.equal((await stat(file)).size, before.size);
-    assert.equal((await stat(file)).mtimeMs, before.mtimeMs);
     assert.equal((await listSessions(project, dir)).find((info) => info.id === "b")?.name, "refactor");
 
     // Appended to: read again.
