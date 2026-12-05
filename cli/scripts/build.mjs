@@ -257,6 +257,20 @@ for (const file of ["providerStackHook.mjs", "providerStackRewrite.mjs"]) {
   await cp(resolve(REPO_ROOT, "server/src", file), resolve(OUT_DIR, file));
 }
 
+// pdf.js is bundled, and pdfjs-dist is not installed with this package: its own files
+// travel beside the bundle, where server/src/pdf.ts's pdfjsAssetDirs() looks. The
+// WebAssembly decoders of JBIG2 and JPEG 2000 are what an office scanner encodes a
+// page's text with; without them that text never decodes, and OCR reads a blank page.
+// Each folder keeps the licences it ships with, and pdf.js's own is copied beside.
+console.log("[build] copying pdf.js's fonts, cMaps and decoders …");
+{
+  const pdfjsRoot = dirname(require.resolve("pdfjs-dist/package.json"));
+  for (const folder of ["wasm", "cmaps", "standard_fonts"]) {
+    await cp(resolve(pdfjsRoot, folder), resolve(OUT_DIR, "pdfjs", folder), { recursive: true });
+  }
+  await cp(resolve(pdfjsRoot, "LICENSE"), resolve(OUT_DIR, "pdfjs", "LICENSE"));
+}
+
 console.log("[build] copying skills …");
 await cp(resolve(REPO_ROOT, "skills"), resolve(OUT_DIR, "skills"), { recursive: true });
 

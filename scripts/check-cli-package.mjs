@@ -89,6 +89,29 @@ if (missing.length > 0) {
 }
 
 /**
+ * pdf.js's own files. The bundle carries pdf.js, but pdfjs-dist is not installed with the
+ * package, so these travel in dist/pdfjs (cli/scripts/build.mjs) and are found there by
+ * pdfjsAssetDirs(). Published without them, a scan's JBIG2 or JPEG 2000 text never
+ * decodes — OCR reads a blank page — and nothing in a checkout notices, because there
+ * pdfjs-dist resolves from node_modules.
+ */
+const pdfjsFiles = [
+  ["dist/pdfjs/wasm/jbig2.wasm", "decodes JBIG2, the encoding of a scanned page's text"],
+  ["dist/pdfjs/wasm/openjpeg.wasm", "decodes JPEG 2000"],
+  ["dist/pdfjs/cmaps/UniJIS-UTF16-H.bcmap", "the cMaps CJK text is read with"],
+  ["dist/pdfjs/standard_fonts/LiberationSans-Regular.ttf", "the standard fonts a PDF names without embedding"],
+  ["dist/pdfjs/LICENSE", "pdf.js's licence, beside the files it covers"],
+];
+const missingPdfjs = pdfjsFiles.filter(([relative]) => !packed.has(relative));
+if (missingPdfjs.length > 0) {
+  fail(
+    "the tarball is missing pdf.js's files:",
+    missingPdfjs.map(([relative, why]) => `  ${relative} — ${why}`).join("\n") +
+      `\n\nRun \`npm run build --workspace cli\`, then re-check.`,
+  );
+}
+
+/**
  * What a producer built elsewhere reads, and why the package is not a contract without it.
  *
  * The schema is inlined in the bundle, so validation works whether or not these ship —
@@ -141,5 +164,5 @@ if (unshipped.length > 0) {
 }
 
 console.log(
-  `[check-cli-package] ok — the tarball carries ${required.length} build inputs, ${contract.length} contract files and ${runtime.length} runtime extension`,
+  `[check-cli-package] ok — the tarball carries ${required.length} build inputs, ${contract.length} contract files, ${runtime.length} runtime extension and pdf.js's decoders, cMaps and fonts`,
 );

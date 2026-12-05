@@ -24,6 +24,7 @@ import {
   seaConfigFor,
   findBuildInputs,
   placeMxcExecutor,
+  placePdfjsAssets,
   installedMxcNative,
   placeMxcNative,
   resignMacho,
@@ -606,6 +607,53 @@ describe("the build, its commands stood in for", () => {
         (error: unknown) => error instanceof BuildExeError && (error as Error).message === "postject failed: Can't read and write to target executable",
       );
       assert.equal(existsSync(path.join(base, "pi-outpost")), false);
+    });
+  });
+});
+
+describe("pdf.js's files beside an executable", () => {
+  /** A source shaped like dist/pdfjs, an output folder, and the log lines. */
+  function withPdfjs(check: (dirs: { source: string; out: string; lines: string[] }) => void): void {
+    const base = mkdtempSync(path.join(tmpdir(), "pi-pdfjs-beside-"));
+    try {
+      const source = path.join(base, "pdfjs");
+      for (const folder of ["wasm", "cmaps", "standard_fonts"]) mkdirSync(path.join(source, folder), { recursive: true });
+      writeFileSync(path.join(source, "wasm", "jbig2.wasm"), "decoder");
+      writeFileSync(path.join(source, "cmaps", "UniJIS-UTF16-H.bcmap"), "cmap");
+      writeFileSync(path.join(source, "standard_fonts", "LiberationSans-Regular.ttf"), "font");
+      writeFileSync(path.join(source, "LICENSE"), "licence");
+      const out = path.join(base, "out");
+      mkdirSync(out);
+      check({ source, out, lines: [] });
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  }
+
+  test("are copied into pdfjs/ beside it, where pdfjsAssetDirs() looks", () => {
+    withPdfjs(({ source, out, lines }) => {
+      const placed = placePdfjsAssets(path.join(out, "pi-outpost.exe"), { source, log: (l) => lines.push(l) });
+      assert.equal(placed, path.join(out, "pdfjs"));
+      assert.equal(readFileSync(path.join(out, "pdfjs", "wasm", "jbig2.wasm"), "utf8"), "decoder");
+      assert.equal(readFileSync(path.join(out, "pdfjs", "standard_fonts", "LiberationSans-Regular.ttf"), "utf8"), "font");
+      assert.equal(readFileSync(path.join(out, "pdfjs", "LICENSE"), "utf8"), "licence");
+    });
+  });
+
+  test("a folder already there is kept unless --force, and none found is said", () => {
+    withPdfjs(({ source, out, lines }) => {
+      const log = (l: string) => lines.push(l);
+      mkdirSync(path.join(out, "pdfjs", "wasm"), { recursive: true });
+      writeFileSync(path.join(out, "pdfjs", "wasm", "jbig2.wasm"), "older");
+      placePdfjsAssets(path.join(out, "pi-outpost.exe"), { source, log });
+      assert.equal(readFileSync(path.join(out, "pdfjs", "wasm", "jbig2.wasm"), "utf8"), "older");
+      assert.match(lines.join(" "), /--force/);
+      placePdfjsAssets(path.join(out, "pi-outpost.exe"), { source, force: true, log });
+      assert.equal(readFileSync(path.join(out, "pdfjs", "wasm", "jbig2.wasm"), "utf8"), "decoder");
+
+      rmSync(path.join(out, "pdfjs"), { recursive: true });
+      assert.equal(placePdfjsAssets(path.join(out, "pi-outpost.exe"), { source: undefined, log }), undefined);
+      assert.match(lines.at(-1) ?? "", /JBIG2 or JPEG 2000 will not decode/);
     });
   });
 });

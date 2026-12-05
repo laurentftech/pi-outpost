@@ -8,7 +8,8 @@
  */
 import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
@@ -342,10 +343,81 @@ describe("pdfjsAssetDirs", () => {
 
     // pdf.js validates these as URLs: anything not ending in "/" is refused
     // outright, which on Windows made `path.sep` fail every single extraction.
-    for (const value of [dirs.standardFontDataUrl, dirs.cMapUrl]) {
+    for (const value of [dirs.standardFontDataUrl, dirs.cMapUrl, dirs.wasmUrl]) {
       assert.ok(value !== undefined, "the installed package should resolve here");
       assert.ok(value.endsWith("/"), `${value} must end with a forward slash`);
       assert.ok(!value.endsWith("\\/"), `${value} must not end with a backslash`);
+    }
+  });
+
+  test("takes the first place that holds the JBIG2 decoder, and keeps pdf.js quiet either way", () => {
+    const installed = path.dirname(fileURLToPath(import.meta.resolve("pdfjs-dist/package.json")));
+    const missing = path.join(FIXTURES, "no-such-pdfjs");
+    const dirs = pdfjsAssetDirs([missing, installed]);
+    assert.equal(dirs.wasmUrl, `${path.join(installed, "wasm")}/`);
+    assert.equal(dirs.verbosity, 0);
+    assert.deepEqual(pdfjsAssetDirs([missing]), { verbosity: 0 });
+  });
+
+  // The published package bundles pdf.js and does not install pdfjs-dist: nothing in
+  // node_modules to resolve. It carries pdf.js's files in dist/pdfjs instead. This is
+  // that layout, built the way cli/scripts/build.mjs builds it, run outside the checkout.
+  test("PackagedPdfJsDecodesJbig2: bundled outside the checkout, a JBIG2 scan decodes from the files beside the bundle", async () => {
+    const esbuild = await import("esbuild");
+    const root = await mkdtemp(path.join(tmpdir(), "pi-pdfjs-bundled-"));
+    try {
+      const entry = path.join(root, "probe.ts");
+      // A path, with forward slashes: esbuild resolves neither a file: URL nor, in a
+      // string literal, Windows' backslashes.
+      const pdfModule = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "pdf.ts").replaceAll("\\", "/");
+      await writeFile(
+        entry,
+        [
+          `import { readFile } from "node:fs/promises";`,
+          `import { extractPdf, pdfjsAssetDirs } from ${JSON.stringify(pdfModule)};`,
+          `const result = await extractPdf(new Uint8Array(await readFile(process.argv[2])), { pictures: "all" });`,
+          `console.log(JSON.stringify({ wasmUrl: pdfjsAssetDirs().wasmUrl ?? null, pictures: result.pictures.map((p) => ({ bytes: p.bytes?.length ?? 0, unavailable: p.unavailable ?? null })) }));`,
+        ].join("\n"),
+      );
+      const out = path.join(root, "dist");
+      await esbuild.build({
+        entryPoints: [entry],
+        bundle: true,
+        platform: "node",
+        format: "esm",
+        target: "node22",
+        outfile: path.join(out, "probe.mjs"),
+        external: ["@napi-rs/canvas", "@resvg/resvg-js", "jsdom"],
+        banner: { js: "import { createRequire as ___createRequire } from 'node:module'; const require = ___createRequire(import.meta.url);" },
+        logLevel: "silent",
+      });
+      const run = async () =>
+        JSON.parse(
+          (await execFile(process.execPath, [path.join(out, "probe.mjs"), path.join(FIXTURES, "pdf-scan-jbig2.pdf")], { cwd: root, env: envWithoutCoverageSink() })).stdout,
+        ) as { wasmUrl: string | null; pictures: { bytes: number; unavailable: string | null }[] };
+
+      // Decoded or not is told apart by why no bytes came back: an undecoded JBIG2 image
+      // never reaches the object store. The encoder is another optional package, not
+      // reachable from out here, and not what this is about.
+      const NOT_DECODED = "its bitmap is not in the page's object store";
+
+      // Without the files: what the published package did — the scan's picture does not decode.
+      const without = await run();
+      assert.equal(without.wasmUrl, null, "pdfjs-dist must not resolve out here, or this proves nothing");
+      assert.equal(without.pictures.length, 1);
+      assert.equal(without.pictures[0].unavailable, NOT_DECODED);
+
+      // With them beside the bundle, as cli/scripts/build.mjs now ships them.
+      const installed = path.dirname(fileURLToPath(import.meta.resolve("pdfjs-dist/package.json")));
+      for (const folder of ["wasm", "cmaps", "standard_fonts"]) {
+        await cp(path.join(installed, folder), path.join(out, "pdfjs", folder), { recursive: true });
+      }
+      const withFiles = await run();
+      assert.equal(withFiles.wasmUrl, `${path.join(out, "pdfjs", "wasm")}/`);
+      assert.equal(withFiles.pictures.length, 1);
+      assert.notEqual(withFiles.pictures[0].unavailable, NOT_DECODED, "the JBIG2 picture decodes");
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 });

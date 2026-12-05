@@ -12,8 +12,10 @@
  * the session. pdf.js 6 contains no `eval`/`new Function` and does not execute a
  * PDF's own JavaScript through this API.
  */
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadCanvas, type CanvasModule } from "./canvas.ts";
 import { encodeBitmap, encodedFormatOf, pictureMarker, pictureNumberOf, type Bitmap, type FoundPicture, type PictureRequest } from "./extractedPictures.ts";
 import { renderSpans, struckThroughNotice, STRIKE, type Span } from "./markdownSpans.ts";
@@ -747,33 +749,55 @@ export function parsePageRange(spec: string, pageCount: number): number[] {
 /* ── pdf.js ─────────────────────────────────────────────────────────────────── */
 
 /**
- * Font and cMap data ship as files inside the installed package. They are
- * resolved when the package is on disk (npm install, npx) and simply absent in
- * the single-file build, where a document that needs them reports unextractable
- * text rather than emitting mojibake.
+ * Where pdf.js's own files are: the standard fonts a PDF names without embedding, the
+ * cMaps of CJK text, and the WebAssembly decoders of JBIG2 and JPEG 2000 — exactly what
+ * an office scanner encodes a page with. Without them a scan's text layer does not
+ * decode: drawn, OCR-ed or returned as a picture, the page comes back without it.
+ *
+ * Looked for in order:
+ * - `pdfjs-dist` where Node resolves it: a checkout, or anything that installs it;
+ * - `pdfjs/` beside this module: the published package bundles pdf.js into its
+ *   `dist/` and copies these files there (cli/scripts/build.mjs), because
+ *   `pdfjs-dist` itself is not installed with it;
+ * - `pdfjs/` beside the running executable.
+ * The first that holds the JBIG2 decoder wins. None: `{}`, and a document that needs
+ * them reports what it could not decode rather than emitting mojibake.
  *
  * pdf.js treats these as URLs and rejects any value that does not end in `/` —
  * `path.sep` therefore breaks every call on Windows, where it is a backslash.
  * The rest of the path may keep its native separators: Node's fs accepts both
- * there, and only the ending is checked. Exported for that reason.
+ * there, and only the ending is checked. `verbosity: 0` keeps pdf.js's own
+ * warnings ("ignoring XObject", "unexpected MCU data") out of the server's
+ * output: what matters about a page is said in the result. Exported for both reasons.
  */
-export function pdfjsAssetDirs(): { standardFontDataUrl?: string; cMapUrl?: string; wasmUrl?: string } {
+export function pdfjsAssetDirs(
+  candidates: readonly string[] = pdfjsAssetCandidates(),
+): { standardFontDataUrl?: string; cMapUrl?: string; wasmUrl?: string; verbosity: number } {
+  const root = candidates.find((candidate) => existsSync(path.join(candidate, "wasm", "jbig2.wasm")));
+  if (root === undefined) return { verbosity: 0 };
+  return {
+    standardFontDataUrl: `${path.join(root, "standard_fonts")}/`,
+    cMapUrl: `${path.join(root, "cmaps")}/`,
+    wasmUrl: `${path.join(root, "wasm")}/`,
+    verbosity: 0,
+  };
+}
+
+/** The places `pdfjsAssetDirs` looks, in order. */
+export function pdfjsAssetCandidates(): string[] {
+  const candidates: string[] = [];
   try {
-    const require = createRequire(import.meta.url);
-    const root = path.dirname(require.resolve("pdfjs-dist/package.json"));
-    return {
-      standardFontDataUrl: `${path.join(root, "standard_fonts")}/`,
-      cMapUrl: `${path.join(root, "cmaps")}/`,
-      // JBIG2 and JPEG 2000 are decoded by WebAssembly modules pdf.js loads from
-      // here, and those two are exactly what a scanned page is encoded with. Without
-      // this the images on such a page do not decode, which is the one case the whole
-      // reason for reading a scan's pictures rests on. The trailing slash is pdf.js's
-      // own requirement, as it is for the other two.
-      wasmUrl: `${path.join(root, "wasm")}/`,
-    };
+    candidates.push(path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")));
   } catch {
-    return {};
+    // Not installed: the published package, which carries the files itself.
   }
+  try {
+    candidates.push(fileURLToPath(new URL("./pdfjs/", import.meta.url)));
+  } catch {
+    // A module URL that is not a file (an executable's embedded code).
+  }
+  candidates.push(path.join(path.dirname(process.execPath), "pdfjs"));
+  return candidates;
 }
 
 /**
