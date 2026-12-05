@@ -66,7 +66,7 @@ Two things to configure server-side, whatever the topology:
   pi-outpost's — add it explicitly. Even same-domain deployments need this; only
   `localhost`/`127.0.0.1` are trusted automatically
 - **CORS**: an origin listed there also receives CORS headers on the HTTP endpoints
-  (`/branding`, `/health`, `/files/raw`, `/files/docx-template`, the static app), so a genuinely cross-origin widget
+  (`/branding`, `/health`, `/files/raw`, `/files/upload`, `/files/docx-template`, the static app), so a genuinely cross-origin widget
   works without a proxy in front. The allowlist is the whole of it
 
 A raw iframe (`<iframe src="https://your-pi-outpost-server">`) still works too, and honours

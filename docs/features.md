@@ -56,7 +56,8 @@
   file; nothing is written into the workspace
 - Attachments: drop or paste images and text files into the composer. A PDF, `.docx`,
   `.xlsx` or `.pptx` is uploaded into the workspace and attached as a **path**, so the agent
-  reads it with its extraction tools instead of the prompt carrying its content
+  reads it with its extraction tools instead of the prompt carrying its content. A file up to 512 MB
+  (`uploads.maxBytes`) is copied in this way
 
 ### The workspace
 
@@ -66,7 +67,8 @@
 - Import files by dropping them on a writable folder in the file tree, or on its **Workspace root**
   target. Files are copied there without being attached to the conversation. The tree shows progress,
   saved paths and individual errors; existing files are kept and duplicate names get a numeric suffix.
-  Each file is limited to 25 MB. Drop files rather than folders; read-only destinations refuse imports.
+  Each file is limited to 512 MB (`uploads.maxBytes`); it is streamed to disk, never held in memory.
+  Drop files rather than folders; read-only destinations refuse imports.
 - File browser: lazy-loaded tree, syntax-highlighted viewer, Markdown rendering, and a code
   editor (CodeMirror) that saves inside the writable zone — line numbers, syntax colours,
   brackets closed and matched, Tab / Shift+Tab, several cursors (Ctrl+D, Alt-click), Alt+arrows

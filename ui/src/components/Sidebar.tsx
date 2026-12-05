@@ -43,7 +43,7 @@ interface SidebarProps {
   onRestoreDeleted?: (tokens: string[]) => void;
   /** Save entries on this machine: a file as itself, anything else as one archive. */
   onDownload?: (paths: string[], singleFile: boolean) => Promise<{ skipped: number }>;
-  onUploadFile?: (name: string, contentBase64: string, destinationDirectory: string) => Promise<string>;
+  onUploadFile?: (name: string, file: Blob, destinationDirectory: string) => Promise<string>;
   onExternalDragEnter?: () => void;
   fileOperation?: FileOperationState | null;
   /** The server's refusal of the last creation request. */

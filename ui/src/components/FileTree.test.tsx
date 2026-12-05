@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor, act } from "@testing-library/react";
 import type { DirEntry, GitFileState } from "@pi-outpost/shared";
 import { FileTree } from "./FileTree";
-import { UploadContextChangedError } from "../uploads";
+import { UploadContextChangedError, UploadError } from "../uploads";
 import type { DirState } from "../useAgent";
 
 const file = (name: string): DirEntry => ({ name, type: "file" });
@@ -894,20 +894,22 @@ describe("external file imports", () => {
     const onUploadFile = vi.fn(async () => "src/scan.pdf");
     setup({ onUploadFile });
     const target = dirToggle("src").parentElement!;
-    const dataTransfer = transfer([new File([new Uint8Array([0, 255])], "scan.pdf")]);
+    const scan = new File([new Uint8Array([0, 255])], "scan.pdf");
+    const dataTransfer = transfer([scan]);
     fireEvent.dragOver(target, { dataTransfer });
     expect(dataTransfer.dropEffect).toBe("copy");
     expect(target).toHaveClass("ring-1");
     fireEvent.drop(target, { dataTransfer });
-    await waitFor(() => expect(onUploadFile).toHaveBeenCalledWith("scan.pdf", "AP8=", "src"));
+    await waitFor(() => expect(onUploadFile).toHaveBeenCalledWith("scan.pdf", scan, "src"));
     await waitFor(() => expect(screen.getByText("Imported: src/scan.pdf")).toBeInTheDocument());
     expect(screen.queryByText("Importing files…")).toBeNull();
   });
   it("ImportIntoTheRoot: sends an empty destination explicitly", async () => {
     const onUploadFile = vi.fn(async () => "note.txt");
     setup({ onUploadFile });
-    fireEvent.drop(screen.getByText("Workspace root"), { dataTransfer: transfer([new File(["a"], "note.txt")]) });
-    await waitFor(() => expect(onUploadFile).toHaveBeenCalledWith("note.txt", "YQ==", ""));
+    const note = new File(["a"], "note.txt");
+    fireEvent.drop(screen.getByText("Workspace root"), { dataTransfer: transfer([note]) });
+    await waitFor(() => expect(onUploadFile).toHaveBeenCalledWith("note.txt", note, ""));
   });
   it("ReadOnlyDropIsNotAnAttachment: consumes the drop without uploading", () => {
     const onUploadFile = vi.fn();
@@ -921,18 +923,17 @@ describe("external file imports", () => {
     expect(onUploadFile).not.toHaveBeenCalled();
     expect(onDrop).not.toHaveBeenCalled();
   });
-  it("ImportReportsIndividualFailures: refuses size before reading and continues the batch", async () => {
-    const large = new File(["x"], "large.bin");
-    Object.defineProperty(large, "size", { value: 25 * 1024 * 1024 + 1 });
-    const read = vi.spyOn(FileReader.prototype, "readAsDataURL");
-    const onUploadFile = vi.fn(async () => "src/ok.txt");
+  it("ImportReportsIndividualFailures: shows a refusal and continues the batch", async () => {
+    // The ceiling itself is enforced by the upload (useAgent.test.ts, "UploadRefusedBeforeSending").
+    const onUploadFile = vi.fn(async (name: string) => {
+      if (name === "large.bin") throw new UploadError("Files are limited to 512 MB", "too-large");
+      return "src/ok.txt";
+    });
     setup({ onUploadFile });
-    fireEvent.drop(dirToggle("src").parentElement!, { dataTransfer: transfer([large, new File(["ok"], "ok.txt")]) });
+    fireEvent.drop(dirToggle("src").parentElement!, { dataTransfer: transfer([new File(["x"], "large.bin"), new File(["ok"], "ok.txt")]) });
     await waitFor(() => expect(screen.getByText("Imported: src/ok.txt")).toBeInTheDocument());
-    expect(screen.getByRole("alert")).toHaveTextContent("large.bin: Files are limited to 25 MB");
-    expect(read).toHaveBeenCalledTimes(1);
-    expect(onUploadFile).toHaveBeenCalledTimes(1);
-    read.mockRestore();
+    expect(screen.getByRole("alert")).toHaveTextContent("large.bin: Files are limited to 512 MB");
+    expect(onUploadFile).toHaveBeenCalledTimes(2);
   });
   it("FolderDropsAreRefused: never uploads a directory placeholder", () => {
     const onUploadFile = vi.fn();

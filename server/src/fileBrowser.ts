@@ -502,6 +502,21 @@ function suffixed(name: string, attempt: number): string {
 const MAX_UPLOAD_NAME_ATTEMPTS = 1000;
 
 /**
+ * What an upload brings: a check of its size, made before anything touches the
+ * filesystem, and the writing of its bytes into a temporary file opened `wx`.
+ */
+interface UploadContent {
+  checkSize(): void;
+  write(tmp: string): Promise<void>;
+}
+
+/** "25 MB" for a ceiling of whole megabytes, the bytes otherwise. */
+function describeUploadLimit(maxBytes: number): string {
+  const megabytes = maxBytes / (1024 * 1024);
+  return Number.isInteger(megabytes) ? `${megabytes} MB` : `${maxBytes} bytes`;
+}
+
+/**
  * Store a file supplied by the browser, under exactly the permission rules that
  * govern a write — but for content that is *meant* to be binary.
  *
@@ -523,6 +538,66 @@ export async function uploadFileFromBrowser(
   contentBase64: string,
   existingDirectory = false,
 ): Promise<string> {
+  let buffer: Buffer | undefined;
+  return storeUpload(root, writableRel, destinationDirectory, name, existingDirectory, {
+    checkSize() {
+      if (contentBase64.length > MAX_UPLOAD_BASE64_LENGTH) {
+        throw new FileBrowserError("too-large", `Uploads are limited to ${describeUploadLimit(MAX_UPLOAD_BYTES)}`);
+      }
+      assertBase64(contentBase64);
+      buffer = Buffer.from(contentBase64, "base64");
+      if (buffer.byteLength > MAX_UPLOAD_BYTES) {
+        throw new FileBrowserError("too-large", `Uploads are limited to ${describeUploadLimit(MAX_UPLOAD_BYTES)}`);
+      }
+    },
+    write: (tmp) => fs.writeFile(tmp, buffer!, { flag: "wx" }),
+  });
+}
+
+/**
+ * The same store, for a body that arrives as a stream: written to disk as it comes,
+ * never held whole, and abandoned — its temporary file removed — the moment it passes
+ * `maxBytes`. `declaredBytes`, the request's Content-Length when it has one, lets an
+ * upload known to be too large be refused before a byte is written.
+ */
+export async function uploadStreamFromBrowser(
+  root: string,
+  writableRel: string | null | undefined,
+  destinationDirectory: string,
+  name: string,
+  body: AsyncIterable<Uint8Array>,
+  limits: { maxBytes: number; declaredBytes?: number },
+  existingDirectory = false,
+): Promise<string> {
+  const tooLarge = () => new FileBrowserError("too-large", `Uploads are limited to ${describeUploadLimit(limits.maxBytes)}`);
+  return storeUpload(root, writableRel, destinationDirectory, name, existingDirectory, {
+    checkSize() {
+      if (limits.declaredBytes !== undefined && limits.declaredBytes > limits.maxBytes) throw tooLarge();
+    },
+    async write(tmp) {
+      const output = await fs.open(tmp, "wx");
+      try {
+        let written = 0;
+        for await (const chunk of body) {
+          written += chunk.byteLength;
+          if (written > limits.maxBytes) throw tooLarge();
+          await output.write(chunk);
+        }
+      } finally {
+        await output.close();
+      }
+    },
+  });
+}
+
+async function storeUpload(
+  root: string,
+  writableRel: string | null | undefined,
+  destinationDirectory: string,
+  name: string,
+  existingDirectory: boolean,
+  content: UploadContent,
+): Promise<string> {
   if (writableRel === null) {
     throw new FileBrowserError("denied", "The sandbox is read-only");
   }
@@ -541,16 +616,9 @@ export async function uploadFileFromBrowser(
     throw new FileBrowserError("denied", `Uploads may only be written to "${UPLOADS_DIRECTORY}"`);
   }
 
-  // Both size checks run before anything touches the filesystem: a refused upload
+  // The size check runs before anything touches the filesystem: a refused upload
   // must not leave a directory behind that the user never asked for.
-  if (contentBase64.length > MAX_UPLOAD_BASE64_LENGTH) {
-    throw new FileBrowserError("too-large", `Uploads are limited to ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB`);
-  }
-  assertBase64(contentBase64);
-  const buffer = Buffer.from(contentBase64, "base64");
-  if (buffer.byteLength > MAX_UPLOAD_BYTES) {
-    throw new FileBrowserError("too-large", `Uploads are limited to ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB`);
-  }
+  content.checkSize();
 
   try {
     if (!existingDirectory) await fs.mkdir(destination, { recursive: true });
@@ -581,14 +649,15 @@ export async function uploadFileFromBrowser(
   // SECURITY: `wx` and a random name, both deliberately. Plain `writeFile` opens
   // with O_TRUNC and *follows a symlink at the final component*, so a temporary
   // name the agent can guess is a temporary name the agent can pre-create as a
-  // link to a file outside the sandbox — and the next upload would write 25 MB of
+  // link to a file outside the sandbox — and the next upload would write bytes of
   // its choosing there. O_EXCL refuses to follow a link, dangling or not, and a
   // crypto-random suffix is not guessable in the first place.
   const tmp = path.join(confirmed, `.pi-outpost-upload-${randomBytes(12).toString("hex")}.tmp`);
   try {
     try {
-      await fs.writeFile(tmp, buffer, { flag: "wx" });
+      await content.write(tmp);
     } catch (error) {
+      if (error instanceof FileBrowserError) throw error;
       throw creationError(error, name);
     }
     for (let attempt = 0; attempt < MAX_UPLOAD_NAME_ATTEMPTS; attempt++) {
@@ -604,7 +673,8 @@ export async function uploadFileFromBrowser(
     throw new FileBrowserError("conflict", `Too many files named "${name}" already`);
   } finally {
     // Never let tidying up turn a completed upload into a failure: the file is
-    // already linked into place by then, and `force` only forgives ENOENT.
+    // already linked into place by then, and `force` only forgives ENOENT. The same
+    // removal drops the part of a stream abandoned midway.
     await fs.rm(tmp, { force: true }).catch(() => {});
   }
 }

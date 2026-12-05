@@ -7,7 +7,7 @@
  * gives it a path to reference (see uploads.ts).
  */
 import { mentionedPaths as sharedMentionedPaths } from "@pi-outpost/shared/mentions";
-import { MAX_UPLOAD_BYTES, UploadError, type UploadFile } from "./uploads";
+import { MAX_UPLOAD_BYTES, UploadError, describeBytes, type UploadFile } from "./uploads";
 import { hasPathExtractionTool, isPdfFile } from "./util/workspacePath";
 
 export interface Attachment {
@@ -57,7 +57,7 @@ function bytesToBase64(bytes: Uint8Array): string {
  */
 export type DroppedFileKind = "image" | "extraction-tool" | "inline-text" | "unsupported";
 
-export function classifyDroppedFile(file: File): DroppedFileKind {
+export function classifyDroppedFile(file: File, uploadMaxBytes = MAX_UPLOAD_BYTES): DroppedFileKind {
   if (file.type.startsWith("image/")) return "image";
   if (file.type === "application/pdf" || isPdfFile(file.name) || hasPathExtractionTool(file.name)) return "extraction-tool";
   if (file.size <= MAX_TEXT_FILE_BYTES) return "inline-text";
@@ -65,7 +65,7 @@ export function classifyDroppedFile(file: File): DroppedFileKind {
   // 600 KB log or CSV is one of the likeliest things to be dropped here. Only
   // text goes this way: a binary with no tool behind it still has nothing useful
   // to offer at a path.
-  if (looksTextual(file) && file.size <= MAX_UPLOAD_BYTES) return "extraction-tool";
+  if (looksTextual(file) && file.size <= uploadMaxBytes) return "extraction-tool";
   return "unsupported";
 }
 
@@ -76,8 +76,8 @@ export function classifyDroppedFile(file: File): DroppedFileKind {
  * files, and the two drifting apart is exactly how a chip ends up stuck: shown for
  * a file that never uploads, or missing for one that does.
  */
-export function needsUpload(file: File): boolean {
-  const kind = classifyDroppedFile(file);
+export function needsUpload(file: File, uploadMaxBytes = MAX_UPLOAD_BYTES): boolean {
+  const kind = classifyDroppedFile(file, uploadMaxBytes);
   if (kind === "extraction-tool") return true;
   return kind === "image" && file.size > MAX_IMAGE_FILE_BYTES;
 }
@@ -101,18 +101,18 @@ function looksTextual(file: File): boolean {
  * "oversized text" — that message was the original bug: every non-image took the
  * text branch, so a PDF was reported against a limit that had nothing to do with it.
  */
-function unsupportedMessage(file: File): string {
+function unsupportedMessage(file: File, uploadMaxBytes: number): string {
   // Text only reaches "unsupported" by being past the *upload* cap now — below it
   // a large text file is copied in and referenced, so quoting the 512 KB inline
   // limit here would name a limit that is no longer the one it hit.
-  if (looksTextual(file)) return `${file.name}: file too large to upload (max 25 MB)`;
+  if (looksTextual(file)) return `${file.name}: file too large to upload (max ${describeBytes(uploadMaxBytes)})`;
   return `${file.name}: unsupported file type${file.type ? ` (${file.type})` : ""}`;
 }
 
-function uploadFailureMessage(file: File, error: unknown): string {
+function uploadFailureMessage(file: File, error: unknown, uploadMaxBytes: number): string {
   if (error instanceof UploadError) {
     if (error.reason === "denied") return `${file.name}: cannot upload — the workspace is read-only`;
-    if (error.reason === "too-large") return `${file.name}: file too large to upload (max 25 MB)`;
+    if (error.reason === "too-large") return `${file.name}: file too large to upload (max ${describeBytes(uploadMaxBytes)})`;
     // The server already phrased why the name or body was unacceptable; prefixing
     // "upload failed" onto it just says the same thing twice.
     if (error.reason === "invalid") return `${file.name}: ${error.message}`;
@@ -168,22 +168,16 @@ async function attachImageBytes(file: File): Promise<FileOutcome> {
  * of them — there is no second way to carry the file, and a reference to a path
  * that was never written is worse than an error.
  */
-async function uploadAndAttach(file: File, uploadFile: UploadFile): Promise<FileOutcome> {
-  // Checked before reading the file: an oversized drop is refused without
-  // spending a 34 MB send to be told the same thing.
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return { attachments: [], errors: [`${file.name}: file too large to upload (max 25 MB)`] };
-  }
-  let base64: string;
-  try {
-    base64 = await readAsBase64(file);
-  } catch {
-    return { attachments: [], errors: [`${file.name}: could not be read`] };
+async function uploadAndAttach(file: File, uploadFile: UploadFile, uploadMaxBytes: number): Promise<FileOutcome> {
+  // Checked before anything is sent: an oversized drop is refused without spending
+  // the transfer to be told the same thing.
+  if (file.size > uploadMaxBytes) {
+    return { attachments: [], errors: [`${file.name}: file too large to upload (max ${describeBytes(uploadMaxBytes)})`] };
   }
   try {
-    return { attachments: [pathAttachment(await uploadFile(file.name, base64))], errors: [] };
+    return { attachments: [pathAttachment(await uploadFile(file.name, file))], errors: [] };
   } catch (error) {
-    return { attachments: [], errors: [uploadFailureMessage(file, error)] };
+    return { attachments: [], errors: [uploadFailureMessage(file, error, uploadMaxBytes)] };
   }
 }
 
@@ -199,14 +193,15 @@ async function uploadAndAttach(file: File, uploadFile: UploadFile): Promise<File
 export async function filesToAttachments(
   files: Iterable<File>,
   uploadFile: UploadFile,
+  uploadMaxBytes = MAX_UPLOAD_BYTES,
 ): Promise<{ attachments: Attachment[]; errors: string[] }> {
   const outcomes = await Promise.all(
     [...files].map((file): Promise<FileOutcome> => {
-      const kind = classifyDroppedFile(file);
-      if (kind === "unsupported") return Promise.resolve({ attachments: [], errors: [unsupportedMessage(file)] });
+      const kind = classifyDroppedFile(file, uploadMaxBytes);
+      if (kind === "unsupported") return Promise.resolve({ attachments: [], errors: [unsupportedMessage(file, uploadMaxBytes)] });
       if (kind === "inline-text") return attachInlineText(file);
       if (kind === "image" && file.size <= MAX_IMAGE_FILE_BYTES) return attachImageBytes(file);
-      return uploadAndAttach(file, uploadFile);
+      return uploadAndAttach(file, uploadFile, uploadMaxBytes);
     }),
   );
   return {

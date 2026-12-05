@@ -9,7 +9,7 @@
  * composer has no way to report.
  */
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { connect, makeWorkspace, startServer } from "./harness.mjs";
@@ -267,5 +267,125 @@ describe("explicit existing-directory imports", () => {
       assert.equal(reply.reason, reason);
     }
     await assert.rejects(stat(path.join(root, "readonly/blocked.txt")), { code: "ENOENT" });
+  });
+});
+
+describe("POST /files/upload", () => {
+  let root;
+  let server;
+  let small;
+  let observer;
+  let workspaceId;
+
+  /** Post `body` as the browser does; `query` and `headers` override the defaults. */
+  function post(target, body, { query = {}, headers = {} } = {}) {
+    const params = new URLSearchParams({ name: "report.pdf", directory: "writable/uploads", ...query });
+    return fetch(`${target.base}/files/upload?${params}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream", ...target.authHeaders, ...headers },
+      body,
+      ...(body instanceof ReadableStream ? { duplex: "half" } : {}),
+    });
+  }
+
+  /** A refusal decided on the declared length: a 413, or the reset of a server closing on a client still sending. */
+  async function refusedEarly(response) {
+    return response.then((res) => res.status, (error) => error.cause?.code);
+  }
+
+  before(async () => {
+    root = await makeWorkspace({ "readonly/note.txt": "read only", "writable/nested/keep": "" });
+    const sandbox = { root, allowWrite: true, writableRoot: path.join(root, "writable"), allowBash: false };
+    server = await startServer(root, { sandbox });
+    small = await startServer(root, { sandbox, uploads: { maxBytes: 1024 } });
+    observer = connect(server.wsUrl());
+    const hello = await observer.waitFor("hello");
+    workspaceId = hello.workspace.id ?? hello.workspace.root;
+    assert.equal(hello.uploadMaxBytes, 536_870_912, "the hello announces the route's ceiling");
+  });
+
+  after(async () => {
+    observer?.close();
+    await server?.stop();
+    await small?.stop();
+  });
+
+  test("UploadStreamedOverHttp: stores the bytes as sent, answers with the path and tells open trees", async () => {
+    const res = await post(server, BINARY, { query: { workspace: workspaceId } });
+    assert.equal(res.status, 200);
+    const { path: written } = await res.json();
+    assert.equal(written, "writable/uploads/report.pdf");
+    assert.deepEqual(await readFile(path.join(root, written)), BINARY);
+    await observer.waitFor((message) => message.type === "file_changed" && message.path === written);
+  });
+
+  test("UploadPastTheSocketLimit: takes a 40 MB file the websocket refuses", async () => {
+    const big = Buffer.alloc(40 * 1024 * 1024, 7);
+    big.write("%PDF-1.7");
+    const res = await post(server, big, { query: { name: "big.pdf" } });
+    assert.equal(res.status, 200);
+    const { path: written } = await res.json();
+    assert.equal((await stat(path.join(root, written))).size, big.length);
+  });
+
+  test("a tree import lands in the existing folder it names", async () => {
+    const res = await post(server, BINARY, { query: { name: "scan.pdf", directory: "writable/nested", existing: "1" } });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).path, "writable/nested/scan.pdf");
+  });
+
+  test("UploadOverTheCeilingRefused: a declared length over uploads.maxBytes is refused before anything is written", async () => {
+    const outcome = await refusedEarly(post(small, Buffer.alloc(1025), { query: { name: "declared.bin" } }));
+    assert.ok(outcome === 413 || outcome === "ECONNRESET" || outcome === "EPIPE", `got ${outcome}`);
+    await assert.rejects(stat(path.join(root, "writable", "uploads", "declared.bin")), { code: "ENOENT" });
+  });
+
+  test("UploadOverTheCeilingRefused: a stream with no length is cut off at the ceiling and leaves nothing behind", async () => {
+    const chunks = [Buffer.alloc(600, 1), Buffer.alloc(600, 2)];
+    const body = new ReadableStream({
+      pull(controller) {
+        const next = chunks.shift();
+        if (next) controller.enqueue(next);
+        else controller.close();
+      },
+    });
+    const outcome = await refusedEarly(post(small, body, { query: { name: "streamed.bin" } }));
+    assert.ok(outcome === 413 || outcome === "ECONNRESET" || outcome === "EPIPE", `got ${outcome}`);
+    const left = await readdir(path.join(root, "writable", "uploads"));
+    assert.ok(!left.includes("streamed.bin"), "the file is not linked into place");
+    assert.deepEqual(left.filter((name) => name.endsWith(".tmp")), [], "and its temporary copy is removed");
+  });
+
+  test("an embedding page on an allowed origin may send it: the preflight allows the POST, and the answer is readable", async () => {
+    const origin = "http://localhost:5173";
+    const preflight = await fetch(`${server.base}/files/upload?name=x`, {
+      method: "OPTIONS",
+      headers: { Origin: origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization, content-type" },
+    });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+    assert.ok((preflight.headers.get("access-control-allow-methods") ?? "").split(",").map((method) => method.trim()).includes("POST"));
+    const res = await post(server, BINARY, { query: { name: "embedded.pdf" }, headers: { Origin: origin } });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("access-control-allow-origin"), origin);
+  });
+
+  test("UploadRefusals: token, origin, type, project and destination are each refused, and nothing is written", async () => {
+    const cases = [
+      [{ headers: { Authorization: "Bearer wrong" } }, 401],
+      [{ headers: { Origin: "https://evil.example" } }, 403],
+      [{ headers: { "Content-Type": "text/plain" } }, 415],
+      [{ query: { workspace: "no-such-project" } }, 404],
+      [{ query: { directory: "readonly", existing: "1" } }, 403],
+      [{ query: { directory: "writable/elsewhere" } }, 403],
+      [{ query: { name: "../escape.pdf" } }, 400],
+    ];
+    for (const [options, status] of cases) {
+      const res = await post(server, BINARY, { ...options, query: { name: "refused.pdf", ...options.query } });
+      assert.equal(res.status, status, JSON.stringify(options));
+    }
+    for (const where of ["writable/uploads/refused.pdf", "readonly/refused.pdf", "writable/elsewhere/refused.pdf", "escape.pdf"]) {
+      await assert.rejects(stat(path.join(root, where)), { code: "ENOENT" }, where);
+    }
   });
 });

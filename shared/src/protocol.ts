@@ -973,6 +973,11 @@ export interface SessionSnapshot {
    * (`docx.template`). Absent when none is configured: the export offers no template.
    */
   docxTemplate?: string;
+  /**
+   * Largest file `POST /files/upload` takes (`uploads.maxBytes`). Absent from a server
+   * without that route: the client then copies files over the websocket, at 25 MB.
+   */
+  uploadMaxBytes?: number;
   /** Present only when `gitAvailable` is false: why, so the absence can be acted on. */
   gitUnavailable?: GitUnavailable;
   /** Which providers are usable, and whether the agent can answer at all. Never carries a key. */

@@ -4279,12 +4279,18 @@ describe("fileIo: reading and writing a file that is not the open one", () => {
   });
 });
 
+/** The upload_file message, once the file has been read and sent. */
+async function sentUpload() {
+  await waitFor(() => expect(JSON.parse(mockWs!.sent.at(-1)!).type).toBe("upload_file"));
+  return JSON.parse(mockWs!.sent.at(-1)!);
+}
+
 describe("directory import requests", () => {
   it("sends an explicit existing destination, including the root, and resolves the saved name", async () => {
     const result = await connected([], { workspace: { id: "work", root: "/work", name: "work", activity: "idle", needsAttention: false } });
     let promise!: Promise<string>;
-    act(() => { promise = result.current.uploadFile("file.txt", "YQ==", ""); });
-    const request = JSON.parse(mockWs!.sent.at(-1)!);
+    act(() => { promise = result.current.uploadFile("file.txt", new Blob(["a"]), ""); });
+    const request = await sentUpload();
     expect(request).toMatchObject({ type: "upload_file", destinationDirectory: "", existingDirectory: true, name: "file.txt", workspaceId: "work" });
     act(() => mockWs!.receive({ type: "file_uploaded", requestId: request.requestId, path: "file-1.txt" }));
     await expect(promise).resolves.toBe("file-1.txt");
@@ -4294,20 +4300,20 @@ describe("directory import requests", () => {
     const oldUpload = result.current.uploadFile;
     act(() => result.current.switchWorkspace("/other"));
     const before = mockWs!.sent.length;
-    await expect(oldUpload("file.txt", "YQ==", "src")).rejects.toThrow(/workspace changed/);
+    await expect(oldUpload("file.txt", new Blob(["a"]), "src")).rejects.toThrow(/workspace changed/);
     expect(mockWs!.sent).toHaveLength(before);
   });
   it("refuses imports in a read-only workspace", async () => {
     const result = await connected([], { writableRoot: null });
-    await expect(result.current.uploadFile("file.txt", "YQ==", "src")).rejects.toThrow(/read-only/);
+    await expect(result.current.uploadFile("file.txt", new Blob(["a"]), "src")).rejects.toThrow(/read-only/);
   });
 });
 
 it("rejects an old import completion without listing its directory in the new project", async () => {
   const result = await connected();
   let pending!: Promise<string>;
-  act(() => { pending = result.current.uploadFile("one.txt", "YQ==", "src"); });
-  const request = JSON.parse(mockWs!.sent.at(-1)!);
+  act(() => { pending = result.current.uploadFile("one.txt", new Blob(["a"]), "src"); });
+  const request = await sentUpload();
   act(() => result.current.switchWorkspace("/other"));
   const before = mockWs!.sent.length;
   const outcome = pending.then(() => null, (error: Error) => error);
@@ -4321,15 +4327,15 @@ it("refuses a new directory import while a workspace switch is still pending", a
   act(() => result.current.switchWorkspace("/other"));
   await waitFor(() => expect(result.current.state.switching).toBe(true));
   const before = mockWs!.sent.length;
-  await expect(result.current.uploadFile("file.txt", "YQ==", "src")).rejects.toThrow(/workspace changed/);
+  await expect(result.current.uploadFile("file.txt", new Blob(["a"]), "src")).rejects.toThrow(/workspace changed/);
   expect(mockWs!.sent).toHaveLength(before);
 });
 
 it("refreshes an imported symlink alias rather than just its canonical returned parent", async () => {
   const result = await connected();
   let promise!: Promise<string>;
-  act(() => { promise = result.current.uploadFile("one.txt", "YQ==", "alias"); });
-  const request = JSON.parse(mockWs!.sent.at(-1)!);
+  act(() => { promise = result.current.uploadFile("one.txt", new Blob(["a"]), "alias"); });
+  const request = await sentUpload();
   act(() => mockWs!.receive({ type: "file_uploaded", requestId: request.requestId, path: "real/one.txt" }));
   await expect(promise).resolves.toBe("real/one.txt");
   expect(JSON.parse(mockWs!.sent.at(-1)!)).toMatchObject({ type: "list_directory", path: "alias" });
@@ -4340,11 +4346,98 @@ it("keeps an import callback usable across a new session with the same filesyste
   const upload = result.current.uploadFile;
   act(() => mockWs!.receive({ type: "session_replaced", sessionId: "new", items: [], model: "", thinkingLevel: "off", commands: [], models: [], isStreaming: false }));
   let promise!: Promise<string>;
-  act(() => { promise = upload("one.txt", "YQ==", "src"); });
-  const request = JSON.parse(mockWs!.sent.at(-1)!);
+  act(() => { promise = upload("one.txt", new Blob(["a"]), "src"); });
+  const request = await sentUpload();
   expect(request).toMatchObject({ type: "upload_file", existingDirectory: true });
   act(() => mockWs!.receive({ type: "file_uploaded", requestId: request.requestId, path: "src/one.txt" }));
   await expect(promise).resolves.toBe("src/one.txt");
+});
+
+describe("uploads over HTTP", () => {
+  const LIMIT = 512 * 1024 * 1024;
+  const workspace = { id: "work", root: "/work", name: "work", activity: "idle", needsAttention: false };
+  type Call = { url: string; init: RequestInit };
+
+  /** A fetch that answers the upload route with `answer` and records what it was sent. */
+  function uploadRoute(answer: { status: number; body: unknown }) {
+    const calls: Call[] = [];
+    vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
+      if (String(url).includes("/files/upload")) {
+        calls.push({ url: String(url), init });
+        return Promise.resolve({ ok: answer.status < 300, status: answer.status, json: () => Promise.resolve(answer.body) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+    return calls;
+  }
+
+  it("UploadStreamedOverHttp: sends the file itself to the project shown, and nothing over the socket", async () => {
+    const calls = uploadRoute({ status: 200, body: { path: "uploads/big.pdf" } });
+    const read = vi.spyOn(FileReader.prototype, "readAsDataURL");
+    const result = await connected([], { workspace, uploadMaxBytes: LIMIT, writableRoot: "" });
+    const before = mockWs!.sent.length;
+    const file = new Blob(["%PDF-1.7"], { type: "application/pdf" });
+
+    await expect(result.current.uploadFile("big.pdf", file)).resolves.toBe("uploads/big.pdf");
+
+    expect(calls).toHaveLength(1);
+    const url = new URL(calls[0].url, "http://page");
+    expect(url.pathname).toBe("/files/upload");
+    expect(Object.fromEntries(url.searchParams)).toEqual({ name: "big.pdf", directory: "uploads", workspace: "work" });
+    expect(calls[0].init.method).toBe("POST");
+    expect(calls[0].init.body).toBe(file);
+    expect((calls[0].init.headers as Record<string, string>)["Content-Type"]).toBe("application/octet-stream");
+    expect(read).not.toHaveBeenCalled();
+    expect(mockWs!.sent.slice(before).map((raw) => JSON.parse(raw).type)).not.toContain("upload_file");
+    read.mockRestore();
+  });
+
+  it("a tree import names its existing folder, and the folder is listed again", async () => {
+    const calls = uploadRoute({ status: 200, body: { path: "src/one.txt" } });
+    const result = await connected([], { workspace, uploadMaxBytes: LIMIT });
+
+    await expect(result.current.uploadFile("one.txt", new Blob(["a"]), "src")).resolves.toBe("src/one.txt");
+
+    expect(Object.fromEntries(new URL(calls[0].url, "http://page").searchParams)).toMatchObject({ directory: "src", existing: "1" });
+    expect(JSON.parse(mockWs!.sent.at(-1)!)).toMatchObject({ type: "list_directory", path: "src" });
+  });
+
+  it("UploadRefusedBeforeSending: a file over the announced ceiling is refused without being read or sent", async () => {
+    const calls = uploadRoute({ status: 200, body: { path: "never" } });
+    const read = vi.spyOn(FileReader.prototype, "readAsDataURL");
+    const result = await connected([], { workspace, uploadMaxBytes: 1024 * 1024 });
+    const large = new Blob(["x"]);
+    Object.defineProperty(large, "size", { value: 1024 * 1024 + 1 });
+
+    await expect(result.current.uploadFile("large.bin", large, "src")).rejects.toMatchObject({ reason: "too-large", message: "Files are limited to 1 MB" });
+
+    expect(calls).toHaveLength(0);
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+  });
+
+  it("the server's refusal comes back with its reason and its words", async () => {
+    uploadRoute({ status: 403, body: { error: "denied", message: "\"secret\" is outside the writable zone" } });
+    const result = await connected([], { workspace, uploadMaxBytes: LIMIT });
+
+    await expect(result.current.uploadFile("one.txt", new Blob(["a"]), "secret")).rejects.toMatchObject({ reason: "denied", message: "\"secret\" is outside the writable zone" });
+  });
+
+  it("a server without the route is sent the file over the socket, within 25 MB", async () => {
+    const calls = uploadRoute({ status: 200, body: { path: "never" } });
+    const result = await connected([], { workspace });
+    const large = new Blob(["x"]);
+    Object.defineProperty(large, "size", { value: 25 * 1024 * 1024 + 1 });
+    await expect(result.current.uploadFile("large.bin", large, "src")).rejects.toMatchObject({ reason: "too-large", message: "Files are limited to 25 MB" });
+
+    let pending!: Promise<string>;
+    act(() => { pending = result.current.uploadFile("one.txt", new Blob(["a"]), "src"); });
+    const request = await sentUpload();
+    expect(request).toMatchObject({ type: "upload_file", contentBase64: "YQ==" });
+    act(() => mockWs!.receive({ type: "file_uploaded", requestId: request.requestId, path: "src/one.txt" }));
+    await expect(pending).resolves.toBe("src/one.txt");
+    expect(calls).toHaveLength(0);
+  });
 });
 
 describe("useAgent — files open as tabs", () => {

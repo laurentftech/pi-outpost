@@ -300,6 +300,18 @@ export interface MailConfig {
 /** Default message ceiling — 25 MiB, matching the document formats. */
 export const DEFAULT_MAIL_MAX_BYTES = 26_214_400;
 
+export interface UploadsConfig {
+  /**
+   * Largest file a person may copy into the project from the browser — dropped in the
+   * composer or onto the file tree — in bytes. Default: 512 MiB. The file is streamed to
+   * disk, never held in memory, so what this bounds is the disk a drop may fill.
+   */
+  maxBytes: number;
+}
+
+/** Default upload ceiling — 512 MiB: a document heavy with pictures must get in. */
+export const DEFAULT_UPLOADS_MAX_BYTES = 536_870_912;
+
 /** The office applications the render tools can draw with, and `auto`. */
 export const OFFICE_RENDERERS = ["auto", "word", "powerpoint", "libreoffice", "onlyoffice"] as const;
 export type RendererChoice = (typeof OFFICE_RENDERERS)[number];
@@ -726,6 +738,8 @@ export interface AppConfig {
   pptx: PptxConfig;
   /** Email handling (size ceiling for the extraction tool). */
   mail: MailConfig;
+  /** Files copied into the project from the browser. */
+  uploads: UploadsConfig;
   /** The office applications documents and decks are rendered with. */
   office: OfficeConfig;
   /** Structured-exchange documents opened as files (size ceiling for the viewer). */
@@ -1091,6 +1105,7 @@ export function loadConfig(
     xlsx: { maxBytes: DEFAULT_XLSX_MAX_BYTES },
     pptx: { maxBytes: DEFAULT_PPTX_MAX_BYTES },
     mail: { maxBytes: DEFAULT_MAIL_MAX_BYTES },
+    uploads: { maxBytes: DEFAULT_UPLOADS_MAX_BYTES },
     office: { renderer: "auto", renderTimeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
     structuredExchange: { maxBytes: DEFAULT_STRUCTURED_EXCHANGE_MAX_BYTES },
     terminal: { enabled: false },
@@ -1546,6 +1561,16 @@ export function loadConfig(
         fail(`"mail.maxBytes" must be a positive integer (bytes)`);
       }
       config.mail.maxBytes = mail.maxBytes;
+    }
+  }
+
+  if (raw.uploads !== undefined) {
+    const uploads = asObject(raw.uploads, "uploads");
+    if (uploads.maxBytes !== undefined) {
+      if (typeof uploads.maxBytes !== "number" || !Number.isSafeInteger(uploads.maxBytes) || uploads.maxBytes <= 0) {
+        fail(`"uploads.maxBytes" must be a positive integer (bytes)`);
+      }
+      config.uploads.maxBytes = uploads.maxBytes;
     }
   }
 
