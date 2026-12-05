@@ -1210,9 +1210,12 @@ function hostAllowed(hostHeader: string | undefined): boolean {
 // the document — its diagrams and pictures are the browser's to draw and fetch — and
 // sends it here; the server carries its body into `docx.template`, whose path comes
 // from the configuration only, never from the request. Authenticated like the API it
-// sits beside; bounded by the Word ceiling.
+// sits beside. Bounded by a ceiling of its own, not `docx.maxBytes`: the body and the
+// template are both held in memory and rewritten whole, while the Word ceiling is sized
+// for documents the extractor reads in place.
 const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-app.addContentTypeParser(DOCX_CONTENT_TYPE, { parseAs: "buffer", bodyLimit: config.docx.maxBytes }, (_req, body, done) => done(null, body));
+const DOCX_TEMPLATE_EXPORT_MAX_BYTES = 26_214_400;
+app.addContentTypeParser(DOCX_CONTENT_TYPE, { parseAs: "buffer", bodyLimit: DOCX_TEMPLATE_EXPORT_MAX_BYTES }, (_req, body, done) => done(null, body));
 // Each request unzips a template and a document and rewrites their XML: a person
 // exports a few documents a minute, a loop would keep the server busy.
 const DOCX_TEMPLATE_EXPORTS_PER_MINUTE = 30;
@@ -1230,9 +1233,9 @@ app.post("/files/docx-template", { config: { rateLimit: { max: DOCX_TEMPLATE_EXP
   if (templatePath === undefined) return reply.code(404).send({ error: "no-template", message: "No Word template is configured (docx.template)." });
   if (!Buffer.isBuffer(req.body)) return reply.code(415).send({ error: "unsupported", message: "Send the document as a .docx body." });
   const resolvedTemplatePath = await realResolve(path.resolve(templatePath));
-  const template = await readFileSafely(resolvedTemplatePath, config.docx.maxBytes);
+  const template = await readFileSafely(resolvedTemplatePath, DOCX_TEMPLATE_EXPORT_MAX_BYTES);
   if (template.kind === "too-large") {
-    return reply.code(422).send({ error: "template", message: `The Word template ${path.basename(templatePath)} is larger than the Word ceiling.` });
+    return reply.code(422).send({ error: "template", message: `The Word template ${path.basename(templatePath)} is larger than ${DOCX_TEMPLATE_EXPORT_MAX_BYTES / (1024 * 1024)} MB.` });
   }
   if (template.kind !== "ok") {
     return reply.code(422).send({ error: "template", message: `The Word template ${path.basename(templatePath)} cannot be read.` });
