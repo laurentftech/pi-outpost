@@ -148,7 +148,8 @@ interface HeaderProps {
   exportProgress?: string | null;
   onToggleTheme: () => void;
   onNewSession: () => void;
-  onSwitchSession: (path: string) => void;
+  /** `title` names the conversation in the wait that follows. */
+  onSwitchSession: (path: string, title?: string) => void;
   onDeleteSession: (path: string) => void;
   onListSessions: () => void;
   onRenameSession: (path: string, name: string) => void;
@@ -366,7 +367,9 @@ function SessionMenu({
                 isCurrent={session.id === sessionId}
                 renaming={renamingPath === session.path}
                 onSwitch={() => {
-                  onSwitchSession(session.path);
+                  // The conversation already open: opening it again would rebuild the
+                  // session, every extension reloaded, to land where the user stands.
+                  if (session.id !== sessionId) onSwitchSession(session.path, session.name || session.firstMessage || undefined);
                   close();
                 }}
                 onDelete={() => {

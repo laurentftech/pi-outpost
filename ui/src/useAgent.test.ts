@@ -4516,3 +4516,75 @@ describe("useAgent — files open as tabs", () => {
     expect(result.current.state.tabFiles).toEqual({});
   });
 });
+
+describe("changing session", () => {
+  /** The frames this client sent, as objects. */
+  const frames = () => mockWs!.sent.map((raw) => JSON.parse(raw) as ClientMessage);
+  const replaced = (sessionId: string) => ({
+    type: "session_replaced",
+    sessionId,
+    branding: {},
+    model: "",
+    thinkingLevel: "off",
+    models: [],
+    commands: [],
+    isStreaming: false,
+    items: [],
+    contextUsage: null,
+    gitAvailable: false,
+  });
+
+  // openlore: scenario=TheWaitIsShownAtOnce spec=session-change-feedback
+  it("TheWaitIsShownAtOnce: says which conversation it is opening, and fades the old one, until the server answers", async () => {
+    const result = await connected([userItem("old")]);
+
+    act(() => result.current.switchSession("/sessions/b.jsonl", "refactor the parser"));
+
+    expect(frames().at(-1)).toEqual({ type: "switch_session", path: "/sessions/b.jsonl" });
+    expect(result.current.state.sessionChange).toEqual({ path: "/sessions/b.jsonl", title: "refactor the parser" });
+
+    act(() => mockWs!.receive(replaced("sess_2")));
+    await waitFor(() => expect(result.current.state.sessionId).toBe("sess_2"));
+    expect(result.current.state.sessionChange).toBeNull();
+  });
+
+  // openlore: scenario=ASecondAskIsNotSent spec=session-change-feedback
+  it("ASecondAskIsNotSent: sends a second click while one is in flight nowhere", async () => {
+    // The server refuses a second change with an error; asking again only queues one
+    // more replacement behind a session rebuild that is already slow.
+    const result = await connected();
+    act(() => result.current.switchSession("/sessions/b.jsonl", "b"));
+    const sent = mockWs!.sent.length;
+
+    act(() => result.current.switchSession("/sessions/c.jsonl", "c"));
+    act(() => result.current.newSession());
+
+    expect(mockWs!.sent.length).toBe(sent);
+    expect(result.current.state.sessionChange).toEqual({ path: "/sessions/b.jsonl", title: "b" });
+  });
+
+  // openlore: scenario=TheWaitEndsWithTheAnswer spec=session-change-feedback
+  it("TheWaitEndsWithTheAnswer: stops waiting on an error, and can be asked again", async () => {
+    const result = await connected();
+    act(() => result.current.switchSession("/sessions/b.jsonl", "b"));
+
+    act(() => mockWs!.receive({ type: "error", message: "An extension kept the current session: the switch was cancelled" }));
+
+    expect(result.current.state.sessionChange).toBeNull();
+    act(() => result.current.switchSession("/sessions/b.jsonl", "b"));
+    expect(frames().filter((f) => f.type === "switch_session")).toHaveLength(2);
+  });
+
+  // openlore: scenario=TheWaitEndsWithTheConnection spec=session-change-feedback
+  it("TheWaitEndsWithTheConnection: stops waiting when the connection goes, since the answer will not come on it", async () => {
+    const result = await connected();
+    act(() => result.current.newSession());
+    expect(frames().at(-1)).toEqual({ type: "new_session" });
+    expect(result.current.state.sessionChange).toEqual({ path: null, title: null });
+
+    act(() => mockWs!.disconnect(1006));
+
+    await waitFor(() => expect(result.current.state.connected).toBe(false));
+    expect(result.current.state.sessionChange).toBeNull();
+  });
+});

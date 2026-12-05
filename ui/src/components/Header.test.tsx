@@ -294,7 +294,7 @@ describe("Header", () => {
       expect(within(row).queryByRole("button", { name: "Delete session" })).toBeNull();
       // Still clickable: the server refuses it and says where it is open.
       fireEvent.click(within(row).getByText("held elsewhere"));
-      expect(onSwitchSession).toHaveBeenCalledWith("/sessions/c.jsonl");
+      expect(onSwitchSession).toHaveBeenCalledWith("/sessions/c.jsonl", "held elsewhere");
     });
 
     it("asks for the list when it opens, from a clean slate", () => {
@@ -317,11 +317,21 @@ describe("Header", () => {
       expect(screen.getByText(/· current/)).toBeInTheDocument();
     });
 
-    it("switches session and closes", () => {
+    it("switches session and closes, naming the conversation for the wait", () => {
       const { onSwitchSession } = setup();
       openSessions();
       fireEvent.click(screen.getByText("refactor the parser"));
-      expect(onSwitchSession).toHaveBeenCalledWith("/sessions/b.jsonl");
+      expect(onSwitchSession).toHaveBeenCalledWith("/sessions/b.jsonl", "refactor the parser");
+      expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    });
+
+    // openlore: scenario=TheCurrentSessionIsNotReopened spec=session-change-feedback
+    it("TheCurrentSessionIsNotReopened: closes on the current session without opening it again", () => {
+      // Opening it again would rebuild the session, every extension reloaded, for nothing.
+      const { onSwitchSession } = setup({ sessionId: "b" });
+      openSessions();
+      fireEvent.click(screen.getByText("refactor the parser"));
+      expect(onSwitchSession).not.toHaveBeenCalled();
       expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     });
 

@@ -1646,6 +1646,28 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               onClose={() => setAnalysisOpen(false)}
             />
           )}
+          {state.sessionChange && (
+            // A session change rebuilds the session on the server, every extension of the
+            // project reloaded: seconds where nothing else moves. Said here, above the
+            // faded conversation, so the wait reads as work and not as a click that missed.
+            <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4">
+              <div
+                role="status"
+                data-testid="session-change"
+                className="flex max-w-full items-center gap-2 rounded-full border border-zinc-200 bg-white/95 px-4 py-1.5 text-sm text-zinc-700 shadow-md dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-200"
+              >
+                <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-600 dark:border-zinc-600 dark:border-t-zinc-200" />
+                <span className="truncate">
+                  {state.sessionChange.path === null
+                    ? "Starting a new session…"
+                    : state.sessionChange.title
+                      ? `Opening “${state.sessionChange.title}”…`
+                      : "Opening the session…"}
+                </span>
+                <span className="hidden shrink-0 text-zinc-500 sm:inline dark:text-zinc-400">extensions reload with it</span>
+              </div>
+            </div>
+          )}
           {/* The drawer overlays the right side; padding keeps the conversation
               beside it rather than behind it, so a jump lands somewhere visible. */}
           <main
@@ -1666,7 +1688,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                screen-reader-only text (`sr-only` is `position: absolute`) first. Without it
                such text is placed against the page, at its spot far down the conversation,
                outside this scroller's clipping, and the page grows a second scrollbar. */
-            className={`relative flex-1 overflow-y-auto transition-opacity duration-150 ${state.switching ? "opacity-40" : "opacity-100"} ${analysisOpen ? "md:pr-[26rem]" : state.workPlan && workPlanDisplayedOpen ? "md:pr-[23rem]" : ""}`}
+            className={`relative flex-1 overflow-y-auto transition-opacity duration-150 ${state.switching || state.sessionChange ? "opacity-40" : "opacity-100"} ${analysisOpen ? "md:pr-[26rem]" : state.workPlan && workPlanDisplayedOpen ? "md:pr-[23rem]" : ""}`}
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-6">
               {state.items.length === 0 && (

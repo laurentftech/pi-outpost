@@ -3748,8 +3748,12 @@ async function replaceSession(workspace: Workspace, socket: WebSocket, action: (
   } catch (error) {
     reportError(error);
     // The old session may be disposed — land on a fresh one instead. A runtime that
-    // has failed closed cannot supply one, so don't ask it to.
-    if (!workspace.agent.ok) return;
+    // has failed closed cannot supply one, so don't ask it to; the page that asked is
+    // told, since no snapshot will answer it.
+    if (!workspace.agent.ok) {
+      send(socket, { type: "error", message: `The session could not be changed: ${error instanceof Error ? error.message : String(error)}` });
+      return;
+    }
     try {
       await workspace.agent.newSession();
     } catch (recoveryError) {
@@ -5305,7 +5309,26 @@ async function switchSession(workspace: Workspace, socket: WebSocket, path: stri
     send(socket, { type: "error", message: `This conversation is open in ${workspaceTitle(holder)} — switch there to continue it` });
     return;
   }
-  await replaceSession(workspace, socket, () => workspace.agent.switchSession(path));
+  await replaceSessionSaying(workspace, socket, "the switch", () => workspace.agent.switchSession(path));
+}
+
+/**
+ * A replacement the page asked for and is waiting on. One that an extension vetoes
+ * changes nothing and so sends no snapshot: say so, or the page waits forever.
+ */
+async function replaceSessionSaying(
+  workspace: Workspace,
+  socket: WebSocket,
+  what: string,
+  action: () => Promise<{ cancelled: boolean }>,
+): Promise<void> {
+  let cancelled = false;
+  await replaceSession(workspace, socket, async () => {
+    const result = await action();
+    cancelled = result.cancelled;
+    return result;
+  });
+  if (cancelled) send(socket, { type: "error", message: `An extension kept the current session: ${what} was cancelled` });
 }
 
 const SESSION_LIST_LIMIT = 50;
@@ -6764,7 +6787,7 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
       void handleRestartSession(workspace, socket);
       break;
     case "new_session":
-      void replaceSession(workspace, socket, () => workspace.agent.newSession());
+      void replaceSessionSaying(workspace, socket, "the new session", () => workspace.agent.newSession());
       break;
     case "switch_session":
       if (typeof message.path !== "string") return;

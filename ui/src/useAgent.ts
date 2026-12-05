@@ -357,6 +357,14 @@ export interface AgentState {
   /** A switch is in flight: the conversation fades rather than emptying. */
   switching: boolean;
   /**
+   * A session change asked for here and not answered yet: the conversation it opens, by
+   * title, or none for a new one. The server rebuilds the whole session for it — every
+   * extension reloaded — so it can take seconds, and without this nothing said so: the
+   * menu closed, the old conversation stayed, and a second click only queued an error.
+   * Cleared by the snapshot that answers it, by an error, or by a lost connection.
+   */
+  sessionChange: { path: string | null; title: string | null } | null;
+  /**
    * Bound to a project whose agent is still starting (`workspace_starting`): its files
    * are live, its conversation is not there yet. Cleared by the `workspace_switched` that
    * follows.
@@ -597,6 +605,7 @@ const initialState: AgentState = {
   workspaceLocked: false,
   embedWorkspaceControls: "settings",
   switching: false,
+  sessionChange: null,
   agentStarting: false,
   authRequired: false,
   brandingReady: false,
@@ -686,6 +695,7 @@ const initialState: AgentState = {
 type Action =
   | { type: "connected" }
   | { type: "workspace_switching" }
+  | { type: "session_changing"; path: string | null; title: string | null }
   | { type: "pi_package_update_started"; requestId: string; source: string }
   | { type: "pi_package_lookup_started"; requestId: string; name: string; version?: string; scope: PiPackageScope }
   | { type: "pi_package_lookup_closed" }
@@ -844,6 +854,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     // embed offers, and saying nothing has to mean the interface it always had.
     embedWorkspaceControls: message.embedWorkspaceControls ?? "settings",
     switching: false,
+    sessionChange: null,
     branding: message.branding,
     sessionId: message.sessionId,
     sessionName: message.sessionName ?? null,
@@ -1019,6 +1030,7 @@ function reduce(state: AgentState, action: Action): AgentState {
   if (action.type === "close_tab") return state;
   if (action.type === "connected") return { ...state, connected: true, authRequired: false };
   if (action.type === "workspace_switching") return { ...state, switching: true };
+  if (action.type === "session_changing") return { ...state, sessionChange: { path: action.path, title: action.title } };
   if (action.type === "pi_package_update_started") {
     return { ...state, piPackageUpdate: { requestId: action.requestId, source: action.source, status: "pending" } };
   }
@@ -1051,7 +1063,8 @@ function reduce(state: AgentState, action: Action): AgentState {
         ? { ...file, pendingSave: undefined, saveError: { message: "Connection lost while saving — try again", conflict: false } }
         : state.openFile;
     const outcome = state.outcome?.status === "loading" ? { ...state.outcome, status: "error" as const, message: "Connection lost while loading Outcome." } : state.outcome;
-    return { ...state, connected: false, openFile, outcome };
+    // The answer to a session change in flight will not come on this socket.
+    return { ...state, connected: false, openFile, outcome, sessionChange: null };
   }
   // Fetched independently of the WS "hello" so it renders before the session is ready
   // (see the /branding fetch below); "hello" still wins if it arrives with a different value.
@@ -1776,6 +1789,8 @@ function reduce(state: AgentState, action: Action): AgentState {
       return {
         ...state,
         errors: [...state.errors, message.message],
+        // A refused or failed session change is answered with an error, never a snapshot.
+        sessionChange: null,
         // A prompt the server refused — a session change in flight, attachments it
         // would not take — is answered with an error and never with a `user`. The
         // placeholder must go with it, or it stands there as a message that was
@@ -3133,8 +3148,21 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     },
     setModel: (provider: string, id: string) => sendMessage({ type: "set_model", provider, id }),
     setThinking: (level: ThinkingLevel) => sendMessage({ type: "set_thinking", level }),
-    newSession: () => sendMessage({ type: "new_session" }),
-    switchSession: (path: string) => sendMessage({ type: "switch_session", path }),
+    /**
+     * A session change is one at a time on the server, which refuses a second with an
+     * error: while one is in flight here, another click is dropped rather than sent.
+     */
+    newSession: () => {
+      if (state.sessionChange) return;
+      dispatch({ type: "session_changing", path: null, title: null });
+      sendMessage({ type: "new_session" });
+    },
+    /** `title` is what the wait shows: the conversation's name or first message. */
+    switchSession: (path: string, title?: string) => {
+      if (state.sessionChange) return;
+      dispatch({ type: "session_changing", path, title: title ?? null });
+      sendMessage({ type: "switch_session", path });
+    },
     deleteSession: (path: string) => sendMessage({ type: "delete_session", path }),
     listSessions: () => sendMessage({ type: "list_sessions" }),
     /** Set a session's display name; an empty name clears it (back to its first message). */
