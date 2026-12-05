@@ -18,7 +18,7 @@ import { rasterizePdf, type RenderEnvironment, type ProcessResult } from "../src
 describe("the real Windows engine", () => {
   // Run where the engine exists: on Windows, with an OCR language pack. Elsewhere, and on
   // a Windows without a pack, the test says why it did not run instead of passing quietly.
-  test("ScannedPageIsOcredOnWindows: a scan of French text comes back line by line, accents included", async (t) => {
+  test("ScannedPageIsOcredOnWindows: a scan of French text comes back line by line, with its accents", async (t) => {
     const runner = windowsOcrRunner();
     if (runner === null) return t.skip("the Windows OCR engine exists only on Windows");
     const bytes = await readFile(path.join(FIXTURES, "pdf-scan-text.pdf"));
@@ -42,7 +42,9 @@ describe("the real Windows engine", () => {
     assert.match(result.markdown, /Recognized by Windows OCR/);
     assert.match(result.markdown, /Rapport trimestriel\n/, "the title keeps its own line");
     assert.match(result.markdown, /toutes les régions/);
-    assert.match(result.markdown, /Les coûts restent stables/);
+    // The engine reads in the profile's OCR language: an English one (CI's runner) reads
+    // "coûts" as "coüts". The line itself must still come back, on its own.
+    assert.match(result.markdown, /\nLes co.ts restent stables sur un an\./);
     assert.match(result.markdown, /Page 1 was read with Windows OCR/);
   });
 });
