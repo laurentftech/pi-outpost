@@ -7,6 +7,17 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.73.1] - 2026-12-05
+
+### Fixed
+
+- **Scans read with an installed pi-outpost decode their text again.** Office scanners encode a page's text as
+  JBIG2 over a JPEG background, and the package did not carry the decoders pdf.js needs for it: the page came
+  back as a picture, OCR found nothing on it, and pdf.js's "JBig2 failed to initialize" warnings showed up in
+  the result. The package now ships pdf.js's decoders, cMaps and standard fonts, and `build-exe` puts them in
+  a `pdfjs` folder beside the executable it builds — keep that folder with it. The executables downloaded from
+  Releases do not carry it yet. ([#653](https://github.com/laurentftech/pi-outpost/pull/653))
+
 ## [0.73.0] - 2026-12-05
 
 ### Added
