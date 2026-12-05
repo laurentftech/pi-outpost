@@ -1,6 +1,6 @@
 # The landstrip network suite, as CI's Linux job runs it, under the Docker recipe's own limits.
 # Run by suite.sh, which gives it the tracked files alone.
-FROM node:24-bookworm-slim
+FROM node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
 RUN apt-get update && apt-get install -y --no-install-recommends curl git ca-certificates python3 make g++ && rm -rf /var/lib/apt/lists/*
 WORKDIR /work
 COPY . .
