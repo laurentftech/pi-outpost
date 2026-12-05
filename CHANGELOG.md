@@ -7,6 +7,27 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.73.2] - 2026-12-05
+
+### Fixed
+
+- **A new session, or opening another one, no longer waits minutes on a blank page.** The page waited for the
+  project's resource inventory, which asks git about every repository a skill or extension comes from; where each
+  git start is slow (an antivirus inspecting `git.exe`, say) that took minutes. A session change now waits one
+  second at most, like a project start, and the Agent resources panel fills in when the inventory lands. An
+  inventory slower than two seconds is named in the server log (`resource inventory took …s for … repositories`).
+  ([#657](https://github.com/laurentftech/pi-outpost/pull/657))
+- **A session change says it is under way.** From the click, the conversation fades and a status line names what is
+  opening — "Opening “…”… extensions reload with it" — until the new session is there. Further clicks are not sent
+  meanwhile, picking the session already open does nothing, and a change an extension refuses is now answered with
+  a message instead of silence. ([#656](https://github.com/laurentftech/pi-outpost/pull/656))
+
+### Changed
+
+- **The session list opens fast however many sessions you keep.** Only the sessions that changed are read again:
+  about 12 ms instead of a second for 500 sessions, when the menu opens, at each search keystroke and before a
+  switch. ([#658](https://github.com/laurentftech/pi-outpost/pull/658))
+
 ## [0.73.1] - 2026-12-05
 
 ### Fixed
