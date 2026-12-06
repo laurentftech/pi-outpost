@@ -7,6 +7,18 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.73.2] - 2026-12-06
+
+### Changed
+
+- **The session menu, search and switches list sessions from what changed, not by reading every transcript again.** Listing the project's sessions read every session file to the end each time — about a second for 500 sessions (200 MB), more on a machine where an antivirus inspects each file opened. A file is now read again only when its size or modification time moved, so a listing with nothing new answers in milliseconds; a session created, deleted or appended to is still seen at once. ([#658](https://github.com/laurentftech/pi-outpost/pull/658))
+
+### Fixed
+
+- **Opening another session, or starting a new one, says so on the page.** The switch reloads every extension, which takes seconds with many of them. While it runs, the conversation fades and a status line names what is opening ("Opening “…”… extensions reload with it", "Starting a new session…"); a second click during the wait lands on the first ask instead of answering "Session change already in progress", clicking the session already open starts nothing, and a change an extension vetoes is answered ("An extension kept the current session: the switch was cancelled") instead of with nothing. ([#656](https://github.com/laurentftech/pi-outpost/pull/656))
+- **A new session or a switch no longer waits for a slow resource inventory.** The page could stay blank for minutes after the session itself was ready, when git was slow to answer about every repository a skill or extension comes from (an antivirus inspecting `git.exe`, for instance). The inventory now arrives on its own once the conversation is usable, and a wait over two seconds is logged: `[pi] resource inventory took 41.3s for 12 repositories`. ([#657](https://github.com/laurentftech/pi-outpost/pull/657))
+- **A scanned page read by Windows OCR still names its pictures.** The OCR text came back alone, so the agent was not told the page also held the scan itself, a photo, a chart, a stamp or a signature — what OCR does not render. The page's `[picture N]` markers now follow the recognized text, with a note on how to ask for them, to see what OCR left out or to check its reading. ([#660](https://github.com/laurentftech/pi-outpost/pull/660))
+
 ## [0.73.1] - 2026-12-05
 
 ### Fixed
