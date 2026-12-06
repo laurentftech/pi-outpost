@@ -52,12 +52,16 @@ test("ScannedPageIsOcredOnWindows: the agent reads a scanned PDF's text, marked 
     expect(result).toContain("Rapport trimestriel");
     expect(result).toContain("toutes les régions");
     expect(result).toContain("Page 1 was read with Windows OCR");
+    // OcrPageKeepsItsPictures: OCR returns words only, so the scan stays named under them.
+    expect(result).toMatch(/toutes les régions[\s\S]*_The page draws:_\s*\[picture 1: /);
+    expect(result).toContain("OCR returns words only: the picture named on OCR-read page 1");
 
     // What the page shows: the tool call, opened, holds the recognized text and its marker.
     await page.getByRole("button", { name: "pdf_extract" }).click();
     const main = page.locator("main");
     await expect(main.getByText(/Recognized by Windows OCR/).first()).toBeVisible();
     await expect(main.getByText(/Les coûts restent stables/).first()).toBeVisible();
+    await expect(main.getByText(/\[picture 1: /).first()).toBeVisible();
   } finally {
     client.close();
     await server.stop();

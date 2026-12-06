@@ -508,7 +508,9 @@ it calls `docx_extract` with `review: true`.
 A scanned PDF has no text layer. On Windows, `pdf_extract` reads such a page with Windows' own
 OCR engine — the one Edge and PowerToys use, on the machine, nothing sent anywhere — and returns
 its text, line by line, under "Recognized by Windows OCR". That text is what the engine read, not
-the document's own: check figures and names against the page. It needs an OCR language pack for
+the document's own: check figures and names against the page. OCR returns words only, so the
+images the page draws are still named under that text: ask for them to see a photo, a chart, a
+stamp or a signature, or to check the reading. It needs an OCR language pack for
 your Windows profile: it comes with the language's features in Settings → Time & language, and an
 administrator can install it alone (`Add-WindowsCapability -Online -Name "Language.OCR~~~fr-FR~0.0.1.0"`);
 without one, or where an application-control policy holds PowerShell in ConstrainedLanguage mode,
