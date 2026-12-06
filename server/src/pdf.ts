@@ -3,8 +3,9 @@
  *
  * Reads a PDF's own text layer and returns markdown: text per page, and tabular
  * regions reconstructed as GFM tables from where the text sits on the page.
- * There is no OCR here — a page with no text layer is reported as such rather
- * than guessed at.
+ * A page with no text layer is reported as such rather than guessed at, unless an
+ * OCR runner is given: then its text comes back marked as OCR output, and the
+ * pictures it draws stay named beside it.
  *
  * SECURITY: a PDF is attacker-controlled data parsed in this process. Parsing
  * runs with no network fetching and bounded pages, output size, and wall-clock
@@ -1114,6 +1115,9 @@ export async function extractPdf(bytes: Uint8Array, options: PdfExtractOptions =
     const withoutText: number[] = [];
     // Pages read by OCR rather than the text layer, and why OCR did not run at all.
     const ocrPages: number[] = [];
+    // Of those, the ones that draw pictures: OCR read their words, not what they show.
+    const ocrPagesWithPictures: number[] = [];
+    let ocrPictureCount = 0;
     let ocrUnavailable: string | undefined;
     // Pages sent to the engine, read or not; and textless pages left past the per-call cap.
     let ocrDone = 0;
@@ -1222,7 +1226,16 @@ export async function extractPdf(bytes: Uint8Array, options: PdfExtractOptions =
       covered.push(pageNumber);
       if (ocrText !== null) {
         ocrPages.push(pageNumber);
-        const section = withComments(`## Page ${pageNumber}\n\n_Recognized by Windows OCR — not the document's text layer:_\n\n${ocrText}`);
+        // OCR returns words only. What the page draws — the scan itself, a photo, a
+        // chart, a stamp, a signature — stays named, as on any other page, or a caller
+        // reading the OCR text would not know there was anything else to look at.
+        const markers = mode === "tables" ? [] : [...pagePictures].sort((a, b) => b.top - a.top).map((picture) => picture.marker);
+        if (markers.length > 0) {
+          ocrPagesWithPictures.push(pageNumber);
+          ocrPictureCount += markers.length;
+        }
+        const drawnBlock = markers.length === 0 ? "" : `\n\n_The page draws:_\n\n${markers.join("\n\n")}`;
+        const section = withComments(`## Page ${pageNumber}\n\n_Recognized by Windows OCR — not the document's text layer:_\n\n${ocrText}${drawnBlock}`);
         characters += section.length;
         sections.push(section);
         continue;
@@ -1262,6 +1275,14 @@ export async function extractPdf(bytes: Uint8Array, options: PdfExtractOptions =
       notes.push(
         `> Page${one ? "" : "s"} ${describePages(ocrPages)} ${one ? "was" : "were"} read with Windows OCR; ` +
           `${one ? "its" : "their"} text is marked as OCR output, not the document's text layer.`,
+      );
+    }
+    if (ocrPagesWithPictures.length > 0) {
+      const one = ocrPagesWithPictures.length === 1;
+      notes.push(
+        `> OCR returns words only: the picture${ocrPictureCount === 1 ? "" : "s"} named on OCR-read page${one ? "" : "s"} ${describePages(ocrPagesWithPictures)} ` +
+          `may hold what it does not render (a figure, a photo, a stamp, handwriting, a signature). ` +
+          `Ask for ${ocrPictureCount === 1 ? "it" : "them"} with images ("all", or by number) to see what OCR left out, or to check its reading.`,
       );
     }
     if (ocrCapped.length > 0) {

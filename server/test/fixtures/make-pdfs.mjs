@@ -465,6 +465,25 @@ const textThenImageDoc = buildPdf(
 );
 
 /**
+ * Pictures on several textless pages, for the plural of the OCR picture note. Page 1
+ * draws two images, the colour one above the one-bit one; page 2 is text; page 3
+ * draws one image. Fresh object ids, so the images do not share another fixture's.
+ */
+const scanPicturesDoc = (() => {
+  const top = imagePage(70, { width: 8, height: 8, colourSpace: "/DeviceRGB", bitsPerComponent: 8, filter: " /Filter /FlateDecode", data: rgbPixels });
+  const below = imagePage(71, { width: 16, height: 8, colourSpace: "/DeviceGray", bitsPerComponent: 1, filter: " /Filter /FlateDecode", data: bilevelRows });
+  const last = imagePage(72, { width: 8, height: 8, colourSpace: "/DeviceRGB", bitsPerComponent: 8, filter: " /Filter /FlateDecode", data: rgbPixels });
+  const twoImages = {
+    content: "q 240 0 0 160 100 500 cm /Im0 Do Q\nq 240 0 0 160 100 200 cm /Im1 Do Q",
+    resources: "/XObject << /Im0 70 0 R /Im1 71 0 R >> ",
+  };
+  return buildPdf(
+    [twoImages, contentStream([{ text: "A page with real text", x: 72, y: 700 }]), last.page],
+    { objectsExtra: [top.object, below.object, last.object] },
+  );
+})();
+
+/**
  * A reviewed contract: its review is in annotations, outside the text layer.
  *
  * Page 1 carries every kind the extraction has to tell apart — a highlight with a
@@ -568,6 +587,7 @@ const fixtures = {
   "pdf-image-bilevel.pdf": bilevelImageDoc,
   "pdf-image-undecodable.pdf": brokenImageDoc,
   "pdf-text-then-image.pdf": textThenImageDoc,
+  "pdf-scan-pictures.pdf": scanPicturesDoc,
   "pdf-text.pdf": textDoc,
   "pdf-table.pdf": tableDoc,
   "pdf-mixed.pdf": mixedDoc,

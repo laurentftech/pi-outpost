@@ -190,8 +190,8 @@
   with no text layer is not a dead end: the images it draws are named and can be returned at the
   resolution the file holds, so a scan is readable by looking at it, and `pdf_render` draws a page
   that carries neither text nor an image. On Windows, a page with no text layer is read by Windows'
-  built-in OCR engine, on the machine, and its text comes back marked as OCR output
-  ([`pdf.ocr`](configuration.md#documents)); elsewhere there is no OCR.
+  built-in OCR engine, on the machine, and its text comes back marked as OCR output, with the
+  page's images still named ([`pdf.ocr`](configuration.md#documents)); elsewhere there is no OCR.
   A reviewed PDF's comments — notes, highlights, suggested deletions and insertions, replies and
   review states — come back after each page's content, with their author, date and the text they mark
 - Office documents: `docx_extract`, `xlsx_extract` and `pptx_extract` give the agent Word

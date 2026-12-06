@@ -198,6 +198,86 @@ describe("extractPdf with a stubbed OCR runner", () => {
   });
 });
 
+describe("an OCR-read page keeps the pictures it draws", () => {
+  /** One page's section of the markdown, up to the next page or the notes. */
+  function pageSection(markdown: string, page: number): string {
+    const start = markdown.indexOf(`## Page ${page}\n`);
+    assert.notEqual(start, -1, `page ${page} has a section`);
+    const rest = markdown.slice(start + 1);
+    const end = rest.search(/\n## Page |\n> /);
+    return end === -1 ? rest : rest.slice(0, end);
+  }
+
+  test("OcrPageKeepsItsPictures: the OCR text comes first, then the page's picture marker, and the picture can be returned", async () => {
+    const result = await extractPdf(await fixture("pdf-text-then-image"), {
+      pictures: "all",
+      ocr: { run: async () => "texte du scan", rasterizePage: async () => TINY_PNG },
+    });
+    assert.deepEqual(result.ocrPages, [2]);
+    const page2 = pageSection(result.markdown, 2);
+    assert.match(page2, /Recognized by Windows OCR[\s\S]*texte du scan[\s\S]*_The page draws:_\n\n\[picture 1: JPEG 8×8\]/);
+    assert.doesNotMatch(pageSection(result.markdown, 1), /\[picture/, "the text page draws nothing");
+    assert.match(
+      result.markdown,
+      /> OCR returns words only: the picture named on OCR-read page 2 may hold what it does not render .*Ask for it with images/,
+    );
+    assert.equal(result.pictures.length, 1);
+    assert.equal(result.pictures[0].number, 1);
+    assert.ok((result.pictures[0].bytes?.length ?? 0) > 0, "the named picture is the one returned");
+  });
+
+  test("OcrPageKeepsItsPictures: several OCR-read pages with pictures get a plural note naming those pages", async () => {
+    const result = await extractPdf(await fixture("pdf-scan-pictures"), {
+      ocr: { run: async () => "texte du scan", rasterizePage: async () => TINY_PNG },
+    });
+    assert.deepEqual(result.ocrPages, [1, 3]);
+    // Page 1 draws two pictures: both named, the upper one first.
+    assert.match(pageSection(result.markdown, 1), /texte du scan\n\n_The page draws:_\n\n\[picture 1: JPEG 8×8\]\n\n\[picture 2: PNG 16×8\]/);
+    assert.doesNotMatch(pageSection(result.markdown, 2), /\[picture|The page draws/, "the text page is not OCR-read and draws nothing");
+    assert.match(pageSection(result.markdown, 3), /texte du scan\n\n_The page draws:_\n\n\[picture 3: JPEG 8×8\]/);
+    assert.match(
+      result.markdown,
+      /> OCR returns words only: the pictures named on OCR-read pages 1, 3 may hold what it does not render .*Ask for them with images/,
+    );
+    assert.equal(result.markdown.match(/OCR returns words only/g)?.length, 1, "one note for the document, not one per page");
+  });
+
+  test("OcrPageKeepsItsPictures: one OCR-read page with two pictures says page, singular, and pictures, plural", async () => {
+    const result = await extractPdf(await fixture("pdf-scan-pictures"), {
+      pages: "1",
+      ocr: { run: async () => "texte du scan", rasterizePage: async () => TINY_PNG },
+    });
+    assert.deepEqual(result.ocrPages, [1]);
+    assert.match(result.markdown, /> OCR returns words only: the pictures named on OCR-read page 1 may hold .*Ask for them with images/);
+  });
+
+  test("OcrPageKeepsItsPictures: a JBIG2 scan read by OCR is still named, decoded, under the text", async () => {
+    const result = await extractPdf(await fixture("pdf-scan-jbig2"), {
+      ocr: { run: async () => "Texte du scan lisible", rasterizePage: async () => TINY_PNG },
+    });
+    const page1 = pageSection(result.markdown, 1);
+    assert.match(page1, /Texte du scan lisible[\s\S]*\[picture 1: /);
+    assert.doesNotMatch(page1, /not in the page's object store/);
+  });
+
+  test("OcrPageKeepsItsPictures: a drawn page with no picture gets no picture line and no note", async () => {
+    const result = await extractPdf(await fixture("pdf-scan"), {
+      ocr: { run: async () => "texte", rasterizePage: async () => TINY_PNG },
+    });
+    assert.deepEqual(result.ocrPages, [1]);
+    assert.doesNotMatch(result.markdown, /The page draws|OCR returns words only|\[picture/);
+  });
+
+  test("OcrPageKeepsItsPictures: tables mode names no picture, as on any other page", async () => {
+    const result = await extractPdf(await fixture("pdf-text-then-image"), {
+      mode: "tables",
+      ocr: { run: async () => "texte du scan", rasterizePage: async () => TINY_PNG },
+    });
+    assert.deepEqual(result.ocrPages, [2]);
+    assert.doesNotMatch(result.markdown, /The page draws|OCR returns words only|\[picture/);
+  });
+});
+
 describe("ocrPngWithWindowsEngine (fake host)", () => {
   function fakeEnvironment(platform: NodeJS.Platform, run: RenderEnvironment["run"]): RenderEnvironment {
     return { platform, env: { SystemRoot: "C:\\Windows" }, run, isFile: async () => true };
