@@ -226,6 +226,31 @@ describe("an OCR-read page keeps the pictures it draws", () => {
     assert.ok((result.pictures[0].bytes?.length ?? 0) > 0, "the named picture is the one returned");
   });
 
+  test("OcrPageKeepsItsPictures: several OCR-read pages with pictures get a plural note naming those pages", async () => {
+    const result = await extractPdf(await fixture("pdf-scan-pictures"), {
+      ocr: { run: async () => "texte du scan", rasterizePage: async () => TINY_PNG },
+    });
+    assert.deepEqual(result.ocrPages, [1, 3]);
+    // Page 1 draws two pictures: both named, the upper one first.
+    assert.match(pageSection(result.markdown, 1), /texte du scan\n\n_The page draws:_\n\n\[picture 1: JPEG 8×8\]\n\n\[picture 2: PNG 16×8\]/);
+    assert.doesNotMatch(pageSection(result.markdown, 2), /\[picture|The page draws/, "the text page is not OCR-read and draws nothing");
+    assert.match(pageSection(result.markdown, 3), /texte du scan\n\n_The page draws:_\n\n\[picture 3: JPEG 8×8\]/);
+    assert.match(
+      result.markdown,
+      /> OCR returns words only: the pictures named on OCR-read pages 1, 3 may hold what it does not render .*Ask for them with images/,
+    );
+    assert.equal(result.markdown.match(/OCR returns words only/g)?.length, 1, "one note for the document, not one per page");
+  });
+
+  test("OcrPageKeepsItsPictures: one OCR-read page with two pictures says page, singular, and pictures, plural", async () => {
+    const result = await extractPdf(await fixture("pdf-scan-pictures"), {
+      pages: "1",
+      ocr: { run: async () => "texte du scan", rasterizePage: async () => TINY_PNG },
+    });
+    assert.deepEqual(result.ocrPages, [1]);
+    assert.match(result.markdown, /> OCR returns words only: the pictures named on OCR-read page 1 may hold .*Ask for them with images/);
+  });
+
   test("OcrPageKeepsItsPictures: a JBIG2 scan read by OCR is still named, decoded, under the text", async () => {
     const result = await extractPdf(await fixture("pdf-scan-jbig2"), {
       ocr: { run: async () => "Texte du scan lisible", rasterizePage: async () => TINY_PNG },
