@@ -282,8 +282,8 @@ class RpcRuntime implements AgentRuntime {
       this.completionEvent = "agent_settled";
     } catch (error) {
       if (!isUnknownCommand(error, "get_tree")) throw error;
-      // OMP exposes the authoritative active-branch user entries, but not the
-      // off-branch tree. Project them as one linear branch: every visible entry
+      // An older OMP exposes the authoritative active-branch user entries, but not
+      // the off-branch tree (a current one answers `get_tree` and takes the branch above). Project them as one linear branch: every visible entry
       // keeps its real id, so branching/forking remains valid and deterministic.
       // Prime Agent has neither command: it answers the same shape to
       // `get_fork_messages` and keeps Pi's `fork`, but, like OMP, ends at `agent_end`.
@@ -406,6 +406,13 @@ class RpcRuntime implements AgentRuntime {
         // compaction, or a queued follow-up. `agent_settled` is the one that means
         // "nothing more is coming", which is what the UI's running state tracks.
         if (this.completionEvent === "agent_settled") await this.completeTurn();
+        break;
+      case "session_settled":
+        // A current OMP answers `get_tree` like Pi, but names that moment
+        // `session_settled` and never sends `agent_settled` (its docs/rpc.md, "Yield vs
+        // settled"). It also settles after activity that opened no turn here, which
+        // has nothing to close.
+        if (this.completionEvent === "agent_settled" && this.streaming) await this.completeTurn();
         break;
       case "agent_end":
         // OMP's compatible RPC dialect does not emit Pi's later

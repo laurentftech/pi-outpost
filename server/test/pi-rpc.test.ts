@@ -420,6 +420,34 @@ describe("RpcRuntimeStarts", () => {
     assert.equal(runtime.snapshot().isStreaming, false);
   });
 
+  test("ATreeServingOmpEndsItsTurnWhenTheSessionSettles: a child with get_tree that ends with session_settled", async () => {
+    // omp 19 answers get_tree, so it is driven as Pi — but it ends a turn with its own
+    // `session_settled`, never Pi's `agent_settled` (omp docs/rpc.md, "Yield vs settled").
+    const { runtime } = await startFake({
+      failures: { get_commands: "Unknown command: get_commands" },
+      omitResponseIdsFor: ["get_commands"],
+      commands_: {
+        prompt: {
+          after: [
+            { type: "agent_start" },
+            { type: "agent_end", messages: [] },
+            { type: "prompt_result", agentInvoked: true, status: "completed", sessionSettled: true },
+            { type: "session_settled" },
+          ],
+        },
+      },
+    });
+    const seen: RuntimeEvent[] = [];
+    runtime.subscribe((event) => seen.push(event));
+    const completed = waitForEvent(runtime, (event) => event.type === "agent_end");
+    await runtime.prompt("finish on omp's settled event");
+    await completed;
+    assert.equal(runtime.snapshot().isStreaming, false, "the composer is released");
+    // A command round-trip after the turn's last record: everything it sent has been read.
+    await runtime.setSessionName("settled");
+    assert.equal(seen.filter((event) => event.type === "agent_end").length, 1, "the turn ends exactly once");
+  });
+
   test("PrimeAgentStartsWithoutATree: uses Prime Agent's fork messages and Pi's fork command", async () => {
     const { runtime, commandLog } = await startFake({
       failures: {
