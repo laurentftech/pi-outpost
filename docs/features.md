@@ -43,6 +43,9 @@
   branch you can navigate back to
 - Slash commands (`/`) and file mentions (`@`) with autocompletion, and a button back to the
   latest message when you have scrolled up
+- Shell commands typed with `!` (or `!!`, kept out of the model's context), as in pi's terminal:
+  run in the agent's own shell, confined like it, and recorded in the conversation
+  ([how-to](how-to.md#run-a-shell-command-yourself))
 - Read the whole conversation back: when the context window fills, the agent compacts the
   exchange and carries on from a summary — the transcript says where that happened, and
   **Load earlier messages** brings back what it removed, from the session's own record, without

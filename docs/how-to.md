@@ -18,6 +18,7 @@ caution that goes with it. The [configuration reference](configuration.md) cover
 - [Let the agent read a big PDF, Word, Excel or PowerPoint file](#let-the-agent-read-a-big-pdf-word-excel-or-powerpoint-file)
 - [Make a PowerPoint deck from a template](#make-a-powerpoint-deck-from-a-template)
 - [Search the project's files](#search-the-projects-files)
+- [Run a shell command yourself](#run-a-shell-command-yourself)
 - [Ask a side question while the agent works](#ask-a-side-question-while-the-agent-works)
 - [Lock down a shared deployment](#lock-down-a-shared-deployment)
 - [Put it inside your own web app](#put-it-inside-your-own-web-app)
@@ -722,6 +723,31 @@ Enter. The search runs on the server, over the project the file tree shows.
 - Escape or **×** goes back to the tree. The query and the results are kept until you switch to
   another project, which drops them.
 
+## Run a shell command yourself
+
+As in pi's terminal, a message that begins with `!` is a shell command, not a question:
+
+```
+!git log --oneline -5
+!!npm test
+```
+
+- While the text begins with `!`, the composer turns green and says it is a shell command. Enter
+  runs it. A `!` with nothing after it is sent as an ordinary message.
+- `!command` runs the command, shows its output in the conversation, and records it in the
+  session. The agent reads the command and its output with your next message, and no turn starts
+  until you send one.
+- `!!command` does the same, but the output is never sent to the model. Use it for output that is
+  long, private or of no use to the agent.
+- The command runs in the agent's own shell: the same sandbox, the same folder, the same
+  refusals. Where the agent's shell is confined, yours is too. Where the agent has no shell
+  (`allowBash` off), the command is refused. A command you type never reaches further than one the
+  agent could run.
+- **stop** on a running command stops it. One command runs at a time, and none while the agent
+  is working: stop the agent, or wait for it, then run the command.
+- Attachments in the composer stay there for your next message.
+- Not available with the `rpc` agent runtime.
+
 ## Ask a side question while the agent works
 
 A long turn leaves you waiting. Typing "where are you at?" in the composer steers the agent: the
@@ -820,6 +846,9 @@ For a server other people connect to, decide what the browser may change:
 - `extensionLock` forbids adding extension directories — that is loading *code*, which
   is why it is separate from skill paths, and why skill paths stay editable under it
 - `workspaceLock` pins the server to one project
+- Users can type `!command` to run a shell command, but only in the agent's own shell
+  ([Run a shell command yourself](#run-a-shell-command-yourself)). `allowBash` off, locked with
+  `sandboxLocks`, removes it with the agent's shell
 - `blockedCommands` keeps an extension's operator commands — reconfigure its credentials,
   change what it captures — out of the users' composer, and refuses them if typed; the
   extension itself keeps running. `allowedCommands` does the reverse: only the commands it

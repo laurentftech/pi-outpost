@@ -301,5 +301,7 @@ function itemText(item: ChatItem): string {
       return `tool:${item.toolName}`;
     case "compaction":
       return `compaction:${item.summary}`;
+    case "bash":
+      return `bash:${item.command}`;
   }
 }

@@ -9,6 +9,7 @@ import type { OutcomeTarget, Theme, WireImage } from "@pi-outpost/shared";
 import { AssistantMessage } from "./components/AssistantMessage";
 import { CompactionBoundary } from "./components/CompactionBoundary";
 import { CustomMessageCard } from "./components/CustomMessageCard";
+import { BashExecutionCard } from "./components/BashExecutionCard";
 import { OlderMessages } from "./components/OlderMessages";
 import { SessionAnalysisPanel } from "./components/SessionAnalysis";
 import { ThemeContext } from "./theme/ThemeContext";
@@ -153,6 +154,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     submitToken,
     prompt,
     abort,
+    runUserBash,
+    abortUserBash,
     cancelPendingPrompt,
     setModel,
     setThinking,
@@ -1749,6 +1752,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                 if (item.kind === "custom") {
                   return anchor(<CustomMessageCard item={item} />);
                 }
+                if (item.kind === "bash") {
+                  return anchor(<BashExecutionCard item={item} onStop={abortUserBash} />, item.id ? `${state.sessionId}:bash:${item.id}` : key);
+                }
                 // Tool-call-only messages produce empty assistant items — and a
                 // reasoning-only message is empty too while reasoning is hidden.
                 // Nothing to show, but they are turns and carry usage, so the
@@ -2000,6 +2006,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                 onMentionPaths={setDraftMentions}
                 onRemoveAttachment={handleRemoveAttachment}
                 onSend={sendPrompt}
+                onRunShell={runUserBash}
                 onAbort={abort}
                 onSearchFiles={searchFiles}
                 onClearFileSearch={clearFileSearch}

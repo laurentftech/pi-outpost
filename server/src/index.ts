@@ -6,7 +6,7 @@
  * malicious webpages in the user's own browser — WS is exempt from CORS).
  * The agent has bash/edit/write tools: never weaken either check.
  */
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import fs from "node:fs/promises";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
@@ -67,6 +67,7 @@ import {
   type RuntimeEvent,
   type RuntimeTreeNode,
   RuntimeUnsupportedError,
+  UserShellRefusedError,
 } from "./agentRuntime.ts";
 import { createEmbeddedRuntime } from "./embeddedRuntime.ts";
 import { createRpcRuntime } from "./rpcRuntime.ts";
@@ -156,7 +157,7 @@ import {
   validBaseUrl,
   validProviderId,
 } from "./credentials.ts";
-import { assistantToItem, contentText, customMessageToItem, historyToItems, messageUsage, structuredExchangeField, toProgressFraction, truncate, userMessageText } from "./convert.ts";
+import { assistantToItem, bashExecutionToItem, contentText, customMessageToItem, historyToItems, messageUsage, structuredExchangeField, toProgressFraction, truncate, userMessageText } from "./convert.ts";
 
 import { HistoryUnavailableError, type HistoryContext, historyWindow, olderItemCount } from "./history.ts";
 import { isStackExhaustion, noteCompaction, noteToolOutcome, noteTurnOutcome, recordTurnFailure } from "./turnFailureLog.ts";
@@ -4861,6 +4862,55 @@ async function absolutizeMentions(workspace: Workspace, text: string): Promise<s
   });
 }
 
+/** The longest command a page may send to be typed with `!`: a command, not a script pasted whole. */
+const MAX_USER_BASH_LENGTH = 64 * 1024;
+
+/**
+ * Run a command the user typed with `!` (or `!!`) in the session's shell, telling every page of
+ * the workspace as it starts, as it writes and as it ends. A command that cannot run here is
+ * answered to the page that sent it alone, as an error and as the card it would have been.
+ */
+async function runUserBash(workspace: Workspace, socket: WebSocket, command: string, excludeFromContext: boolean): Promise<void> {
+  const id = randomUUID();
+  const agent = workspace.agent;
+  // Shown as the card the command would have been, so the command and why it did not run stay together.
+  const refused = (message: string) => {
+    send(socket, { type: "user_bash_end", id, item: { kind: "bash", command, output: "", error: message, ...(excludeFromContext ? { excludeFromContext } : {}) } });
+  };
+  if (!agent.runUserBash) {
+    refused(new RuntimeUnsupportedError("Running a command typed with !", agent.kind).message);
+    return;
+  }
+  // Refused before the start is told to anyone, so only the page that asked hears about it.
+  let started = false;
+  const start = () => {
+    if (started) return;
+    started = true;
+    broadcast(workspace, { type: "user_bash_start", id, command, excludeFromContext });
+  };
+  try {
+    const result = await agent.runUserBash(command, {
+      excludeFromContext,
+      onOutput: (delta) => {
+        start();
+        broadcast(workspace, { type: "user_bash_output", id, delta });
+      },
+    });
+    start();
+    broadcast(workspace, { type: "user_bash_end", id, item: bashExecutionToItem({ ...result, command, excludeFromContext }) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof UserShellRefusedError) {
+      refused(message);
+      return;
+    }
+    // It started and failed (the shell could not be launched, the sandbox refused it): every page
+    // that saw it start sees how it ended. pi records nothing for it.
+    start();
+    broadcast(workspace, { type: "user_bash_end", id, item: { kind: "bash", command, output: "", error: message, ...(excludeFromContext ? { excludeFromContext } : {}) } });
+  }
+}
+
 async function handlePrompt(workspace: Workspace, text: string, images?: WireImage[]): Promise<void> {
   // Claimed before the first await, so prompts reach the agent in the order they arrived:
   // claimed after the preparation below, a prompt naming a file — whose mentions take a
@@ -6759,6 +6809,21 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
       handlePrompt(workspace, text || "(see attached images)", images).catch(reportError);
       break;
     }
+    case "user_bash": {
+      if (typeof message.command !== "string" || typeof message.excludeFromContext !== "boolean") return;
+      // As a prompt does: a command landing mid-navigation would be recorded under the old leaf.
+      if (workspace.replacingSession) {
+        void workspace.afterReplacement().then(() => handleClientMessage(socket, raw));
+        return;
+      }
+      const command = message.command.trim();
+      if (!command || command.length > MAX_USER_BASH_LENGTH) return;
+      runUserBash(workspace, socket, command, message.excludeFromContext).catch(reportError);
+      return;
+    }
+    case "abort_user_bash":
+      workspace.agent.abortUserBash?.();
+      return;
     case "edit_queued_prompt":
       if (typeof message.id !== "string" || typeof message.text !== "string") return;
       changeQueuedPrompt(workspace, socket, message.id, message.text).catch(reportError);

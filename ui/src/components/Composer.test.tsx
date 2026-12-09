@@ -609,3 +609,66 @@ describe("finding a command among many", () => {
     });
   });
 });
+
+describe("a shell command typed with !", () => {
+  const frame = () => box().closest("[data-shell-mode], div.flex.items-end") as HTMLElement;
+
+  // openlore: scenario=ABangColoursTheComposer spec=user-shell-commands
+  it("ABangColoursTheComposer: the frame and text take the shell colour while the text begins with !", () => {
+    setup({ onRunShell: vi.fn() });
+    expect(screen.queryByTestId("shell-mode")).toBeNull();
+    expect(frame().dataset.shellMode).toBeUndefined();
+    type("  !ls -la");
+    expect(frame().dataset.shellMode).toBe("included");
+    expect(frame().className).toContain("border-emerald-500");
+    expect(box().className).toContain("text-emerald-800");
+    expect(screen.getByTestId("shell-mode")).toHaveTextContent("shell command — Enter runs it");
+    type("ls -la");
+    expect(frame().dataset.shellMode).toBeUndefined();
+    expect(frame().className).not.toContain("border-emerald-500");
+    expect(box().className).not.toContain("text-emerald-800");
+    expect(screen.queryByTestId("shell-mode")).toBeNull();
+  });
+
+  // openlore: scenario=ADoubleBangSaysTheOutputStaysOut spec=user-shell-commands
+  it("ADoubleBangSaysTheOutputStaysOut: !! says its output is not sent to the model", () => {
+    setup({ onRunShell: vi.fn() });
+    type("!!git status");
+    expect(frame().dataset.shellMode).toBe("excluded");
+    expect(screen.getByTestId("shell-mode")).toHaveTextContent("shell command — output not sent to the model");
+  });
+
+  // openlore: scenario=EnterRunsTheCommand spec=user-shell-commands
+  it("EnterRunsTheCommand: !command and !!command reach onRunShell with the flag, the box clears, the attachment stays", () => {
+    const onRunShell = vi.fn();
+    const attachments: Attachment[] = [{ kind: "path", name: "notes.md", data: "notes.md", mimeType: "text/plain" }];
+    const { onSend } = setup({ onRunShell, attachments });
+    type("!ls -la ");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onRunShell).toHaveBeenLastCalledWith("ls -la", false);
+    expect(box()).toHaveValue("");
+    type("!! git status");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onRunShell).toHaveBeenLastCalledWith("git status", true);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByText("notes.md")).toBeInTheDocument();
+  });
+
+  it("EnterRunsTheCommand: a command does not wait for an upload, which is for a message", () => {
+    const onRunShell = vi.fn();
+    setup({ onRunShell, pendingUploads: [{ id: "u1", name: "big.pdf" }] });
+    type("!pwd");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onRunShell).toHaveBeenCalledWith("pwd", false);
+  });
+
+  // openlore: scenario=ALoneBangIsAMessage spec=user-shell-commands
+  it("ALoneBangIsAMessage: a ! with nothing after it is sent as a prompt", () => {
+    const onRunShell = vi.fn();
+    const { onSend } = setup({ onRunShell });
+    type("!");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onRunShell).not.toHaveBeenCalled();
+    expect(onSend).toHaveBeenCalledWith("!", undefined);
+  });
+});

@@ -341,6 +341,24 @@ async function itemToHtml(
     }
     case "custom":
       return `<article class="custom"><p class="who">${escapeHtml(item.customType)}</p><div class="body"><pre><code>${escapeHtml(item.text)}</code></pre></div></article>`;
+    case "bash": {
+      // A command the user typed with `!`: theirs, so on their side, folded like a tool call.
+      const ended = item.error !== undefined
+        ? " — not run"
+        : item.cancelled
+          ? " — stopped"
+          : item.exitCode !== undefined && item.exitCode !== 0
+            ? ` — exit ${item.exitCode}`
+            : "";
+      const excluded = item.excludeFromContext ? " (not sent to the model)" : "";
+      return [
+        `<article class="tool"><details class="tool">`,
+        `<summary>${escapeHtml(`${item.excludeFromContext ? "!!" : "!"}${item.command}${ended}${excluded}`)}</summary>`,
+        item.error !== undefined ? `<p class="body"><em>${escapeHtml(item.error)}</em></p>` : "",
+        `<pre><code>${ansiToHtml(item.output)}</code></pre>`,
+        `</details></article>`,
+      ].join("");
+    }
     case "compaction": {
       const tokens = item.tokensBefore ? ` — ${Math.round(item.tokensBefore / 1000)}k tokens summarised` : "";
       const summary = item.summary
