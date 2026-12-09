@@ -67,6 +67,22 @@ describe("the document says what it is", () => {
   });
 });
 
+// openlore: scenario=ACommandSurvivesAReload spec=user-shell-commands
+it("ACommandSurvivesAReload: carries a command typed with !, its output and how it ended, in place", async () => {
+  const items: ChatItem[] = [
+    { kind: "user", text: "first prompt" },
+    { kind: "bash", command: "ls <src>", output: "a.ts\nb.ts", exitCode: 2 },
+    { kind: "bash", command: "git status", output: "clean", exitCode: 0, excludeFromContext: true },
+    { kind: "user", text: "second prompt" },
+  ];
+  const html = await conversationToHtml(items, options());
+  expect(html).toContain("!ls &lt;src&gt; — exit 2");
+  expect(html).toContain("a.ts\nb.ts");
+  expect(html).toContain("!!git status (not sent to the model)");
+  const order = [html.indexOf("first prompt"), html.indexOf("!ls"), html.indexOf("second prompt")];
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+});
+
 describe("the document is self-contained", () => {
   it("needs no stylesheet, font or script of its own", async () => {
     const html = await conversationToHtml([{ kind: "user", text: "hello" }], options());

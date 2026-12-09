@@ -4588,3 +4588,55 @@ describe("changing session", () => {
     expect(result.current.state.sessionChange).toBeNull();
   });
 });
+
+describe("shell commands typed with !", () => {
+  const sentFrames = () => mockWs!.sent.map((data) => JSON.parse(data) as ClientMessage);
+
+  // openlore: scenario=EnterRunsTheCommand spec=user-shell-commands
+  it("EnterRunsTheCommand: runUserBash sends a user_bash frame and no prompt; abortUserBash sends the stop", async () => {
+    const result = await connected();
+    act(() => result.current.runUserBash("ls -la", false));
+    act(() => result.current.runUserBash("git status", true));
+    act(() => result.current.abortUserBash());
+    const frames = sentFrames().filter((frame) => frame.type === "user_bash" || frame.type === "abort_user_bash" || frame.type === "prompt");
+    expect(frames).toEqual([
+      { type: "user_bash", command: "ls -la", excludeFromContext: false },
+      { type: "user_bash", command: "git status", excludeFromContext: true },
+      { type: "abort_user_bash" },
+    ]);
+    expect(result.current.state.pendingPrompt).toBeFalsy();
+  });
+
+  // openlore: scenario=ABangRunsTheCommand spec=user-shell-commands
+  it("ABangRunsTheCommand: a card appears at the start, grows with the output, and takes the finished item", async () => {
+    const result = await connected([{ kind: "user", text: "before" }]);
+    act(() => mockWs!.receive({ type: "user_bash_start", id: "b1", command: "echo hi", excludeFromContext: false }));
+    expect(result.current.state.items[1]).toMatchObject({ kind: "bash", id: "b1", command: "echo hi", running: true, output: "" });
+    act(() => mockWs!.receive({ type: "user_bash_output", id: "b1", delta: "h" }));
+    act(() => mockWs!.receive({ type: "user_bash_output", id: "b1", delta: "i\n" }));
+    expect(result.current.state.items[1]).toMatchObject({ output: "hi\n", running: true });
+    act(() => mockWs!.receive({ type: "user_bash_end", id: "b1", item: { kind: "bash", command: "echo hi", output: "hi\n", exitCode: 0 } }));
+    expect(result.current.state.items).toHaveLength(2);
+    expect(result.current.state.items[1]).toEqual({ kind: "bash", id: "b1", command: "echo hi", output: "hi\n", exitCode: 0 });
+    expect(result.current.state.isStreaming).toBe(false);
+  });
+
+  it("keeps only the end of a long running output", async () => {
+    const result = await connected();
+    act(() => mockWs!.receive({ type: "user_bash_start", id: "b1", command: "yes", excludeFromContext: false }));
+    act(() => mockWs!.receive({ type: "user_bash_output", id: "b1", delta: `${"x".repeat(30_000)}END` }));
+    const item = result.current.state.items[0];
+    if (item.kind !== "bash") throw new Error("expected the command's card");
+    expect(item.output.length).toBe(20_000);
+    expect(item.output.endsWith("END")).toBe(true);
+  });
+
+  // openlore: scenario=NoShellMeansNoCommand spec=user-shell-commands
+  it("NoShellMeansNoCommand: a refusal with no start shows the command with why it did not run", async () => {
+    const result = await connected();
+    act(() =>
+      mockWs!.receive({ type: "user_bash_end", id: "b2", item: { kind: "bash", command: "ls", output: "", error: "This session has no shell" } }),
+    );
+    expect(result.current.state.items).toEqual([{ kind: "bash", id: "b2", command: "ls", output: "", error: "This session has no shell" }]);
+  });
+});

@@ -66,6 +66,7 @@ import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
+import { localOperations, pinnedOperations, withUserShell } from "./userShell.ts";
 import { confinedBashOperations, DIAGNOSE_OPTION, isPowerShell, isWindowsPowerShell51, type ConfinedBashOperations, type ConfinedBashOptions } from "./confinedBash.ts";
 import { autoShellRefusal, autoUnavailableRefusal, sharedShellVerdict } from "./confinementStatus.ts";
 import { parentProxiesFrom, sharedEgressProxy } from "./egressProxy.ts";
@@ -550,7 +551,7 @@ export async function createSandboxedTools(
             : []),
         ]
       : [];
-    tools.push({
+    tools.push(withUserShell({
       ...shellTool,
       ...(confinedGuidelines.length > 0 ? { promptGuidelines: [...(shellTool.promptGuidelines ?? []), ...confinedGuidelines] } : {}),
       ...(diagnosing ? { parameters: withDiagnoseParameter(shellTool.parameters) } : {}),
@@ -563,7 +564,8 @@ export async function createSandboxedTools(
         const tool = asked === true && diagnosing ? diagnosing : shellTool;
         return tool.execute(toolCallId, diagnosing ? rest : params, signal, onUpdate, withCwd(ctx, realRoot));
       },
-    });
+      // A command the user types with `!` runs where this tool's own commands run (userShell.ts).
+    }, pinnedOperations(operations ?? localOperations(shellTool.name), realRoot)));
     if (operations && bashOptions && broker) {
       const grantContext = grantContextFor(bashOptions);
       tools.push({

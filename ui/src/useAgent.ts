@@ -781,6 +781,31 @@ function upsertLastAssistant(items: ChatItem[], update: (item: AssistantItem) =>
 }
 
 /** Update a tool card by id; append a running card when none exists (upsert). */
+type BashItem = Extract<ChatItem, { kind: "bash" }>;
+
+/** The most of a running command's output a page holds: its end, which says how it is going. */
+const MAX_LIVE_BASH_OUTPUT = 20_000;
+
+function keepTail(output: string): string {
+  return output.length > MAX_LIVE_BASH_OUTPUT ? output.slice(output.length - MAX_LIVE_BASH_OUTPUT) : output;
+}
+
+/** Replace the card of command `id` with what `make` returns, or append it when there is none yet. */
+function upsertUserBash(items: ChatItem[], id: string, make: (existing: BashItem | undefined) => BashItem | undefined): ChatItem[] {
+  const index = items.findIndex((item) => item.kind === "bash" && item.id === id);
+  const existing = index >= 0 ? (items[index] as BashItem) : undefined;
+  const made = make(existing);
+  if (!made) return items;
+  const next: BashItem = { ...made, id };
+  if (index < 0) return [...items, next];
+  return items.map((item, i) => (i === index ? next : item));
+}
+
+/** Change the card of command `id`, if this page has one. */
+function patchUserBash(items: ChatItem[], id: string, patch: (item: BashItem) => BashItem): ChatItem[] {
+  return items.map((item) => (item.kind === "bash" && item.id === id ? patch(item) : item));
+}
+
 function upsertTool(items: ChatItem[], toolCallId: string, toolName: string, patch: Partial<ToolItem>): ChatItem[] {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
@@ -1655,6 +1680,28 @@ function reduce(state: AgentState, action: Action): AgentState {
       return { ...state, items: upsertLastAssistant(state.items, () => message.item) };
     case "custom_message":
       return { ...state, items: [...state.items, message.item] };
+    case "user_bash_start":
+      return {
+        ...state,
+        items: upsertUserBash(state.items, message.id, () => ({
+          kind: "bash",
+          command: message.command,
+          output: "",
+          running: true,
+          ...(message.excludeFromContext ? { excludeFromContext: true } : {}),
+        })),
+      };
+    case "user_bash_output":
+      return {
+        ...state,
+        items: patchUserBash(state.items, message.id, (item) => ({ ...item, output: keepTail(item.output + message.delta) })),
+      };
+    case "user_bash_end":
+      // A page that connected mid-command, or was the only one told of a refusal, has no card yet.
+      return {
+        ...state,
+        items: upsertUserBash(state.items, message.id, () => message.item.kind === "bash" ? message.item : undefined),
+      };
     case "tool_start":
       return {
         ...state,
@@ -2741,8 +2788,9 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
           gitAvailableRef.current = message.gitAvailable === true;
           if (message.type !== "session_replaced") refreshGitStatus();
         }
-        // Bash commands can change git state without any file_changed broadcast
-        if (message.type === "agent_end") {
+        // Bash commands can change git state without any file_changed broadcast — the user's own
+        // `!` commands as much as the agent's.
+        if (message.type === "agent_end" || message.type === "user_bash_end") {
           refreshGitStatus();
           invalidateOutcome();
         }
@@ -3142,6 +3190,9 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
       sendMessage({ type: "prompt", text, ...(images?.length ? { images } : {}) });
     },
     abort: () => sendMessage({ type: "abort" }),
+    /** Run a command typed as `!command` (`!!command`: `excludeFromContext`) in the session's shell. */
+    runUserBash: (command: string, excludeFromContext: boolean) => sendMessage({ type: "user_bash", command, excludeFromContext }),
+    abortUserBash: () => sendMessage({ type: "abort_user_bash" }),
     cancelPendingPrompt: (restoreText: boolean) => {
       dispatch({ type: "pending_prompt_cancelled", restoreText });
       sendMessage({ type: "abort" });

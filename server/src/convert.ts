@@ -314,8 +314,11 @@ export function historyToItems(
         });
         break;
       }
+      case "bashExecution":
+        items.push(bashExecutionToItem(message as unknown as BashExecutionLike));
+        break;
       default:
-        // branch summaries, bash executions — skipped in v1
+        // branch summaries — skipped in v1
         break;
     }
   }
@@ -423,4 +426,35 @@ export function customMessageToItem(message: AnyMessage, renderer?: ExtensionRen
       ? { contentHtml: rendered.expanded, contentHtmlCollapsed: rendered.collapsed }
       : {}),
   };
+}
+
+/** What a recorded `!` command, or one just run, is made of: pi's `BashExecutionMessage`/`BashResult`. */
+export interface BashExecutionLike {
+  command?: unknown;
+  output?: unknown;
+  exitCode?: unknown;
+  cancelled?: unknown;
+  truncated?: unknown;
+  fullOutputPath?: unknown;
+  excludeFromContext?: unknown;
+}
+
+/** A shell command the user typed, as the conversation shows it. Read defensively: it is a file's content. */
+export function bashExecutionToItem(message: BashExecutionLike): Extract<ChatItem, { kind: "bash" }> {
+  return {
+    kind: "bash",
+    command: typeof message.command === "string" ? message.command : "",
+    output: truncateTail(typeof message.output === "string" ? message.output : ""),
+    ...(isNumber(message.exitCode) ? { exitCode: message.exitCode } : {}),
+    ...(message.cancelled === true ? { cancelled: true } : {}),
+    ...(message.truncated === true ? { truncated: true } : {}),
+    ...(typeof message.fullOutputPath === "string" ? { fullOutputPath: message.fullOutputPath } : {}),
+    ...(message.excludeFromContext === true ? { excludeFromContext: true } : {}),
+  };
+}
+
+/** The end of `text`: a command's last lines are the ones that say how it ended. */
+export function truncateTail(text: string, max = MAX_TOOL_OUTPUT): string {
+  if (text.length <= max) return text;
+  return `[truncated, ${text.length} chars total] …\n${text.slice(text.length - max)}`;
 }

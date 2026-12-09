@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CommandInfo, FileSearchEntry, WireImage } from "@pi-outpost/shared";
 import { composePrompt, mentionedPaths, type Attachment } from "../attachments";
+import { isExcludedShellMode, isShellMode, parseShellCommand } from "../shellCommand";
 import type { FileSearch } from "../useAgent";
 import { eventHitsNode } from "../util/clickOutside";
 
@@ -37,6 +38,8 @@ interface ComposerProps {
   onMentionPaths: (paths: string[]) => void;
   onRemoveAttachment: (index: number) => void;
   onSend: (text: string, images?: WireImage[]) => void;
+  /** Run a command typed as `!command` (`!!command`), as pi's terminal does. Attachments stay. */
+  onRunShell?: (command: string, excludeFromContext: boolean) => void;
   onAbort: () => void;
   onSearchFiles: (query: string) => void;
   onClearFileSearch: () => void;
@@ -72,6 +75,7 @@ export function Composer({
   onMentionPaths,
   onRemoveAttachment,
   onSend,
+  onRunShell,
   onAbort,
   onSearchFiles,
   onClearFileSearch,
@@ -248,6 +252,9 @@ export function Composer({
   }, [selected]);
 
   const uploading = pendingUploads.length > 0;
+  // pi's editor turns its border to the shell colour as soon as the text begins with `!`.
+  const shellMode = onRunShell !== undefined && isShellMode(text);
+  const excludedShell = shellMode && isExcludedShellMode(text);
   // Enter is the one way in that has no disabled state to explain itself. Without
   // this the key press is simply swallowed and the composer looks broken.
   const [heldBack, setHeldBack] = useState(false);
@@ -256,6 +263,16 @@ export function Composer({
   }, [uploading]);
 
   function submit() {
+    // `!command`: a shell command, not a message. The attachments are for a message, so they wait
+    // in the composer for the next one rather than being sent with nothing to read them — and the
+    // command need not wait for one still uploading.
+    const shell = onRunShell ? parseShellCommand(text) : undefined;
+    if (shell && onRunShell) {
+      onRunShell(shell.command, shell.excludeFromContext);
+      setText("");
+      onClearFileSearch();
+      return;
+    }
     // Not a race to lose quietly: the attachment for an in-flight upload simply
     // is not in `attachments` yet, so sending now would drop the reference and
     // say nothing about it.
@@ -451,7 +468,20 @@ export function Composer({
         </div>
       )}
 
-      <div className="flex items-end gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-2 focus-within:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:focus-within:border-zinc-600">
+      {shellMode && (
+        <div data-testid="shell-mode" className="mb-1 flex items-center gap-2 px-1 text-xs text-emerald-700 dark:text-emerald-400">
+          <span className="font-mono font-bold">{excludedShell ? "!!" : "!"}</span>
+          <span>{excludedShell ? "shell command — output not sent to the model" : "shell command — Enter runs it"}</span>
+        </div>
+      )}
+      <div
+        data-shell-mode={shellMode ? (excludedShell ? "excluded" : "included") : undefined}
+        className={`flex items-end gap-2 rounded-xl border p-2 ${
+          shellMode
+            ? "border-emerald-500 bg-emerald-50/60 focus-within:border-emerald-600 dark:border-emerald-500 dark:bg-emerald-950/30 dark:focus-within:border-emerald-400"
+            : "border-zinc-200 bg-zinc-50 focus-within:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:focus-within:border-zinc-600"
+        }`}
+      >
         <textarea
           ref={textareaRef}
           value={text}
@@ -468,11 +498,14 @@ export function Composer({
               ? "connecting…"
               : isStreaming
                 ? "steer the agent… (Enter to send)"
-                : "message pi… (/ for commands, @ for files, Enter to send, Shift+Enter for newline)"
+                : "message pi… (/ for commands, @ for files, ! for shell, Enter to send, Shift+Enter for newline)"
           }
           disabled={!connected}
           rows={1}
-          className="max-h-[min(40vh,20rem)] flex-1 resize-none overflow-y-hidden bg-transparent px-2 py-1.5 text-[15px] outline-none placeholder:text-zinc-400 disabled:opacity-50 dark:placeholder:text-zinc-600"
+          aria-description={shellMode ? (excludedShell ? "Shell command; its output is not sent to the model" : "Shell command") : undefined}
+          className={`max-h-[min(40vh,20rem)] flex-1 resize-none overflow-y-hidden bg-transparent px-2 py-1.5 text-[15px] outline-none placeholder:text-zinc-400 disabled:opacity-50 dark:placeholder:text-zinc-600 ${
+            shellMode ? "font-mono text-emerald-800 dark:text-emerald-300" : ""
+          }`}
         />
         {isStreaming && (
           <button

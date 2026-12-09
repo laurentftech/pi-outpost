@@ -120,6 +120,32 @@ export type ChatItem = ChatItemProvenance &
     }
   | {
       /**
+       * A shell command the user typed with `!` (or `!!`) in the composer, as pi's terminal runs
+       * them: recorded in the session as a `bashExecution` message, not a turn of the agent.
+       */
+      kind: "bash";
+      /** The command's id while a page follows it live (`user_bash_*`); absent from history. */
+      id?: string;
+      /** The command, without its `!` or `!!`. */
+      command: string;
+      /** What it wrote, standard output and error together; the tail when it was long. */
+      output: string;
+      /** Absent while it runs, or when it ended without one (stopped, failed to start). */
+      exitCode?: number;
+      /** The user stopped it. */
+      cancelled?: boolean;
+      /** `output` is the tail of a longer output; `fullOutputPath` holds the whole when pi kept it. */
+      truncated?: boolean;
+      fullOutputPath?: string;
+      /** Typed with `!!`: shown here, never sent to the model. */
+      excludeFromContext?: boolean;
+      /** Still running: `output` grows until the command ends. */
+      running?: boolean;
+      /** It could not be run (no shell, a refusal): why. Such a command is not recorded in the session. */
+      error?: string;
+    }
+  | {
+      /**
        * Where compaction cut the conversation.
        *
        * The summary is what the model was left with in place of everything before
@@ -1451,6 +1477,12 @@ export type ServerMessage =
     }
   | { type: "assistant_end"; item: ChatItem }
   | { type: "custom_message"; item: ChatItem }
+  /** A shell command the user typed with `!` started; its output follows in `user_bash_output`. */
+  | { type: "user_bash_start"; id: string; command: string; excludeFromContext: boolean }
+  /** What the running command `id` has just written. */
+  | { type: "user_bash_output"; id: string; delta: string }
+  /** The command `id` ended (or could not run): `item` is its `bash` chat item as it stands. */
+  | { type: "user_bash_end"; id: string; item: ChatItem }
   | { type: "tool_start"; toolCallId: string; toolName: string; args: unknown; callHtml?: string }
   /**
    * `progress` is a completion fraction in `0..1` the running tool volunteered on
@@ -1843,6 +1875,13 @@ export type ClientMessage =
   /** Put back a package removed since the server started, at the version still running. */
   | { type: "restore_pi_package"; name: string; scope: "user" | "project"; requestId: string }
   | { type: "prompt"; text: string; images?: WireImage[] }
+  /**
+   * Run a shell command the user typed as `!command` (`excludeFromContext`: `!!command`) in the
+   * session's shell, as pi's terminal does. Never a prompt: no turn starts.
+   */
+  | { type: "user_bash"; command: string; excludeFromContext: boolean }
+  /** Stop the shell command the user is running. */
+  | { type: "abort_user_bash" }
   /** Replace the text of a prompt still waiting in the agent's queue. */
   | { type: "edit_queued_prompt"; id: string; text: string }
   /** Take a prompt still waiting in the agent's queue out of it. */

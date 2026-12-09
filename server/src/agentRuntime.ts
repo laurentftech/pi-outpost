@@ -198,6 +198,30 @@ export interface PromptOptions {
   onAccepted?: (accepted: boolean, disposition?: PromptDisposition) => void;
 }
 
+export interface UserBashOptions {
+  /** Typed with `!!`: recorded, never sent to the model. */
+  excludeFromContext: boolean;
+  /** What the command has just written, as it writes it. */
+  onOutput?: (delta: string) => void;
+}
+
+/** How a command the user typed ended: pi's own `BashResult`. */
+export interface UserBashResult {
+  output: string;
+  exitCode: number | undefined;
+  cancelled: boolean;
+  truncated: boolean;
+  fullOutputPath?: string;
+}
+
+/** A command the user typed cannot run here, and why: said to the user, nothing run or recorded. */
+export class UserShellRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UserShellRefusedError";
+  }
+}
+
 /**
  * Credential and provider management. Embedded only: it mutates the model
  * registry the live session resolves auth through, and Pi RPC exposes no command
@@ -319,6 +343,15 @@ export interface AgentRuntime {
   queueMessage?(text: string, images: WireImage[] | undefined, kind: "steer" | "followUp"): Promise<PromptDisposition | undefined>;
   /** Whether `clearQueue` and `queueMessage` can be used. Read each time: an RPC runtime learns it at start. */
   readonly canClearQueue?: boolean;
+  /**
+   * Run a command the user typed with `!` (`!!`: `excludeFromContext`) in the session's own shell,
+   * as pi's terminal does, and record it in the session. Never starts a turn. Rejects with a
+   * `UserShellRefusedError` when it cannot run here (no shell, a turn or a command running).
+   * Absent where the runtime cannot run one.
+   */
+  runUserBash?(command: string, options: UserBashOptions): Promise<UserBashResult>;
+  /** Stop the command `runUserBash` is running, if any. */
+  abortUserBash?(): void;
   setModel(provider: string, id: string): Promise<RuntimeModel>;
   setThinkingLevel(level: ThinkingLevel): Promise<void>;
   /**

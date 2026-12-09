@@ -1,0 +1,168 @@
+/**
+ * A command typed with `!` in a real server (user-shell-commands): run in the agent's shell, told
+ * to every page as it runs, recorded in the session as pi records it, and shown again on reload.
+ *
+ * The shell here is the sandbox's unconfined `bash`, which needs bash: not on Windows, where the
+ * shell without a runner is PowerShell and the same path is covered by userShell.test.ts.
+ */
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { connect, makeWorkspace, startServer } from "./harness.mjs";
+
+const skip = process.platform === "win32" ? "the unconfined shell without a runner is bash" : false;
+
+/** Every recorded message of `role` in the workspace's session files. */
+async function recorded(root, role) {
+  const dir = path.join(root, ".pi-agent");
+  const files = (await readdir(dir, { recursive: true })).filter((name) => name.endsWith(".jsonl"));
+  const found = [];
+  for (const file of files) {
+    for (const line of (await readFile(path.join(dir, file), "utf8")).split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const entry = JSON.parse(line);
+      if (entry.message?.role === role) found.push(entry.message);
+    }
+  }
+  return found;
+}
+
+const PROVIDER = fileURLToPath(new URL("./fixtures/queued-prompts-provider.mjs", import.meta.url));
+const MODEL = { provider: "queue-test", id: "queue-test" };
+
+async function shellServer(t, sandbox, { withModel = false } = {}) {
+  const root = await makeWorkspace({ "readme.md": "# shell\n" });
+  const log = path.join(root, ".queue-log.jsonl");
+  const server = await startServer(
+    root,
+    { sandbox: { root, allowWrite: true, writableRoot: root, ...sandbox }, ...(withModel ? { extensionPaths: [PROVIDER], allowedModels: [MODEL] } : {}) },
+    { env: { QUEUE_LOG: log } },
+  );
+  t.after(() => server.stop());
+  const open = async () => {
+    const client = connect(server.wsUrl());
+    t.after(() => client.close());
+    await client.waitFor("hello", 30_000);
+    return client;
+  };
+  /** The user messages of the model's last request, as it was sent them. */
+  const lastRequest = async () => {
+    const lines = (await readFile(log, "utf8")).split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+    return lines.at(-1).users.map((user) => user.text);
+  };
+  return { root, open, lastRequest };
+}
+
+/** Send a prompt and wait for its turn to end. */
+async function turn(page, text) {
+  const seen = page.received.length;
+  page.send({ type: "prompt", text });
+  await page.waitFor((m) => page.received.indexOf(m) >= seen && m.type === "agent_end", 30_000);
+}
+
+// openlore: scenario=ABangRunsTheCommand spec=user-shell-commands
+// openlore: scenario=ACommandSurvivesAReload spec=user-shell-commands
+test("ABangRunsTheCommand: every page sees it run and end, the session records it, the model reads it next turn, and a reload shows it in place", { skip }, async (t) => {
+  const { root, open, lastRequest } = await shellServer(t, { allowBash: true }, { withModel: true });
+  const asking = await open();
+  const watching = await open();
+  asking.send({ type: "set_model", ...MODEL });
+  await asking.waitFor("model_changed");
+  await turn(asking, "before");
+
+  const seen = { asking: asking.received.length, watching: watching.received.length };
+  asking.send({ type: "user_bash", command: "echo hi", excludeFromContext: false });
+  for (const page of [asking, watching]) {
+    const start = await page.waitFor("user_bash_start", 30_000);
+    assert.equal(start.command, "echo hi");
+    assert.equal(start.excludeFromContext, false);
+    const output = await page.waitFor((m) => m.type === "user_bash_output" && m.id === start.id, 30_000);
+    assert.match(output.delta, /hi/);
+    const end = await page.waitFor((m) => m.type === "user_bash_end" && m.id === start.id, 30_000);
+    assert.equal(end.item.kind, "bash");
+    assert.equal(end.item.command, "echo hi");
+    assert.equal(end.item.exitCode, 0);
+    assert.equal(end.item.output.trim(), "hi");
+    assert.equal(end.item.error, undefined);
+  }
+  const since = [...asking.received.slice(seen.asking), ...watching.received.slice(seen.watching)];
+  assert.equal(since.some((m) => m.type === "agent_start" || m.type === "user"), false, "no turn, no message");
+
+  const [message] = await recorded(root, "bashExecution");
+  assert.equal(message.command, "echo hi");
+  assert.equal(message.output.trim(), "hi");
+  assert.equal(message.exitCode, 0);
+
+  // The model is sent the command and its output with its next request.
+  await turn(asking, "after");
+  const users = await lastRequest();
+  assert.deepEqual(users.length, 3, `before, the command, after: ${JSON.stringify(users)}`);
+  assert.match(users[1], /echo hi[\s\S]*hi/);
+
+  // A page opened now reads it back from the session, between the turns it came between.
+  const later = await open();
+  const hello = later.received.find((m) => m.type === "hello");
+  const kinds = hello.items.map((i) => (i.kind === "user" ? `user:${i.text}` : i.kind));
+  assert.deepEqual(kinds, ["user:before", "assistant", "bash", "user:after", "assistant"]);
+  const item = hello.items.find((i) => i.kind === "bash");
+  assert.deepEqual({ command: item.command, output: item.output.trim(), exitCode: item.exitCode, running: item.running }, { command: "echo hi", output: "hi", exitCode: 0, running: undefined });
+});
+
+// openlore: scenario=ADoubleBangStaysOutOfTheContext spec=user-shell-commands
+test("ADoubleBangStaysOutOfTheContext: recorded and shown, never sent to the model", { skip }, async (t) => {
+  const { root, open, lastRequest } = await shellServer(t, { allowBash: true }, { withModel: true });
+  const page = await open();
+  page.send({ type: "set_model", ...MODEL });
+  await page.waitFor("model_changed");
+  await turn(page, "before");
+  page.send({ type: "user_bash", command: "echo secret-output", excludeFromContext: true });
+  const end = await page.waitFor("user_bash_end", 30_000);
+  assert.equal(end.item.excludeFromContext, true);
+  const [message] = await recorded(root, "bashExecution");
+  assert.equal(message.excludeFromContext, true);
+  await turn(page, "after");
+  const users = await lastRequest();
+  assert.deepEqual(users, ["before", "after"]);
+  const hello = (await open()).received.find((m) => m.type === "hello");
+  assert.equal(hello.items.find((i) => i.kind === "bash").excludeFromContext, true);
+});
+
+// openlore: scenario=StopEndsTheCommand spec=user-shell-commands
+// openlore: scenario=OneThingAtATime spec=user-shell-commands
+test("StopEndsTheCommand: a running command is stopped and ends cancelled; meanwhile another is refused", { skip }, async (t) => {
+  const { open } = await shellServer(t, { allowBash: true });
+  const page = await open();
+  page.send({ type: "user_bash", command: "echo started; sleep 30", excludeFromContext: false });
+  const start = await page.waitFor("user_bash_start", 30_000);
+  await page.waitFor((m) => m.type === "user_bash_output" && m.id === start.id, 30_000);
+
+  page.send({ type: "user_bash", command: "echo second", excludeFromContext: false });
+  const refused = await page.waitFor((m) => m.type === "user_bash_end" && m.id !== start.id, 30_000);
+  assert.equal(refused.item.command, "echo second");
+  assert.equal(refused.item.error, "A command typed with ! is already running: stop it first.");
+
+  const began = Date.now();
+  page.send({ type: "abort_user_bash" });
+  const end = await page.waitFor((m) => m.type === "user_bash_end" && m.id === start.id, 30_000);
+  assert.equal(end.item.cancelled, true);
+  assert.ok(Date.now() - began < 20_000, "stopped, not waited out");
+});
+
+// openlore: scenario=NoShellMeansNoCommand spec=user-shell-commands
+test("NoShellMeansNoCommand: a session whose agent has no shell refuses, to the asking page alone", async (t) => {
+  const { root, open } = await shellServer(t, { allowBash: false });
+  const asking = await open();
+  const watching = await open();
+  asking.send({ type: "user_bash", command: "echo hi", excludeFromContext: false });
+  const end = await asking.waitFor("user_bash_end", 30_000);
+  assert.equal(end.item.error, "This session has no shell: the agent has none, so a command typed with ! cannot run either.");
+  assert.equal(end.item.command, "echo hi");
+  assert.equal(asking.received.some((m) => m.type === "user_bash_start"), false);
+  // Give a stray broadcast the time to arrive before saying there was none.
+  asking.send({ type: "list_sessions" });
+  await asking.waitFor("sessions", 30_000);
+  assert.equal(watching.received.some((m) => m.type.startsWith("user_bash")), false);
+  assert.deepEqual(await recorded(root, "bashExecution"), []);
+});
