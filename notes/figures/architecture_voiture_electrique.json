@@ -1,0 +1,82 @@
+{
+  "schema": "urn:structured-exchange:3",
+  "kind": "graph",
+  "data": {
+    "nodes": [
+      {
+        "id": "1",
+        "label": "Voiture électrique",
+        "attributes": {
+          "description": "Système complet de la voiture électrique"
+        }
+      },
+      {
+        "id": "2",
+        "label": "Batterie",
+        "attributes": {
+          "description": "Stockage d'énergie"
+        }
+      },
+      {
+        "id": "3",
+        "label": "Moteur électrique",
+        "attributes": {
+          "description": "Conversion de l'énergie électrique en énergie mécanique"
+        }
+      },
+      {
+        "id": "4",
+        "label": "Contrôleur",
+        "attributes": {
+          "description": "Gestion du système"
+        }
+      },
+      {
+        "id": "5",
+        "label": "Chargeur",
+        "attributes": {
+          "description": "Recharge de la batterie"
+        }
+      },
+      {
+        "id": "6",
+        "label": "Panneau solaire",
+        "attributes": {
+          "description": "Recharge de la batterie via l'énergie solaire"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "1",
+        "to": "2",
+        "label": "Compose",
+        "kind": "compose"
+      },
+      {
+        "from": "1",
+        "to": "3",
+        "label": "Compose",
+        "kind": "compose"
+      },
+      {
+        "from": "1",
+        "to": "4",
+        "label": "Compose",
+        "kind": "compose"
+      },
+      {
+        "from": "1",
+        "to": "5",
+        "label": "Compose",
+        "kind": "compose"
+      },
+      {
+        "from": "1",
+        "to": "6",
+        "label": "Compose",
+        "kind": "compose"
+      }
+    ]
+  }
+}

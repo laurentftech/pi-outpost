@@ -1,0 +1,21 @@
+{
+  "schema": "urn:structured-exchange:3",
+  "kind": "table",
+  "data": {
+    "columns": ["Id", "Exigence", "Sous-système", "Statut"],
+    "rows": [
+      { "heading": "Énergie", "depth": 1 },
+      ["EX-001", "La batterie doit fournir 400 V nominal.", "Batterie", "validée"],
+      ["EX-002", "L'autonomie doit dépasser 450 km en cycle WLTP.", "Batterie", "validée"],
+      { "role": "changed", "cells": ["EX-003", "La recharge de 10 à 80 % doit prendre moins de 25 min.", "Chargeur", "en revue"] },
+      { "heading": "Traction", "depth": 1 },
+      ["EX-010", "Le moteur doit délivrer 150 kW en pointe.", "Moteur électrique", "validée"],
+      ["EX-011", "Le couple doit être disponible dès 0 tr/min.", "Moteur électrique", "validée"],
+      { "heading": "Contrôle", "depth": 1 },
+      ["EX-020", "Le contrôleur doit signaler un défaut en moins de 200 ms.", "Contrôleur", "en revue"],
+      { "role": "added", "cells": ["EX-021", "Le contrôleur doit journaliser chaque coupure de puissance.", "Contrôleur", "brouillon"] },
+      { "heading": "Recharge solaire", "depth": 1 },
+      { "role": "added", "cells": ["EX-030", "Le panneau solaire doit apporter 10 km d'autonomie par jour ensoleillé.", "Panneau solaire", "brouillon"] }
+    ]
+  }
+}
