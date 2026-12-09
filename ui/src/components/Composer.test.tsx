@@ -672,3 +672,35 @@ describe("a shell command typed with !", () => {
     expect(onSend).toHaveBeenCalledWith("!", undefined);
   });
 });
+
+describe("a session with no shell (user-shell-availability)", () => {
+  const frame = () => box().closest("[data-shell-mode], div.flex.items-end") as HTMLElement;
+
+  // openlore: scenario=NoShellIsNotAdvertised spec=user-shell-commands
+  it("NoShellIsNotAdvertised: the placeholder names ! only where the session has a shell", () => {
+    const { rerenderWith } = setup({ onRunShell: vi.fn(), shellAvailable: false });
+    expect(box().getAttribute("placeholder")).not.toContain("!");
+    rerenderWith({ shellAvailable: true });
+    expect(box().getAttribute("placeholder")).toContain("! for shell");
+  });
+
+  // openlore: scenario=ACommandWithNoShellIsHeld spec=user-shell-commands
+  it("ACommandWithNoShellIsHeld: no shell colour, a word on why, Enter neither runs nor sends, the text stays", () => {
+    const onRunShell = vi.fn();
+    const { onSend } = setup({ onRunShell, shellAvailable: false });
+    type("!ls");
+    expect(frame().dataset.shellMode).toBeUndefined();
+    expect(screen.queryByTestId("shell-mode")).toBeNull();
+    expect(screen.getByTestId("no-shell")).toHaveTextContent("This session has no shell");
+    expect(screen.getByRole("button", { name: "Send message" })).toBeDisabled();
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onRunShell).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+    expect(box()).toHaveValue("!ls");
+    // A lone ! is still a message.
+    type("!");
+    expect(screen.queryByTestId("no-shell")).toBeNull();
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onSend).toHaveBeenCalledWith("!", undefined);
+  });
+});

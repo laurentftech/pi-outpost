@@ -421,10 +421,10 @@ install that must stay small can omit it and name no `"mxc"`.
 | `branding` | `title` (default `"π"`), `welcome` message, `accentColor` |
 | `branding.defaultTheme` | `"light"` \| `"dark"` \| `"system"` (default), used when the client has no stored preference |
 | `branding.allowThemeToggle` | Show the theme toggle (default `true`). Set `false` when a host app drives the theme |
-| `terminal.enabled` | Enable integrated interactive web terminal (default `false` — explicit opt-in only). See [Integrated Terminal](features.md#integrated-terminal) |
+| `terminal.enabled` | Enable integrated interactive web terminal (default `false` — explicit opt-in only). Commands typed with `!` then run as the terminal does: unconfined unless `terminal.sandbox` is set. See [Integrated Terminal](features.md#integrated-terminal) and [Run a shell command yourself](how-to.md#run-a-shell-command-yourself) |
 | `terminal.shell` | Path to the shell executable (default: PowerShell -> cmd on Windows; `$SHELL` -> `/bin/zsh` -> `/bin/bash` on Unix) |
 | `terminal.shellArgs` | Arguments passed to the shell (default: `["-l"]` on Unix login shells) |
-| `terminal.sandbox` | A sandbox runner (landstrip's binary, `"mxc"` for MXC — on Windows 11, Linux or Apple-silicon macOS, see [MXC comes with pi-outpost](#mxc-comes-with-pi-outpost) — or `"seatbelt"` for macOS' own `sandbox-exec` on any Mac) every terminal runs inside, confined to the sandbox root, with no keys in its environment. A missing or failing runner means no terminal, never an unconfined one. See [docs/sandboxing.md](sandboxing.md#recommended-setup) |
+| `terminal.sandbox` | A sandbox runner (landstrip's binary, `"mxc"` for MXC — on Windows 11, Linux or Apple-silicon macOS, see [MXC comes with pi-outpost](#mxc-comes-with-pi-outpost) — or `"seatbelt"` for macOS' own `sandbox-exec` on any Mac) every terminal — and every command typed with `!` — runs inside, confined to the sandbox root, with no keys in its environment. A missing or failing runner means no terminal, never an unconfined one. See [docs/sandboxing.md](sandboxing.md#recommended-setup) |
 | `embed.workspaceControls` | What a mounted widget offers: `"settings"` (default, one project), `"root"` (a compact root chooser), `"projects"` (open/switch/close) |
 | `updateCheck` / `updateRegistry` / `changelogNotice` | See [Staying up to date](deployment.md#staying-up-to-date) |
 | `gitPath` | Path to the git executable. Unset, git is found on `PATH` and then where installers put it. See [Git](#git) |

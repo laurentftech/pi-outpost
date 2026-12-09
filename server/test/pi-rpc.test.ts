@@ -1003,3 +1003,46 @@ describe("a reply assembled from its deltas", () => {
     assert.deepEqual(contents, ["hidden", "shown"]);
   });
 });
+
+describe("a command typed with ! under the rpc runtime", () => {
+  const LOCAL = { kind: "local" } as const;
+  const BASH_RESULT = { output: "hi\n", exitCode: 0, cancelled: false, truncated: false };
+
+  // openlore: scenario=TheUnconfinedTerminalsShellUnderRpc spec=user-shell-commands
+  test("TheUnconfinedTerminalsShellUnderRpc: Pi's bash runs it with no timeout, its output streams, the transcript is read back", async () => {
+    // The answer comes well after the command timeout: a typed command has none.
+    const { runtime, commandLog } = await startFake(
+      { commands_: { bash: { before: [{ type: "bash_execution_update", id: "x", delta: "hi\n" }], data: BASH_RESULT, delayMs: 600 } } },
+      { commandTimeoutMs: 200 },
+    );
+    const written: string[] = [];
+    const result = await runtime.runUserBash!("echo hi", { shell: LOCAL, excludeFromContext: true, onOutput: (delta) => written.push(delta) });
+    assert.deepEqual(result, BASH_RESULT);
+    assert.deepEqual(written, ["hi\n"]);
+    const sent = await commands(commandLog);
+    const bash = sent.find((command) => command.type === "bash");
+    assert.equal(bash?.command, "echo hi");
+    assert.equal(bash?.excludeFromContext, true);
+    assert.ok(sent.findIndex((command) => command.type === "get_messages" && sent.indexOf(command) > sent.indexOf(bash!)) > 0, "the transcript is read back after it");
+  });
+
+  test("TheUnconfinedTerminalsShellUnderRpc: abort_bash stops it", async () => {
+    const { runtime, commandLog } = await startFake({ commands_: { bash: { data: { ...BASH_RESULT, cancelled: true }, delayMs: 400 } } });
+    const running = runtime.runUserBash!("sleep 60", { shell: LOCAL, excludeFromContext: false });
+    await waitFor(() => fsNative.existsSync(commandLog) && fsNative.readFileSync(commandLog, "utf8").includes('"bash"'), "the bash command to be sent");
+    runtime.abortUserBash!();
+    assert.equal((await running).cancelled, true);
+    await waitFor(() => fsNative.readFileSync(commandLog, "utf8").includes('"abort_bash"'), "abort_bash to be sent");
+  });
+
+  test("TheUnconfinedTerminalsShellUnderRpc: only the unconfined terminal's shell; a dialect without bash refuses", async () => {
+    const { runtime, commandLog } = await startFake({ failures: { bash: "Unknown command: bash" } });
+    await assert.rejects(runtime.runUserBash!("ls", { shell: { kind: "agent" }, excludeFromContext: false }), /only where the terminal is on/);
+    await assert.rejects(
+      runtime.runUserBash!("ls", { shell: { kind: "operations", operations: { exec: async () => ({ exitCode: 0 }) } }, excludeFromContext: false }),
+      /cannot run confined/,
+    );
+    assert.equal((await commands(commandLog)).filter((command) => command.type === "bash").length, 0, "nothing sent for either");
+    await assert.rejects(runtime.runUserBash!("ls", { shell: LOCAL, excludeFromContext: false }), /RPC has no bash command/);
+  });
+});

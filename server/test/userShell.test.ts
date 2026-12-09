@@ -12,16 +12,22 @@ import type { BashOperations } from "@earendil-works/pi-coding-agent";
 import { UserShellRefusedError, type UserBashResult } from "../src/agentRuntime.ts";
 import { EmbeddedRuntime } from "../src/embeddedRuntime.ts";
 import { createSandboxedTools } from "../src/sandbox.ts";
+import { terminalCommandOperations, typedCommandArgs, typedCommandShell } from "../src/terminalCommand.ts";
+import { chmod, writeFile } from "node:fs/promises";
 import {
   COMMAND_RUNNING_REFUSAL,
   NO_SHELL_REFUSAL,
   resolveUserShell,
   TURN_RUNNING_REFUSAL,
+  typedCommandsRun,
   USER_SHELL,
   withUserShell,
 } from "../src/userShell.ts";
 
 type Tool = { name: string };
+
+/** The terminal is off: a typed command runs in the agent's shell. */
+const AGENT = { kind: "agent" } as const;
 
 /** The two calls `resolveUserShell` makes, over a toolset as a session registers it. */
 function sessionOver(tools: Tool[], source: (tool: Tool) => string = () => "sdk") {
@@ -148,7 +154,7 @@ describe("EmbeddedRuntime.runUserBash", () => {
     const operations: BashOperations = { exec: async () => ({ exitCode: 0 }) };
     const { runtime, executed } = standIn({ tools: [withUserShell({ name: "bash" }, operations)] });
     const written: string[] = [];
-    const result = await runtime.runUserBash("echo hi", { excludeFromContext: false, onOutput: (delta) => written.push(delta) });
+    const result = await runtime.runUserBash("echo hi", { shell: AGENT, excludeFromContext: false, onOutput: (delta) => written.push(delta) });
     assert.equal(result.exitCode, 0);
     assert.deepEqual(written, ["hi\n"]);
     assert.equal(executed.length, 1);
@@ -159,13 +165,13 @@ describe("EmbeddedRuntime.runUserBash", () => {
   // openlore: scenario=ADoubleBangStaysOutOfTheContext spec=user-shell-commands
   test("ADoubleBangStaysOutOfTheContext: excludeFromContext reaches executeBash", async () => {
     const { runtime, executed } = standIn({ tools: [withUserShell({ name: "bash" }, { exec: async () => ({ exitCode: 0 }) })] });
-    await runtime.runUserBash("git status", { excludeFromContext: true });
+    await runtime.runUserBash("git status", { shell: AGENT, excludeFromContext: true });
     assert.equal(executed[0].excludeFromContext, true);
   });
 
   test("NoShellMeansNoCommand: no shell tool is refused, nothing run or recorded", async () => {
     const { runtime, executed, recorded } = standIn({ tools: [{ name: "read" }] });
-    await assert.rejects(runtime.runUserBash("ls", { excludeFromContext: false }), (error) => error instanceof UserShellRefusedError && error.message === NO_SHELL_REFUSAL);
+    await assert.rejects(runtime.runUserBash("ls", { shell: AGENT, excludeFromContext: false }), (error) => error instanceof UserShellRefusedError && error.message === NO_SHELL_REFUSAL);
     assert.equal(executed.length + recorded.length, 0);
   });
 
@@ -173,13 +179,13 @@ describe("EmbeddedRuntime.runUserBash", () => {
   test("AnExtensionsShellRunsOnlyThroughItsHandler: refused without a handler; a handler's result is recorded", async () => {
     const extensionShell = { tools: [{ name: "bash" }], source: () => "npm:pi-landstrip" };
     const refused = standIn(extensionShell);
-    await assert.rejects(refused.runtime.runUserBash("ls", { excludeFromContext: false }), /supplied by npm:pi-landstrip, which does not run commands typed with !/);
+    await assert.rejects(refused.runtime.runUserBash("ls", { shell: AGENT, excludeFromContext: false }), /supplied by npm:pi-landstrip, which does not run commands typed with !/);
     assert.equal(refused.executed.length + refused.recorded.length, 0, "nothing ran");
 
     const result = { output: "from the extension\n", exitCode: 0, cancelled: false, truncated: false };
     const handled = standIn({ ...extensionShell, handler: async () => ({ result }) });
     const written: string[] = [];
-    assert.deepEqual(await handled.runtime.runUserBash("ls", { excludeFromContext: true, onOutput: (delta) => written.push(delta) }), result);
+    assert.deepEqual(await handled.runtime.runUserBash("ls", { shell: AGENT, excludeFromContext: true, onOutput: (delta) => written.push(delta) }), result);
     assert.deepEqual(handled.recorded, [{ command: "ls", result, excludeFromContext: true }]);
     assert.deepEqual(written, ["from the extension\n"]);
     assert.equal(handled.executed.length, 0);
@@ -187,7 +193,7 @@ describe("EmbeddedRuntime.runUserBash", () => {
     // A handler that supplies operations runs the command with them, as in pi.
     const theirs: BashOperations = { exec: async () => ({ exitCode: 0 }) };
     const supplied = standIn({ ...extensionShell, handler: async () => ({ operations: theirs }) });
-    await supplied.runtime.runUserBash("ls", { excludeFromContext: false });
+    await supplied.runtime.runUserBash("ls", { shell: AGENT, excludeFromContext: false });
     assert.equal(supplied.executed[0].operations, theirs);
   });
 
@@ -195,9 +201,9 @@ describe("EmbeddedRuntime.runUserBash", () => {
   test("OneThingAtATime: refused while a turn runs or another command runs", async () => {
     const tools = [withUserShell({ name: "bash" }, { exec: async () => ({ exitCode: 0 }) })];
     const turn = standIn({ tools, isStreaming: true });
-    await assert.rejects(turn.runtime.runUserBash("ls", { excludeFromContext: false }), { message: TURN_RUNNING_REFUSAL });
+    await assert.rejects(turn.runtime.runUserBash("ls", { shell: AGENT, excludeFromContext: false }), { message: TURN_RUNNING_REFUSAL });
     const command = standIn({ tools, isBashRunning: true });
-    await assert.rejects(command.runtime.runUserBash("ls", { excludeFromContext: false }), { message: COMMAND_RUNNING_REFUSAL });
+    await assert.rejects(command.runtime.runUserBash("ls", { shell: AGENT, excludeFromContext: false }), { message: COMMAND_RUNNING_REFUSAL });
     assert.equal(turn.executed.length + command.executed.length, 0);
   });
 
@@ -207,4 +213,90 @@ describe("EmbeddedRuntime.runUserBash", () => {
     runtime.abortUserBash();
     assert.equal(aborted(), 1);
   });
+});
+
+describe("a typed command runs as the terminal does (user-shell-availability)", () => {
+  // openlore: scenario=TheTerminalsShellRunsIt spec=user-shell-commands
+  test("TheTerminalsShellRunsIt: the unconfined terminal's shell is pi's local one, even where the agent has no shell", async () => {
+    const { runtime, executed } = standIn({ tools: [{ name: "read" }] });
+    const written: string[] = [];
+    const result = await runtime.runUserBash("echo hi", { shell: { kind: "local" }, excludeFromContext: true, onOutput: (delta) => written.push(delta) });
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(written, ["hi\n"]);
+    assert.equal(executed.length, 1);
+    assert.equal(executed[0].operations, undefined, "pi's own local shell, as pi's terminal runs !");
+    assert.equal(executed[0].excludeFromContext, true);
+  });
+
+  test("TheTerminalsShellRunsIt: confined, the terminal runner's operations — never an extension's in their place", async () => {
+    const runner: BashOperations = { exec: async () => ({ exitCode: 0 }) };
+    const theirs: BashOperations = { exec: async () => ({ exitCode: 0 }) };
+    const { runtime, executed } = standIn({ tools: [{ name: "read" }], handler: async () => ({ operations: theirs }) });
+    await runtime.runUserBash("ls", { shell: { kind: "operations", operations: runner }, excludeFromContext: false });
+    assert.equal(executed[0].operations, runner);
+  });
+
+  test("TheTerminalsShellRunsIt: an extension's user_bash result is honoured, as in pi", async () => {
+    const result = { output: "theirs\n", exitCode: 0, cancelled: false, truncated: false };
+    const { runtime, executed, recorded } = standIn({ tools: [], handler: async () => ({ result }) });
+    assert.deepEqual(await runtime.runUserBash("ls", { shell: { kind: "local" }, excludeFromContext: false }), result);
+    assert.equal(executed.length, 0);
+    assert.equal(recorded.length, 1);
+  });
+
+  // openlore: scenario=TheStateSaysWhetherThereIsAShell spec=user-shell-commands
+  // openlore: scenario=AnExtensionsShellCountsOnceBound spec=user-shell-commands
+  test("TheStateSaysWhetherThereIsAShell: the agent's shell counts when it runs through operations, or an extension handles user_bash", () => {
+    const handlers = (yes: boolean) => ({ extensionRunner: { hasHandlers: (event: string) => yes && event === "user_bash" } });
+    assert.equal(typedCommandsRun({ ...sessionOver([withUserShell({ name: "bash" }, { exec: async () => ({ exitCode: 0 }) })]), ...handlers(false) }), true);
+    assert.equal(typedCommandsRun({ ...sessionOver([{ name: "read" }]), ...handlers(true) }), false, "no shell tool");
+    const extension = sessionOver([{ name: "bash" }], () => "npm:pi-landstrip");
+    assert.equal(typedCommandsRun({ ...extension, ...handlers(false) }), false, "an extension's shell without a handler");
+    assert.equal(typedCommandsRun({ ...extension, ...handlers(true) }), true, "an extension's shell that handles user_bash");
+  });
+
+  test("the shell a confined typed command runs in, and how it is given the command", () => {
+    assert.equal(typedCommandShell("linux", () => true), "/bin/bash");
+    assert.equal(typedCommandShell("linux", () => false), "/bin/sh");
+    assert.match(typedCommandShell("win32"), /powershell\.exe$/i);
+    assert.deepEqual(typedCommandArgs("/bin/bash", "ls"), ["-c", "ls"]);
+    assert.deepEqual(typedCommandArgs("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "ls"), ["-NoProfile", "-NonInteractive", "-Command", "ls"]);
+  });
+
+  // openlore: scenario=AConfinedTerminalConfinesTheCommand spec=user-shell-commands
+  test(
+    "AConfinedTerminalConfinesTheCommand: each command is launched through the terminal's runner with a policy, streamed, its exit code kept",
+    { skip: process.platform === "win32" ? "a POSIX stand-in runner" : false },
+    async () => {
+      const root = await realpath(await mkdtemp(path.join(tmpdir(), "user-shell-runner-")));
+      try {
+        // A stand-in for landstrip: logs its policy argument, then runs what follows "--".
+        const runner = path.join(root, "runner.sh");
+        const log = path.join(root, "runner.log");
+        await writeFile(runner, `#!/bin/sh\necho "$@" >> "${log}"\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n`);
+        await chmod(runner, 0o755);
+        let policies = 0;
+        const operations = terminalCommandOperations(
+          {
+            runner,
+            kind: "landstrip",
+            root,
+            policy: () => {
+              policies += 1;
+              return { filesystem: { denyRead: [], allowRead: [root], allowWrite: [root] }, network: { allowNetwork: true } };
+            },
+          },
+          "/bin/sh",
+        );
+        let output = "";
+        const { exitCode } = await operations.exec("echo confined; exit 3", root, { onData: (data) => (output += data.toString()) });
+        assert.equal(output, "confined\n");
+        assert.equal(exitCode, 3);
+        assert.equal(policies, 1, "a policy written for this launch");
+        assert.match(await readFile(log, "utf8"), /^run -p \S+ -- \/bin\/sh -c echo confined; exit 3$/m, "the command ran inside the runner");
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    },
+  );
 });

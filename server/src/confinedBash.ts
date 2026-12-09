@@ -1028,7 +1028,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           sdkReportPath = result.metadata?.captureDenials?.outputPath;
           return { exitCode: result.exitCode };
         }
-        return run(executor ?? options.runner, args, { cwd: startIn, env: runnerEnv, onData, ...(stderr ? { stderr } : {}), signal, timeoutMs, timeout, windows });
+        return runConfinedProcess(executor ?? options.runner, args, { cwd: startIn, env: runnerEnv, onData, ...(stderr ? { stderr } : {}), signal, timeoutMs, timeout, windows });
       };
       // curl, git and PowerShell print only "403" for a refused tunnel: the model is told which
       // host, and why. Commands of the agent's shell run one at a time, so these are this one's.
@@ -1553,7 +1553,7 @@ const STATUS_DLL_INIT_FAILED_UNSIGNED = 0xc0000142;
 const SIGNAL_NUMBERS: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
 
 /** Spawn the runner, stream its output, and end it — tree and all — on abort or timeout. pi's semantics. */
-async function run(
+export async function runConfinedProcess(
   runner: string,
   args: string[],
   options: {

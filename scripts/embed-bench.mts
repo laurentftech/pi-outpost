@@ -339,6 +339,20 @@ const plain = await startServer(
   { env: onlyOneFakeProvider() },
 );
 
+// The terminal on and unconfined: a command typed with `!` runs in the local shell, as pi's
+// terminal runs it, even where the agent's sandbox would refuse it. The other servers have the
+// terminal off, and their fake RPC agent no shell: there the composer holds a `!` command.
+const shellRoot = await makeWorkspace({ "readme.md": "# typed shell\n" });
+const typedShell = await startServer(
+  shellRoot,
+  {
+    server: { allowedOrigins: [host.url], port: HOST_PORT + 10 },
+    branding: { title: "bench typed shell" },
+    terminal: { enabled: true },
+  },
+  { env: onlyOneFakeProvider() },
+);
+
 const diagramRoot = await makeWorkspace({
   "readme.md": "# diagrams\n",
   // The picture the schedule reply shows.
@@ -813,6 +827,7 @@ console.log(`  seeded transcript           ${link(diagrams)}   (diagrams + table
 console.log(`  tool progress bar           ${link(progress)}   (send any prompt, watch the tool card)`);
 console.log(`  agent question panel        ${link(question)}   (send any prompt; the panel holds until answered)`);
 console.log(`  project profiles            ${link(profiles)}   (statements beside each table, then the rules register and the rule patterns; edit ${profilesRoot}/profiles/requirements.json and reload)`);
+console.log(`  typed shell (terminal on)   ${link(typedShell)}   (!pwd runs unconfined in the workspace; the other servers have no shell for !)`);
 console.log(`  model-aware thinking slider ${link(thinking)}   (🧠: low..xhigh, no off; switch to Plain Mini — declared off-only — and watch it settle)`);
 if (grants) {
   console.log(`  sandbox grants (MXC)        ${link(grants)}   ask it to fetch https://example.com/, or to write in ${grantsBeside}`);

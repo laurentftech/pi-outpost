@@ -739,14 +739,21 @@ As in pi's terminal, a message that begins with `!` is a shell command, not a qu
   until you send one.
 - `!!command` does the same, but the output is never sent to the model. Use it for output that is
   long, private or of no use to the agent.
-- The command runs in the agent's own shell: the same sandbox, the same folder, the same
-  refusals. Where the agent's shell is confined, yours is too. Where the agent has no shell
-  (`allowBash` off), the command is refused. A command you type never reaches further than one the
-  agent could run.
-- **stop** on a running command stops it. One command runs at a time, and none while the agent
-  is working: stop the agent, or wait for it, then run the command.
+- Where the command runs follows the [terminal](features.md#integrated-terminal)'s settings,
+  because a command you type is your own hand, as the terminal is:
+  - **Terminal on** (`terminal.enabled`, or `--terminal`): in an unconfined shell in the project
+    folder, as in pi's terminal. This is how to do something the agent's sandbox refuses. It works
+    under the `rpc` agent runtime too, through the agent's own `bash` command.
+  - **Terminal on and confined** (`terminal.sandbox`): through the terminal's runner, confined as a
+    terminal is. Not under the `rpc` runtime, whose agent process runs the command out of the
+    runner's reach.
+  - **Terminal off** (the default): in the agent's own shell, with the same sandbox and the same
+    refusals. Where the agent has no shell (`allowBash` off), there is none for you either.
+- Where the session has no shell to run it in, the composer does not offer `!`: typing `!ls` says
+  so, and Enter neither runs it nor sends it to the model.
+- **stop** on a running command stops it. A command has no timeout. One command runs at a time,
+  and none while the agent is working: stop the agent, or wait for it, then run the command.
 - Attachments in the composer stay there for your next message.
-- Not available with the `rpc` agent runtime.
 
 ## Ask a side question while the agent works
 
@@ -846,9 +853,11 @@ For a server other people connect to, decide what the browser may change:
 - `extensionLock` forbids adding extension directories — that is loading *code*, which
   is why it is separate from skill paths, and why skill paths stay editable under it
 - `workspaceLock` pins the server to one project
-- Users can type `!command` to run a shell command, but only in the agent's own shell
-  ([Run a shell command yourself](#run-a-shell-command-yourself)). `allowBash` off, locked with
-  `sandboxLocks`, removes it with the agent's shell
+- Users can type `!command` to run a shell command
+  ([Run a shell command yourself](#run-a-shell-command-yourself)). It follows the terminal: with
+  `terminal.enabled` it is an unconfined shell on the server, unless `terminal.sandbox` confines it.
+  Leave the terminal off on a shared server, and `!` runs only in the agent's own shell; `allowBash`
+  off, locked with `sandboxLocks`, then removes it with the agent's shell
 - `blockedCommands` keeps an extension's operator commands — reconfigure its credentials,
   change what it captures — out of the users' composer, and refuses them if typed; the
   extension itself keeps running. `allowedCommands` does the reverse: only the commands it

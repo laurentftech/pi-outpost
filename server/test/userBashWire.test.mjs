@@ -32,19 +32,19 @@ async function recorded(root, role) {
 const PROVIDER = fileURLToPath(new URL("./fixtures/queued-prompts-provider.mjs", import.meta.url));
 const MODEL = { provider: "queue-test", id: "queue-test" };
 
-async function shellServer(t, sandbox, { withModel = false } = {}) {
+async function shellServer(t, sandbox, { withModel = false, extra = {} } = {}) {
   const root = await makeWorkspace({ "readme.md": "# shell\n" });
   const log = path.join(root, ".queue-log.jsonl");
   const server = await startServer(
     root,
-    { sandbox: { root, allowWrite: true, writableRoot: root, ...sandbox }, ...(withModel ? { extensionPaths: [PROVIDER], allowedModels: [MODEL] } : {}) },
+    { sandbox: { root, allowWrite: true, writableRoot: root, ...sandbox }, ...(withModel ? { extensionPaths: [PROVIDER], allowedModels: [MODEL] } : {}), ...extra },
     { env: { QUEUE_LOG: log } },
   );
   t.after(() => server.stop());
   const open = async () => {
     const client = connect(server.wsUrl());
     t.after(() => client.close());
-    await client.waitFor("hello", 30_000);
+    client.hello = await client.waitFor("hello", 30_000);
     return client;
   };
   /** The user messages of the model's last request, as it was sent them. */
@@ -155,6 +155,8 @@ test("NoShellMeansNoCommand: a session whose agent has no shell refuses, to the 
   const { root, open } = await shellServer(t, { allowBash: false });
   const asking = await open();
   const watching = await open();
+  // openlore: scenario=TheStateSaysWhetherThereIsAShell spec=user-shell-commands
+  assert.equal(asking.hello.userShell, undefined, "the page is told there is no shell");
   asking.send({ type: "user_bash", command: "echo hi", excludeFromContext: false });
   const end = await asking.waitFor("user_bash_end", 30_000);
   assert.equal(end.item.error, "This session has no shell: the agent has none, so a command typed with ! cannot run either.");
@@ -165,4 +167,42 @@ test("NoShellMeansNoCommand: a session whose agent has no shell refuses, to the 
   await asking.waitFor("sessions", 30_000);
   assert.equal(watching.received.some((m) => m.type.startsWith("user_bash")), false);
   assert.deepEqual(await recorded(root, "bashExecution"), []);
+});
+
+// openlore: scenario=TheTerminalsShellRunsIt spec=user-shell-commands
+test("TheTerminalsShellRunsIt: with the terminal on, a typed command runs where the agent has no shell, and is recorded", { skip }, async (t) => {
+  const { open } = await shellServer(t, { allowBash: false }, { extra: { terminal: { enabled: true } } });
+  const page = await open();
+  assert.equal(page.hello.userShell, true, "the page is told a typed command can run");
+  page.send({ type: "user_bash", command: "echo from-the-terminal", excludeFromContext: false });
+  const end = await page.waitFor("user_bash_end", 30_000);
+  assert.equal(end.item.error, undefined);
+  assert.equal(end.item.exitCode, 0);
+  assert.match(end.item.output, /from-the-terminal/);
+  // Recorded in the session (pi writes its file only once a reply exists): a page loading it shows the card.
+  const reloaded = await open();
+  const card = reloaded.hello.items.find((item) => item.kind === "bash");
+  assert.equal(card?.command, "echo from-the-terminal");
+  assert.match(card?.output ?? "", /from-the-terminal/);
+});
+
+// openlore: scenario=StopEndsTheCommand spec=user-shell-commands
+test("StopEndsTheCommand: a command that writes nothing is shown running at once, to a page that connects late too, and is stopped from there", { skip }, async (t) => {
+  const { open } = await shellServer(t, { allowBash: false }, { extra: { terminal: { enabled: true } } });
+  const page = await open();
+  page.send({ type: "user_bash", command: "sleep 30", excludeFromContext: false });
+  const start = await page.waitFor("user_bash_start", 10_000);
+  assert.equal(start.command, "sleep 30");
+  assert.equal(page.received.some((m) => m.type === "user_bash_output"), false, "shown before it wrote anything");
+  // A page that connects now — a reload — sees it running, and can stop it.
+  const late = await open();
+  const card = late.hello.items.find((item) => item.kind === "bash");
+  assert.deepEqual(card, { kind: "bash", id: start.id, command: "sleep 30", output: "", running: true });
+  const began = Date.now();
+  late.send({ type: "abort_user_bash" });
+  const end = await page.waitFor((m) => m.type === "user_bash_end" && m.id === start.id, 30_000);
+  assert.equal(end.item.cancelled, true);
+  assert.ok(Date.now() - began < 20_000, "stopped, not waited out");
+  const after = await open();
+  assert.equal(after.hello.items.some((item) => item.kind === "bash" && item.running), false, "no longer shown running once it ended");
 });

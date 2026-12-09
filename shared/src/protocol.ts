@@ -974,6 +974,11 @@ export interface SessionSnapshot {
    * A prompt sent meanwhile waits for them; `extensions_bound` says when they are done.
    */
   extensionsBinding?: boolean;
+  /**
+   * The session can run a command typed with `!` (`user_bash`): its agent has a shell that runs
+   * one. Absent where it cannot — the composer then offers no shell mode and holds such a command.
+   */
+  userShell?: boolean;
   /** Git-aware skill and extension inventory. Optional for older servers/clients. */
   agentResources?: AgentResourceInventory;
   /** Prompts waiting in the agent's queue, oldest first. Absent when none are. */
@@ -1445,7 +1450,9 @@ export type ServerMessage =
    * user is already in. A snapshot here would close the file they opened while
    * waiting, drop their file tree and diff, and wipe live extension dialogs.
    */
-  | { type: "extensions_bound"; commands: CommandInfo[]; tools?: { name: string; active: boolean }[] }
+  | { type: "extensions_bound"; commands: CommandInfo[]; tools?: { name: string; active: boolean }[]; userShell?: boolean }
+  /** Whether a command typed with `!` can run now changed outside a snapshot: the terminal's runner was checked. */
+  | { type: "user_shell"; available: boolean }
   /**
    * The session's tools changed: MCP servers connect in the background, after the snapshot
    * that listed the tools. Narrow like `extensions_bound`, and apart from it: that one also

@@ -88,7 +88,7 @@ that filters it.
 | `read`, `ls`, `grep`, `find` | To `sandbox.root`, symlinks resolved, plus read-only the directories of the skills the session loaded — never the disk's root, the home directory, or one holding the agent directory. |
 | `edit`, `write`, document tools | To `sandbox.writableRoot`, with `allowWrite` only. Never inside a `.pi` directory, where an extension's policy may live, and never pi-outpost's configuration file, which sets the sandbox. |
 | `bash` (`allowBash`) | **Only with `bashRunner`** — `"auto"` by default — or `bashFrom`. With `"none"`, or `allowBash` and no runner in a section of your own, it can do anything the server's user can. With a PowerShell `bashShell`, the agent's shell tool is `powershell` instead, confined the same way. |
-| The terminal panel | **Only with `terminal.sandbox`.** |
+| The terminal panel, and commands typed with `!` while it is on | **Only with `terminal.sandbox`.** With the terminal off, `!` runs in the agent's `bash`, confined as it is. |
 | Extensions, MCP servers | **No.** They run with the server's rights, or their own process's. The project's own load only once you allow them ([below](#the-projects-extensions-allowed-one-by-one)). |
 
 Pi's own `bash`, `powershell`, `edit` and `write` are never registered in a sandbox, so nothing can

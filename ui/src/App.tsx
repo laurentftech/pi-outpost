@@ -2007,6 +2007,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                 onRemoveAttachment={handleRemoveAttachment}
                 onSend={sendPrompt}
                 onRunShell={runUserBash}
+                shellAvailable={state.userShell}
                 onAbort={abort}
                 onSearchFiles={searchFiles}
                 onClearFileSearch={clearFileSearch}
