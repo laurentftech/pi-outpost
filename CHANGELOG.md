@@ -7,6 +7,17 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.75.0] - 2026-12-09
+
+### Changed
+
+- **A command typed with `!` follows the terminal's settings.** It is your own hand, as the terminal panel is: with the terminal on, `!` and `!!` run in an ordinary shell in the project, as in pi's terminal — through `terminal.sandbox` when one is set, and refused while that runner cannot confine. With the terminal off (the default), they run in the agent's shell as before. A typed command has no timeout: you stop it. Where no shell can run it, the composer no longer offers `!`. **Operators:** a server that turned the terminal on without `terminal.sandbox` now gives that unconfined shell to `!` as well. ([#665](https://github.com/laurentftech/pi-outpost/pull/665))
+- **Pi 1.9.0** (Google AI Ultra sign-in, ranked and labelled models) and the draw.io viewer 32.8.3. ([#664](https://github.com/laurentftech/pi-outpost/pull/664))
+
+### Fixed
+
+- **A typed command that prints nothing can still be stopped.** Its card, with **stop**, appears as soon as the command starts, not with its first output; and a page reloaded while a command runs shows it again, instead of losing it while it blocks every other one. ([#665](https://github.com/laurentftech/pi-outpost/pull/665))
+
 ## [0.74.0] - 2026-12-09
 
 ### Added
