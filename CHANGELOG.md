@@ -7,6 +7,16 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.74.0] - 2026-12-09
+
+### Added
+
+- **Run a shell command yourself with `!`, as in pi's terminal.** A message that begins with `!` is a shell command, not a question: the composer turns green and says so, and Enter runs it. The output appears in the conversation, stays there after a reload, and the agent reads it with your next message. `!!command` runs it the same way but never sends the output to the model. The command runs in the agent's own shell — the same sandbox, the same folder, the same refusals — so it never reaches further than a command the agent could run, and it is refused where the agent has no shell. A running command can be stopped; one runs at a time, and none while the agent is working. ([#662](https://github.com/laurentftech/pi-outpost/pull/662))
+
+### Fixed
+
+- **A turn with a current oh-my-pi over RPC ends when the agent has answered.** omp 19.4 signals the end of a turn as `session_settled`, which pi-outpost did not read, so every turn stayed "working" and the composer stayed locked after the answer. ([#661](https://github.com/laurentftech/pi-outpost/pull/661))
+
 ## [0.73.2] - 2026-12-06
 
 ### Changed
