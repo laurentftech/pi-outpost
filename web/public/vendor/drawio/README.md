@@ -1,12 +1,12 @@
 # draw.io viewer (vendored)
 
 `viewer-static.min.js` is jgraph's draw.io viewer, unmodified, from
-[jgraph/drawio](https://github.com/jgraph/drawio) at tag `v32.7.4`
+[jgraph/drawio](https://github.com/jgraph/drawio) at tag `v32.8.3`
 (`src/main/webapp/js/viewer-static.min.js`), under the Apache License 2.0 in `LICENSE`.
 "draw.io" is a trademark of JGraph Ltd; pi-outpost is not affiliated with it.
 
-- Version: 32.7.4
-- SHA-256: c294fab9bc4bccb1790709ffa00f2d237863877f4c14d90147ef08da6d3ddd3a
+- Version: 32.8.3
+- SHA-256: 8fbdeefb7db580854ccb0815ad102e4d4e4c21cb00114dbd21d62e402663228c
 
 It renders `.drawio` files in the file viewer, inside a sandboxed frame that allows it no
 network access (`ui/src/components/DrawioFrame.tsx`). Move it to another release with
