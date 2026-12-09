@@ -28,6 +28,7 @@ import type {
   WireImage, LoginEvent, LoginPrompt, ProviderAccount } from "@pi-outpost/shared";
 import type { CreateAgentSessionRuntimeFactory } from "@earendil-works/pi-coding-agent";
 import type { ProviderDeclaration } from "./credentials.ts";
+import type { UserShellChoice } from "./userShell.ts";
 
 /** Provider identity, whether and how credentials resolve for it — never the credential itself. */
 export type ProviderStatus = ProviderAccount;
@@ -108,6 +109,11 @@ export interface RuntimeSnapshot {
    * prompt sent meanwhile waits for them; absent where the runtime does not say.
    */
   extensionsBinding?: boolean;
+  /**
+   * A command the user types with `!` can run in this session (`runUserBash`): the agent has a
+   * shell it can run in. Absent where it cannot, and from a runtime that runs none.
+   */
+  userShell?: boolean;
 }
 
 /**
@@ -201,8 +207,15 @@ export interface PromptOptions {
 export interface UserBashOptions {
   /** Typed with `!!`: recorded, never sent to the model. */
   excludeFromContext: boolean;
+  /** The shell it runs in, from the terminal's settings (`userShell.ts`). */
+  shell: UserShellChoice;
   /** What the command has just written, as it writes it. */
   onOutput?: (delta: string) => void;
+  /**
+   * The command was accepted and is about to run: past every refusal. A command that writes
+   * nothing for a while is still shown running, with its stop, from here.
+   */
+  onStart?: () => void;
 }
 
 /** How a command the user typed ended: pi's own `BashResult`. */

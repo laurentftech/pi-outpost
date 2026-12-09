@@ -387,6 +387,8 @@ export interface AgentState {
   commands: CommandInfo[];
   /** The session's extensions are still starting: a prompt sent now waits for them. */
   extensionsBinding: boolean;
+  /** The session can run a command typed with `!`: its agent has a shell that runs one. */
+  userShell: boolean;
   sessions: SessionSummary[] | null;
   /** Active session search; null when the menu shows the plain list. */
   sessionSearch: SessionSearch | null;
@@ -618,6 +620,7 @@ const initialState: AgentState = {
   models: [],
   commands: [],
   extensionsBinding: false,
+  userShell: false,
   sessions: null,
   sessionSearch: null,
   tree: null,
@@ -890,6 +893,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     models: message.models,
     commands: message.commands,
     extensionsBinding: message.extensionsBinding === true,
+    userShell: message.userShell === true,
     isStreaming: message.isStreaming,
     items: message.items,
     // The snapshot is the only authority on what the session file still holds. A
@@ -1585,9 +1589,17 @@ function reduce(state: AgentState, action: Action): AgentState {
       // and tools exist now; everything else — the transcript, the open file, a
       // dialog one of them raised while binding — is untouched on purpose, which is
       // why this is not a snapshot.
-      return { ...state, commands: message.commands, tools: message.tools ?? state.tools, extensionsBinding: false };
+      return {
+        ...state,
+        commands: message.commands,
+        tools: message.tools ?? state.tools,
+        extensionsBinding: false,
+        userShell: message.userShell ?? state.userShell,
+      };
     case "tools_changed":
       return { ...state, tools: message.tools };
+    case "user_shell":
+      return { ...state, userShell: message.available };
     case "recorded_usage":
       return { ...state, recordedUsage: message.recordedUsage };
     case "thinking_changed":

@@ -41,6 +41,18 @@ export function localOperations(toolName: string): BashOperations {
   return toolName === "powershell" ? createLocalPowerShellOperations() : createLocalBashOperations();
 }
 
+/**
+ * Which shell a command the user types runs in, as the server decides it from the terminal's
+ * settings — a typed command is the user's own hand, as the terminal panel is:
+ * - `agent`: the terminal is off, so no shell beyond the agent's own: the agent's shell tool.
+ * - `local`: the terminal is on and unconfined: pi's own local shell, as pi's terminal runs `!`.
+ * - `operations`: the terminal is confined by a runner: these operations, through that runner.
+ */
+export type UserShellChoice =
+  | { kind: "agent" }
+  | { kind: "local" }
+  | { kind: "operations"; operations: BashOperations };
+
 export type UserShell =
   /** Run through these operations. */
   | { kind: "operations"; toolName: string; operations: BashOperations }
@@ -66,6 +78,16 @@ export function resolveUserShell(session: ShellToolSource): UserShell {
   // every built-in it does not replace), so it runs as pi's terminal would run it.
   if (tool.sourceInfo.source === "builtin") return { kind: "operations", toolName: tool.name, operations: localOperations(tool.name) };
   return { kind: "extension", toolName: tool.name, source: extensionName(tool.sourceInfo) };
+}
+
+/**
+ * Whether a command the user types can run in this session's shell: one run through operations, or
+ * an extension's whose extension handles `user_bash` — the only way such a shell runs one.
+ */
+export function typedCommandsRun(session: ShellToolSource & { extensionRunner: { hasHandlers(eventType: string): boolean } }): boolean {
+  const shell = resolveUserShell(session);
+  if (shell.kind === "none") return false;
+  return shell.kind === "operations" || session.extensionRunner.hasHandlers("user_bash");
 }
 
 function extensionName(source: { source: string; path: string }): string {

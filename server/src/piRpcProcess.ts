@@ -365,7 +365,10 @@ export class PiRpcProcess {
     return next;
   }
 
-  /** Send a correlated command and resolve with its `data`, or reject with its error. */
+  /**
+   * Send a correlated command and resolve with its `data`, or reject with its error. `timeoutMs`
+   * `Infinity`: no timeout — a command the user typed with `!` runs until it ends or is stopped.
+   */
   async command(type: string, payload: Record<string, unknown> = {}, timeoutMs = this.options.commandTimeoutMs): Promise<unknown> {
     if (this.failed !== undefined) throw new Error(this.failed);
     const id = `pi-outpost-${++nextCommandId}`;
@@ -414,6 +417,7 @@ export class PiRpcProcess {
   }
 
   private armTimeout(id: string, pending: (typeof this.pending extends Map<string, infer T> ? T : never)): void {
+    if (!Number.isFinite(pending.timeoutMs)) return;
     pending.timer = setTimeout(() => {
       this.pending.delete(id);
       // A command with no answer means we no longer know what the child is doing.

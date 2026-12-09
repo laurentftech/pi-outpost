@@ -86,6 +86,8 @@ import { COMMAND_NOT_AVAILABLE, offeredCommands, refusesPrompt, type CommandPoli
 import { bindFailureMessage, holdConsoleIfOwned } from "./startupFailure.ts";
 import { BuildExeError, buildExecutable } from "./buildExe.ts";
 import { probePty, TerminalManager, type TerminalConfinement } from "./terminalManager.ts";
+import { terminalCommandOperations } from "./terminalCommand.ts";
+import type { UserShellChoice } from "./userShell.ts";
 import { LoginRelay } from "./loginRelay.ts";
 import { confineConfiguration, unconfineConfiguration } from "./confineCommand.ts";
 import { approvalStoreFor, extensionGate, packageCandidate } from "./extensionApproval.ts";
@@ -3099,13 +3101,22 @@ function snapshot(workspace: Workspace): SessionSnapshot {
       return levels ? { thinkingLevels: levels } : {};
     })(),
     isStreaming: state.isStreaming,
-    items: historyToItems(
-      state.messages as never,
-      state.isStreaming,
-      branchUserEntries(workspace).map((entry) => entry.entryId),
-      workspace.browserRoot,
-      workspace.renderer,
-    ),
+    items: [
+      ...historyToItems(
+        state.messages as never,
+        state.isStreaming,
+        branchUserEntries(workspace).map((entry) => entry.entryId),
+        workspace.browserRoot,
+        workspace.renderer,
+      ),
+      // A command typed with `!` still running: a page that connects now shows it, with its stop.
+      // Without it, a reload left a command nobody could see blocking every other one — for good,
+      // since a typed command has no timeout.
+      ...((): ChatItem[] => {
+        const running = runningUserBash.get(workspace);
+        return running ? [{ kind: "bash", ...running, running: true }] : [];
+      })(),
+    ],
     // What compaction took out of the context and a reader can still ask for. Absent
     // when there is nothing older, which is also what a runtime that cannot read the
     // branch reports — either way no client offers to load what is not there.
@@ -3116,6 +3127,7 @@ function snapshot(workspace: Workspace): SessionSnapshot {
     models: availableModels(workspace),
     commands: offeredCommands(state.commands, commandPolicy()),
     ...(state.extensionsBinding ? { extensionsBinding: true } : {}),
+    ...(userShellAvailable(workspace) ? { userShell: true } : {}),
     ...(resourceInventories.get(workspace.root) ? { agentResources: resourceInventories.get(workspace.root) } : {}),
     ...(workspace.queuedPrompts.size > 0 ? { queuedPrompts: queueView(workspace) } : {}),
     contextUsage: state.contextUsage,
@@ -3153,6 +3165,10 @@ if (config.terminal?.sandbox) {
   const runner = config.terminal.sandbox;
   void checkRunner(runner).then((result) => {
     terminalRunner = result;
+    // A typed command runs through this runner: pages told "no shell" while it was checked hear the answer.
+    if (startupComplete && config.terminal?.enabled) {
+      for (const open of workspaces.all()) broadcast(open, { type: "user_shell", available: userShellAvailable(open) });
+    }
     if (!result.ok && config.terminal?.enabled) {
       const fix = result.remedy?.kind === "windows-update" ? ` It needs ${result.remedy.update} (build ${result.remedy.needed}): update Windows, then restart pi-outpost.` : "";
       console.warn(`[terminal] No terminal opens: ${result.reason}.${fix}`);
@@ -3691,7 +3707,13 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       // Commands and tools only. A snapshot would be the easy way to say "things
       // changed" and the wrong one: clients treat it as a session change and close
       // the file the user opened while waiting.
-      broadcast(workspace, { type: "extensions_bound", commands: offeredCommands(state.commands, commandPolicy()), ...(state.tools ? { tools: state.tools } : {}) });
+      // An extension may have brought the shell, or the `user_bash` handler its shell runs through.
+      broadcast(workspace, {
+        type: "extensions_bound",
+        commands: offeredCommands(state.commands, commandPolicy()),
+        ...(state.tools ? { tools: state.tools } : {}),
+        userShell: userShellAvailable(workspace),
+      });
       // Skills an extension contributed are inventory too, and the panel showing
       // them has its own message. Nothing else here waits on it.
       void refreshResourceInventory(workspace)
@@ -4862,6 +4884,39 @@ async function absolutizeMentions(workspace: Workspace, text: string): Promise<s
   });
 }
 
+/**
+ * Which shell a command typed with `!` runs in: the terminal's settings decide, since a typed command
+ * is the user's own hand, as the terminal is. The terminal off: the agent's shell only. On and
+ * unconfined: the local shell, as pi's terminal runs it. Confined by `terminal.sandbox`: through that
+ * runner — and while the runner is being checked, or when it cannot confine, nothing (a string: why).
+ */
+function userShellChoice(workspace: Workspace): UserShellChoice | string {
+  if (!config.terminal?.enabled) return { kind: "agent" };
+  if (!config.terminal.sandbox) return { kind: "local" };
+  const unavailable = terminalUnavailableReason();
+  if (unavailable) return unavailable;
+  const confine = terminalConfinement(workspace);
+  // Never a looser shell than the runner: no confinement to run through means no command.
+  return confine ? { kind: "operations", operations: terminalCommandOperations(confine) } : "the terminal's sandbox runner cannot confine this project";
+}
+
+/**
+ * Whether a command typed with `!` can run in this session, as the page is told (`userShell`): the
+ * runtime runs typed commands, and the shell they would run in exists. The RPC runtime runs only the
+ * unconfined terminal's, through the child's own `bash`.
+ */
+function userShellAvailable(workspace: Workspace): boolean {
+  const agent = workspace.agent;
+  if (!agent.runUserBash) return false;
+  const choice = userShellChoice(workspace);
+  if (typeof choice === "string") return false;
+  if (choice.kind === "agent") return agent.snapshot().userShell === true;
+  return agent.kind !== "rpc" || choice.kind === "local";
+}
+
+/** The command typed with `!` each workspace is running, as far as it has written: for a page that connects mid-run. */
+const runningUserBash = new WeakMap<Workspace, { id: string; command: string; output: string; excludeFromContext?: boolean }>();
+
 /** The longest command a page may send to be typed with `!`: a command, not a script pasted whole. */
 const MAX_USER_BASH_LENGTH = 64 * 1024;
 
@@ -4881,18 +4936,29 @@ async function runUserBash(workspace: Workspace, socket: WebSocket, command: str
     refused(new RuntimeUnsupportedError("Running a command typed with !", agent.kind).message);
     return;
   }
+  const shell = userShellChoice(workspace);
+  if (typeof shell === "string") {
+    refused(`A command typed with ! runs as the terminal does, and the terminal cannot open: ${shell}`);
+    return;
+  }
   // Refused before the start is told to anyone, so only the page that asked hears about it.
   let started = false;
   const start = () => {
     if (started) return;
     started = true;
+    runningUserBash.set(workspace, { id, command, output: "", ...(excludeFromContext ? { excludeFromContext } : {}) });
     broadcast(workspace, { type: "user_bash_start", id, command, excludeFromContext });
   };
   try {
     const result = await agent.runUserBash(command, {
       excludeFromContext,
+      shell,
+      onStart: start,
       onOutput: (delta) => {
         start();
+        const running = runningUserBash.get(workspace);
+        // The tail only, as a page keeps it: a page connecting late needs to see it is running, not all of it.
+        if (running?.id === id) running.output = (running.output + delta).slice(-64 * 1024);
         broadcast(workspace, { type: "user_bash_output", id, delta });
       },
     });
@@ -4908,6 +4974,8 @@ async function runUserBash(workspace: Workspace, socket: WebSocket, command: str
     // that saw it start sees how it ended. pi records nothing for it.
     start();
     broadcast(workspace, { type: "user_bash_end", id, item: { kind: "bash", command, output: "", error: message, ...(excludeFromContext ? { excludeFromContext } : {}) } });
+  } finally {
+    if (runningUserBash.get(workspace)?.id === id) runningUserBash.delete(workspace);
   }
 }
 

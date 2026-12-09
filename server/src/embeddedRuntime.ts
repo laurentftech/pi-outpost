@@ -44,6 +44,7 @@ import {
   NO_SHELL_REFUSAL,
   resolveUserShell,
   TURN_RUNNING_REFUSAL,
+  typedCommandsRun,
 } from "./userShell.ts";
 import { CredentialError, providerConfig, type ProviderDeclaration, storeApiKey, storeProvider } from "./credentials.ts";
 import { ExtensionUiBridge } from "./extensionUiBridge.ts";
@@ -293,6 +294,7 @@ export class EmbeddedRuntime implements AgentRuntime {
       providers: this.providers(),
       extensionPaths: session.extensionRunner.getExtensionPaths(),
       tools: this.tools(),
+      ...(typedCommandsRun(session) ? { userShell: true } : {}),
     };
   }
 
@@ -723,9 +725,23 @@ export class EmbeddedRuntime implements AgentRuntime {
     if (!this.bindingDone) throw new UserShellRefusedError(EXTENSIONS_STARTING_REFUSAL);
     if (session.isStreaming || session.isCompacting) throw new UserShellRefusedError(TURN_RUNNING_REFUSAL);
     if (session.isBashRunning) throw new UserShellRefusedError(COMMAND_RUNNING_REFUSAL);
+    const { excludeFromContext } = options;
+    if (options.shell.kind !== "agent") {
+      // The terminal's shell, as pi's terminal runs `!`: an extension's `user_bash` handler first,
+      // then pi's local shell, or the terminal runner's operations when the terminal is confined.
+      options.onStart?.();
+      const handled = await session.extensionRunner.emitUserBash({ type: "user_bash", command, excludeFromContext, cwd: session.sessionManager.getCwd() });
+      if (handled?.result) {
+        session.recordBashResult(command, handled.result, { excludeFromContext });
+        if (handled.result.output) options.onOutput?.(handled.result.output);
+        return handled.result;
+      }
+      // Confined, an extension's own operations do not replace the runner's: that would run unconfined.
+      const operations = options.shell.kind === "operations" ? options.shell.operations : handled?.operations;
+      return session.executeBash(command, options.onOutput, { excludeFromContext, ...(operations ? { operations } : {}) });
+    }
     const shell = resolveUserShell(session);
     if (shell.kind === "none") throw new UserShellRefusedError(NO_SHELL_REFUSAL);
-    const { excludeFromContext } = options;
     const handled = await session.extensionRunner.emitUserBash({
       type: "user_bash",
       command,
@@ -739,6 +755,7 @@ export class EmbeddedRuntime implements AgentRuntime {
     }
     const operations = handled?.operations ?? (shell.kind === "operations" ? shell.operations : undefined);
     if (!operations) throw new UserShellRefusedError(extensionShellRefusal(shell.kind === "extension" ? shell.source : "an extension"));
+    options.onStart?.();
     return session.executeBash(command, options.onOutput, { excludeFromContext, operations });
   }
 

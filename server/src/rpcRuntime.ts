@@ -34,8 +34,11 @@ import type {
   RuntimeModel,
   RuntimeSnapshot,
   RuntimeTreeNode,
+  UserBashOptions,
+  UserBashResult,
 } from "./agentRuntime.ts";
-import { RuntimeUnsupportedError, toolUpdateEvent } from "./agentRuntime.ts";
+import { RuntimeUnsupportedError, toolUpdateEvent, UserShellRefusedError } from "./agentRuntime.ts";
+import { COMMAND_RUNNING_REFUSAL, TURN_RUNNING_REFUSAL } from "./userShell.ts";
 import type { AgentRuntimeConfig } from "./config.ts";
 import { PiRpcProcess, probeAgentLabel, type RpcIncoming } from "./piRpcProcess.ts";
 import { explainRejectedFlags } from "./rpcResourceArgs.ts";
@@ -108,6 +111,8 @@ class RpcRuntime implements AgentRuntime {
   private pendingQueue: { steering: string[]; followUp: string[] } = { steering: [], followUp: [] };
   /** Dialog requests Pi is blocked on, so a session replacement can release them. */
   private openDialogs = new Set<string>();
+  /** The command the user typed with `!` that the child runs now: where its output goes. */
+  private userBash: { onOutput?: (delta: string) => void } | undefined;
   /** Serializes record handling: a refresh must not interleave with the next event. */
   private queue: Promise<void> = Promise.resolve();
 
@@ -397,6 +402,10 @@ class RpcRuntime implements AgentRuntime {
   private async onRecord(record: RpcIncoming): Promise<void> {
     if (record.parentToolCallId !== undefined && record.type.startsWith("tool_execution_")) return;
     switch (record.type) {
+      case "bash_execution_update":
+        // Pi's RPC `bash` streams the output of the one command the user typed.
+        if (typeof record.delta === "string") this.userBash?.onOutput?.(record.delta);
+        return;
       case "agent_start":
         this.streaming = true;
         this.emit({ type: "agent_start" });
@@ -742,6 +751,52 @@ class RpcRuntime implements AgentRuntime {
 
   async abort(): Promise<void> {
     await this.command("abort");
+  }
+
+  /**
+   * A command the user typed with `!`, through Pi's RPC `bash`: the child runs it with its local
+   * shell, or an extension's `user_bash` handler, and records it. Only where the terminal is on and
+   * unconfined (`local`): the child's shell is out of this server's reach, so it can neither be the
+   * agent's nor be confined by the terminal's runner. No timeout: the user stops it.
+   */
+  async runUserBash(command: string, options: UserBashOptions): Promise<UserBashResult> {
+    if (options.shell.kind !== "local") {
+      throw new UserShellRefusedError(
+        options.shell.kind === "agent"
+          ? "Under the rpc agent runtime a command typed with ! runs only where the terminal is on (terminal.enabled)."
+          : "Under the rpc agent runtime a command typed with ! cannot run confined: the agent process runs it, out of terminal.sandbox's reach.",
+      );
+    }
+    if (this.streaming) throw new UserShellRefusedError(TURN_RUNNING_REFUSAL);
+    if (this.userBash) throw new UserShellRefusedError(COMMAND_RUNNING_REFUSAL);
+    if (this.failed !== undefined) throw new Error(this.failed);
+    this.userBash = { ...(options.onOutput ? { onOutput: options.onOutput } : {}) };
+    options.onStart?.();
+    try {
+      let answered: unknown;
+      try {
+        answered = await this.process.command("bash", { command, excludeFromContext: options.excludeFromContext }, Infinity);
+      } catch (error) {
+        if (isUnknownCommand(error, "bash")) throw new UserShellRefusedError(`This agent's RPC has no bash command: a command typed with ! cannot run here.`);
+        throw error;
+      }
+      const result = (answered ?? {}) as Partial<UserBashResult> & { exitCode?: number | null };
+      // The child recorded it in its session: the transcript read back carries it.
+      await this.refreshConversation();
+      return {
+        output: typeof result.output === "string" ? result.output : "",
+        exitCode: typeof result.exitCode === "number" ? result.exitCode : undefined,
+        cancelled: result.cancelled === true,
+        truncated: result.truncated === true,
+        ...(typeof result.fullOutputPath === "string" ? { fullOutputPath: result.fullOutputPath } : {}),
+      };
+    } finally {
+      this.userBash = undefined;
+    }
+  }
+
+  abortUserBash(): void {
+    if (this.userBash) void this.command("abort_bash").catch(() => {});
   }
 
   /**

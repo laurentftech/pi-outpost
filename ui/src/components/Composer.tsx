@@ -40,6 +40,11 @@ interface ComposerProps {
   onSend: (text: string, images?: WireImage[]) => void;
   /** Run a command typed as `!command` (`!!command`), as pi's terminal does. Attachments stay. */
   onRunShell?: (command: string, excludeFromContext: boolean) => void;
+  /**
+   * Whether the session can run such a command. `false`: no shell mode, and a command typed with `!`
+   * is held with a word on why rather than run or sent. Absent: as `onRunShell` says.
+   */
+  shellAvailable?: boolean;
   onAbort: () => void;
   onSearchFiles: (query: string) => void;
   onClearFileSearch: () => void;
@@ -76,6 +81,7 @@ export function Composer({
   onRemoveAttachment,
   onSend,
   onRunShell,
+  shellAvailable,
   onAbort,
   onSearchFiles,
   onClearFileSearch,
@@ -253,7 +259,11 @@ export function Composer({
 
   const uploading = pendingUploads.length > 0;
   // pi's editor turns its border to the shell colour as soon as the text begins with `!`.
-  const shellMode = onRunShell !== undefined && isShellMode(text);
+  const shellOffered = onRunShell !== undefined && shellAvailable !== false;
+  const shellMode = shellOffered && isShellMode(text);
+  // A command where the session has no shell: neither run nor sent to the model, which is not
+  // what `!rm …` was typed for. A lone `!` is still a message.
+  const noShellCommand = onRunShell !== undefined && shellAvailable === false && parseShellCommand(text) !== undefined;
   const excludedShell = shellMode && isExcludedShellMode(text);
   // Enter is the one way in that has no disabled state to explain itself. Without
   // this the key press is simply swallowed and the composer looks broken.
@@ -266,7 +276,8 @@ export function Composer({
     // `!command`: a shell command, not a message. The attachments are for a message, so they wait
     // in the composer for the next one rather than being sent with nothing to read them — and the
     // command need not wait for one still uploading.
-    const shell = onRunShell ? parseShellCommand(text) : undefined;
+    if (noShellCommand) return;
+    const shell = shellOffered ? parseShellCommand(text) : undefined;
     if (shell && onRunShell) {
       onRunShell(shell.command, shell.excludeFromContext);
       setText("");
@@ -474,6 +485,11 @@ export function Composer({
           <span>{excludedShell ? "shell command — output not sent to the model" : "shell command — Enter runs it"}</span>
         </div>
       )}
+      {noShellCommand && (
+        <div data-testid="no-shell" role="status" className="mb-1 px-1 text-xs text-amber-700 dark:text-amber-400">
+          This session has no shell: a command typed with ! cannot run here, and is not sent to the model.
+        </div>
+      )}
       <div
         data-shell-mode={shellMode ? (excludedShell ? "excluded" : "included") : undefined}
         className={`flex items-end gap-2 rounded-xl border p-2 ${
@@ -498,7 +514,9 @@ export function Composer({
               ? "connecting…"
               : isStreaming
                 ? "steer the agent… (Enter to send)"
-                : "message pi… (/ for commands, @ for files, ! for shell, Enter to send, Shift+Enter for newline)"
+                : shellOffered
+                  ? "message pi… (/ for commands, @ for files, ! for shell, Enter to send, Shift+Enter for newline)"
+                  : "message pi… (/ for commands, @ for files, Enter to send, Shift+Enter for newline)"
           }
           disabled={!connected}
           rows={1}
@@ -549,7 +567,7 @@ export function Composer({
         <button
           type="button"
           onClick={submit}
-          disabled={!connected || uploading || (!text.trim() && attachments.length === 0)}
+          disabled={!connected || uploading || noShellCommand || (!text.trim() && attachments.length === 0)}
           title={uploading ? "waiting for an attachment to finish uploading" : isStreaming ? "steer" : "send"}
           aria-label={isStreaming ? "Steer the agent" : "Send message"}
           className="rounded-lg bg-zinc-900 p-2 text-zinc-100 hover:bg-zinc-800 disabled:opacity-30 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"

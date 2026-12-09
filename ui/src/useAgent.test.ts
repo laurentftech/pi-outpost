@@ -4592,6 +4592,25 @@ describe("changing session", () => {
 describe("shell commands typed with !", () => {
   const sentFrames = () => mockWs!.sent.map((data) => JSON.parse(data) as ClientMessage);
 
+  // openlore: scenario=TheStateSaysWhetherThereIsAShell spec=user-shell-commands
+  // openlore: scenario=AnExtensionsShellCountsOnceBound spec=user-shell-commands
+  it("TheStateSaysWhetherThereIsAShell: the page keeps what the snapshot, extensions_bound and user_shell say", async () => {
+    const without = await connected();
+    expect(without.current.state.userShell).toBe(false);
+    act(() => mockWs!.receive({ type: "extensions_bound", commands: [], userShell: true }));
+    expect(without.current.state.userShell).toBe(true);
+    // A server that does not say leaves it as it was.
+    act(() => mockWs!.receive({ type: "extensions_bound", commands: [] }));
+    expect(without.current.state.userShell).toBe(true);
+    act(() => mockWs!.receive({ type: "user_shell", available: false }));
+    expect(without.current.state.userShell).toBe(false);
+  });
+
+  it("TheStateSaysWhetherThereIsAShell: a snapshot saying so offers the shell", async () => {
+    const result = await connected([], { userShell: true });
+    expect(result.current.state.userShell).toBe(true);
+  });
+
   // openlore: scenario=EnterRunsTheCommand spec=user-shell-commands
   it("EnterRunsTheCommand: runUserBash sends a user_bash frame and no prompt; abortUserBash sends the stop", async () => {
     const result = await connected();
