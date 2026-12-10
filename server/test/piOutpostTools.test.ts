@@ -35,6 +35,27 @@ describe("parseToolsSettings", () => {
     assert.deepEqual(parsed, VALID);
   });
 
+  test("carries the configured default Office templates, and refuses malformed ones", () => {
+    const withTemplates = { ...VALID, docxTemplate: "/srv/config/house.dotx", pptxTemplate: "/srv/config/house.potx" };
+    assert.deepEqual(parseToolsSettings(JSON.stringify(withTemplates)), withTemplates);
+    assert.throws(() => parseToolsSettings(JSON.stringify({ ...VALID, docxTemplate: 3 })), /"docxTemplate"/);
+    assert.throws(() => parseToolsSettings(JSON.stringify({ ...VALID, pptxTemplate: "" })), /"pptxTemplate"/);
+  });
+
+  test("an RPC child's Word and presentation tools fall back on the configured templates", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "pi-outpost-tools-templates-"));
+    try {
+      const tools = await createPiOutpostTools({ cwd: root, maxBytes: VALID.maxBytes, docxTemplate: path.join(root, "..", "house.dotx"), pptxTemplate: path.join(root, "..", "house.potx") });
+      for (const [name, file] of [["docx_create", "house.dotx"], ["docx_styles", "house.dotx"], ["pptx_create", "house.potx"], ["pptx_layouts", "house.potx"]] as const) {
+        const tool = tools.find((candidate) => candidate.name === name);
+        assert.ok(tool, `${name} is registered`);
+        assert.match(tool.description, new RegExp(`\`${file.replace(".", "\\.")}\`, this installation's template, is used`), name);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("carries the rendering settings the parent passes, and refuses malformed ones", () => {
     const withRender = { ...VALID, officeRender: { renderer: "libreoffice", timeoutMs: 5000, libreofficePath: "/opt/lo/soffice" } };
     assert.deepEqual(parseToolsSettings(JSON.stringify(withRender)), withRender);

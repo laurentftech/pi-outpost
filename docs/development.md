@@ -161,6 +161,7 @@ npm run test --workspace ui            # component unit tests (vitest, jsdom, te
 npm run test:e2e                        # real built app in Chromium, including multi-project flows
 npm run test:webbench                   # core app/widget flows in Chromium, Firefox and WebKit, plus WCAG 2.2 AA scans
 npm run test:live --workspace server   # drives real agent turns (needs model auth, costs tokens)
+npm run test:e2e:live                   # a real model (Mistral Large 4) driving the app in Chromium (needs MISTRAL_API_KEY, costs tokens)
 npm run test:linux                     # the ubuntu CI leg — every server suite, instrumented — on Linux, non-root
 npm run test:coverage --workspace server   # the same step directly, on Linux or macOS
 ```
@@ -302,6 +303,21 @@ all switched on by `PI_OUTPOST_TEST_COVERAGE_DIR` and by nothing else:
 The server step is Linux and macOS only: on Windows the harness ends a server with
 `taskkill /F`, which leaves it no exit to write coverage on, so the script refuses to run there.
 CI runs it on Ubuntu in place of `npm test`; Windows runs `npm test`, uninstrumented.
+
+### The live-agent suite
+
+`npm run test:e2e:live` (`e2e/live-agent.config.ts`, specs in `e2e/live/*.live.ts`) checks what
+no fake can: that a real model, reading the tools' descriptions and the skills, does the right
+thing. Each test starts a sandboxed server with a throwaway agent directory, limits it to
+`mistral/mistral-large-4`, types the request in the composer (an `@` mention is picked from the
+file list, as a user does), and then reads the session transcript and the files written.
+
+- It needs `MISTRAL_API_KEY`. Without it every test is reported as skipped, with that reason.
+- It is kept out of `npm run test:e2e`, whose setup removes every provider key, and CI does not
+  run it. Every test is a chain of paid calls.
+- It serves `web/dist` from disk: run `npm run build -w web` first.
+- A failure is usually a wording defect in a tool description or a skill, not a flaky test. Read
+  the tool calls the failure lists before retrying.
 
 ### Driving the real app
 

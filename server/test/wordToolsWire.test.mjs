@@ -9,7 +9,8 @@
  * the files it left in the workspace.
  */
 import assert from "node:assert/strict";
-import { copyFile, readFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -251,5 +252,27 @@ test("PicturesReachTheCallerOverTheWire: markers first, then the bytes for the o
   } finally {
     client.close();
     await server.stop();
+  }
+});
+
+// openlore: scenario=AConfiguredTemplateOutsideTheWorkspaceIsUsed spec=docx-templates
+test("a report asked for in the default template is written from docx.template, outside the workspace, with no template_path", async () => {
+  const outside = await mkdtemp(path.join(tmpdir(), "pi-outpost-house-docx-"));
+  const house = path.join(outside, "house.dotx");
+  await copyFile(TEMPLATE, house);
+  const { root, resultsLog, server, client } = await start({ docx: { template: house } });
+  try {
+    client.send({ type: "prompt", text: `READ THE SKILL ${path.join(SKILL_DIR, "SKILL.md")} WRITE IN THE DEFAULT TEMPLATE` });
+    const [read, created] = await results(resultsLog, 2);
+    assert.equal(read.tool, "read");
+    assert.equal(created.tool, "docx_create");
+    assert.equal(created.isError, false, created.text);
+    assert.match(created.text, /from `house\.dotx` \(this installation's template, docx\.template\)\./);
+    assert.ok(!created.text.includes(outside), "the template's folder is not handed to the model");
+    assert.match(await part(path.join(root, "default.docx"), "word/document.xml"), /<w:pStyle w:val="Titre1"\/><\/w:pPr><w:r><w:t[^>]*>Findings<\/w:t>/);
+  } finally {
+    client.close();
+    await server.stop();
+    await rm(outside, { recursive: true, force: true });
   }
 });

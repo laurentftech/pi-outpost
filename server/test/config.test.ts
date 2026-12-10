@@ -1192,6 +1192,35 @@ describe("loadConfig — resource path resolution", () => {
     });
   });
 
+  // openlore: scenario=PptxTemplateIsResolvedAgainstTheConfigurationFile spec=config
+  // openlore: scenario=AMissingPptxTemplateDoesNotStopStartup spec=config
+  test("PptxTemplateIsResolvedAgainstTheConfigurationFile, and AMissingPptxTemplateDoesNotStopStartup", async () => {
+    await withTempDir(async (dir) => {
+      const configPath = path.join(dir, "config.json");
+      await writeFile(configPath, JSON.stringify({}, null, 2));
+      assert.equal(loadConfig(dir, { config: configPath }).pptx.template, undefined);
+      // The file does not exist: loading still succeeds, the tool that uses it reports it.
+      await writeFile(configPath, JSON.stringify({ pptx: { template: "templates/house.potx" } }, null, 2));
+      const lines: string[] = [];
+      const original = console.log;
+      const originalWarn = console.warn;
+      console.log = (...args: unknown[]) => void lines.push(args.join(" "));
+      console.warn = (...args: unknown[]) => void lines.push(args.join(" "));
+      let loaded;
+      try {
+        loaded = loadConfig(dir, { config: configPath });
+      } finally {
+        console.log = original;
+        console.warn = originalWarn;
+      }
+      assert.equal(loaded.pptx.template, path.resolve(dir, "templates/house.potx"));
+      // Not one of the renderer keys that moved to `office`: no deprecation names it.
+      assert.ok(!lines.some((line) => line.includes("pptx.template")), lines.join("\n"));
+      await writeFile(configPath, JSON.stringify({ pptx: { template: "  " } }, null, 2));
+      assert.throws(() => loadConfig(dir, { config: configPath }), /"pptx.template" must be a non-empty path/);
+    });
+  });
+
   test("structuredExchange.maxBytes defaults to the contract's ceiling and can be tightened", async () => {
     // The default is not a guess about what people open, the way the document
     // ceilings above are: the contract bounds a conforming document, and accepting

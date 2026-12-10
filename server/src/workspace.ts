@@ -28,7 +28,7 @@ import { resolveBrowserRoot, resolveWritableRoot } from "./fileBrowser.ts";
 import { discoverRepos, whyGitCannotServe, type GitRepo } from "./git.ts";
 import { ExtensionRenderer } from "./extensionRender.ts";
 import { QueuedPrompts } from "./queuedPrompts.ts";
-import { createSandboxedTools } from "./sandbox.ts";
+import { createSandboxedTools, type OfficeTemplates } from "./sandbox.ts";
 import { SandboxGrantBroker } from "./sandboxGrantBroker.ts";
 import { makeRulesFromGrant, rulesStoreFor, type SandboxRulesStore } from "./sandboxRules.ts";
 import { createHash } from "node:crypto";
@@ -71,6 +71,8 @@ export interface WorkspaceToolLimits {
   mailMaxBytes: number;
   /** How `pptx_render` finds and runs an office application. */
   officeRender?: RenderSettings;
+  /** `docx.template` / `pptx.template`: the Office tools' default templates. */
+  officeTemplates?: OfficeTemplates;
   /** What a `bash` confined by `sandbox.bashRunner` may never read: the provider keys and the configuration. */
   neverReadable?: { agentDir?: string; configFile?: string };
 }
@@ -747,6 +749,7 @@ async function buildResources(options: WorkspaceOptions): Promise<WorkspaceResou
           // The project's rules, kept beside its sessions under the agent directory.
           options.rulesStore,
           limits.pdfOcr,
+          limits.officeTemplates,
         )),
         ...options.unconfinedTools,
       ])

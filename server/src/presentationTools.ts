@@ -28,6 +28,7 @@ import { PptxError, parseSlideRange, readSlideParagraphs } from "./pptx.ts";
 import { buildPresentation, describeTemplate, PptxBuildError, readTemplate, type SlideSpec } from "@pi-outpost/office/pptxBuild.ts";
 import { updatePresentation, type DeckEdit } from "@pi-outpost/office/pptxUpdate.ts";
 import { DEFAULT_TEMPLATE_NAME, defaultTemplateBytes } from "@pi-outpost/office/defaultTemplate.ts";
+import { DEFAULT_WORD_TEMPLATE_NAME, defaultWordTemplateBytes } from "@pi-outpost/office/defaultWordTemplate.ts";
 import { CHART_TYPES, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, type ChartType } from "@pi-outpost/office/pptxVisuals.ts";
 import {
   convertPresentationToPdf,
@@ -57,6 +58,8 @@ export interface PresentationToolOptions {
   render: RenderSettings;
   /** How converters are found and run; the real machine unless a test says otherwise. */
   environment?: RenderEnvironment;
+  /** `pptx.template`: what `pptx_create` and `pptx_layouts` use when no template is named. */
+  defaultTemplate?: ConfiguredTemplate;
 }
 
 /** Largest picture a slide may carry. */
@@ -74,7 +77,10 @@ function describeSize(bytes: number): string {
 export async function readSource(target: string, options: Pick<PresentationToolOptions, "cwd" | "allowedRoots">, maxBytes: number, what: string): Promise<{ resolved: string; bytes: Buffer }> {
   const resolved = await realResolve(path.resolve(options.cwd, target));
   if (!isWithinAny(options.allowedRoots, resolved)) {
-    throw new Error(`Access denied: "${target}" is outside the sandbox (${options.allowedRoots[0]})`);
+    // A template outside the sandbox is most often the installation's own default, named by a
+    // model that saw its path somewhere: the way to it is to leave the argument out.
+    const hint = what === "template" ? " Omit template_path to use the default template." : "";
+    throw new Error(`Access denied: "${target}" is outside the sandbox (${options.allowedRoots[0]}).${hint}`);
   }
   const file = await readFileSafely(resolved, maxBytes);
   if (file.kind === "missing" || file.kind === "not-file") throw new Error(`No such file: ${target}`);
@@ -83,43 +89,111 @@ export async function readSource(target: string, options: Pick<PresentationToolO
   return { resolved, bytes: file.bytes };
 }
 
+/** The template an operator configured as the default for one kind of document. */
+export interface ConfiguredTemplate {
+  /** Absolute path, from the configuration file: never one the model gave. */
+  path: string;
+  /** The setting it came from, named in every error about it. */
+  setting: "docx.template" | "pptx.template";
+}
+
+/** Which family a template is for: decides the built-in fallback. */
+export type TemplateKind = "presentation" | "word";
+
+const BUILT_IN: Record<TemplateKind, { name: string; bytes: () => Buffer }> = {
+  presentation: { name: DEFAULT_TEMPLATE_NAME, bytes: defaultTemplateBytes },
+  word: { name: DEFAULT_WORD_TEMPLATE_NAME, bytes: defaultWordTemplateBytes },
+};
+
+/** A template the tools can build on, with what the answers and the errors call it. */
+export interface TemplateSource {
+  bytes: Buffer;
+  /** What the answer calls it, so a reader can tell the house style from the stock one. */
+  label: string;
+  /** What an error about its content is prefixed with. */
+  errorLabel: string;
+  /**
+   * For a document built on the built-in template, the line its answer ends with. Models
+   * reported "the default template" for the stock look, which a reader takes for their
+   * organisation's own; the answer has to say which it is, since it is what they read.
+   */
+  builtInNote?: string;
+}
+
 /**
- * The template to build on: the one named, or the built-in Office theme.
+ * The template to build on: the one named, else the one the operator configured, else
+ * the built-in one.
  *
- * The built-in bytes deliberately do not go through `readSource`. It confines a path
- * to the sandbox, which is right for anything the model names and wrong for this —
- * the built-in template is not a file in the workspace and has no path to confine.
+ * Only a named template goes through `readSource`. It confines a path to the sandbox,
+ * which is right for anything the model names and wrong for the other two: the built-in
+ * template is not a file at all, and the configured one comes from the configuration
+ * file, wherever the operator keeps it. Reading it does not make its folder readable —
+ * nothing here takes a path from the model — and naming its path is still refused
+ * outside the sandbox like any other.
  *
- * `label` is what the answer calls it, so a reader can never mistake a deck built on
- * the stock Office theme for one built on their own house style.
+ * A configured template that cannot be read is an error naming its setting. It does not
+ * fall back to the built-in one: a document in the stock style looks finished and is
+ * wrong, where the operator asked for their own.
  */
 export async function readTemplateSource(
   target: string | undefined,
-  options: Pick<PresentationToolOptions, "cwd" | "allowedRoots">,
+  options: Pick<PresentationToolOptions, "cwd" | "allowedRoots"> & { defaultTemplate?: ConfiguredTemplate },
   maxBytes: number,
-): Promise<{ bytes: Buffer; label: string }> {
+  kind: TemplateKind = "presentation",
+): Promise<TemplateSource> {
   // An empty string is how a model says "no template" when it has decided to send the
   // key anyway, and it is at least as common as leaving the key out — watched live, a
   // model that had just listed the built-in layouts passed `template_path: ""` on every
   // one of its attempts. Read literally it resolves to the workspace directory, so the
   // build failed with "No such file: " and the model looped on the deck it never wrote.
-  if (target === undefined || target.trim() === "") {
-    return { bytes: defaultTemplateBytes(), label: DEFAULT_TEMPLATE_NAME };
+  if (target !== undefined && target.trim() !== "") {
+    const { bytes } = await readSource(target, options, maxBytes, "template");
+    return { bytes, label: `\`${target}\``, errorLabel: `"${target}"` };
   }
-  const { bytes } = await readSource(target, options, maxBytes, "template");
-  return { bytes, label: `\`${target}\`` };
+  const configured = options.defaultTemplate;
+  if (configured === undefined) {
+    const builtIn = BUILT_IN[kind];
+    const file = kind === "word" ? "a .dotx" : "a .potx";
+    const builtInNote = `This is ${builtIn.name}, not an organisation template: tell the user so in those words, not as "the default template", and that ${file} of theirs would put it in their house style.`;
+    return { bytes: builtIn.bytes(), label: builtIn.name, errorLabel: builtIn.name, builtInNote };
+  }
+  const name = path.basename(configured.path);
+  const errorLabel = `${configured.setting} ("${name}")`;
+  // The operator chose this path, and a link, a junction or a Windows short name on the way
+  // to it is theirs to use: resolve it first, then read the real file with the same checks
+  // as any other — which refuse a path that does not name the file it opens.
+  const real = await fs.realpath(configured.path).catch(() => null);
+  const file = real === null ? ({ kind: "missing" } as const) : await readFileSafely(real, maxBytes);
+  if (file.kind === "missing" || file.kind === "not-file") {
+    throw new Error(`${errorLabel}: the template this installation is configured with is missing. Tell the user to ask whoever runs pi-outpost to fix ${configured.setting}; meanwhile a template they give you can be used.`);
+  }
+  if (file.kind === "too-large") throw new Error(`${errorLabel}: larger than the ${describeSize(maxBytes)} template limit`);
+  if (file.kind === "error") throw new Error(`${errorLabel}: ${(file.error as Error).message ?? String(file.error)}`);
+  return { bytes: file.bytes, label: `\`${name}\` (this installation's template, ${configured.setting})`, errorLabel };
+}
+
+/**
+ * The sentence a tool description gives about its template argument: the user's own
+ * file first, then what omitting it means here. Only the file's name, never its folder:
+ * where the operator keeps the configuration is none of the model's business.
+ */
+export function templateChoiceSentence(kind: TemplateKind, param: string, configured: ConfiguredTemplate | undefined): string {
+  const fallback = configured === undefined ? BUILT_IN[kind].name : `\`${path.basename(configured.path)}\`, this installation's template,`;
+  const example = kind === "word" ? "an example document" : "an example deck";
+  return `If the user gave a template or ${example} (mentioned with @ or by name), pass it as ${param}. Only when they gave none, or ask for the default one, omit ${param}: ${fallback} is used.`;
 }
 
 /* ── pptx_layouts ───────────────────────────────────────────────────────────── */
 
-const layoutsParameters = Type.Object({
-  path: Type.Optional(
-    Type.String({
-      description:
-        "The template: a .potx or .pptx file (relative to the workspace root, or absolute). Omit it to see the layouts of the built-in Office theme, which is what pptx_create uses when no template is given.",
-    }),
-  ),
-});
+function layoutsParameters(configured: ConfiguredTemplate | undefined) {
+  return Type.Object({
+    path: Type.Optional(
+      Type.String({
+        description: `The template: a .potx or .pptx file (relative to the workspace root, or absolute). ${templateChoiceSentence("presentation", "path", configured)} pptx_create falls back to the same one.`,
+      }),
+    ),
+  });
+}
 
 export function createPptxLayoutsToolDefinition(options: PresentationToolOptions): ToolDefinition {
   return {
@@ -128,21 +202,17 @@ export function createPptxLayoutsToolDefinition(options: PresentationToolOptions
     description: [
       "List the slide layouts of a PowerPoint template (.potx or .pptx): each layout's name, its type, and the placeholders it offers (title, subtitle, content, text, picture).",
       "Call it before pptx_create to choose a layout for each slide by name.",
-      "With no path it describes the built-in Office theme, the template pptx_create falls back to.",
+      templateChoiceSentence("presentation", "path", options.defaultTemplate),
     ].join(" "),
     promptSnippet: "List the slide layouts a PowerPoint template offers",
-    parameters: layoutsParameters,
+    parameters: layoutsParameters(options.defaultTemplate),
     async execute(_toolCallId, params) {
       const { path: target } = params as { path?: string };
-      const { bytes, label } = await readTemplateSource(target, options, options.maxBytes);
+      const template = await readTemplateSource(target, options, options.maxBytes);
       try {
-        const template = readTemplate(bytes);
-        return { content: [{ type: "text", text: `Layouts of ${label}:\n\n${describeTemplate(template)}` }], details: undefined };
+        return { content: [{ type: "text", text: `Layouts of ${template.label}:\n\n${describeTemplate(readTemplate(template.bytes))}` }], details: undefined };
       } catch (error) {
-        // A named template keeps the quoting the answer has always used for a path.
-        if (error instanceof PptxBuildError) {
-          throw new Error(`${label === DEFAULT_TEMPLATE_NAME ? label : `"${target}"`}: ${error.message}`);
-        }
+        if (error instanceof PptxBuildError) throw new Error(`${template.errorLabel}: ${error.message}`);
         throw error;
       }
     },
@@ -200,19 +270,20 @@ const slideSchema = Type.Object({
   ),
 });
 
-const createParameters = Type.Object({
-  template_path: Type.Optional(
-    Type.String({
-      description:
-        "The template (.potx or .pptx) whose masters, layouts, theme and fonts the deck uses. Omit it only when the user named no template and asked for no particular look: the deck is then built on the built-in Office theme, the one a blank PowerPoint deck carries. Never pass a template found by searching the codebase — a test fixture is not the user's house style.",
-    }),
-  ),
-  output_path: Type.String({ description: "Where to write the new deck; must end in .pptx." }),
-  slides: Type.Array(slideSchema, { description: "The slides, in order." }),
-  overwrite: Type.Optional(
-    Type.Boolean({ description: "Replace an existing .pptx at output_path — for rebuilding a deck after pptx_render showed a problem." }),
-  ),
-});
+function createParameters(configured: ConfiguredTemplate | undefined) {
+  return Type.Object({
+    template_path: Type.Optional(
+      Type.String({
+        description: `The template (.potx or .pptx) whose masters, layouts, theme and fonts the deck uses. ${templateChoiceSentence("presentation", "template_path", configured)} Never pass a template found by searching the codebase — a test fixture is not the user's house style.`,
+      }),
+    ),
+    output_path: Type.String({ description: "Where to write the new deck; must end in .pptx." }),
+    slides: Type.Array(slideSchema, { description: "The slides, in order." }),
+    overwrite: Type.Optional(
+      Type.Boolean({ description: "Replace an existing .pptx at output_path — for rebuilding a deck after pptx_render showed a problem." }),
+    ),
+  });
+}
 
 interface SlideParam {
   layout?: string;
@@ -295,6 +366,7 @@ export function createPptxCreateToolDefinition(options: PresentationToolOptions)
       "Create a PowerPoint deck (.pptx) from a template (.potx or .pptx): each slide uses one of the template's layouts, and its title, subtitle, bullets and picture go into that layout's placeholders, so they take the template's fonts, colours and positions.",
       "A slide may instead carry a native table or a native, editable chart (column, bar, line, pie) in the template's colours — one picture, table or chart per slide.",
       "The template's own sample slides are left out. Pictures may be PNG, JPEG, GIF or SVG.",
+      templateChoiceSentence("presentation", "template_path", options.defaultTemplate),
       "After creating a deck, call pptx_render on it and look at every slide before you say it is done.",
     ].join(" "),
     promptSnippet: "Create a PowerPoint deck from a template's layouts",
@@ -302,7 +374,7 @@ export function createPptxCreateToolDefinition(options: PresentationToolOptions)
       "Before pptx_create, call pptx_layouts on the template and pick each slide's layout by name.",
       "After pptx_create, call pptx_render and fix every slide it reports before calling the deck finished.",
     ],
-    parameters: createParameters,
+    parameters: createParameters(options.defaultTemplate),
     async execute(_toolCallId, params) {
       const {
         template_path: templatePath,
@@ -326,9 +398,19 @@ export function createPptxCreateToolDefinition(options: PresentationToolOptions)
       const specs: SlideSpec[] = [];
       for (const [index, slide] of slides.entries()) specs.push(await toSlideSpec(slide, options, `Slide ${index + 1}`));
 
+      let parsed: ReturnType<typeof readTemplate>;
+      try {
+        parsed = readTemplate(template.bytes);
+      } catch (error) {
+        // Only the configured default is named here: a named template keeps the answer it
+        // has always had, and the built-in one is always usable.
+        const named = templatePath !== undefined && templatePath.trim() !== "";
+        if (error instanceof PptxBuildError) throw new Error(named ? error.message : `${template.errorLabel}: ${error.message}`);
+        throw error;
+      }
       let built: Awaited<ReturnType<typeof buildPresentation>>;
       try {
-        built = await buildPresentation(readTemplate(template.bytes), specs, { rasterizeSvg });
+        built = await buildPresentation(parsed, specs, { rasterizeSvg });
       } catch (error) {
         if (error instanceof PptxBuildError) throw new Error(error.message);
         throw error;
@@ -342,6 +424,7 @@ export function createPptxCreateToolDefinition(options: PresentationToolOptions)
         ...built.slides.map(
           (slide) => `- Slide ${slide.number}: ${slide.layout}${slide.warnings.length > 0 ? ` — ${slide.warnings.join("; ")}` : ""}`,
         ),
+        ...(template.builtInNote ? ["", template.builtInNote] : []),
         "",
         `Next: call pptx_render with path "${destination}" and look at every slide.`,
       ];

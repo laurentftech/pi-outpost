@@ -1,6 +1,6 @@
 ---
 name: docx-from-template
-description: Write a Word document (.docx) in a template's house style — or update an existing one section by section, as tracked changes, or bring an old one onto a template (restyle) — with docx_styles, docx_create, docx_update, docx_restyle and docx_render, then check it by rendering it with Word (Windows), LibreOffice or ONLYOFFICE and fixing what the render shows. Use whenever the user asks for a report, memo, specification or letter in their Word template, to turn notes or Markdown into a Word document, or to revise sections of an existing .docx, to fix a document's inconsistent fonts or move it onto a new template — and whenever a .dotx file is involved.
+description: Write a Word document (.docx) in a template's house style — or update an existing one section by section, as tracked changes, or bring an old one onto a template (restyle) — with docx_styles, docx_create, docx_update, docx_restyle and docx_render, then check it by rendering it with Word (Windows), LibreOffice or ONLYOFFICE and fixing what the render shows. Use whenever the user asks for a report, memo, specification or letter in their Word template, in the default template, or like an example document they give, to turn notes or Markdown into a Word document, or to revise sections of an existing .docx, to fix a document's inconsistent fonts or move it onto a new template — and whenever a .dotx file is involved.
 license: MIT
 metadata:
   version: "1.0"
@@ -24,9 +24,32 @@ inside an existing document, and leaves everything you did not touch exactly as 
 | See the pages as the reader will, with the chapters and any lost text | `docx_render` |
 | Hand over a PDF as well | `docx_render` with `pdf_path` |
 
+## Which template
+
+Take the first of these that applies:
+
+1. **A template or an example document the user gave you**, attached with `@` or named in the
+   request ("like @rapport-2025.docx", "from house.dotx"). Pass it as `template_path`, and as
+   `path` to `docx_styles`. When it is an example document, also read it with `docx_extract`
+   first and follow its structure — its chapters, their order, how long each runs, its tone —
+   without copying its text. Its sample text is left out of the new document; its styles,
+   numbering, header, footer and page setup carry over.
+2. **None given, or they ask for the default one** ("the default template", "our usual
+   template"): **omit `template_path`**, and call `docx_styles` with no `path`. The default is
+   this installation's own template when one is configured — the tools' descriptions name it
+   — and otherwise the built-in Word style, the look of a blank Word document. The tool's
+   answer says which one it used: say it in your answer too. On the built-in style, say that
+   it is Word's built-in style — not "the default template", which a reader takes for their
+   organisation's — and that a `.dotx` of theirs would put it in their house style.
+
+**Never go looking for a template yourself.** A `.dotx` or `.docx` turned up by searching the
+project is a test fixture or someone else's document, and a report written into it is wrong in
+a way the user cannot see from the file name. This is about files you find, not files the user
+gives you: an example they attached is exactly the template to use.
+
 ## Writing a new document
 
-1. **Read the template.** Call `docx_styles` on it. It says which of its styles your headings,
+1. **Read the template.** Call `docx_styles` on it — with no `path` for the default one. It says which of its styles your headings,
    paragraphs and lists will wear, whether the template numbers its headings (then do **not**
    type numbers into your headings: "Scope", not "2. Scope" — Word adds its own, and a number you
    type is removed and reported in the answer), and whether it has a cover page and a table of
@@ -39,7 +62,7 @@ inside an existing document, and leaves everything you did not touch exactly as 
    the diagram describes as a structured-exchange document and turn it into the picture with
    `write_structure_figure`; the `structured-exchange` skill holds the document shape, and is
    worth reading before the first one, since the schema is checked and a near miss is refused.
-3. **Create** with `docx_create`: `template_path`, `output_path` (a `.docx`), and `markdown` (or
+3. **Create** with `docx_create`: `template_path` (left out for the default), `output_path` (a `.docx`), and `markdown` (or
    `markdown_path` for a file, whose pictures then resolve against its folder). Pass
    `keep: ["cover", "toc"]` when the template has them and the document should — Word fills the
    table of contents when the file is opened. The template's sample text is never carried over.
