@@ -38,7 +38,9 @@ Take the first of these that applies:
    template"): **omit `template_path`**, and call `docx_styles` with no `path`. The default is
    this installation's own template when one is configured — the tools' descriptions name it
    — and otherwise the built-in Word style, the look of a blank Word document. The tool's
-   answer says which one it used: say it in your answer too.
+   answer says which one it used: say it in your answer too. On the built-in style, say that
+   it is Word's built-in style — not "the default template", which a reader takes for their
+   organisation's — and that a `.dotx` of theirs would put it in their house style.
 
 **Never go looking for a template yourself.** A `.dotx` or `.docx` turned up by searching the
 project is a test fixture or someone else's document, and a report written into it is wrong in

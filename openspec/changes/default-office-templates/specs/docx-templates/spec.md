@@ -81,6 +81,11 @@ SHALL say the default applies only when the user gave no template or example.
 - **WHEN** the user asks for a report "like @exemple.docx"
 - **THEN** the agent reads `exemple.docx` with `docx_extract`, and calls `docx_create` with `template_path` naming `exemple.docx`, never without a template path
 
+#### Scenario: AnAtMentionedExampleIsUsedWithNothingConfigured
+- **GIVEN** a sandboxed session with no `docx.template`, and `exemple.docx` in the workspace
+- **WHEN** the user asks for a report "like @exemple.docx"
+- **THEN** the agent reads `exemple.docx` with `docx_extract`, calls `docx_create` with `template_path` naming it, and the document carries the example's styles, not the built-in ones
+
 #### Scenario: TheDescriptionPutsTheUsersFileFirst
 - **GIVEN** `docx.template` is configured
 - **WHEN** the agent's tools are listed
@@ -96,3 +101,8 @@ a template itself, which does not apply to a file the user gave, and to say whic
 - **GIVEN** a sandboxed session with `docx.template` configured outside the workspace
 - **WHEN** the user asks for a short report "in the default template"
 - **THEN** the agent calls `docx_create` without a template path, the document is written from the configured template, and no call was refused for a template path
+
+#### Scenario: AskedForTheDefaultWithNothingConfiguredTheAgentUsesTheBuiltInStyle
+- **GIVEN** a sandboxed session with no `docx.template`
+- **WHEN** the user asks for a short report "in the default template"
+- **THEN** the agent calls `docx_create` without a template path and searches no file for a template, the document is in the built-in Word style, and the answer says it is the built-in style

@@ -112,6 +112,12 @@ export interface TemplateSource {
   label: string;
   /** What an error about its content is prefixed with. */
   errorLabel: string;
+  /**
+   * For a document built on the built-in template, the line its answer ends with. Models
+   * reported "the default template" for the stock look, which a reader takes for their
+   * organisation's own; the answer has to say which it is, since it is what they read.
+   */
+  builtInNote?: string;
 }
 
 /**
@@ -147,7 +153,9 @@ export async function readTemplateSource(
   const configured = options.defaultTemplate;
   if (configured === undefined) {
     const builtIn = BUILT_IN[kind];
-    return { bytes: builtIn.bytes(), label: builtIn.name, errorLabel: builtIn.name };
+    const file = kind === "word" ? "a .dotx" : "a .potx";
+    const builtInNote = `This is ${builtIn.name}, not an organisation template: tell the user so in those words, not as "the default template", and that ${file} of theirs would put it in their house style.`;
+    return { bytes: builtIn.bytes(), label: builtIn.name, errorLabel: builtIn.name, builtInNote };
   }
   const name = path.basename(configured.path);
   const errorLabel = `${configured.setting} ("${name}")`;
@@ -412,6 +420,7 @@ export function createPptxCreateToolDefinition(options: PresentationToolOptions)
         ...built.slides.map(
           (slide) => `- Slide ${slide.number}: ${slide.layout}${slide.warnings.length > 0 ? ` — ${slide.warnings.join("; ")}` : ""}`,
         ),
+        ...(template.builtInNote ? ["", template.builtInNote] : []),
         "",
         `Next: call pptx_render with path "${destination}" and look at every slide.`,
       ];

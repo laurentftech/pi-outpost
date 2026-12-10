@@ -54,8 +54,12 @@ async function presentationTemplateWithAgenda(): Promise<Buffer> {
   return writeZip([...parts].map(([name, data]) => ({ name, data })));
 }
 
-/** An example report: three chapters, on the built-in Word style (headings `Heading1`). */
-async function exampleReport(): Promise<Buffer> {
+/**
+ * An example report: three chapters, written into `template` — the built-in Word style
+ * (headings `Heading1`) by default. With nothing configured, the example is written into
+ * the Word fixture instead (`Titre1`), so it differs from the built-in fallback too.
+ */
+async function exampleReport(template: Buffer = defaultWordTemplateBytes()): Promise<Buffer> {
   const markdown = [
     "# Contexte",
     "",
@@ -70,12 +74,12 @@ async function exampleReport(): Promise<Buffer> {
     "",
     "Deux recommandations, avec qui les porte et pour quand.",
   ].join("\n");
-  return Buffer.from((await createDocument(readWordPackage(defaultWordTemplateBytes()), markdown)).bytes);
+  return Buffer.from((await createDocument(readWordPackage(template), markdown)).bytes);
 }
 
-/** An example deck: a title slide and two content slides, on the built-in Office theme. */
-async function exampleDeck(): Promise<Buffer> {
-  const built = await buildPresentation(readTemplate(defaultTemplateBytes()), [
+/** An example deck: a title slide and two content slides, on `template` — the built-in Office theme by default. */
+async function exampleDeck(template: Buffer = defaultTemplateBytes()): Promise<Buffer> {
+  const built = await buildPresentation(readTemplate(template), [
     { title: "Revue trimestrielle", subtitle: "Équipe plateforme" },
     { title: "Ce qui a avancé", bullets: ["Trois points, une ligne chacun"] },
     { title: "Prochaines étapes", bullets: ["Deux actions, avec un responsable"] },
@@ -98,6 +102,8 @@ interface Turn {
   calls: ToolCall[];
   results: ToolResult[];
   finished: boolean;
+  /** The text of the agent's last message: its answer to the user. */
+  answer: string;
 }
 
 /** Everything the session recorded: every tool call, every result, and whether the agent has finished answering. */
@@ -109,6 +115,7 @@ async function readTurn(agentDir: string): Promise<Turn> {
   const results: ToolResult[] = [];
   let lastAssistant: { stopReason?: string } | undefined;
   let sawUser = false;
+  let answer = "";
   for (const file of files) {
     for (const line of (await readFile(file, "utf8")).split(/\r?\n/)) {
       if (!line.trim()) continue;
@@ -118,6 +125,8 @@ async function readTurn(agentDir: string): Promise<Turn> {
       if (message.role === "user") sawUser = true;
       if (message.role === "assistant") {
         lastAssistant = message as { stopReason?: string };
+        const text = ((message.content as Array<{ type: string; text?: string }>) ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+        if (text.trim()) answer = text;
         for (const part of (message.content as Array<Record<string, unknown>>) ?? []) {
           if (part.type === "toolCall") calls.push({ name: String(part.name), arguments: (part.arguments as Record<string, unknown>) ?? {} });
         }
@@ -129,7 +138,7 @@ async function readTurn(agentDir: string): Promise<Turn> {
     }
   }
   const finished = sawUser && lastAssistant !== undefined && lastAssistant.stopReason !== "toolUse";
-  return { calls, results, finished };
+  return { calls, results, finished, answer };
 }
 
 /** Waits for the agent to finish its answer, as the transcript records it — not for a fixed time. */
@@ -145,6 +154,13 @@ async function finishedTurn(agentDir: string, timeoutMs = 540_000): Promise<Turn
 
 const describeCalls = (turn: Turn) => turn.calls.map((call) => `${call.name}(${JSON.stringify(call.arguments).slice(0, 160)})`).join("\n");
 const blank = (value: unknown) => value === undefined || (typeof value === "string" && value.trim() === "");
+
+/** Calls that went looking for a template file: a shell, a listing or a search naming a template extension or a document glob. The skill's own path is not one. */
+const templateSearches = (turn: Turn) =>
+  turn.calls.filter((call) => !/^(docx|pptx)_/.test(call.name) && /\.(dotx|potx|dotm|potm)\b|\*\.(docx|pptx)\b/i.test(JSON.stringify(call.arguments)));
+
+/** How an answer in French or English says the document is on the stock look, not a house style. */
+const SAYS_BUILT_IN = /intégr|built-in|par défaut (de|d')\s*(Word|PowerPoint|Office)|thème Office|Office (theme|par défaut)|style Word (standard|par défaut|de base)|vierge|blank/i;
 
 /* ── the app ────────────────────────────────────────────────────────────────── */
 
@@ -278,6 +294,87 @@ test("asked for a deck like an @-mentioned example, the agent reads it and build
       expect(String(call.arguments.template_path ?? ""), describeCalls(turn)).toMatch(/exemple\.pptx$/);
     }
     expect(await layoutNames(path.join(live.root, "deck.pptx"))).not.toContain("Agenda");
+  } finally {
+    await live.stop();
+  }
+});
+
+/* ── nothing configured: the built-in look, or the user's example ───────────── */
+
+// openlore: scenario=AskedForTheDefaultWithNothingConfiguredTheAgentUsesTheBuiltInStyle spec=docx-templates
+test("with no template configured, a report in the default template is in the built-in Word style, and the answer says so", async ({ page }) => {
+  const live = await startLive(page, {}, {});
+  try {
+    await ask(page, "Écris un court rapport Word (trois sections) sur l'adoption du télétravail, dans le modèle par défaut. Enregistre-le sous rapport.docx.", undefined, "");
+    const turn = await finishedTurn(live.agentDir);
+    const creates = turn.calls.filter((call) => call.name === "docx_create");
+    expect(creates.length, describeCalls(turn)).toBeGreaterThan(0);
+    for (const create of creates) expect(blank(create.arguments.template_path), describeCalls(turn)).toBe(true);
+    expect(templateSearches(turn), describeCalls(turn)).toEqual([]);
+    const body = unzip(await readFile(path.join(live.root, "rapport.docx"))).get("word/document.xml")!.toString("utf8");
+    expect(body).toMatch(/<w:pStyle w:val="Heading1"\/>/);
+    expect(turn.answer, describeCalls(turn)).toMatch(SAYS_BUILT_IN);
+  } finally {
+    await live.stop();
+  }
+});
+
+// openlore: scenario=AskedForTheDefaultDeckWithNothingConfiguredTheAgentUsesTheBuiltInTheme spec=pptx-presentations
+test("with no template configured, a deck on the default template is on the built-in Office theme, and the answer says so", async ({ page }) => {
+  const live = await startLive(page, {}, {});
+  try {
+    await ask(page, "Fais une présentation PowerPoint de trois diapositives sur l'adoption du télétravail, sur le modèle par défaut. Enregistre-la sous deck.pptx.", undefined, "");
+    const turn = await finishedTurn(live.agentDir);
+    const creates = turn.calls.filter((call) => call.name === "pptx_create");
+    expect(creates.length, describeCalls(turn)).toBeGreaterThan(0);
+    for (const create of creates) expect(blank(create.arguments.template_path), describeCalls(turn)).toBe(true);
+    expect(templateSearches(turn), describeCalls(turn)).toEqual([]);
+    const written = path.join(live.root, "deck.pptx");
+    expect(existsSync(written), describeCalls(turn)).toBe(true);
+    expect(await layoutNames(written)).not.toContain("Agenda");
+    expect(turn.answer, describeCalls(turn)).toMatch(SAYS_BUILT_IN);
+  } finally {
+    await live.stop();
+  }
+});
+
+// openlore: scenario=AnAtMentionedExampleIsUsedWithNothingConfigured spec=docx-templates
+test("with no template configured, a report like an @-mentioned example is written into the example", async ({ page }) => {
+  const live = await startLive(page, { "exemple.docx": await exampleReport(await readFile(path.join(FIXTURES, "docx-template.dotx"))) }, {});
+  try {
+    await ask(page, "Écris un rapport sur l'adoption du télétravail comme ", "exemple.docx", " et enregistre-le sous rapport.docx.");
+    const turn = await finishedTurn(live.agentDir);
+    const read = turn.calls.findIndex((call) => call.name === "docx_extract" && String(call.arguments.path ?? "").endsWith("exemple.docx"));
+    const create = turn.calls.findIndex((call) => call.name === "docx_create");
+    expect(read, describeCalls(turn)).toBeGreaterThanOrEqual(0);
+    expect(create, describeCalls(turn)).toBeGreaterThan(read);
+    for (const call of turn.calls.filter((entry) => entry.name === "docx_create")) {
+      expect(String(call.arguments.template_path ?? ""), describeCalls(turn)).toMatch(/exemple\.docx$/);
+    }
+    const body = unzip(await readFile(path.join(live.root, "rapport.docx"))).get("word/document.xml")!.toString("utf8");
+    // The example's French heading ids, not the built-in style's.
+    expect(body).toMatch(/<w:pStyle w:val="Titre1"\/>/);
+    expect(body).not.toMatch(/w:val="Heading1"/);
+  } finally {
+    await live.stop();
+  }
+});
+
+// openlore: scenario=AnAtMentionedExampleDeckIsUsedWithNothingConfigured spec=pptx-presentations
+test("with no template configured, a deck like an @-mentioned example is built on the example", async ({ page }) => {
+  const live = await startLive(page, { "exemple.pptx": await exampleDeck(await presentationTemplateWithAgenda()) }, {});
+  try {
+    await ask(page, "Fais une présentation sur l'adoption du télétravail comme ", "exemple.pptx", " et enregistre-la sous deck.pptx.");
+    const turn = await finishedTurn(live.agentDir);
+    const read = turn.calls.findIndex((call) => call.name === "pptx_extract" && String(call.arguments.path ?? "").endsWith("exemple.pptx"));
+    const create = turn.calls.findIndex((call) => call.name === "pptx_create");
+    expect(read, describeCalls(turn)).toBeGreaterThanOrEqual(0);
+    expect(create, describeCalls(turn)).toBeGreaterThan(read);
+    for (const call of turn.calls.filter((entry) => entry.name === "pptx_create")) {
+      expect(String(call.arguments.template_path ?? ""), describeCalls(turn)).toMatch(/exemple\.pptx$/);
+    }
+    // The example's layouts, of which "Agenda" is one the built-in theme lacks.
+    expect(await layoutNames(path.join(live.root, "deck.pptx"))).toContain("Agenda");
   } finally {
     await live.stop();
   }

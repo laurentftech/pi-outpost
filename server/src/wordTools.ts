@@ -271,6 +271,7 @@ export function createDocxCreateToolDefinition(options: WordToolOptions): ToolDe
       const lines = [
         `Wrote \`${p.output_path}\` (${created.bytes.length} bytes) from ${template.label}.`,
         ...created.warnings.map((warning) => `- Note: ${warning}`),
+        ...(template.builtInNote ? ["", template.builtInNote] : []),
         "",
         `Next: call docx_render with path "${p.output_path}" and look at the pages.`,
       ];

@@ -16,6 +16,11 @@ PowerPoint template (`pptx.template`) when one is configured, and otherwise the 
 - **WHEN** `pptx_layouts` is called without `path`, then `pptx_create` without `template_path` and a slide naming `Agenda`
 - **THEN** the listing includes `Agenda`, the slide is built on it, and both answers name the template by its file name as the configured one
 
+#### Scenario: AskedForTheDefaultDeckWithNothingConfiguredTheAgentUsesTheBuiltInTheme
+- **GIVEN** a sandboxed session with no `pptx.template`
+- **WHEN** the user asks for a short deck "on the default template"
+- **THEN** the agent calls `pptx_create` without a template path and searches no file for a template, the deck is on the built-in Office theme, and the answer says so
+
 ### Requirement: TheConfiguredPresentationTemplateIsReadOutsideTheWorkspace
 
 The configured PowerPoint template SHALL be usable wherever it lies, also when that is outside every
@@ -54,6 +59,11 @@ not count it as a template the agent went looking for.
 - **GIVEN** a sandboxed session with `pptx.template` configured, and `exemple.pptx` in the workspace
 - **WHEN** the user asks for a deck "like @exemple.pptx"
 - **THEN** the agent reads `exemple.pptx` with `pptx_extract`, and calls `pptx_create` with `template_path` naming `exemple.pptx`, never without a template path
+
+#### Scenario: AnAtMentionedExampleDeckIsUsedWithNothingConfigured
+- **GIVEN** a sandboxed session with no `pptx.template`, and `exemple.pptx` in the workspace
+- **WHEN** the user asks for a deck "like @exemple.pptx"
+- **THEN** the agent reads `exemple.pptx` with `pptx_extract`, calls `pptx_create` with `template_path` naming it, and the deck is built on the example's layouts, not the built-in theme
 
 #### Scenario: ThePresentationDescriptionPutsTheUsersFileFirst
 - **GIVEN** `pptx.template` is configured

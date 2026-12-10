@@ -105,6 +105,8 @@ describe("default Office templates", () => {
       for (const [file, extra] of [["builtin-absent.docx", {}], ["builtin-blank.docx", { template_path: "" }]] as const) {
         const answer = await call(create, { output_path: file, markdown: "# Introduction\n\nBody.", ...extra });
         assert.match(answer, new RegExp(`from ${DEFAULT_WORD_TEMPLATE_NAME}\\.`));
+        // A reader takes "the default template" for their organisation's: the answer says which it is.
+        assert.match(answer, /This is the built-in Word style, not an organisation template: tell the user so in those words, not as "the default template", and that a \.dotx of theirs/);
         // The built-in style's heading id, which the configured fixture does not have.
         assert.match(await documentXml(path.join(root, file)), /<w:pStyle w:val="Heading1"\/>/);
       }
@@ -115,6 +117,7 @@ describe("default Office templates", () => {
       const create = createDocxCreateToolDefinition({ ...word, defaultTemplate: { path: houseDotx, setting: "docx.template" } });
       const answer = await call(create, { output_path: "configured.docx", markdown: "# Introduction\n\nBody." });
       assert.match(answer, /from `house\.dotx` \(this installation's template, docx\.template\)\./);
+      assert.doesNotMatch(answer, /not an organisation template/, "the configured template is one");
       assert.ok(!answer.includes(PRIVATE_DIR), answer);
       const xml = await documentXml(path.join(root, "configured.docx"));
       assert.match(xml, /<w:pStyle w:val="Titre1"\/>/);
@@ -180,6 +183,7 @@ describe("default Office templates", () => {
       for (const [file, extra] of [["builtin-absent.pptx", {}], ["builtin-blank.pptx", { template_path: "" }]] as const) {
         const answer = await call(create, { output_path: file, slides: [{ title: "Hello" }], ...extra });
         assert.match(answer, new RegExp(`on ${DEFAULT_TEMPLATE_NAME}\\.`));
+        assert.match(answer, /This is the built-in Office theme, not an organisation template: .* a \.potx of theirs/);
         assert.ok(existsSync(path.join(root, file)));
       }
       // The built-in theme has no "Agenda" layout: the configured test below is not passing by accident.
