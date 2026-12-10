@@ -8,7 +8,7 @@
  * exception: the situation a real `docx.template` next to the configuration file is in.
  */
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -131,6 +131,17 @@ describe("default Office templates", () => {
       assert.match(answer, /^Styles of `house\.dotx` \(this installation's template, docx\.template\):/);
       assert.match(answer, /Cover page: yes\./);
       assert.match(answer, /"Titre1"|Titre1/);
+    });
+
+    test("a configured template reached through a link is read: the path is the operator's, links and short names included", async () => {
+      // On Windows CI the temporary folder is reached through an 8.3 short name, on macOS
+      // through /var -> /private/var: a check made for the model's paths refused both.
+      const linked = path.join(base, "linked-config");
+      await symlink(privateDir, linked, process.platform === "win32" ? "junction" : "dir");
+      const create = createDocxCreateToolDefinition({ ...word, defaultTemplate: { path: path.join(linked, "house.dotx"), setting: "docx.template" } });
+      const answer = await call(create, { output_path: "through-link.docx", markdown: "# Introduction" });
+      assert.match(answer, /from `house\.dotx` \(this installation's template, docx\.template\)\./);
+      assert.match(await documentXml(path.join(root, "through-link.docx")), /<w:pStyle w:val="Titre1"\/>/);
     });
 
     // openlore: scenario=AMissingConfiguredTemplateIsNotReplacedSilently spec=docx-templates

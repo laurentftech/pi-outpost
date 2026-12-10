@@ -159,7 +159,11 @@ export async function readTemplateSource(
   }
   const name = path.basename(configured.path);
   const errorLabel = `${configured.setting} ("${name}")`;
-  const file = await readFileSafely(configured.path, maxBytes);
+  // The operator chose this path, and a link, a junction or a Windows short name on the way
+  // to it is theirs to use: resolve it first, then read the real file with the same checks
+  // as any other — which refuse a path that does not name the file it opens.
+  const real = await fs.realpath(configured.path).catch(() => null);
+  const file = real === null ? ({ kind: "missing" } as const) : await readFileSafely(real, maxBytes);
   if (file.kind === "missing" || file.kind === "not-file") {
     throw new Error(`${errorLabel}: the template this installation is configured with is missing. Tell the user to ask whoever runs pi-outpost to fix ${configured.setting}; meanwhile a template they give you can be used.`);
   }
