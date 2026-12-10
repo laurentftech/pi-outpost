@@ -10,6 +10,8 @@
  * - `WRITE THE REPORT`: `docx_styles` on brand.dotx, `docx_create` into report.docx,
  *   `docx_update` of it into report-v2.docx, `docx_render` on that, then answers.
  *
+ * - `WRITE IN THE DEFAULT TEMPLATE` / `BUILD ON THE DEFAULT TEMPLATE` (after `READ THE SKILL`):
+ *   `docx_create` / `pptx_create` with no template_path.
  * - `RESTYLE THE DOCUMENT`: `docx_restyle` of old.docx onto brand.dotx, then `docx_render`.
  * - `RENDER BOTH`: `docx_render` on report.docx, then `pptx_render` on deck.pptx, even
  *   when the first fails.
@@ -107,7 +109,23 @@ const PICTURE_STEPS = [
   ["pdf_render", { path: "drawn.pdf" }],
 ];
 
+/**
+ * Asked for a document "in the default template", naming no file: the skill is read
+ * first (`READ THE SKILL`, which is what publishes the tools), then the document is
+ * written with no template_path at all — the configured template is the server's to find.
+ */
+const DEFAULT_REPORT_STEPS = [
+  ["read", {}],
+  ["docx_create", { output_path: "default.docx", markdown: "# Findings\n\nWritten in the default template." }],
+];
+const DEFAULT_DECK_STEPS = [
+  ["read", {}],
+  ["pptx_create", { output_path: "default.pptx", slides: [{ title: "Built on the default template" }] }],
+];
+
 const SCRIPTS = [
+  ["WRITE IN THE DEFAULT TEMPLATE", DEFAULT_REPORT_STEPS],
+  ["BUILD ON THE DEFAULT TEMPLATE", DEFAULT_DECK_STEPS],
   ["BUILD THE DECK", BUILD_STEPS],
   ["WRITE THE REPORT", REPORT_STEPS],
   ["RENDER BOTH", RENDER_STEPS],

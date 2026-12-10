@@ -22,17 +22,28 @@ so every slide takes the template's styling without you setting a single font or
 | See the slides as the audience will, and find unreadable text | `pptx_render` |
 | Hand over a PDF as well | `pptx_render` with `pdf_path` |
 
-## When the user gives you no template
+## Which template
 
-Plenty of requests name none: "a deck on our architecture", "slides from these notes", "use
-the default PowerPoint theme". Then **omit `template_path`** and `pptx_create` builds on the
-built-in Office theme — the look a blank PowerPoint deck has, with the layouts listed below.
-Call `pptx_layouts` with no `path` to see them. Say in your answer that the deck is on the
-default Office theme, and that a `.potx` of theirs would put it in their house style.
+Take the first of these that applies:
 
-**Never go looking for a template.** A `.potx` or `.dotx` turned up by searching the project
-is a test fixture or someone else's brand, and a deck built on it is wrong in a way the user
-cannot see from the file name. Use the one the user named, or none.
+1. **A template or an example deck the user gave you**, attached with `@` or named in the
+   request ("like @review-q3.pptx", "from brand.potx"). Pass it as `template_path`, and as
+   `path` to `pptx_layouts`. When it is an example deck, also read it with `pptx_extract`
+   first and follow its sequence of slides — what comes first, what each slide holds, how
+   long the bullets run — without copying its text. Its own slides are left out of the new
+   deck; its layouts, colours and fonts carry over.
+2. **None given, or they ask for the default one** ("the default template", "our usual
+   template", "the standard PowerPoint theme"): **omit `template_path`**, and call
+   `pptx_layouts` with no `path`. The default is this installation's own template when one is
+   configured — the tools' descriptions name it — and otherwise the built-in Office theme,
+   the look a blank PowerPoint deck has. The tool's answer says which one it used: say it in
+   your answer too. On the built-in theme, add that a `.potx` of theirs would put the deck in
+   their house style.
+
+**Never go looking for a template yourself.** A `.potx` or `.dotx` turned up by searching the
+project is a test fixture or someone else's brand, and a deck built on it is wrong in a way the
+user cannot see from the file name. This is about files you find, not files the user gives
+you: an example they attached is exactly the template to use.
 
 Ask for a template only when the look is the point — a client-facing or brand deck — and even
 then build on the default first, so there is something to look at while they find it.

@@ -71,6 +71,10 @@ export interface PiOutpostToolsSettings {
   officeRender?: RenderSettings;
   /** `pdf.ocr`: OCR of textless PDF pages with the Windows engine. Defaults when absent. */
   ocr?: PdfOcrMode;
+  /** `docx.template`, absolute: what the Word tools use when no template is named. */
+  docxTemplate?: string;
+  /** `pptx.template`, absolute: what the presentation tools use when no template is named. */
+  pptxTemplate?: string;
 }
 
 export const TOOLS_ENV_VAR = "PI_OUTPOST_TOOLS";
@@ -112,11 +116,17 @@ export function parseToolsSettings(raw: string | undefined): PiOutpostToolsSetti
   if (ocr !== undefined && !(PDF_OCR_MODES as readonly string[]).includes(ocr)) {
     throw new Error(`${TOOLS_ENV_VAR} has an invalid "ocr" (must be one of ${PDF_OCR_MODES.join(", ")})`);
   }
+  for (const key of ["docxTemplate", "pptxTemplate"] as const) {
+    const value = settings[key];
+    if (value !== undefined && (typeof value !== "string" || value === "")) throw new Error(`${TOOLS_ENV_VAR} has an invalid "${key}"`);
+  }
   return {
     cwd: settings.cwd,
     maxBytes: sizes as PiOutpostToolsSettings["maxBytes"],
     ...(render !== undefined ? { officeRender: render } : {}),
     ...(ocr !== undefined ? { ocr } : {}),
+    ...(settings.docxTemplate !== undefined ? { docxTemplate: settings.docxTemplate } : {}),
+    ...(settings.pptxTemplate !== undefined ? { pptxTemplate: settings.pptxTemplate } : {}),
   };
 }
 
@@ -130,23 +140,35 @@ export async function createPiOutpostTools(settings: PiOutpostToolsSettings): Pr
   const root = await fs.realpath(cwd);
   const common = { cwd, allowedRoots: [root], writableRoot: root };
   const render: RenderSettings = settings.officeRender ?? { renderer: "auto", timeoutMs: DEFAULT_RENDER_TIMEOUT_MS };
+  const presentation = {
+    ...common,
+    maxBytes: settings.maxBytes.pptx,
+    render,
+    ...(settings.pptxTemplate !== undefined ? { defaultTemplate: { path: settings.pptxTemplate, setting: "pptx.template" as const } } : {}),
+  };
+  const word = {
+    ...common,
+    maxBytes: settings.maxBytes.docx,
+    render,
+    ...(settings.docxTemplate !== undefined ? { defaultTemplate: { path: settings.docxTemplate, setting: "docx.template" as const } } : {}),
+  };
   return [
     createPdfExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.pdf, ...(settings.ocr !== undefined ? { ocr: settings.ocr } : {}) }),
     createDocxExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.docx }),
     createXlsxExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.xlsx }),
     createPptxExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.pptx }),
     createMailExtractToolDefinition({ ...common, maxBytes: settings.maxBytes.mail }),
-    createPptxLayoutsToolDefinition({ ...common, maxBytes: settings.maxBytes.pptx, render }),
-    createPptxCreateToolDefinition({ ...common, maxBytes: settings.maxBytes.pptx, render }),
-    createPptxUpdateToolDefinition({ ...common, maxBytes: settings.maxBytes.pptx, render }),
-    createPptxRenderToolDefinition({ ...common, maxBytes: settings.maxBytes.pptx, render }),
-    createDocxStylesToolDefinition({ ...common, maxBytes: settings.maxBytes.docx, render }),
-    createDocxCreateToolDefinition({ ...common, maxBytes: settings.maxBytes.docx, render }),
-    createDocxUpdateToolDefinition({ ...common, maxBytes: settings.maxBytes.docx, render }),
-    createDocxRestyleToolDefinition({ ...common, maxBytes: settings.maxBytes.docx, render }),
-    createDocxRenderToolDefinition({ ...common, maxBytes: settings.maxBytes.docx, render }),
+    createPptxLayoutsToolDefinition(presentation),
+    createPptxCreateToolDefinition(presentation),
+    createPptxUpdateToolDefinition(presentation),
+    createPptxRenderToolDefinition(presentation),
+    createDocxStylesToolDefinition(word),
+    createDocxCreateToolDefinition(word),
+    createDocxUpdateToolDefinition(word),
+    createDocxRestyleToolDefinition(word),
+    createDocxRenderToolDefinition(word),
     // Comparing two versions drives Word itself: Windows only.
-    ...(process.platform === "win32" ? [createDocxCompareToolDefinition({ ...common, maxBytes: settings.maxBytes.docx, render })] : []),
+    ...(process.platform === "win32" ? [createDocxCompareToolDefinition(word)] : []),
     createStructuredExchangeFigureToolDefinition({ ...common, maxBytes: settings.maxBytes.structuredExchange, projectRoot: root }),
     createStructuredExchangeTableToolDefinition({ ...common, maxBytes: settings.maxBytes.structuredExchange, projectRoot: root }),
     createTimelineComparisonToolDefinition({ ...common, maxBytes: settings.maxBytes.structuredExchange }),

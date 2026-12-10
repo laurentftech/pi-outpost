@@ -7,7 +7,9 @@
  * is what reached it: the tool lists it was sent, and the results it was handed back.
  */
 import assert from "node:assert/strict";
-import { copyFile, readFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -44,7 +46,7 @@ async function results(file, count, timeoutMs = 180_000) {
   }
 }
 
-async function start() {
+async function start(config = {}) {
   const root = await makeWorkspace({
     "diagram.svg": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><rect width="400" height="200" fill="#2563EB"/></svg>',
   });
@@ -57,6 +59,7 @@ async function start() {
       extensionPaths: [PROVIDER],
       skillPaths: [SKILL_DIR],
       allowedModels: [{ provider: "presentation-tools-test", id: "presentation-tools-test" }],
+      ...config,
     },
     { env: { DOCUMENT_TOOLS_LOG: toolsLog, PRESENTATION_RESULTS_LOG: resultsLog } },
   );
@@ -143,5 +146,27 @@ test("the agent lists the layouts, builds a deck with a picture, a table and a c
   } finally {
     client.close();
     await server.stop();
+  }
+});
+
+// openlore: scenario=AConfiguredPresentationTemplateOutsideTheWorkspaceIsUsed spec=pptx-presentations
+test("a deck asked for on the default template is built on pptx.template, outside the workspace, with no template_path", async () => {
+  const outside = await mkdtemp(path.join(tmpdir(), "pi-outpost-house-pptx-"));
+  const house = path.join(outside, "house.potx");
+  await copyFile(TEMPLATE, house);
+  const { root, resultsLog, server, client } = await start({ pptx: { template: house } });
+  try {
+    client.send({ type: "prompt", text: `READ THE SKILL ${path.join(SKILL_DIR, "SKILL.md")} BUILD ON THE DEFAULT TEMPLATE` });
+    const [read, created] = await results(resultsLog, 2);
+    assert.equal(read.tool, "read");
+    assert.equal(created.tool, "pptx_create");
+    assert.equal(created.isError, false, created.text);
+    assert.match(created.text, /on `house\.potx` \(this installation's template, pptx\.template\)\./);
+    assert.ok(!created.text.includes(outside), "the template's folder is not handed to the model");
+    assert.ok(existsSync(path.join(root, "default.pptx")));
+  } finally {
+    client.close();
+    await server.stop();
+    await rm(outside, { recursive: true, force: true });
   }
 });

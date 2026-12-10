@@ -43,7 +43,7 @@ import {
   type RendererChoice,
   type RenderSettings,
 } from "./presentationRender.ts";
-import { MAX_IMAGE_BYTES, readSource } from "./presentationTools.ts";
+import { MAX_IMAGE_BYTES, readSource, readTemplateSource, templateChoiceSentence, type ConfiguredTemplate } from "./presentationTools.ts";
 import { bodyLayout, paragraphText } from "@pi-outpost/office/wordml.ts";
 
 export interface WordToolOptions {
@@ -63,6 +63,8 @@ export interface WordToolOptions {
    * installation has one (`serverMermaidRenderer`); `null`, fences stay their source.
    */
   mermaid?: MermaidRenderer | null;
+  /** `docx.template`: what `docx_create` and `docx_styles` use when no template is named. */
+  defaultTemplate?: ConfiguredTemplate;
 }
 
 /** Page pictures returned by one render call — each one costs the model context. */
@@ -194,18 +196,24 @@ export function createDocxStylesToolDefinition(options: WordToolOptions): ToolDe
     description: [
       "Describe a Word template (.dotx) or document (.docx): the styles written content will use (headings 1-6 and whether the template numbers them, body text, lists), its table styles, and whether it has a cover page, a header, a footer and a table of contents.",
       "Call it before docx_create to know what the template offers, and whether to keep its cover page and table of contents.",
+      templateChoiceSentence("word", "path", options.defaultTemplate),
     ].join(" "),
     promptSnippet: "Describe the styles and parts of a Word template",
     parameters: Type.Object({
-      path: Type.String({ description: "The template (.dotx) or document (.docx), relative to the workspace root or absolute." }),
+      path: Type.Optional(
+        Type.String({
+          description: `The template (.dotx) or document (.docx), relative to the workspace root or absolute. ${templateChoiceSentence("word", "path", options.defaultTemplate)} docx_create falls back to the same one.`,
+        }),
+      ),
     }),
     async execute(_toolCallId, params) {
-      const { path: target } = params as { path: string };
-      const { bytes } = await readSource(target, options, options.maxBytes, "template");
+      const { path: target } = params as { path?: string };
+      const template = await readTemplateSource(target, options, options.maxBytes, "word");
       try {
-        return { content: [{ type: "text", text: formatTemplateDescription(describeWordTemplate(readWordPackage(bytes))) }], details: undefined };
+        return { content: [{ type: "text", text: `Styles of ${template.label}:\n\n${formatTemplateDescription(describeWordTemplate(readWordPackage(template.bytes)))}` }], details: undefined };
       } catch (error) {
-        asToolError(error, target);
+        if (error instanceof WordTemplateError) throw new Error(`${template.errorLabel}: ${error.message}`);
+        throw error;
       }
     },
   } as ToolDefinition;
@@ -221,6 +229,7 @@ export function createDocxCreateToolDefinition(options: WordToolOptions): ToolDe
       "Create a Word document (.docx) from a template (.dotx or .docx) and Markdown: headings, paragraphs, bold/italic, links, lists, tables, block quotes, code, LaTeX equations and pictures (PNG, JPEG, GIF, SVG) are written in the template's own styles, heading numbering, page setup, header, footer and theme.",
       "The template's sample text is left out; keep: [\"cover\", \"toc\"] keeps its cover page and table of contents (Word refreshes the table when the file is opened).",
       "A ```mermaid fence is drawn as a picture in its place (an SVG Word draws sharp, with a PNG behind it for other readers); one that does not parse is written as its source, and the answer says which.",
+      templateChoiceSentence("word", "template_path", options.defaultTemplate),
       "After creating a document, call docx_render on it and look at the pages before you say it is done.",
     ].join(" "),
     promptSnippet: "Create a Word document from Markdown in a template's styles",
@@ -229,7 +238,11 @@ export function createDocxCreateToolDefinition(options: WordToolOptions): ToolDe
       "After docx_create, call docx_render and fix what it reports before calling the document finished.",
     ],
     parameters: Type.Object({
-      template_path: Type.String({ description: "The template (.dotx or .docx) whose styles, page setup, header and footer the document uses." }),
+      template_path: Type.Optional(
+        Type.String({
+          description: `The template (.dotx or .docx) whose styles, page setup, header and footer the document uses. ${templateChoiceSentence("word", "template_path", options.defaultTemplate)} Never pass a template found by searching the codebase — a test fixture is not the user's house style.`,
+        }),
+      ),
       output_path: Type.String({ description: "Where to write the new document; must end in .docx." }),
       markdown: Type.Optional(Type.String({ description: "The content, as Markdown. # is a first-level heading." })),
       markdown_path: Type.Optional(Type.String({ description: "A Markdown file to use as the content instead; its pictures resolve against its folder." })),
@@ -239,11 +252,11 @@ export function createDocxCreateToolDefinition(options: WordToolOptions): ToolDe
       overwrite: Type.Optional(Type.Boolean({ description: "Replace an existing .docx at output_path — for rewriting after docx_render showed a problem." })),
     }),
     async execute(_toolCallId, params) {
-      const p = params as { template_path: string; output_path: string; markdown?: string; markdown_path?: string; keep?: KeepPart[]; overwrite?: boolean };
+      const p = params as { template_path?: string; output_path: string; markdown?: string; markdown_path?: string; keep?: KeepPart[]; overwrite?: boolean };
       // Destination first: a refusal is knowable before anything is read.
       const destination = await prepareDestination(p.output_path, p.overwrite, options);
       const content = await markdownOf(p.markdown, p.markdown_path, options, "docx_create");
-      const template = await readSource(p.template_path, options, options.maxBytes, "template");
+      const template = await readTemplateSource(p.template_path, options, options.maxBytes, "word");
       let created;
       try {
         created = await createDocument(readWordPackage(template.bytes), content.markdown, {
@@ -251,11 +264,12 @@ export function createDocxCreateToolDefinition(options: WordToolOptions): ToolDe
           pictures: sandboxPictures(options, content.baseDir),
         });
       } catch (error) {
-        asToolError(error, p.template_path);
+        if (error instanceof WordTemplateError) throw new Error(`${template.errorLabel}: ${error.message}`);
+        throw error;
       }
       await writeDocument(destination.resolved, destination.exists, created.bytes, p.output_path);
       const lines = [
-        `Wrote \`${p.output_path}\` (${created.bytes.length} bytes) from \`${p.template_path}\`.`,
+        `Wrote \`${p.output_path}\` (${created.bytes.length} bytes) from ${template.label}.`,
         ...created.warnings.map((warning) => `- Note: ${warning}`),
         "",
         `Next: call docx_render with path "${p.output_path}" and look at the pages.`,

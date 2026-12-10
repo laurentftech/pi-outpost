@@ -250,6 +250,12 @@ export function piConfigWriteRefusal(writableRoot: string, resolved: string, tar
  * Build the sandboxed replacement toolset. Use with `noTools: "builtin"` so
  * these are the only file tools the model sees.
  */
+/** The configured default Office templates, as absolute paths; each one optional. */
+export interface OfficeTemplates {
+  docx?: string;
+  pptx?: string;
+}
+
 export async function createSandboxedTools(
   sandbox: SandboxConfig,
   pdfMaxBytes: number = DEFAULT_PDF_MAX_BYTES,
@@ -295,6 +301,12 @@ export async function createSandboxedTools(
   rules?: SandboxRulesStore,
   /** `pdf.ocr`: OCR of textless PDF pages with the Windows engine. */
   pdfOcr: PdfOcrMode = defaultPdfOcr(),
+  /**
+   * `docx.template` and `pptx.template`: what the Office tools use when the agent names no
+   * template. Read by the tools themselves, wherever the operator keeps them — not added
+   * to any readable zone, so naming their path is refused like any path outside.
+   */
+  officeTemplates: OfficeTemplates = {},
 ): Promise<ToolDefinition[]> {
   const realRoot = await fs.realpath(sandbox.root);
   const readFactories: Array<(cwd: string) => ToolDefinition> = [
@@ -390,11 +402,23 @@ export async function createSandboxedTools(
   );
   // Reading a template and drawing a deck are reading too; the rendering's pdf_path is
   // measured against the writable zone like every other destination.
-  const presentation = { allowedRoots: documentRoots, maxBytes: pptxMaxBytes, writableRoot: realWritableRoot, render: officeRender };
+  const presentation = {
+    allowedRoots: documentRoots,
+    maxBytes: pptxMaxBytes,
+    writableRoot: realWritableRoot,
+    render: officeRender,
+    ...(officeTemplates.pptx !== undefined ? { defaultTemplate: { path: officeTemplates.pptx, setting: "pptx.template" as const } } : {}),
+  };
   readFactories.push((cwd) => createPptxLayoutsToolDefinition({ cwd, ...presentation }));
   readFactories.push((cwd) => createPptxRenderToolDefinition({ cwd, ...presentation }));
   // The same for Word documents: describing a template and drawing a document read.
-  const word = { allowedRoots: documentRoots, maxBytes: docxMaxBytes, writableRoot: realWritableRoot, render: officeRender };
+  const word = {
+    allowedRoots: documentRoots,
+    maxBytes: docxMaxBytes,
+    writableRoot: realWritableRoot,
+    render: officeRender,
+    ...(officeTemplates.docx !== undefined ? { defaultTemplate: { path: officeTemplates.docx, setting: "docx.template" as const } } : {}),
+  };
   readFactories.push((cwd) => createDocxStylesToolDefinition({ cwd, ...word }));
   readFactories.push((cwd) => createDocxRenderToolDefinition({ cwd, ...word }));
   // Comparing two versions reads both, and drives Word itself: Windows only. Its

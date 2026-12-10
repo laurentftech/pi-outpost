@@ -685,6 +685,30 @@ its place, sharp in Word (an SVG, with a PNG behind it for other readers). One M
 written as its source, and the answer names it. The single-file executable cannot draw Mermaid and
 writes the source, saying so.
 
+### Your organisation's template by default, or an example
+
+Point `docx.template` and `pptx.template` at the templates everyone should use. Both paths are
+relative to the configuration file:
+
+```json
+{ "docx": { "template": "templates/house.dotx" }, "pptx": { "template": "templates/house.potx" } }
+```
+
+A request that names no template, or asks for "the default template", is then written in them:
+the agent leaves the template out, and `docx_create`, `docx_styles`, `pptx_create` and
+`pptx_layouts` use the configured one. The templates can sit outside the workspace, next to the
+configuration file. The tools read that one file themselves. Its folder does not become readable,
+and an agent that names the template's path is refused like any path outside the sandbox. Without
+these settings, the default is the built-in Word style or Office theme. Every answer says which
+template the document is in, and the tools' descriptions name the configured file, never its folder.
+A configured template that is missing or unusable is an error naming the setting. The tools never
+fall back on the built-in style instead.
+
+A template or an example the user gives always comes first: attach it with `@` (`a report like
+@rapport-2025.docx`) or name it. The agent reads an example with `docx_extract` or `pptx_extract`
+to follow its structure, then writes the new file into its styles. The example's own text and
+slides are left out.
+
 ### Export from the viewer into your template
 
 Point `docx.template` at the template everyone should use:

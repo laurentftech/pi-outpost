@@ -244,6 +244,7 @@ import {
   SandboxDelegationError,
   shadowedBashWarning,
   unsuppliedBuiltIns,
+  type OfficeTemplates,
 } from "./sandbox.ts";
 import {
   firstExchange,
@@ -832,6 +833,14 @@ const workPlanTool = createWorkPlanToolDefinition();
 const workPlanExtendedTool = createWorkPlanExtendedToolDefinition();
 
 /** How the render tools find and run an office application, from the `office` settings. */
+/** `docx.template` and `pptx.template`, for the Office tools that fall back on them. */
+function officeTemplates(): OfficeTemplates {
+  return {
+    ...(config.docx.template !== undefined ? { docx: config.docx.template } : {}),
+    ...(config.pptx.template !== undefined ? { pptx: config.pptx.template } : {}),
+  };
+}
+
 function officeRenderSettings(): RenderSettings {
   return {
     renderer: config.office.renderer,
@@ -865,6 +874,7 @@ function workspaceOptions(settings: WorkspaceSettings): Omit<WorkspaceOptions, "
       structuredExchangeMaxBytes: config.structuredExchange.maxBytes,
       mailMaxBytes: config.mail.maxBytes,
       officeRender: officeRenderSettings(),
+      officeTemplates: officeTemplates(),
       neverReadable: { agentDir: AGENT_DIR, configFile: config.configFile },
     },
     watchFiles: config.files.watch,
@@ -2065,6 +2075,8 @@ async function buildRuntimeFor(target: Workspace): Promise<AgentRuntime> {
           },
           officeRender: officeRenderSettings(),
           ocr: config.pdf.ocr,
+          ...(config.docx.template !== undefined ? { docxTemplate: config.docx.template } : {}),
+          ...(config.pptx.template !== undefined ? { pptxTemplate: config.pptx.template } : {}),
         } satisfies PiOutpostToolsSettings),
       },
     });

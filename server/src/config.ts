@@ -224,7 +224,9 @@ export interface DocxConfig {
   maxBytes: number;
   /**
    * The Word template the viewer's export can write documents into (`.dotx` or `.docx`),
-   * resolved against the configuration file. Absent: the export offers no template.
+   * and the one `docx_create` and `docx_styles` use when the agent names none; resolved
+   * against the configuration file. Absent: the export offers no template, and the tools
+   * use the built-in Word style.
    * A file that is not there is reported when an export uses it, not at startup.
    */
   template?: string;
@@ -259,6 +261,12 @@ export interface PptxConfig {
    * `pptx_create` opens and on a deck `pptx_render` draws.
    */
   maxBytes: number;
+  /**
+   * The PowerPoint template (`.potx` or `.pptx`) `pptx_create` and `pptx_layouts` use when
+   * the agent names none, resolved against the configuration file. Absent: the built-in
+   * Office theme. A file that is not there is reported when a tool uses it, not at startup.
+   */
+  template?: string;
 }
 
 /**
@@ -1574,6 +1582,10 @@ export function loadConfig(
         fail(`"pptx.maxBytes" must be a positive integer (bytes)`);
       }
       config.pptx.maxBytes = pptx.maxBytes;
+    }
+    if (pptx.template !== undefined) {
+      if (typeof pptx.template !== "string" || pptx.template.trim() === "") fail(`"pptx.template" must be a non-empty path`);
+      config.pptx.template = resolve(pptx.template);
     }
   }
 
