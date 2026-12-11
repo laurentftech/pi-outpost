@@ -11,8 +11,9 @@ import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { childExecArgv, probeEndpoint, runBenchCommand } from "../src/bench/command.ts";
-import { modelsJson, parseConfig, type BenchConfig } from "../src/bench/config.ts";
+import { childExecArgv, runBenchCommand } from "../src/bench/command.ts";
+import { endpointModelsJson, parseConfig, type BenchConfig } from "../src/bench/config.ts";
+import { prepareTarget, resolveSecret } from "../src/bench/target.ts";
 import { grade, headingsOf, normalize, numbersIn, runCheck, slideCount, type TrialOutput } from "../src/bench/grading.ts";
 import { renderComparison, renderReport, summarize } from "../src/bench/report.ts";
 import { publicConfig, readResults, appendResult, type ResultRecord } from "../src/bench/results.ts";
@@ -63,10 +64,10 @@ function record(overrides: Partial<ResultRecord>): ResultRecord {
 }
 
 describe("bench configuration", () => {
-  test("a configuration is read, and pi's models.json declares it under the bench provider", () => {
+  test("an endpoint configuration is declared to pi under the bench provider", () => {
     const config = parseConfig(rawConfig);
-    assert.equal(config.endpoint.baseUrl, "http://gpu-box:8000/v1");
-    const models = modelsJson(config) as { providers: { bench: Record<string, unknown> & { models: Record<string, unknown>[] } } };
+    assert.equal(config.endpoint?.baseUrl, "http://gpu-box:8000/v1");
+    const models = endpointModelsJson(config, 65536, 8192) as { providers: { bench: Record<string, unknown> & { models: Record<string, unknown>[] } } };
     assert.equal(models.providers.bench.api, "openai-completions");
     assert.equal(models.providers.bench.apiKey, "$VLLM_KEY");
     assert.deepEqual(models.providers.bench.compat, { supportsDeveloperRole: false, supportsReasoningEffort: false });
@@ -74,17 +75,31 @@ describe("bench configuration", () => {
     assert.equal(models.providers.bench.models[0].contextWindow, 65536);
   });
 
+  test("a production configuration names a model declared to pi, and needs nothing about the server", () => {
+    const config = parseConfig({ id: "gemma-prod", model: "Gemma 4 31B", quantization: "unknown", production: { model: "office-vllm/gemma-4-31b" } });
+    assert.deepEqual(config.production, { model: "office-vllm/gemma-4-31b" });
+    assert.equal(config.serving, undefined);
+    assert.equal(config.contextWindow, undefined);
+  });
+
   test("a configuration error names its field", () => {
+    const production = { id: "p", model: "M", quantization: "q", production: { model: "office/m" } };
     assert.throws(() => parseConfig({ ...rawConfig, id: "Gemma 4" }), /"id"/);
     assert.throws(() => parseConfig({ ...rawConfig, maxTokens: 70000 }), /maxTokens/);
     assert.throws(() => parseConfig({ ...rawConfig, endpoint: { ...rawConfig.endpoint, baseUrl: "gpu-box:8000" } }), /baseUrl/);
-    assert.throws(() => parseConfig({ ...rawConfig, serving: { engine: "vllm" } }), /serving\.hardware/);
+    assert.throws(() => parseConfig({ ...rawConfig, serving: { engine: 5 } }), /serving\.engine/);
+    assert.throws(() => parseConfig({ ...rawConfig, ...production }), /either "production"/);
+    assert.throws(() => parseConfig({ ...production, production: { model: "no-provider" } }), /production\.model/);
+    assert.throws(() => parseConfig({ ...production, contextWindow: 32768 }), /contextWindow/);
   });
 
-  test("results keep neither the endpoint's address nor its key", () => {
+  test("results keep neither the endpoint's address nor its key, nor a local agent directory", () => {
     const shared = JSON.stringify(publicConfig(parseConfig({ ...rawConfig, endpoint: { ...rawConfig.endpoint, apiKey: "sk-literal" } })));
     assert.doesNotMatch(shared, /gpu-box|sk-literal/);
     assert.match(shared, /google\/gemma-4-31b-it/);
+    const production = JSON.stringify(publicConfig(parseConfig({ id: "p", model: "M", quantization: "q", production: { model: "office/m", agentDir: "C:/Users/me/.pi/agent" } })));
+    assert.doesNotMatch(production, /Users/);
+    assert.match(production, /office\/m/);
   });
 });
 
@@ -282,7 +297,7 @@ describe("bench statistics and report", () => {
       record({ task: "c1-a", trial: 2, status: "fail" }),
       record({ task: "c1-a", fingerprint: "old", status: "pass" }),
       record({ task: "c5-b", criterion: "C5", language: "fortran", status: "skipped", reason: "fortran not installed" }),
-      record({ task: "c5-c", criterion: "C5", language: "python", status: "pass", durationMs: 3000 }),
+      record({ task: "c5-c", criterion: "C5", language: "python", status: "pass", durationMs: 3000, served: { model: "office/gemma", contextWindow: 131072, observed: { maxModelLen: 32768, toolCalls: "as-text" } } }),
     ];
     const [summary] = summarize(records, new Map([["c1-a", "f1"], ["c5-b", "f1"], ["c5-c", "f1"]]));
     assert.deepEqual(summary.byCriterion.C1, { passes: 1, trials: 2 });
@@ -294,6 +309,8 @@ describe("bench statistics and report", () => {
     const report = renderReport([summary], 3);
     assert.match(report, /gemma-4-31b-awq/);
     assert.match(report, /50 %/);
+    // What the deployment did is part of the result, shown beside it.
+    assert.match(report, /\| gemma-4-31b-awq \| office\/gemma \| 131072 \/ 32768 \| as-text \|/);
   });
 
   test("a comparison report names both configurations and the sign test", () => {
@@ -328,21 +345,115 @@ describe("bench statistics and report", () => {
 
 describe("bench endpoint and machine", () => {
   const config: BenchConfig = parseConfig(rawConfig);
-  const served = (body: unknown, status = 200): typeof fetch =>
-    (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
+  const unbounded = parseConfig({ ...rawConfig, contextWindow: undefined, maxTokens: undefined });
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  /** A server: what /models lists, and how the model answers the tool-call probe. */
+  const server = (models: Response | Error, chat: Response | Error = json({ choices: [{ message: { content: null, tool_calls: [{ id: "c", type: "function", function: { name: "get_time", arguments: "{}" } }] } }] })) => {
+    const seen: { url: string; headers: Record<string, string> }[] = [];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      seen.push({ url, headers: (init?.headers ?? {}) as Record<string, string> });
+      const answer = url.endsWith("/models") ? models : chat;
+      if (answer instanceof Error) throw answer;
+      return answer.clone();
+    }) as typeof fetch;
+    return { fetchImpl, seen };
+  };
+  const gemma = (maxModelLen?: number) => json({ data: [{ id: "google/gemma-4-31b-it", ...(maxModelLen ? { max_model_len: maxModelLen } : {}) }] });
 
-  test("the endpoint must serve the model, with at least the planned context", async () => {
-    assert.equal((await probeEndpoint(config, served({ data: [{ id: "google/gemma-4-31b-it", max_model_len: 131072 }] }))).ok, true);
-    const tooSmall = await probeEndpoint(config, served({ data: [{ id: "google/gemma-4-31b-it", max_model_len: 32768 }] }));
-    assert.equal(tooSmall.ok, false);
-    assert.match(tooSmall.lines.join("\n"), /max-model-len/);
-    const other = await probeEndpoint(config, served({ data: [{ id: "qwen/qwen3.8-27b" }] }));
+  test("keys and header values resolve as pi resolves them", () => {
+    const env = { KEY: "s3cret", OTHER: "x" };
+    assert.equal(resolveSecret("$KEY", env), "s3cret");
+    assert.equal(resolveSecret("Bearer ${KEY}", env), "Bearer s3cret");
+    assert.equal(resolveSecret("a$$b", env), "a$b");
+    assert.equal(resolveSecret("literal", env), "literal");
+    assert.equal(resolveSecret("!cat key.txt", env), undefined);
+    assert.equal(resolveSecret("$!x", env), "!x");
+  });
+
+  test("the server's context length is observed, and used when the configuration gives none", async () => {
+    const { fetchImpl, seen } = server(gemma(32768));
+    const prepared = await prepareTarget(unbounded, { fetchImpl });
+    assert.equal(prepared.ok, true, prepared.lines.join("\n"));
+    assert.equal(prepared.observed.maxModelLen, 32768);
+    assert.equal(prepared.observed.toolCalls, "structured");
+    assert.equal(prepared.target?.contextWindow, 32768);
+    assert.equal(prepared.target?.maxTokens, 8192);
+    assert.equal(prepared.target?.model, "bench/google/gemma-4-31b-it");
+    assert.deepEqual(seen.map((request) => request.url), ["http://gpu-box:8000/v1/models", "http://gpu-box:8000/v1/chat/completions"]);
+  });
+
+  test("a deployment that differs from the declaration is measured as it is, not refused", async () => {
+    const small = await prepareTarget(config, { fetchImpl: server(gemma(32768)).fetchImpl });
+    assert.equal(small.ok, true);
+    assert.equal(small.target?.contextWindow, 65536);
+    assert.match(small.lines.join("\n"), /fails here as it would in production/);
+    assert.doesNotMatch(small.lines.join("\n"), /restart|lower it/);
+    const asText = await prepareTarget(config, { fetchImpl: server(gemma(131072), json({ choices: [{ message: { content: '<tool_call>{"name": "get_time"}</tool_call>' } }] })).fetchImpl });
+    assert.equal(asText.ok, true);
+    assert.equal(asText.observed.toolCalls, "as-text");
+    const none = await prepareTarget(config, { fetchImpl: server(gemma(131072), json({ choices: [{ message: { content: "Il est midi." } }] })).fetchImpl });
+    assert.equal(none.ok, true);
+    assert.equal(none.observed.toolCalls, "none");
+    const gateway = await prepareTarget(config, { fetchImpl: server(json({}, 404)).fetchImpl });
+    assert.equal(gateway.ok, true);
+    assert.equal(gateway.observed.maxModelLen, undefined);
+  });
+
+  test("it stops only when nothing could run", async () => {
+    const other = await prepareTarget(config, { fetchImpl: server(json({ data: [{ id: "qwen/qwen3.8-27b" }] })).fetchImpl });
+    assert.equal(other.ok, false);
     assert.match(other.lines.join("\n"), /qwen\/qwen3\.8-27b/);
-    assert.match((await probeEndpoint(config, served({}, 401))).lines.join("\n"), /apiKey/);
-    const down = await probeEndpoint(config, (async () => {
-      throw new Error("ECONNREFUSED");
-    }) as typeof fetch);
+    assert.equal((await prepareTarget(config, { fetchImpl: server(json({}, 401)).fetchImpl })).ok, false);
+    const down = await prepareTarget(config, { fetchImpl: server(new Error("ECONNREFUSED")).fetchImpl });
     assert.match(down.lines.join("\n"), /ECONNREFUSED/);
+    const broken = await prepareTarget(config, { fetchImpl: server(gemma(), json({ error: "boom" }, 500)).fetchImpl });
+    assert.equal(broken.ok, false);
+    const unknown = await prepareTarget(unbounded, { fetchImpl: server(json({}, 404)).fetchImpl });
+    assert.equal(unknown.ok, false);
+    assert.match(unknown.lines.join("\n"), /contextWindow/);
+  });
+
+  test("a production model runs with production's own declaration, keys and stored credentials", async () => {
+    const agentDir = await tempDir();
+    try {
+      const declaration = {
+        providers: {
+          "office-vllm": {
+            baseUrl: "http://llm.office:8000/v1/",
+            api: "openai-completions",
+            apiKey: "$BENCH_TEST_OFFICE_KEY",
+            headers: { "x-team": "${BENCH_TEST_TEAM}" },
+            compat: { supportsDeveloperRole: false },
+            models: [{ id: "google/gemma-4-31b-it", contextWindow: 131072, maxTokens: 16384, inputLimits: { images: { maxPerRequest: 4 } } }],
+          },
+        },
+      };
+      await fs.writeFile(path.join(agentDir, "models.json"), JSON.stringify(declaration));
+      await fs.writeFile(path.join(agentDir, "auth.json"), "{}");
+      process.env.BENCH_TEST_OFFICE_KEY = "office-key";
+      process.env.BENCH_TEST_TEAM = "bench";
+      const production = parseConfig({ id: "gemma-prod", model: "Gemma 4 31B", quantization: "unknown", production: { model: "office-vllm/google/gemma-4-31b-it" } });
+      const { fetchImpl, seen } = server(gemma(65536));
+      const prepared = await prepareTarget(production, { agentDir, fetchImpl });
+      assert.equal(prepared.ok, true, prepared.lines.join("\n"));
+      assert.equal(prepared.target?.model, "office-vllm/google/gemma-4-31b-it");
+      assert.equal(prepared.target?.contextWindow, 131072);
+      assert.deepEqual(Object.keys(prepared.target?.agentFiles ?? {}).sort(), ["auth.json", "models.json"]);
+      assert.deepEqual(JSON.parse(prepared.target!.agentFiles["models.json"]), declaration);
+      assert.equal(seen[0].url, "http://llm.office:8000/v1/models");
+      assert.equal(seen[0].headers.authorization, "Bearer office-key");
+      assert.equal(seen[0].headers["x-team"], "bench");
+      assert.match(prepared.lines.join("\n"), /fails here as it would in production/);
+      const missing = await prepareTarget(parseConfig({ ...production, production: { model: "office-vllm/qwen" } }), { agentDir, fetchImpl });
+      assert.equal(missing.ok, false);
+      assert.match(missing.lines.join("\n"), /google\/gemma-4-31b-it/);
+      const noProvider = await prepareTarget(parseConfig({ ...production, production: { model: "lab/qwen" } }), { agentDir, fetchImpl });
+      assert.match(noProvider.lines.join("\n"), /office-vllm/);
+    } finally {
+      delete process.env.BENCH_TEST_OFFICE_KEY;
+      delete process.env.BENCH_TEST_TEAM;
+      await fs.rm(agentDir, { recursive: true, force: true });
+    }
   });
 
   test("toolchains are found in order, and Java needs both javac and java", async () => {
@@ -384,6 +495,19 @@ describe("bench command", () => {
     assert.equal((await run(["run"])).code, 2);
   });
 
+  test("a production configuration reads models.json from the agent directory --pi-config names", async () => {
+    const dir = await tempDir();
+    try {
+      await fs.writeFile(path.join(dir, "pi.json"), JSON.stringify({ agentDir: "office-agent" }));
+      await fs.writeFile(path.join(dir, "gemma.json"), JSON.stringify({ id: "gemma-prod", model: "Gemma", quantization: "q", production: { model: "office/gemma" } }));
+      const { code, err } = await run(["check", path.join(dir, "gemma.json"), "--pi-config", path.join(dir, "pi.json"), "--results", path.join(dir, "results")]);
+      assert.equal(code, 1);
+      assert.ok(err.includes(path.join(dir, "office-agent", "models.json")), err);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("report and compare are rebuilt from a results folder", async () => {
     const dir = await tempDir();
     try {
@@ -408,8 +532,8 @@ describe("bench command", () => {
  * A stand-in for vLLM: OpenAI chat completions, streamed. Asked anything, it reads devis.eml with
  * pi's `read` tool, then answers with the total it holds.
  */
-async function fakeVllm(): Promise<{ baseUrl: string; requests: { tools: string[] }[]; close(): Promise<void> }> {
-  const requests: { tools: string[] }[] = [];
+async function fakeVllm(): Promise<{ baseUrl: string; requests: { tools: string[]; stream: boolean; authorization?: string }[]; close(): Promise<void> }> {
+  const requests: { tools: string[]; stream: boolean; authorization?: string }[] = [];
   const server = http.createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
@@ -422,8 +546,14 @@ async function fakeVllm(): Promise<{ baseUrl: string; requests: { tools: string[
       res.writeHead(404).end();
       return;
     }
-    const request = JSON.parse(body) as { tools?: { function?: { name?: string } }[]; messages: { role: string }[] };
-    requests.push({ tools: (request.tools ?? []).map((tool) => String(tool.function?.name)) });
+    const request = JSON.parse(body) as { stream?: boolean; tools?: { function?: { name?: string } }[]; messages: { role: string }[] };
+    requests.push({ tools: (request.tools ?? []).map((tool) => String(tool.function?.name)), stream: request.stream === true, authorization: req.headers.authorization });
+    if (!request.stream) {
+      // The benchmark's own probe: does this deployment return structured tool calls?
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "p", type: "function", function: { name: "get_time", arguments: '{"city":"Paris"}' } }] } }] }));
+      return;
+    }
     res.writeHead(200, { "content-type": "text/event-stream" });
     const send = (delta: unknown, finish?: string, usage?: unknown) =>
       res.write(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 0, model: "fake/model", choices: [{ index: 0, delta, finish_reason: finish ?? null }], ...(usage ? { usage } : {}) })}\n\n`);
@@ -443,28 +573,43 @@ async function fakeVllm(): Promise<{ baseUrl: string; requests: { tools: string[
 }
 
 describe("bench trial against an endpoint", () => {
-  test("a trial is a real pi-outpost turn: the model's tool call runs in the task's workspace and the answer is graded", async () => {
+  test("a trial is a real pi-outpost turn with production's declaration: the model's tool call runs in the task's workspace and the answer is graded", async () => {
     const endpoint = await fakeVllm();
     const results = await tempDir();
+    const agentDir = await tempDir();
     try {
-      const config = parseConfig({ ...rawConfig, id: "fake", endpoint: { baseUrl: endpoint.baseUrl, modelId: "fake/model" }, contextWindow: 32768, maxTokens: 4096 });
-      assert.equal((await probeEndpoint(config)).ok, true);
+      // Production's agent directory: the model as the office declares it, key from the environment.
+      await fs.writeFile(
+        path.join(agentDir, "models.json"),
+        JSON.stringify({ providers: { office: { baseUrl: endpoint.baseUrl, api: "openai-completions", apiKey: "$BENCH_TEST_KEY", compat: { supportsDeveloperRole: false, supportsReasoningEffort: false }, models: [{ id: "fake/model", contextWindow: 32768, maxTokens: 4096 }] } } }),
+      );
+      process.env.BENCH_TEST_KEY = "office-key";
+      const config = parseConfig({ id: "fake", model: "Fake", quantization: "none", production: { model: "office/fake/model", agentDir } });
+      const prepared = await prepareTarget(config);
+      assert.equal(prepared.ok, true, prepared.lines.join("\n"));
+      assert.equal(prepared.observed.toolCalls, "structured");
+      assert.equal(prepared.observed.maxModelLen, 32768);
       const task = await loadTask(path.join(TASKS, "c1-mail-total"));
       // This pi-outpost, from source, as `pi-outpost bench` starts itself in a checkout.
       const self = { command: process.execPath, prefix: [...childExecArgv(["--import", "tsx"], (specifier) => import.meta.resolve(specifier)), path.join(REPO, "server", "src", "index.ts")] };
-      const outcome = await runTrial(task, 1, { config, baseConfig: starterConfig(true), self, toolchains: {}, transcriptsDir: path.join(results, "transcripts"), keep: false });
+      const outcome = await runTrial(task, 1, { configId: config.id, target: prepared.target!, baseConfig: starterConfig(true), self, toolchains: {}, transcriptsDir: path.join(results, "transcripts"), keep: false });
       assert.equal(outcome.turn.error, undefined, outcome.turn.error);
       assert.equal(outcome.status, "pass", JSON.stringify(outcome.checks));
       assert.deepEqual(outcome.turn.toolCalls, [{ name: "read", isError: false }]);
       assert.equal(outcome.turn.answer, "Le total TTC du devis est de 14 976,00 €.");
       assert.equal(outcome.turn.usage.totalTokens, 812 + 920);
-      // The model was offered pi-outpost's own tools, and the transcript is kept.
-      assert.ok(endpoint.requests[0].tools.includes("read"));
-      assert.ok(endpoint.requests[0].tools.includes("tool_search"));
+      // The agent's requests carried production's key and pi-outpost's own tools; the transcript is kept.
+      const turns = endpoint.requests.filter((request) => request.stream);
+      assert.ok(turns.length >= 2);
+      assert.ok(turns.every((request) => request.authorization === "Bearer office-key"));
+      assert.ok(turns[0].tools.includes("read"));
+      assert.ok(turns[0].tools.includes("tool_search"));
       assert.match(await fs.readFile(outcome.transcript, "utf8"), /"tool_start"/);
     } finally {
+      delete process.env.BENCH_TEST_KEY;
       await endpoint.close();
       await fs.rm(results, { recursive: true, force: true, maxRetries: 3 });
+      await fs.rm(agentDir, { recursive: true, force: true, maxRetries: 3 });
     }
   });
 });

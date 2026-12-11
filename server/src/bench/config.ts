@@ -1,11 +1,11 @@
 /**
- * One configuration under test: a model as it is actually served — its weights, its
- * quantization, the engine and machine serving it. This is the unit `pi-outpost bench` ranks.
+ * One configuration under test: a model as it is actually served. This is the unit
+ * `pi-outpost bench` ranks.
  *
- * The benchmark never runs a model itself. It talks to an OpenAI-compatible endpoint
- * (vLLM, typically) wherever it is: a reference machine, a larger one for the models that
- * do not fit there, a colleague's. So nothing here assumes a local GPU, and the hardware
- * is declared, not detected: nothing can see the machine behind a URL.
+ * The benchmark never runs a model, nor configures the server that does: it measures what is
+ * deployed. Most often that is a model production already declares to pi (`production`); a
+ * model nobody has declared yet is named by its endpoint (`endpoint`). What the server does —
+ * its context length, its tool calls — is observed (target.ts), not declared here.
  */
 import fs from "node:fs/promises";
 
@@ -16,31 +16,37 @@ export interface BenchConfig {
   model: string;
   /** As served: "bf16", "fp8", "awq-int4"… Free text, reported as is. */
   quantization: string;
-  serving: {
-    /** "vllm", or any server speaking the OpenAI chat-completions API. */
-    engine: string;
+  /** What is known of how it is served. All optional: whoever benchmarks may not run the server. */
+  serving?: {
+    engine?: string;
     engineVersion?: string;
-    /** Declared, e.g. "A100 80GB". */
-    hardware: string;
-    /** The exact launch command: its tool-call parser and context length change the score. */
+    hardware?: string;
     launch?: string;
   };
-  endpoint: {
+  /** A model already declared to pi, as production uses it. Exclusive with `endpoint`. */
+  production?: {
+    /** `<provider>/<model id>`, as in pi's `--model`. */
+    model: string;
+    /** The agent directory holding that models.json. Default: --pi-config's agentDir, else pi's own. */
+    agentDir?: string;
+  };
+  /** A model nobody has declared yet: an OpenAI-compatible endpoint. Exclusive with `production`. */
+  endpoint?: {
     /** Up to and including `/v1`. */
     baseUrl: string;
-    /** The id the server answers to (`vllm serve <id>`, or its `--served-model-name`). */
+    /** The id the server answers to. */
     modelId: string;
-    /** Literal, or `$NAME` for an environment variable. Defaults to "EMPTY" (vLLM without `--api-key`). */
+    /** Literal, or `$NAME` for an environment variable. */
     apiKey?: string;
     /** pi's `compat` overrides for the openai-completions API. */
     compat?: Record<string, unknown>;
   };
-  /** What pi plans with: keep both at or under the server's own context length. */
-  contextWindow: number;
-  maxTokens: number;
-  /** Whether the model thinks. */
+  /** With `endpoint`: what pi plans with. Default: the server's own context length. */
+  contextWindow?: number;
+  maxTokens?: number;
+  /** With `endpoint`: whether the model thinks. */
   reasoning?: boolean;
-  /** Merged into every request body (temperature, top_p…). Recorded with each result. */
+  /** With `endpoint`: merged into every request body. */
   samplingParams?: Record<string, unknown>;
 }
 
@@ -74,37 +80,51 @@ export function parseConfig(raw: unknown, file = "configuration"): BenchConfig {
   const root = object(file, raw, "(the file)");
   const id = text(file, root.id, "id");
   if (!ID.test(id)) fail(file, `"id" may hold only lowercase letters, digits, ".", "_" and "-" (got "${id}")`);
-  const serving = object(file, root.serving, "serving");
+  if ((root.production === undefined) === (root.endpoint === undefined)) {
+    fail(file, 'give either "production" (a model declared to pi, as production uses it) or "endpoint" (a server URL and model id), not both');
+  }
+  const servingRaw = root.serving === undefined ? undefined : object(file, root.serving, "serving");
+  const serving: NonNullable<BenchConfig["serving"]> = {};
+  for (const key of ["engine", "engineVersion", "hardware", "launch"] as const) {
+    const value = optionalText(file, servingRaw?.[key], `serving.${key}`);
+    if (value !== undefined) serving[key] = value;
+  }
+  const base = {
+    id,
+    model: text(file, root.model, "model"),
+    quantization: text(file, root.quantization, "quantization"),
+    ...(servingRaw === undefined ? {} : { serving }),
+  };
+  if (root.production !== undefined) {
+    const production = object(file, root.production, "production");
+    const model = text(file, production.model, "production.model");
+    if (!/^[^/]+\/.+$/.test(model)) fail(file, '"production.model" must be "<provider>/<model id>", as in pi\'s --model');
+    for (const key of ["contextWindow", "maxTokens", "reasoning", "samplingParams"]) {
+      if (root[key] !== undefined) fail(file, `"${key}" comes from the production declaration: remove it, or use "endpoint"`);
+    }
+    const agentDir = optionalText(file, production.agentDir, "production.agentDir");
+    return { ...base, production: { model, ...(agentDir === undefined ? {} : { agentDir }) } };
+  }
   const endpoint = object(file, root.endpoint, "endpoint");
   const baseUrl = text(file, endpoint.baseUrl, "endpoint.baseUrl");
   if (!/^https?:\/\/[^/]/.test(baseUrl)) fail(file, '"endpoint.baseUrl" must be an http:// or https:// address');
   if (root.reasoning !== undefined && typeof root.reasoning !== "boolean") fail(file, '"reasoning" must be true or false');
-  const contextWindow = positive(file, root.contextWindow, "contextWindow");
-  const maxTokens = positive(file, root.maxTokens, "maxTokens");
-  if (maxTokens >= contextWindow) fail(file, '"maxTokens" must be smaller than "contextWindow"');
-  const engineVersion = optionalText(file, serving.engineVersion, "serving.engineVersion");
-  const launch = optionalText(file, serving.launch, "serving.launch");
+  const contextWindow = root.contextWindow === undefined ? undefined : positive(file, root.contextWindow, "contextWindow");
+  const maxTokens = root.maxTokens === undefined ? undefined : positive(file, root.maxTokens, "maxTokens");
+  if (maxTokens !== undefined && contextWindow !== undefined && maxTokens >= contextWindow) fail(file, '"maxTokens" must be smaller than "contextWindow"');
   const apiKey = optionalText(file, endpoint.apiKey, "endpoint.apiKey");
   const compat = endpoint.compat === undefined ? undefined : object(file, endpoint.compat, "endpoint.compat");
   const sampling = root.samplingParams === undefined ? undefined : object(file, root.samplingParams, "samplingParams");
   return {
-    id,
-    model: text(file, root.model, "model"),
-    quantization: text(file, root.quantization, "quantization"),
-    serving: {
-      engine: text(file, serving.engine, "serving.engine"),
-      ...(engineVersion === undefined ? {} : { engineVersion }),
-      hardware: text(file, serving.hardware, "serving.hardware"),
-      ...(launch === undefined ? {} : { launch }),
-    },
+    ...base,
     endpoint: {
       baseUrl: baseUrl.replace(/\/+$/, ""),
       modelId: text(file, endpoint.modelId, "endpoint.modelId"),
       ...(apiKey === undefined ? {} : { apiKey }),
       ...(compat === undefined ? {} : { compat }),
     },
-    contextWindow,
-    maxTokens,
+    ...(contextWindow === undefined ? {} : { contextWindow }),
+    ...(maxTokens === undefined ? {} : { maxTokens }),
     ...(root.reasoning === undefined ? {} : { reasoning: root.reasoning as boolean }),
     ...(sampling === undefined ? {} : { samplingParams: sampling }),
   };
@@ -124,28 +144,29 @@ export async function loadConfig(file: string): Promise<BenchConfig> {
 export const PROVIDER = "bench";
 
 /**
- * pi's models.json for this configuration, written into the trial's own agent directory.
+ * pi's models.json for an `endpoint` configuration, written into the trial's own agent directory.
  *
  * The two compat switches start off because vLLM, like most self-hosted servers, rejects the
  * `developer` role and `reasoning_effort` (docs/how-to.md § Use a local or self-hosted
  * model); a configuration turns them back on through `endpoint.compat`.
  */
-export function modelsJson(config: BenchConfig): Record<string, unknown> {
+export function endpointModelsJson(config: BenchConfig, contextWindow: number, maxTokens: number): Record<string, unknown> {
+  const endpoint = config.endpoint!;
   return {
     providers: {
       [PROVIDER]: {
-        baseUrl: config.endpoint.baseUrl,
+        baseUrl: endpoint.baseUrl,
         api: "openai-completions",
-        apiKey: config.endpoint.apiKey ?? "EMPTY",
-        compat: { supportsDeveloperRole: false, supportsReasoningEffort: false, ...config.endpoint.compat },
+        apiKey: endpoint.apiKey ?? "EMPTY",
+        compat: { supportsDeveloperRole: false, supportsReasoningEffort: false, ...endpoint.compat },
         models: [
           {
-            id: config.endpoint.modelId,
+            id: endpoint.modelId,
             name: config.model,
             reasoning: config.reasoning ?? false,
             input: ["text"],
-            contextWindow: config.contextWindow,
-            maxTokens: config.maxTokens,
+            contextWindow,
+            maxTokens,
             ...(config.samplingParams ? { samplingParams: config.samplingParams } : {}),
           },
         ],

@@ -11,9 +11,12 @@ results must therefore accumulate over months and stay comparable.
 ## What Changes
 
 - New CLI subcommand `pi-outpost bench` with `list`, `check`, `run`, `report` and `compare`.
-- A *configuration* (model + quantization + engine + endpoint) is a JSON file. The endpoint is
-  any OpenAI-compatible server (vLLM), on any machine. `check` reads the server's model list and
-  its context length before spending time on tasks.
+- A *configuration* (model + quantization + deployment) is a JSON file. It names either a model
+  production already declares to pi (`production: { model: "<provider>/<id>" }`), whose trials
+  run with a copy of production's `models.json` and `auth.json`, or an OpenAI-compatible endpoint
+  for a model nobody has declared yet. Whoever benchmarks does not control the server, so nothing
+  is required of it: its context length and whether it returns structured tool calls are observed
+  and recorded with each result, and shown in the report.
 - Each trial is a real `pi-outpost -p --json` turn: the same server, tools and sandbox as in use.
   It runs in a fresh temporary workspace holding the task's files, with grants refused and no
   network catalogue fetch. Its transcript is kept.

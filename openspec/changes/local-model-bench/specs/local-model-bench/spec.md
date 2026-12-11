@@ -3,29 +3,74 @@
 ### Requirement: BenchConfigurations
 
 `pi-outpost bench` SHALL rank *configurations*, each described in a JSON file: an id, the model,
-its quantization, how it is served (engine, hardware), an OpenAI-compatible endpoint (base URL,
-model id, optional key) and the context and output token limits. A configuration error SHALL name
-its field. Results SHALL NOT contain the endpoint's address or key.
+its quantization, optionally what is known of its serving, and either a model already declared to
+pi (`production`: `<provider>/<model id>` and an optional agent directory) or an OpenAI-compatible
+endpoint (base URL, model id, optional key, optional context and output limits). A configuration
+error SHALL name its field. Results SHALL NOT contain the endpoint's address or key, nor a local
+agent directory.
 
 #### Scenario: AConfigurationIsDeclaredToPi
-- **GIVEN** a valid configuration file
+- **GIVEN** an endpoint configuration
+- **WHEN** its trials' models.json is built
+- **THEN** it declares the model under the `bench` provider with `openai-completions`, the key as given, and the developer role and reasoning effort switched off unless the configuration turns them on
+
+#### Scenario: AProductionConfigurationNeedsNothingAboutTheServer
+- **GIVEN** a configuration with `production.model` and no serving details or limits
 - **WHEN** it is read
-- **THEN** pi's `models.json` declares its model under the `bench` provider with `openai-completions`, the key as given, and the developer role and reasoning effort switched off unless the configuration turns them on
+- **THEN** it is accepted
 
 #### Scenario: AConfigurationErrorNamesItsField
-- **GIVEN** a configuration with an invalid id, `maxTokens` not below `contextWindow`, a base URL without scheme, or no `serving.hardware`
+- **GIVEN** a configuration with an invalid id, `maxTokens` not below `contextWindow`, a base URL without scheme, a non-text serving field, both or neither of `production` and `endpoint`, a `production.model` without provider, or limits beside `production`
 - **WHEN** it is read
 - **THEN** it is refused, and the message names that field
 
 #### Scenario: ResultsKeepNoEndpointAddressOrKey
-- **GIVEN** a configuration with a literal key
+- **GIVEN** a configuration with a literal key, or a production configuration with an agent directory
 - **WHEN** its public form is written to results
-- **THEN** neither the address nor the key appears, and the model id does
+- **THEN** neither the address, the key nor the directory appears, and the model does
 
-#### Scenario: TheEndpointIsCheckedBeforeAnyTask
-- **GIVEN** an endpoint that does not answer, answers 401, serves another model, or reports a context length below `contextWindow`
-- **WHEN** `check` or `run` starts
-- **THEN** it stops before any task, saying which, and names `--max-model-len` for the context case
+### Requirement: BenchMeasuresDeploymentsAsTheyAre
+
+The benchmark SHALL NOT require anything of the server. A `production` configuration SHALL run
+its trials with a copy of the declaring agent directory's `models.json` and `auth.json`. Before
+running, `check` and `run` SHALL observe the server — its reported context length and whether it
+returns a requested tool call as a structured call — and record it with every result. They SHALL
+stop only when nothing could run: the model is not declared, the server does not answer or
+refuses the key, it lists other models but not this one, the model does not answer a chat
+request, or the context length is neither given nor reported.
+
+#### Scenario: AProductionModelRunsWithProductionsDeclaration
+- **GIVEN** an agent directory whose models.json declares the model with a key from the environment, headers and limits, and an auth.json
+- **WHEN** the configuration is prepared
+- **THEN** the trials get both files unchanged, plan with the declared context, and the probe reaches the declared address with the resolved key and headers; a model or provider not declared is refused listing what is
+
+#### Scenario: TheAgentDirectoryComesFromThePiConfig
+- **GIVEN** a production configuration without `agentDir` and a `--pi-config` naming `agentDir`
+- **WHEN** `bench check` runs
+- **THEN** it reads models.json in that directory, resolved against the configuration file
+
+#### Scenario: KeysResolveAsPiResolvesThem
+- **WHEN** a key or header value is `$NAME`, `${NAME}`, `$$`, `$!`, a literal, or a `!command`
+- **THEN** it resolves as pi does, and a command is left to pi
+
+#### Scenario: TheServerIsObservedNotRequired
+- **GIVEN** a server whose context length is below what pi plans with, one that writes tool calls as text, one that makes none, and a gateway that does not list models
+- **WHEN** the configuration is prepared
+- **THEN** each is accepted, the observation is recorded, no change to the server is asked for, and the context mismatch is reported as part of the result
+
+#### Scenario: TheServersContextLengthIsUsedWhenNoneIsGiven
+- **GIVEN** an endpoint configuration without limits, and a server reporting its context length
+- **WHEN** the configuration is prepared
+- **THEN** pi plans with that length and a quarter of it, at most 8192, per answer
+
+#### Scenario: ItStopsOnlyWhenNothingCouldRun
+- **WHEN** the server lists other models, refuses the key, does not answer, fails the chat request, or reports no context length to an endpoint configuration that gives none
+- **THEN** preparation stops before any task and says why
+
+#### Scenario: TheReportShowsTheDeploymentAsServed
+- **GIVEN** results recorded with an observed server
+- **WHEN** the report is built
+- **THEN** it shows the model as run, the context pi planned with against the server's, and the tool-call observation
 
 ### Requirement: BenchTasks
 
@@ -66,9 +111,9 @@ directory. Its answer, tool calls and token usage SHALL be read from the JSON st
 transcript kept, and its outcome graded by the task's checks.
 
 #### Scenario: ATrialIsARealPiOutpostTurn
-- **GIVEN** an endpoint whose model calls `read` on `devis.eml`, then answers with the total
-- **WHEN** a trial of `c1-mail-total` runs
-- **THEN** the tool call is recorded without error, the answer and summed usage are read, the model was offered pi-outpost's tools, the transcript is kept, and the trial passes
+- **GIVEN** a production agent directory declaring a model whose server calls `read` on `devis.eml`, then answers with the total
+- **WHEN** the configuration is prepared and a trial of `c1-mail-total` runs
+- **THEN** the server is observed returning structured tool calls, every agent request carries production's key and pi-outpost's tools, the tool call is recorded without error, the answer and summed usage are read, the transcript is kept, and the trial passes
 
 #### Scenario: TheStreamIsReadLineByLine
 - **GIVEN** print mode's JSON split in arbitrary chunks, with CRLF, U+2028 and multi-byte characters

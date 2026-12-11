@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Command line](command-line.md)
 
-`pi-outpost bench` ranks the models you serve yourself on the work pi-outpost is used for:
+`pi-outpost bench` ranks self-hosted models, as they are deployed, on the work pi-outpost is used for:
 reading office documents, writing them, structuring and comparing, driving tools, writing code
 in several languages, and not making things up. Each task is a real agent turn — the model
 runs inside pi-outpost, with its tools and its sandbox, exactly as at the office — checked
@@ -40,49 +40,76 @@ deterministic, and one lucky answer says little. Rates are shown with their 95 %
 
 ## Describing a configuration
 
-A *configuration* is what gets ranked: a model, in a quantization, served by an engine. Two
-quantizations of one model are two configurations. Describe each in a JSON file:
+A *configuration* is what gets ranked: a model as it is deployed, in whatever quantization and
+on whatever server it is. Two quantizations of one model are two configurations. The benchmark
+measures deployments as they are: it needs nothing changed on the server, and it never asks.
+
+### A model production already uses
+
+When the model is declared to pi in production — in the `models.json` of the agent directory
+the office's pi-outpost uses — name it by that declaration:
 
 ```json
 {
-  "id": "gemma-4-31b-awq",
+  "id": "gemma-4-31b-office",
   "model": "Gemma 4 31B",
-  "quantization": "AWQ int4",
-  "serving": {
-    "engine": "vllm",
-    "engineVersion": "0.14.1",
-    "hardware": "A100 80GB",
-    "launch": "vllm serve … --enable-auto-tool-choice --tool-call-parser … --max-model-len 65536"
-  },
+  "quantization": "as deployed",
+  "production": { "model": "office-vllm/google/gemma-4-31b-it" }
+}
+```
+
+`production.model` is `<provider>/<model id>`, as pi's `--model` takes it. Each trial gets a
+copy of that `models.json` and of `auth.json`, so it runs with exactly what users have: the
+same address, key, headers, compatibility switches, context length and image limits. The agent
+directory is `production.agentDir` when given, else the `agentDir` of the configuration passed
+with `--pi-config`, else pi's own (`~/.pi/agent`, or `PI_CODING_AGENT_DIR`).
+
+### A model nobody has declared yet
+
+```json
+{
+  "id": "qwen-3-8-27b-trial",
+  "model": "Qwen 3.8 27B",
+  "quantization": "FP8",
   "endpoint": {
     "baseUrl": "http://gpu-box:8000/v1",
-    "modelId": "google/gemma-4-31b-it",
+    "modelId": "Qwen/Qwen3.8-27B-FP8",
     "apiKey": "$VLLM_API_KEY"
-  },
-  "contextWindow": 65536,
-  "maxTokens": 8192
+  }
 }
 ```
 
 | Field | Meaning |
 |---|---|
 | `id` | The configuration's name in results and reports: lowercase letters, digits, `.`, `_`, `-` |
-| `model`, `quantization`, `serving` | What is served and how. Recorded with every result; `serving.engineVersion` and `serving.launch` are optional |
-| `endpoint.baseUrl` | The OpenAI-compatible endpoint, `/v1` included |
-| `endpoint.modelId` | The model name the server serves (vLLM's `--served-model-name`, or the model path) |
+| `model`, `quantization` | How the ranking names it. Free text |
+| `serving` | Optional: `engine`, `engineVersion`, `hardware`, `launch` — whatever you know of the server. Recorded, never required |
+| `production.model`, `production.agentDir` | A model declared to pi, as above. Exclusive with `endpoint` |
+| `endpoint.baseUrl` | An OpenAI-compatible endpoint, `/v1` included |
+| `endpoint.modelId` | The model name the server answers to |
 | `endpoint.apiKey` | Optional. `$NAME` reads the environment variable `NAME`; a literal key works but is then in the file |
-| `endpoint.compat` | Optional. pi's compatibility switches for this server (see [Use a local or self-hosted model](how-to.md#use-a-local-or-self-hosted-model)). `supportsDeveloperRole` and `supportsReasoningEffort` start `false`, as most self-hosted servers reject them |
-| `contextWindow`, `maxTokens` | The context the agent plans with, and the most it asks for in one answer |
-| `reasoning`, `samplingParams` | Optional, passed to pi's model declaration |
+| `endpoint.compat` | Optional. pi's compatibility switches (see [Use a local or self-hosted model](how-to.md#use-a-local-or-self-hosted-model)). `supportsDeveloperRole` and `supportsReasoningEffort` start `false`, as most self-hosted servers reject them |
+| `contextWindow`, `maxTokens` | With `endpoint`, optional: what pi plans with. Default: the context length the server reports, and a quarter of it (at most 8192) per answer |
+| `reasoning`, `samplingParams` | With `endpoint`, optional, passed to pi's model declaration |
 
-The endpoint can be any machine: the benchmark only talks HTTP to it. Models too large for
-one GPU run where they fit, and their results join the others.
+The server can be on any machine: the benchmark only talks HTTP to it.
 
-**vLLM.** An agent needs tool calls, so start vLLM with `--enable-auto-tool-choice` and the
-`--tool-call-parser` the model's card names. Without the right parser the model writes its
-tool calls as text, nothing runs, and every task fails for a reason that has nothing to do
-with the model. `--max-model-len` must be at least `contextWindow`: `bench check` reads it
-from the server and stops if it is smaller.
+### What is observed, not configured
+
+Before running anything, `check` and `run` look at the server and record what they see with
+every result:
+
+- **Its context length**, where it reports one (vLLM does, in `/v1/models`). When pi plans with
+  more than the server accepts, a long task fails in the benchmark exactly as it would for a
+  user; that is part of the score, and the report shows both numbers.
+- **Whether it returns tool calls as tool calls.** The benchmark asks the model once to call a
+  tool. A server that returns the call as text, or none, cannot run an agent: its tasks fail
+  and the report says why. On vLLM this depends on how the server was started
+  (`--enable-auto-tool-choice` and the model's `--tool-call-parser`), which only whoever runs it
+  can change — the report gives them the evidence.
+
+They stop only when nothing could run: the model is not declared, the server does not answer or
+refuses the key, it serves other models, or the context length is unknown with nothing given.
 
 ## Commands
 
@@ -90,9 +117,9 @@ from the server and stops if it is smaller.
 pi-outpost bench check gemma-4-31b-awq.json
 ```
 
-Checks that the endpoint answers and serves the model, finds the toolchains on this machine,
-then runs each *smoke* task once. A few minutes. When it fails, read the transcript it names
-before spending hours on a full run.
+Looks at the server (above), finds the toolchains on this machine, then runs each *smoke* task
+once. A few minutes. When a task fails, its transcript says why before you spend hours on a
+full run.
 
 ```bash
 pi-outpost bench run gemma-4-31b-awq.json
@@ -117,7 +144,7 @@ a difference shows with far fewer trials than by comparing overall rates.
 | `--results <dir>` | Where results are kept (default `./bench-results`) |
 | `--tasks <list>` | Only these task ids, tags or criteria, comma-separated |
 | `--trials <n>` | Results wanted per task, with `run` (default 5) |
-| `--pi-config <file>` | The pi-outpost configuration each trial starts from. Default: the one `pi-outpost init --global` writes |
+| `--pi-config <file>` | The pi-outpost configuration each trial starts from: use production's. Its sandbox is the agent's, and its `agentDir` holds the `models.json` a `production` configuration names. Default: the one `pi-outpost init --global` writes |
 | `--tasks-dir <dir>` | Read the tasks from there instead of the shipped ones |
 | `--out <file>` | Write the report or comparison to a file |
 | `--keep` | Keep each trial's temporary folder, to look at what the agent wrote |
@@ -129,8 +156,8 @@ Its transcript is kept under `<results>/transcripts/<config>/<task>/`.
 ## Results and comparability
 
 Results are one JSON line per trial, in `<results>/<config id>.jsonl`, appended and never
-rewritten. Each line records the configuration as served (without the endpoint's address or
-key), the pi-outpost version, the platform, the task's fingerprint, every check and its
+rewritten. Each line records the configuration (without the endpoint's address or key, or a
+local agent directory), what the server showed of itself, the pi-outpost version, the platform, the task's fingerprint, every check and its
 outcome, the tools called and the tokens used.
 
 To build the benchmark over months, keep the results folder in a shared place or a
@@ -157,9 +184,10 @@ The benchmark runs where you launch it; only the model is remote.
 - The code tasks need, on the `PATH`: Python 3 (`python` or `py -3`), a JDK (`javac` and
   `java`), `g++` and `gfortran` (for example from MSYS2's UCRT64 toolchain). Node is
   pi-outpost's own. A toolchain that is missing skips its task.
-- Pass the configuration the office uses with `--pi-config`, so that the agent's sandbox is
-  the one it will have in real use. Where this machine cannot confine the agent's shell, that
-  configuration says so as it would for `pi-outpost` itself.
+- Pass the pi-outpost configuration the office uses with `--pi-config`: the agent's sandbox is
+  then the one it has in real use, and a `production` configuration finds the models it declares.
+  Where this machine cannot confine the agent's shell, that configuration says so as it would
+  for `pi-outpost` itself.
 
 ## Writing a task
 

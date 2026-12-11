@@ -12,7 +12,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { type BenchConfig, modelsJson, PROVIDER } from "./config.ts";
+import type { Target } from "./target.ts";
 import { grade, type CheckResult, type ToolCall } from "./grading.ts";
 import type { Task } from "./tasks.ts";
 import type { Command, Toolchains } from "./toolchains.ts";
@@ -118,7 +118,10 @@ export function trialConfig(base: Record<string, unknown>, workspace: string): R
 }
 
 export interface TrialSetup {
-  config: BenchConfig;
+  /** The configuration's id: transcripts are kept under it. */
+  configId: string;
+  /** The model, and the agent-directory files that declare it to pi. */
+  target: Target;
   /** The pi-outpost configuration each trial starts from. */
   baseConfig: Record<string, unknown>;
   /** How to start this same pi-outpost: node and its entry point, or the executable. */
@@ -148,10 +151,11 @@ export async function runTrial(task: Task, trial: number, setup: TrialSetup): Pr
   await fs.mkdir(agentDir);
   const files = path.join(task.dir, "files");
   if (await fs.stat(files).then((stat) => stat.isDirectory(), () => false)) await fs.cp(files, workspace, { recursive: true });
-  await fs.writeFile(path.join(agentDir, "models.json"), JSON.stringify(modelsJson(setup.config), null, 2));
+  // models.json and auth.json may hold keys: readable by this account alone, removed with the trial.
+  for (const [name, content] of Object.entries(setup.target.agentFiles)) await fs.writeFile(path.join(agentDir, name), content, { mode: 0o600 });
   await fs.writeFile(configFile, JSON.stringify(trialConfig(setup.baseConfig, workspace), null, 2));
 
-  const transcriptDir = path.join(setup.transcriptsDir, setup.config.id, task.id);
+  const transcriptDir = path.join(setup.transcriptsDir, setup.configId, task.id);
   await fs.mkdir(transcriptDir, { recursive: true });
   const transcript = path.join(transcriptDir, `${trial}.jsonl`);
   const out = await fs.open(transcript, "w");
@@ -174,7 +178,7 @@ export async function runTrial(task: Task, trial: number, setup: TrialSetup): Pr
         "--agent-dir",
         agentDir,
         "--model",
-        `${PROVIDER}/${setup.config.endpoint.modelId}`,
+        setup.target.model,
         "--grants",
         "refuse",
         "--offline",

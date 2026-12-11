@@ -3,7 +3,7 @@
 ## 1. Configuration and endpoint
 
 - [x] 1.1 `server/src/bench/config.ts`: parse and validate a configuration, build pi's `models.json` under the `bench` provider. Verify: `server/test/bench.test.ts`, "bench configuration".
-- [x] 1.2 `probeEndpoint`: model served, context length within the server's. Verify: "the endpoint must serve the model, with at least the planned context".
+- [x] 1.2 `server/src/bench/target.ts`: resolve `production` from pi's models.json, observe the server without requiring anything of it. Verify: "bench endpoint and machine".
 
 ## 2. Tasks
 

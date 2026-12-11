@@ -9,6 +9,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { BenchConfig } from "./config.ts";
+import type { Observed } from "./target.ts";
 import type { CheckResult } from "./grading.ts";
 import type { Criterion } from "./tasks.ts";
 import type { TrialUsage } from "./trial.ts";
@@ -19,7 +20,10 @@ export interface ResultRecord {
   schema: typeof RESULT_SCHEMA;
   /** When the trial ended, ISO 8601. */
   at: string;
-  config: Omit<BenchConfig, "endpoint"> & { endpoint: { modelId: string } };
+  /** The configuration, without anything local or secret: no address, key or agent directory. */
+  config: PublicConfig;
+  /** The model as trials ran it, and what the server showed of itself before the run. */
+  served?: { model: string; contextWindow?: number; maxTokens?: number; observed: Observed };
   piOutpost: string;
   platform: string;
   task: string;
@@ -42,11 +46,17 @@ export interface ResultRecord {
 
 /**
  * What of a configuration is safe to keep in a file people share: the endpoint's address and
- * key stay out, since the key may be a literal one.
+ * key stay out, since the key may be a literal one, and so does a local agent directory.
  */
-export function publicConfig(config: BenchConfig): ResultRecord["config"] {
-  const { endpoint, ...rest } = config;
-  return { ...rest, endpoint: { modelId: endpoint.modelId } };
+export type PublicConfig = Omit<BenchConfig, "endpoint" | "production"> & { endpoint?: { modelId: string }; production?: { model: string } };
+
+export function publicConfig(config: BenchConfig): PublicConfig {
+  const { endpoint, production, ...rest } = config;
+  return {
+    ...rest,
+    ...(endpoint ? { endpoint: { modelId: endpoint.modelId } } : {}),
+    ...(production ? { production: { model: production.model } } : {}),
+  };
 }
 
 export function resultsFile(dir: string, configId: string): string {

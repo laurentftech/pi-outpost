@@ -17,6 +17,8 @@ export interface Rate {
 export interface ConfigSummary {
   id: string;
   record: ResultRecord["config"];
+  /** The newest record's account of the server: context length and tool calls, as observed. */
+  served?: ResultRecord["served"];
   byCriterion: Partial<Record<Criterion, Rate>>;
   byLanguage: Record<string, Rate>;
   /** Pass rate of each task over its trials. */
@@ -58,6 +60,7 @@ export function summarize(records: ResultRecord[], current: Map<string, string>)
       id,
       // The newest record describes the configuration: a correction to its label shows at once.
       record: all[all.length - 1].config,
+      served: [...all].reverse().find((record) => record.served)?.served,
       byCriterion,
       byLanguage,
       taskRates,
@@ -95,13 +98,27 @@ export function renderReport(summaries: ConfigSummary[], suiteSize: number): str
   ];
   for (const s of summaries) {
     lines.push(
-      `| ${s.id} | ${s.record.model} | ${s.record.quantization} | ${s.record.serving.hardware} | ${criteria.map((c) => formatRate(s.byCriterion[c])).join(" | ")} | ${s.tasks}/${suiteSize} | ${s.tasks ? percent(s.consistent / s.tasks) : "—"} | ${s.toolCalls ? percent(s.toolErrors / s.toolCalls) : "—"} | ${seconds(s.medianDurationMs)} |`,
+      `| ${s.id} | ${s.record.model} | ${s.record.quantization} | ${s.record.serving?.hardware ?? "—"} | ${criteria.map((c) => formatRate(s.byCriterion[c])).join(" | ")} | ${s.tasks}/${suiteSize} | ${s.tasks ? percent(s.consistent / s.tasks) : "—"} | ${s.toolCalls ? percent(s.toolErrors / s.toolCalls) : "—"} | ${seconds(s.medianDurationMs)} |`,
     );
   }
   const languages = [...new Set(summaries.flatMap((s) => Object.keys(s.byLanguage)))].sort();
   if (languages.length > 0) {
     lines.push("", "## C5 Code, by language", "", `| Configuration | ${languages.join(" | ")} |`, `| --- | ${languages.map(() => "---").join(" | ")} |`);
     for (const s of summaries) lines.push(`| ${s.id} | ${languages.map((language) => formatRate(s.byLanguage[language])).join(" | ")} |`);
+  }
+  lines.push(
+    "",
+    "## As served",
+    "",
+    "What each server showed of itself before its latest run: these are properties of the deployment, measured as they are.",
+    "",
+    "| Configuration | Model as run | Context (pi / server) | Tool calls |",
+    "| --- | --- | --- | --- |",
+  );
+  for (const s of summaries) {
+    const served = s.served;
+    const context = served ? `${served.contextWindow ?? "—"} / ${served.observed.maxModelLen ?? "unknown"}` : "—";
+    lines.push(`| ${s.id} | ${served?.model ?? "—"} | ${context} | ${served?.observed.toolCalls ?? "—"} |`);
   }
   const outdated = summaries.filter((s) => s.outdated > 0);
   if (outdated.length > 0) {

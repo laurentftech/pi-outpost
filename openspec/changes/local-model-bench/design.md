@@ -17,6 +17,19 @@ The child is this same pi-outpost: `node <entry>` with node's own flags, where a
 loader is made absolute because the child's working directory is the trial's workspace; or the
 executable itself.
 
+### Deployments are measured as they are
+
+The person running the benchmark usually does not run the server. A server setting that hurts
+(a context length below what pi plans with, tool calls returned as text) is a property of the
+deployment and belongs in the result, not in a precondition. `check` and `run` therefore observe
+the server (`/models`, one tool-call request) and record what they saw; they stop only when no
+trial could run at all.
+
+The model is best named by production's own declaration (`production.model`), so trials run with
+the same `models.json` and `auth.json` users have — compat switches, headers, image limits,
+gateway — rather than a declaration the benchmark makes up. The agent directory defaults to the
+one the `--pi-config` configuration names.
+
 ### Declarative checks
 
 Tasks are data (`task.json`, files, hidden tests). Office documents are read back with the same
@@ -38,8 +51,8 @@ an exact two-sided sign test, which needs far fewer trials than comparing global
 
 ## Risks
 
-- A model served without the right vLLM tool-call parser fails every task for an unrelated
-  reason. `check` runs smoke tasks first and its failure message names the parser.
+- A deployment that returns tool calls as text fails every agentic task. That is its result;
+  the observation is recorded and shown beside the scores so it is not mistaken for the model.
 - Toolchains differ between machines: the version used is recorded with each code result.
 - On Windows a timed-out trial is killed, but a grandchild process may survive.
 - A single executable carries no task files: it looks for `bench-tasks/` beside itself, or

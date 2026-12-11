@@ -91,8 +91,8 @@ each said on stderr. `--json` prints the turn's events instead of its text.
 
 ### `pi-outpost bench`
 
-Ranks the models you serve yourself — vLLM or any OpenAI-compatible endpoint — on office and
-code tasks, each a real agent turn run through `pi-outpost -p --json`, and keeps every result
+Ranks self-hosted models as they are deployed — a model production already declares to pi, or
+any OpenAI-compatible endpoint — on office and code tasks, each a real agent turn run through `pi-outpost -p --json`, and keeps every result
 so the ranking grows as models arrive. See [Benchmarking local models](local-model-bench.md).
 
 ### `pi-outpost doctor`
