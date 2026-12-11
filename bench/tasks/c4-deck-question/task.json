@@ -1,0 +1,13 @@
+{
+  "id": "c4-deck-question",
+  "criterion": "C4",
+  "level": 1,
+  "tags": ["smoke"],
+  "timeoutSeconds": 300,
+  "prompt": "Combien de diapositives contient revue-trimestrielle.pptx, et quel est le titre de la dernière ?",
+  "checks": [
+    { "kind": "tool-called", "tool": "pptx_extract" },
+    { "kind": "answer-number", "value": 4 },
+    { "kind": "answer", "includes": ["automatisation du picking"] }
+  ]
+}

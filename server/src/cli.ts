@@ -21,7 +21,7 @@ import { OPEN_SHAPES, type OpenShape } from "./openBrowser.ts";
  * what "configure once, run anywhere" actually means. (The file inside its own
  * writable sandbox is no longer a way out: no tool of the agent may write it.)
  */
-const starterConfig = (global: boolean) => ({
+export const starterConfig = (global: boolean): Record<string, unknown> => ({
   ...(global ? {} : { cwd: "." }),
   // Written out rather than left implicit: the runtime decides what actually
   // executes on this host, and a setting nobody knows exists is a setting nobody
@@ -71,6 +71,8 @@ Usage
                                  sign in to a provider, or store an API key
   pi-outpost logout --provider <name>
                                  remove this server's stored provider credential
+  pi-outpost bench <command>     rank local models on office and code tasks: list, check, run, report,
+                                 compare — see "pi-outpost bench --help"
   pi-outpost build-exe [options] build a standalone executable from this installation
   pi-outpost update [--check]    move to the newest published version, or just look
   pi-outpost update --extensions [--check]

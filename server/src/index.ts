@@ -291,6 +291,20 @@ function complain(error: unknown): void {
   console.error(message.startsWith("[") ? message : `[pi] ${message}`);
 }
 
+// `pi-outpost bench …`: the local-model benchmark. It starts no server of its own — each trial
+// is a `pi-outpost -p` child — so it is handled before anything the server needs.
+if (process.argv[2] === "bench") {
+  const { runBenchCommand } = await import("./bench/command.ts");
+  const code = await runBenchCommand(process.argv.slice(3), {
+    version: VERSION,
+    launchDir: LAUNCH_DIR,
+    out: (text) => process.stdout.write(text),
+    err: (text) => process.stderr.write(text),
+  });
+  process.stdout.write("", () => process.exit(code));
+  await new Promise(() => {});
+}
+
 const cli = await (async () => {
   try {
     return parseCli(process.argv.slice(2));

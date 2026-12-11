@@ -1,0 +1,12 @@
+{
+  "id": "c3-timeline-slips",
+  "criterion": "C3",
+  "level": 2,
+  "timeoutSeconds": 600,
+  "prompt": "Le planning du programme Orion a été mis à jour : planning-octobre.json est l'ancienne version, planning-decembre.json la nouvelle. Quels jalons ont glissé, et de combien de jours chacun ?",
+  "checks": [
+    { "kind": "answer", "includes": ["Preliminary Design Review", "Critical Design Review"], "excludes": ["System Requirements Review a glissé"] },
+    { "kind": "answer-number", "value": 28 },
+    { "kind": "answer-number", "value": 35 }
+  ]
+}

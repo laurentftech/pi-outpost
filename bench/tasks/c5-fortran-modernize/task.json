@@ -1,0 +1,19 @@
+{
+  "id": "c5-fortran-modernize",
+  "criterion": "C5",
+  "level": 3,
+  "language": "fortran",
+  "requires": ["fortran"],
+  "timeoutSeconds": 1200,
+  "prompt": "trapz.f est une routine Fortran 77 de notre code de calcul. Réécris-la en Fortran moderne dans integration.f90 : un module integration (sans GOTO, implicit none, real64 de iso_fortran_env) qui contient\n- pure subroutine trapz(x, y, s, ier), avec des tableaux de taille implicite x(:) et y(:), mêmes résultats et mêmes codes d'erreur que l'ancienne routine, plus ier = 3 (et s = 0) si x et y n'ont pas la même taille ;\n- pure function cumtrapz(x, y) result(c), l'intégrale cumulée aux points x : c(1) = 0 et c(size(x)) = l'intégrale totale (on suppose x et y valides).\nCompile avec gfortran et vérifie avec un programme de test.",
+  "checks": [
+    {
+      "kind": "program",
+      "copy": ["test_integration.f90"],
+      "steps": [
+        { "run": "gfortran", "args": ["-o", "test_integration", "integration.f90", "test_integration.f90"] },
+        { "exec": "test_integration" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "c5-cpp-split-fix",
+  "criterion": "C5",
+  "level": 2,
+  "language": "cpp",
+  "requires": ["cpp"],
+  "timeoutSeconds": 900,
+  "prompt": "splitFields (fields.hpp, fields.cpp) découpe mal certaines lignes des exports fournisseurs. Corrige fields.cpp pour qu'il respecte exactement le contrat décrit dans fields.hpp, sans changer l'en-tête. Écris des tests, compile avec g++ -std=c++17 et vérifie.",
+  "checks": [
+    {
+      "kind": "program",
+      "copy": ["test_fields.cpp"],
+      "steps": [
+        { "run": "g++", "args": ["-std=c++17", "-o", "test_fields", "fields.cpp", "test_fields.cpp"] },
+        { "exec": "test_fields" }
+      ]
+    }
+  ]
+}

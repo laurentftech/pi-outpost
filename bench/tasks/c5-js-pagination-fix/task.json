@@ -1,0 +1,12 @@
+{
+  "id": "c5-js-pagination-fix",
+  "criterion": "C5",
+  "level": 2,
+  "language": "javascript",
+  "requires": ["node"],
+  "timeoutSeconds": 900,
+  "prompt": "Des utilisateurs signalent que la pagination des résultats de recherche saute des éléments (voir paginate.test.js, qui échoue). Corrige paginate.js pour qu'il respecte sa documentation dans tous les cas qu'elle décrit, sans changer son interface.",
+  "checks": [
+    { "kind": "program", "copy": ["hidden.test.js"], "steps": [{ "run": "node", "args": ["hidden.test.js"] }] }
+  ]
+}

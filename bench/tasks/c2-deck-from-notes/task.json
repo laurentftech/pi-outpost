@@ -1,0 +1,10 @@
+{
+  "id": "c2-deck-from-notes",
+  "criterion": "C2",
+  "level": 2,
+  "timeoutSeconds": 900,
+  "prompt": "À partir de notes-statut.md, prépare la présentation PowerPoint statut-atlas.pptx pour le comité : exactement 4 diapositives, dans cet ordre — une diapositive de titre, une sur l'avancement, une sur les risques, une sur les prochaines étapes et la décision attendue.",
+  "checks": [
+    { "kind": "pptx", "path": "statut-atlas.pptx", "slides": 4, "includes": ["Atlas", "Toulouse", "pare-feu", "renfort"] }
+  ]
+}

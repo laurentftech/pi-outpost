@@ -274,6 +274,12 @@ console.log("[build] copying pdf.js's fonts, cMaps and decoders …");
 console.log("[build] copying skills …");
 await cp(resolve(REPO_ROOT, "skills"), resolve(OUT_DIR, "skills"), { recursive: true });
 
+// `pi-outpost bench` reads its tasks from here (server/src/bench/tasks.ts, defaultTasksDir).
+// The reference solutions in bench/references stay out: they are the repository's own check
+// that each hidden test can pass, and nothing a published package runs.
+console.log("[build] copying the benchmark tasks …");
+await cp(resolve(REPO_ROOT, "bench/tasks"), resolve(OUT_DIR, "bench-tasks"), { recursive: true });
+
 console.log("[build] copying the web UI …");
 await cp(WEB_SRC, WEB_OUT, { recursive: true });
 

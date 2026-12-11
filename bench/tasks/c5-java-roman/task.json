@@ -1,0 +1,19 @@
+{
+  "id": "c5-java-roman",
+  "criterion": "C5",
+  "level": 2,
+  "language": "java",
+  "requires": ["java"],
+  "timeoutSeconds": 900,
+  "prompt": "Implémente les deux méthodes de Roman.java en respectant exactement leur documentation, y compris les cas d'erreur. Écris un petit programme de test pour vérifier ton travail, compile-le et lance-le.",
+  "checks": [
+    {
+      "kind": "program",
+      "copy": ["RomanHiddenTest.java"],
+      "steps": [
+        { "run": "javac", "args": ["Roman.java", "RomanHiddenTest.java"] },
+        { "run": "java", "args": ["RomanHiddenTest"] }
+      ]
+    }
+  ]
+}

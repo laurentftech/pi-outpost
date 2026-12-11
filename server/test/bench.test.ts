@@ -1,0 +1,727 @@
+/**
+ * `pi-outpost bench`: the parts that decide a score — configuration, tasks and their
+ * fingerprints, grading, the print-mode stream, statistics and the report. The trial itself
+ * (a model answering) needs an endpoint; these tests stand in for it where it matters.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { childExecArgv, runBenchCommand } from "../src/bench/command.ts";
+import { endpointModelsJson, parseConfig, type BenchConfig } from "../src/bench/config.ts";
+import { prepareTarget, resolveSecret } from "../src/bench/target.ts";
+import { grade, headingsOf, normalize, numbersIn, runCheck, slideCount, type TrialOutput } from "../src/bench/grading.ts";
+import { renderComparison, renderReport, summarize } from "../src/bench/report.ts";
+import { publicConfig, readResults, appendResult, type ResultRecord } from "../src/bench/results.ts";
+import { pairedComparison, signTest, wilson } from "../src/bench/stats.ts";
+import { fingerprintDir, loadTask, loadTasks, parseCheck, parseTaskSpec, type Task } from "../src/bench/tasks.ts";
+import { detectToolchains, type RunResult, type Toolchains } from "../src/bench/toolchains.ts";
+import { lineSplitter, readTurn, runTrial, trialConfig } from "../src/bench/trial.ts";
+import { starterConfig } from "../src/cli.ts";
+
+const REPO = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const TASKS = path.join(REPO, "bench", "tasks");
+const REFERENCES = path.join(REPO, "bench", "references");
+
+const rawConfig = {
+  id: "gemma-4-31b-awq",
+  model: "Gemma 4 31B",
+  quantization: "AWQ int4",
+  serving: { engine: "vllm", engineVersion: "0.14.1", hardware: "A100 80GB" },
+  endpoint: { baseUrl: "http://gpu-box:8000/v1/", modelId: "google/gemma-4-31b-it", apiKey: "$VLLM_KEY" },
+  contextWindow: 65536,
+  maxTokens: 8192,
+};
+
+async function tempDir(): Promise<string> {
+  return fs.mkdtemp(path.join(os.tmpdir(), "bench-test-"));
+}
+
+function record(overrides: Partial<ResultRecord>): ResultRecord {
+  return {
+    schema: 1,
+    at: "2026-12-01T10:00:00.000Z",
+    config: publicConfig(parseConfig(rawConfig)),
+    piOutpost: "0.75.1",
+    platform: "linux-x64",
+    task: "c1-a",
+    fingerprint: "f1",
+    criterion: "C1",
+    level: 1,
+    trial: 1,
+    status: "pass",
+    checks: [],
+    durationMs: 1000,
+    tools: { calls: 1, errors: 0, names: ["read"] },
+    assistantMessages: 2,
+    usage: { input: 10, output: 5, totalTokens: 15 },
+    ...overrides,
+  };
+}
+
+describe("bench configuration", () => {
+  test("an endpoint configuration is declared to pi under the bench provider", () => {
+    const config = parseConfig(rawConfig);
+    assert.equal(config.endpoint?.baseUrl, "http://gpu-box:8000/v1");
+    const models = endpointModelsJson(config, 65536, 8192) as { providers: { bench: Record<string, unknown> & { models: Record<string, unknown>[] } } };
+    assert.equal(models.providers.bench.api, "openai-completions");
+    assert.equal(models.providers.bench.apiKey, "$VLLM_KEY");
+    assert.deepEqual(models.providers.bench.compat, { supportsDeveloperRole: false, supportsReasoningEffort: false });
+    assert.equal(models.providers.bench.models[0].id, "google/gemma-4-31b-it");
+    assert.equal(models.providers.bench.models[0].contextWindow, 65536);
+  });
+
+  test("a production configuration names a model declared to pi, and needs nothing about the server", () => {
+    const config = parseConfig({ id: "gemma-prod", model: "Gemma 4 31B", quantization: "unknown", production: { model: "office-vllm/gemma-4-31b" } });
+    assert.deepEqual(config.production, { model: "office-vllm/gemma-4-31b" });
+    assert.equal(config.serving, undefined);
+    assert.equal(config.contextWindow, undefined);
+  });
+
+  test("a configuration error names its field", () => {
+    const production = { id: "p", model: "M", quantization: "q", production: { model: "office/m" } };
+    assert.throws(() => parseConfig({ ...rawConfig, id: "Gemma 4" }), /"id"/);
+    assert.throws(() => parseConfig({ ...rawConfig, maxTokens: 70000 }), /maxTokens/);
+    assert.throws(() => parseConfig({ ...rawConfig, endpoint: { ...rawConfig.endpoint, baseUrl: "gpu-box:8000" } }), /baseUrl/);
+    assert.throws(() => parseConfig({ ...rawConfig, serving: { engine: 5 } }), /serving\.engine/);
+    assert.throws(() => parseConfig({ ...rawConfig, ...production }), /either "production"/);
+    assert.throws(() => parseConfig({ ...production, production: { model: "no-provider" } }), /production\.model/);
+    assert.throws(() => parseConfig({ ...production, contextWindow: 32768 }), /contextWindow/);
+  });
+
+  test("results keep neither the endpoint's address nor its key, nor a local agent directory", () => {
+    const shared = JSON.stringify(publicConfig(parseConfig({ ...rawConfig, endpoint: { ...rawConfig.endpoint, apiKey: "sk-literal" } })));
+    assert.doesNotMatch(shared, /gpu-box|sk-literal/);
+    assert.match(shared, /google\/gemma-4-31b-it/);
+    const production = JSON.stringify(publicConfig(parseConfig({ id: "p", model: "M", quantization: "q", production: { model: "office/m", agentDir: "C:/Users/me/.pi/agent" } })));
+    assert.doesNotMatch(production, /Users/);
+    assert.match(production, /office\/m/);
+  });
+});
+
+describe("bench tasks", () => {
+  test("every shipped task loads, and each criterion and language has tasks", async () => {
+    const tasks = await loadTasks(TASKS);
+    assert.ok(tasks.length >= 15);
+    assert.deepEqual([...new Set(tasks.map((task) => task.criterion))].sort(), ["C1", "C2", "C3", "C4", "C5", "C6"]);
+    assert.deepEqual([...new Set(tasks.filter((task) => task.criterion === "C5").map((task) => task.language))].sort(), ["cpp", "fortran", "java", "javascript", "python"]);
+    assert.ok(tasks.filter((task) => task.tags.includes("smoke")).length >= 3);
+    for (const task of tasks) assert.match(task.fingerprint, /^[0-9a-f]{16}$/);
+  });
+
+  test("filters select by id, tag or criterion", async () => {
+    assert.deepEqual((await loadTasks(TASKS, "c1-mail-total")).map((task) => task.id), ["c1-mail-total"]);
+    assert.ok((await loadTasks(TASKS, "smoke")).every((task) => task.tags.includes("smoke")));
+    assert.ok((await loadTasks(TASKS, "C5")).every((task) => task.criterion === "C5"));
+  });
+
+  test("a task spec error names the task file and its field", () => {
+    const base = { id: "c1-x", criterion: "C1", level: 1, prompt: "Lis.", checks: [{ kind: "answer", includes: ["a"] }] };
+    assert.equal(parseTaskSpec(base, "task.json").timeoutSeconds, 600);
+    assert.throws(() => parseTaskSpec({ ...base, id: "x1" }, "task.json"), /task\.json/);
+    assert.throws(() => parseTaskSpec({ ...base, id: "c5-x", criterion: "C5" }, "task.json"), /language/);
+    assert.throws(() => parseTaskSpec({ ...base, checks: [] }, "task.json"), /check/);
+    assert.throws(() => parseCheck({ kind: "file-exists", path: "../escape" }, "check 1"), /check 1/);
+    assert.throws(() => parseCheck({ kind: "program", steps: [{ run: "bash", args: [] }] }, "check 1"), /check 1/);
+    assert.throws(() => parseCheck({ kind: "guess" }, "check 1"), /check 1/);
+  });
+
+  test("a fingerprint ignores line endings and follows any change to a file or its name", async () => {
+    const dir = await tempDir();
+    try {
+      await fs.writeFile(path.join(dir, "a.md"), "un\ndeux\n");
+      const lf = await fingerprintDir(dir);
+      await fs.writeFile(path.join(dir, "a.md"), "un\r\ndeux\r\n");
+      assert.equal(await fingerprintDir(dir), lf);
+      await fs.writeFile(path.join(dir, "a.md"), "un\ntrois\n");
+      assert.notEqual(await fingerprintDir(dir), lf);
+      await fs.writeFile(path.join(dir, "a.md"), "un\ndeux\n");
+      await fs.rename(path.join(dir, "a.md"), path.join(dir, "b.md"));
+      assert.notEqual(await fingerprintDir(dir), lf);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("bench grading", () => {
+  test("text is compared without case, width or spacing differences", () => {
+    assert.equal(normalize("  Inès\u00a0BENALI\n"), "inès benali");
+    assert.equal(normalize("l’échéance"), "l'échéance");
+  });
+
+  test("numbers are read in French and English writing", () => {
+    assert.ok(numbersIn("Total TTC : 14 976,00 €").includes(14976));
+    assert.ok(numbersIn("Total: 14,976.00 EUR").includes(14976));
+    assert.ok(numbersIn("environ 65\u202f400 €").includes(65400));
+    const ambiguous = numbersIn("1.234");
+    assert.ok(ambiguous.includes(1234) && ambiguous.includes(1.234));
+    assert.ok(numbersIn("recul de -5 semaines").includes(-5));
+  });
+
+  test("headings and slides are counted in the extractors' output", () => {
+    assert.deepEqual(headingsOf("# Titre\ntexte\n## Décisions\n### Actions"), ["Titre", "Décisions", "Actions"]);
+    assert.equal(slideCount("## Slide 1 — A\n…\n## Slide 2 — B\n…\n## Slide 3"), 3);
+  });
+
+  // No workspace by default: answer checks never read it, and a shared folder is no place to read files from.
+  const output = (answer: string, workspace = path.join(TASKS, "c1-mail-total", "files"), toolCalls: TrialOutput["toolCalls"] = []): TrialOutput => ({ answer, workspace, toolCalls });
+
+  test("answer checks: phrases, excluded phrases, numbers and tool calls", async () => {
+    const task = (await loadTasks(TASKS, "c1-mail-total"))[0];
+    const ok = await grade(task, output("Le total TTC est de 14 976,00 €."), {});
+    assert.ok(ok.every((result) => result.ok));
+    const wrong = await grade(task, output("Le total HT est de 12 480 €."), {});
+    assert.ok(wrong.some((result) => !result.ok));
+    const excluded = await runCheck({ kind: "answer", excludes: ["pénalité"] }, task, output("Pénalités : 5 %"), {});
+    assert.equal(excluded.ok, false);
+    const tool = { kind: "tool-called", tool: "pptx_extract" } as const;
+    assert.equal((await runCheck(tool, task, output("", undefined, [{ name: "pptx_extract", isError: true }]), {})).ok, false);
+    assert.equal((await runCheck(tool, task, output("", undefined, [{ name: "pptx_extract", isError: false }]), {})).ok, true);
+  });
+
+  test("Word and PowerPoint checks read documents as the agent's extractors do", async () => {
+    const word = (await loadTasks(TASKS, "c1-word-deadline"))[0];
+    const deck = (await loadTasks(TASKS, "c4-deck-question"))[0];
+    const wordOk = await runCheck({ kind: "docx", path: "comite-pilotage.docx", includes: ["Inès Benali"] }, word, output("", path.join(word.dir, "files")), {});
+    assert.ok(wordOk.ok, wordOk.detail);
+    const wordMissing = await runCheck({ kind: "docx", path: "comite-pilotage.docx", headings: ["Annexe introuvable"] }, word, output("", path.join(word.dir, "files")), {});
+    assert.equal(wordMissing.ok, false);
+    const deckOk = await runCheck({ kind: "pptx", path: "revue-trimestrielle.pptx", slides: 4, includes: ["automatisation du picking"] }, deck, output("", path.join(deck.dir, "files")), {});
+    assert.ok(deckOk.ok, deckOk.detail);
+    const deckWrong = await runCheck({ kind: "pptx", path: "revue-trimestrielle.pptx", slides: 5 }, deck, output("", path.join(deck.dir, "files")), {});
+    assert.equal(deckWrong.ok, false);
+    const absent = await runCheck({ kind: "docx", path: "nope.docx" }, word, output("", path.join(word.dir, "files")), {});
+    assert.equal(absent.detail, "not found");
+  });
+
+  test("the C5 hidden tests fail on the shipped code and pass on a reference solution", async (t) => {
+    const toolchains: Toolchains = await detectToolchains(REPO);
+    for (const task of await loadTasks(TASKS, "C5")) {
+      if (task.requires.some((name) => !toolchains[name])) {
+        t.diagnostic(`${task.id}: ${task.requires.join(", ")} not installed, not checked`);
+        continue;
+      }
+      const workspace = await tempDir();
+      try {
+        await fs.cp(path.join(task.dir, "files"), workspace, { recursive: true });
+        const before = await grade(task, output("", workspace), toolchains);
+        assert.ok(before.some((result) => !result.ok), `${task.id}: the hidden tests pass on the unsolved task`);
+        await fs.cp(path.join(REFERENCES, task.id), workspace, { recursive: true });
+        const after = await grade(task, output("", workspace), toolchains);
+        assert.ok(after.every((result) => result.ok), `${task.id}: ${after.map((result) => result.detail).join("\n")}`);
+        // The hidden tests ran on a copy: none of them is left in the agent's workspace.
+        const hidden = await fs.readdir(path.join(task.dir, "hidden"));
+        for (const file of hidden) await assert.rejects(fs.stat(path.join(workspace, file)));
+      } finally {
+        await fs.rm(workspace, { recursive: true, force: true, maxRetries: 3 });
+      }
+    }
+  });
+});
+
+describe("bench trial stream", () => {
+  const stream = [
+    { type: "tool_start", toolCallId: "t1", toolName: "read", args: { path: "devis.eml" } },
+    { type: "tool_end", toolCallId: "t1", isError: false, text: "…" },
+    { type: "tool_start", toolCallId: "t2", toolName: "pptx_extract", args: {} },
+    { type: "tool_end", toolCallId: "t2", isError: true, text: "not found" },
+    { type: "assistant_end", item: { kind: "assistant", blocks: [{ type: "text", text: "Le total est 14 976 €." }], usage: { input: 100, output: 20, totalTokens: 120 } } },
+    { type: "assistant_end", item: { kind: "assistant", blocks: [{ type: "toolCall" }], usage: { input: 50, output: 5, totalTokens: 55 } } },
+    { type: "agent_end" },
+  ].map((message) => JSON.stringify(message));
+
+  test("the answer, tool calls and usage are read from print mode's JSON", () => {
+    const turn = readTurn(["not json", "", ...stream]);
+    assert.equal(turn.answer, "Le total est 14 976 €.");
+    assert.deepEqual(turn.toolCalls, [{ name: "read", isError: false }, { name: "pptx_extract", isError: true }]);
+    assert.equal(turn.assistantMessages, 2);
+    assert.deepEqual(turn.usage, { input: 150, output: 25, totalTokens: 175 });
+    assert.equal(turn.error, undefined);
+    assert.equal(readTurn([JSON.stringify({ type: "error", message: "model not found" })]).error, "model not found");
+  });
+
+  test("lines are split on LF only, across chunks and multi-byte characters", () => {
+    const lines: string[] = [];
+    const split = lineSplitter((line) => lines.push(line));
+    const bytes = Buffer.from('{"text":"a\u2028b é"}\r\n{"x":1}\n{"tail":true}');
+    for (let i = 0; i < bytes.length; i += 3) split.write(bytes.subarray(i, i + 3));
+    split.end();
+    assert.deepEqual(lines, ['{"text":"a\u2028b é"}', '{"x":1}', '{"tail":true}']);
+  });
+
+  test("a trial's pi-outpost configuration points at its own workspace", () => {
+    const workspace = path.resolve("trial", "workspace");
+    const config = trialConfig({ cwd: "C:/work", workspaces: ["C:/a"], token: "secret", agentDir: "x", sandbox: { mode: "auto", root: "C:/work" }, theme: "dark" }, workspace);
+    assert.deepEqual(config, { cwd: workspace, sandbox: { mode: "auto", root: workspace }, theme: "dark" });
+  });
+
+  test("the child's node loaders are resolved absolutely, since it runs in another directory", () => {
+    const resolve = (specifier: string) => `file:///repo/node_modules/${specifier}/index.mjs`;
+    assert.deepEqual(childExecArgv(["--import", "tsx", "--no-warnings", "--import=./local.mjs", "--loader=ts-node"], resolve), [
+      "--import",
+      "file:///repo/node_modules/tsx/index.mjs",
+      "--no-warnings",
+      "--import=./local.mjs",
+      "--loader=file:///repo/node_modules/ts-node/index.mjs",
+    ]);
+  });
+});
+
+describe("bench statistics and report", () => {
+  test("Wilson interval and exact sign test", () => {
+    const { low, high } = wilson(8, 10);
+    assert.ok(Math.abs(low - 0.4902) < 0.001 && Math.abs(high - 0.9433) < 0.001);
+    assert.deepEqual(wilson(0, 0), { low: 0, high: 1 });
+    assert.ok(Math.abs(signTest(10, 0) - 0.001953125) < 1e-9);
+    assert.equal(signTest(0, 0), 1);
+    assert.equal(signTest(3, 3), 1);
+  });
+
+  test("a paired comparison counts only the tasks both configurations ran", () => {
+    const comparison = pairedComparison(new Map([["a", 1], ["b", 0.2], ["c", 0.5], ["only-a", 1]]), new Map([["a", 0.4], ["b", 0.2], ["c", 0.6]]));
+    assert.equal(comparison.tasks, 3);
+    assert.equal(comparison.p, 1);
+    assert.equal(comparison.wins, 1);
+    assert.equal(comparison.losses, 1);
+    assert.equal(comparison.ties, 1);
+  });
+
+  test("the report counts current task versions only, and no skipped trial", () => {
+    const records = [
+      record({ task: "c1-a", status: "pass" }),
+      record({ task: "c1-a", trial: 2, status: "fail" }),
+      record({ task: "c1-a", fingerprint: "old", status: "pass" }),
+      record({ task: "c5-b", criterion: "C5", language: "fortran", status: "skipped", reason: "fortran not installed" }),
+      record({ task: "c5-c", criterion: "C5", language: "python", status: "pass", durationMs: 3000, served: { model: "office/gemma", contextWindow: 131072, observed: { maxModelLen: 32768, toolCalls: "as-text" } } }),
+    ];
+    const [summary] = summarize(records, new Map([["c1-a", "f1"], ["c5-b", "f1"], ["c5-c", "f1"]]));
+    assert.deepEqual(summary.byCriterion.C1, { passes: 1, trials: 2 });
+    assert.deepEqual(summary.byCriterion.C5, { passes: 1, trials: 1 });
+    assert.equal(summary.byLanguage.fortran, undefined);
+    assert.equal(summary.outdated, 1);
+    assert.equal(summary.tasks, 2);
+    assert.equal(summary.consistent, 1);
+    const report = renderReport([summary], 3);
+    assert.match(report, /gemma-4-31b-awq/);
+    assert.match(report, /50 %/);
+    // What the deployment did is part of the result, shown beside it.
+    assert.match(report, /\| gemma-4-31b-awq \| office\/gemma \| 131072 \/ 32768 \| as-text \|/);
+  });
+
+  test("a comparison report names both configurations and the sign test", () => {
+    const other = { ...publicConfig(parseConfig({ ...rawConfig, id: "qwen-3-8-27b-fp8" })) };
+    const records = ["t1", "t2", "t3"].flatMap((task) => [
+      record({ task, status: "pass" }),
+      record({ task, status: "fail", config: other }),
+    ]);
+    const current = new Map(["t1", "t2", "t3"].map((task) => [task, "f1"]));
+    const [a, b] = summarize(records, current);
+    const text = renderComparison(a, b, records);
+    assert.match(text, /gemma-4-31b-awq/);
+    assert.match(text, /qwen-3-8-27b-fp8/);
+    assert.match(text, /0\.25/);
+  });
+
+  test("results are appended per configuration and read back, a damaged line reported", async () => {
+    const dir = await tempDir();
+    try {
+      await appendResult(dir, record({}));
+      await appendResult(dir, record({ trial: 2 }));
+      await fs.appendFile(path.join(dir, "gemma-4-31b-awq.jsonl"), "{broken\n");
+      const warnings: string[] = [];
+      const read = await readResults(dir, (message) => warnings.push(message));
+      assert.deepEqual(read.map((entry) => entry.trial), [1, 2]);
+      assert.equal(warnings.length, 1);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("bench endpoint and machine", () => {
+  const config: BenchConfig = parseConfig(rawConfig);
+  const unbounded = parseConfig({ ...rawConfig, contextWindow: undefined, maxTokens: undefined });
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  /** A server: what /models lists, and how the model answers the tool-call probe. */
+  const server = (models: Response | Error, chat: Response | Error = json({ choices: [{ message: { content: null, tool_calls: [{ id: "c", type: "function", function: { name: "get_time", arguments: "{}" } }] } }] })) => {
+    const seen: { url: string; headers: Record<string, string> }[] = [];
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      seen.push({ url, headers: (init?.headers ?? {}) as Record<string, string> });
+      const answer = url.endsWith("/models") ? models : chat;
+      if (answer instanceof Error) throw answer;
+      return answer.clone();
+    }) as typeof fetch;
+    return { fetchImpl, seen };
+  };
+  const gemma = (maxModelLen?: number) => json({ data: [{ id: "google/gemma-4-31b-it", ...(maxModelLen ? { max_model_len: maxModelLen } : {}) }] });
+
+  test("keys and header values resolve as pi resolves them", () => {
+    const env = { KEY: "s3cret", OTHER: "x" };
+    assert.equal(resolveSecret("$KEY", env), "s3cret");
+    assert.equal(resolveSecret("Bearer ${KEY}", env), "Bearer s3cret");
+    assert.equal(resolveSecret("a$$b", env), "a$b");
+    assert.equal(resolveSecret("literal", env), "literal");
+    assert.equal(resolveSecret("!cat key.txt", env), undefined);
+    assert.equal(resolveSecret("$!x", env), "!x");
+  });
+
+  test("the server's context length is observed, and used when the configuration gives none", async () => {
+    const { fetchImpl, seen } = server(gemma(32768));
+    const prepared = await prepareTarget(unbounded, { fetchImpl });
+    assert.equal(prepared.ok, true, prepared.lines.join("\n"));
+    assert.equal(prepared.observed.maxModelLen, 32768);
+    assert.equal(prepared.observed.toolCalls, "structured");
+    assert.equal(prepared.target?.contextWindow, 32768);
+    assert.equal(prepared.target?.maxTokens, 8192);
+    assert.equal(prepared.target?.model, "bench/google/gemma-4-31b-it");
+    assert.deepEqual(seen.map((request) => request.url), ["http://gpu-box:8000/v1/models", "http://gpu-box:8000/v1/chat/completions"]);
+  });
+
+  test("a deployment that differs from the declaration is measured as it is, not refused", async () => {
+    const small = await prepareTarget(config, { fetchImpl: server(gemma(32768)).fetchImpl });
+    assert.equal(small.ok, true);
+    assert.equal(small.target?.contextWindow, 65536);
+    assert.match(small.lines.join("\n"), /fails here as it would in production/);
+    assert.doesNotMatch(small.lines.join("\n"), /restart|lower it/);
+    const asText = await prepareTarget(config, { fetchImpl: server(gemma(131072), json({ choices: [{ message: { content: '<tool_call>{"name": "get_time"}</tool_call>' } }] })).fetchImpl });
+    assert.equal(asText.ok, true);
+    assert.equal(asText.observed.toolCalls, "as-text");
+    const none = await prepareTarget(config, { fetchImpl: server(gemma(131072), json({ choices: [{ message: { content: "Il est midi." } }] })).fetchImpl });
+    assert.equal(none.ok, true);
+    assert.equal(none.observed.toolCalls, "none");
+    const gateway = await prepareTarget(config, { fetchImpl: server(json({}, 404)).fetchImpl });
+    assert.equal(gateway.ok, true);
+    assert.equal(gateway.observed.maxModelLen, undefined);
+  });
+
+  test("it stops only when nothing could run", async () => {
+    const other = await prepareTarget(config, { fetchImpl: server(json({ data: [{ id: "qwen/qwen3.8-27b" }] })).fetchImpl });
+    assert.equal(other.ok, false);
+    assert.match(other.lines.join("\n"), /qwen\/qwen3\.8-27b/);
+    assert.equal((await prepareTarget(config, { fetchImpl: server(json({}, 401)).fetchImpl })).ok, false);
+    const down = await prepareTarget(config, { fetchImpl: server(new Error("ECONNREFUSED")).fetchImpl });
+    assert.match(down.lines.join("\n"), /ECONNREFUSED/);
+    const broken = await prepareTarget(config, { fetchImpl: server(gemma(), json({ error: "boom" }, 500)).fetchImpl });
+    assert.equal(broken.ok, false);
+    const unknown = await prepareTarget(unbounded, { fetchImpl: server(json({}, 404)).fetchImpl });
+    assert.equal(unknown.ok, false);
+    assert.match(unknown.lines.join("\n"), /contextWindow/);
+  });
+
+  test("a production model runs with production's own declaration, keys and stored credentials", async () => {
+    const agentDir = await tempDir();
+    try {
+      const declaration = {
+        providers: {
+          "office-vllm": {
+            baseUrl: "http://llm.office:8000/v1/",
+            api: "openai-completions",
+            apiKey: "$BENCH_TEST_OFFICE_KEY",
+            headers: { "x-team": "${BENCH_TEST_TEAM}" },
+            compat: { supportsDeveloperRole: false },
+            models: [{ id: "google/gemma-4-31b-it", contextWindow: 131072, maxTokens: 16384, inputLimits: { images: { maxPerRequest: 4 } } }],
+          },
+        },
+      };
+      await fs.writeFile(path.join(agentDir, "models.json"), JSON.stringify(declaration));
+      await fs.writeFile(path.join(agentDir, "auth.json"), "{}");
+      process.env.BENCH_TEST_OFFICE_KEY = "office-key";
+      process.env.BENCH_TEST_TEAM = "bench";
+      const production = parseConfig({ id: "gemma-prod", model: "Gemma 4 31B", quantization: "unknown", production: { model: "office-vllm/google/gemma-4-31b-it" } });
+      const { fetchImpl, seen } = server(gemma(65536));
+      const prepared = await prepareTarget(production, { agentDir, fetchImpl });
+      assert.equal(prepared.ok, true, prepared.lines.join("\n"));
+      assert.equal(prepared.target?.model, "office-vllm/google/gemma-4-31b-it");
+      assert.equal(prepared.target?.contextWindow, 131072);
+      assert.deepEqual(Object.keys(prepared.target?.agentFiles ?? {}).sort(), ["auth.json", "models.json"]);
+      assert.deepEqual(JSON.parse(prepared.target!.agentFiles["models.json"]), declaration);
+      assert.equal(seen[0].url, "http://llm.office:8000/v1/models");
+      assert.equal(seen[0].headers.authorization, "Bearer office-key");
+      assert.equal(seen[0].headers["x-team"], "bench");
+      assert.match(prepared.lines.join("\n"), /fails here as it would in production/);
+      const missing = await prepareTarget(parseConfig({ ...production, production: { model: "office-vllm/qwen" } }), { agentDir, fetchImpl });
+      assert.equal(missing.ok, false);
+      assert.match(missing.lines.join("\n"), /google\/gemma-4-31b-it/);
+      const noProvider = await prepareTarget(parseConfig({ ...production, production: { model: "lab/qwen" } }), { agentDir, fetchImpl });
+      assert.match(noProvider.lines.join("\n"), /office-vllm/);
+    } finally {
+      delete process.env.BENCH_TEST_OFFICE_KEY;
+      delete process.env.BENCH_TEST_TEAM;
+      await fs.rm(agentDir, { recursive: true, force: true });
+    }
+  });
+
+  test("toolchains are found in order, and Java needs both javac and java", async () => {
+    const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: "", timedOut: false });
+    const no: RunResult = { code: 1, stdout: "", stderr: "", timedOut: false };
+    const found = await detectToolchains(REPO, async (command) => {
+      if (command.command === "python3") return no;
+      if (command.command === "python") return ok("Python 3.12.1");
+      if (command.command === "javac") return { ...ok(""), stderr: "Picked up JAVA_TOOL_OPTIONS: -Xmx1g\njavac 21.0.2" };
+      if (command.command === "java") return no;
+      if (command.command === "g++") return ok("g++ 13.3.0");
+      return no;
+    });
+    assert.equal(found.python?.version, "Python 3.12.1");
+    assert.equal(found.java, undefined);
+    assert.equal(found.cpp?.version, "g++ 13.3.0");
+    assert.equal(found.fortran, undefined);
+  });
+});
+
+describe("bench command", () => {
+  const run = async (argv: string[]) => {
+    let out = "";
+    let err = "";
+    const code = await runBenchCommand(argv, { version: "test", launchDir: REPO, out: (text) => void (out += text), err: (text) => void (err += text) });
+    return { code, out, err };
+  };
+
+  test("list shows the shipped tasks", async () => {
+    const { code, out } = await run(["list"]);
+    assert.equal(code, 0);
+    assert.match(out, /c1-mail-total/);
+    assert.match(out, /c5-fortran-modernize/);
+  });
+
+  test("usage errors exit 2 and say what is wrong", async () => {
+    assert.equal((await run(["frobnicate"])).code, 2);
+    assert.equal((await run(["check", "x.json", "--trials", "3"])).code, 2);
+    assert.equal((await run(["run"])).code, 2);
+  });
+
+  test("a production configuration reads models.json from the agent directory --pi-config names", async () => {
+    const dir = await tempDir();
+    try {
+      await fs.writeFile(path.join(dir, "pi.json"), JSON.stringify({ agentDir: "office-agent" }));
+      await fs.writeFile(path.join(dir, "gemma.json"), JSON.stringify({ id: "gemma-prod", model: "Gemma", quantization: "q", production: { model: "office/gemma" } }));
+      const { code, err } = await run(["check", path.join(dir, "gemma.json"), "--pi-config", path.join(dir, "pi.json"), "--results", path.join(dir, "results")]);
+      assert.equal(code, 1);
+      assert.ok(err.includes(path.join(dir, "office-agent", "models.json")), err);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("report and compare are rebuilt from a results folder", async () => {
+    const dir = await tempDir();
+    try {
+      const task: Task = await loadTask(path.join(TASKS, "c1-mail-total"));
+      const other = publicConfig(parseConfig({ ...rawConfig, id: "qwen-3-8-27b-fp8" }));
+      await appendResult(dir, record({ task: task.id, fingerprint: task.fingerprint }));
+      await appendResult(dir, record({ task: task.id, fingerprint: task.fingerprint, config: other, status: "fail" }));
+      const report = await run(["report", "--results", dir]);
+      assert.equal(report.code, 0, report.err);
+      assert.match(report.out, /gemma-4-31b-awq/);
+      assert.match(report.out, /qwen-3-8-27b-fp8/);
+      const compare = await run(["compare", "gemma-4-31b-awq", "qwen-3-8-27b-fp8", "--results", dir]);
+      assert.equal(compare.code, 0, compare.err);
+      assert.match(compare.out, /qwen-3-8-27b-fp8/);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+/**
+ * A stand-in for vLLM: OpenAI chat completions, streamed. Asked anything, it reads devis.eml with
+ * pi's `read` tool, then answers with the total it holds.
+ */
+async function fakeVllm(): Promise<{ baseUrl: string; requests: { tools: string[]; stream: boolean; authorization?: string }[]; close(): Promise<void> }> {
+  const requests: { tools: string[]; stream: boolean; authorization?: string }[] = [];
+  const server = http.createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    if (req.method === "GET" && req.url === "/v1/models") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ object: "list", data: [{ id: "fake/model", object: "model", max_model_len: 32768 }] }));
+      return;
+    }
+    if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
+      res.writeHead(404).end();
+      return;
+    }
+    const request = JSON.parse(body) as { stream?: boolean; tools?: { function?: { name?: string } }[]; messages: { role: string }[] };
+    requests.push({ tools: (request.tools ?? []).map((tool) => String(tool.function?.name)), stream: request.stream === true, authorization: req.headers.authorization });
+    if (!request.stream) {
+      // The benchmark's own probe: does this deployment return structured tool calls?
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "p", type: "function", function: { name: "get_time", arguments: '{"city":"Paris"}' } }] } }] }));
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    const send = (delta: unknown, finish?: string, usage?: unknown) =>
+      res.write(`data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 0, model: "fake/model", choices: [{ index: 0, delta, finish_reason: finish ?? null }], ...(usage ? { usage } : {}) })}\n\n`);
+    if (request.messages.at(-1)?.role === "tool") {
+      send({ role: "assistant", content: "Le total TTC du devis est de 14 976,00 €." });
+      send({}, "stop", { prompt_tokens: 900, completion_tokens: 20, total_tokens: 920 });
+    } else {
+      send({ role: "assistant", content: null, tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "read", arguments: "" } }] });
+      send({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify({ path: "devis.eml" }) } }] });
+      send({}, "tool_calls", { prompt_tokens: 800, completion_tokens: 12, total_tokens: 812 });
+    }
+    res.end("data: [DONE]\n\n");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return { baseUrl: `http://127.0.0.1:${port}/v1`, requests, close: () => new Promise((resolve) => server.close(() => resolve())) };
+}
+
+describe("bench trial against an endpoint", () => {
+  test("a trial is a real pi-outpost turn with production's declaration: the model's tool call runs in the task's workspace and the answer is graded", async () => {
+    const endpoint = await fakeVllm();
+    const results = await tempDir();
+    const agentDir = await tempDir();
+    try {
+      // Production's agent directory: the model as the office declares it, key from the environment.
+      await fs.writeFile(
+        path.join(agentDir, "models.json"),
+        JSON.stringify({ providers: { office: { baseUrl: endpoint.baseUrl, api: "openai-completions", apiKey: "$BENCH_TEST_KEY", compat: { supportsDeveloperRole: false, supportsReasoningEffort: false }, models: [{ id: "fake/model", contextWindow: 32768, maxTokens: 4096 }] } } }),
+      );
+      process.env.BENCH_TEST_KEY = "office-key";
+      const config = parseConfig({ id: "fake", model: "Fake", quantization: "none", production: { model: "office/fake/model", agentDir } });
+      const prepared = await prepareTarget(config);
+      assert.equal(prepared.ok, true, prepared.lines.join("\n"));
+      assert.equal(prepared.observed.toolCalls, "structured");
+      assert.equal(prepared.observed.maxModelLen, 32768);
+      const task = await loadTask(path.join(TASKS, "c1-mail-total"));
+      // This pi-outpost, from source, as `pi-outpost bench` starts itself in a checkout.
+      const self = { command: process.execPath, prefix: [...childExecArgv(["--import", "tsx"], (specifier) => import.meta.resolve(specifier)), path.join(REPO, "server", "src", "index.ts")] };
+      const outcome = await runTrial(task, 1, { configId: config.id, target: prepared.target!, baseConfig: starterConfig(true), self, toolchains: {}, transcriptsDir: path.join(results, "transcripts"), keep: false });
+      assert.equal(outcome.turn.error, undefined, outcome.turn.error);
+      assert.equal(outcome.status, "pass", JSON.stringify(outcome.checks));
+      assert.deepEqual(outcome.turn.toolCalls, [{ name: "read", isError: false }]);
+      assert.equal(outcome.turn.answer, "Le total TTC du devis est de 14 976,00 €.");
+      assert.equal(outcome.turn.usage.totalTokens, 812 + 920);
+      // The agent's requests carried production's key and pi-outpost's own tools; the transcript is kept.
+      const turns = endpoint.requests.filter((request) => request.stream);
+      assert.ok(turns.length >= 2);
+      assert.ok(turns.every((request) => request.authorization === "Bearer office-key"));
+      assert.ok(turns[0].tools.includes("read"));
+      assert.ok(turns[0].tools.includes("tool_search"));
+      assert.match(await fs.readFile(outcome.transcript, "utf8"), /"tool_start"/);
+    } finally {
+      delete process.env.BENCH_TEST_KEY;
+      await endpoint.close();
+      await fs.rm(results, { recursive: true, force: true, maxRetries: 3 });
+      await fs.rm(agentDir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+});
+
+describe("bench check and run", () => {
+  // This pi-outpost from source, as `pi-outpost bench` starts itself in a checkout.
+  const fromSource = { command: process.execPath, prefix: [...childExecArgv(["--import", "tsx"], (specifier) => import.meta.resolve(specifier)), path.join(REPO, "server", "src", "index.ts")] };
+  const machine = async (): Promise<Toolchains> => ({ node: { command: { command: process.execPath, prefix: [] }, version: process.version } });
+
+  async function office(baseUrl: string) {
+    const dir = await tempDir();
+    await fs.mkdir(path.join(dir, "agent"));
+    await fs.writeFile(
+      path.join(dir, "agent", "models.json"),
+      JSON.stringify({ providers: { office: { baseUrl, api: "openai-completions", apiKey: "office-key", compat: { supportsDeveloperRole: false, supportsReasoningEffort: false }, models: [{ id: "fake/model", contextWindow: 32768, maxTokens: 4096 }] } } }),
+    );
+    await fs.writeFile(path.join(dir, "pi-outpost.json"), JSON.stringify({ ...starterConfig(true), agentDir: "agent" }));
+    await fs.writeFile(path.join(dir, "fake.json"), JSON.stringify({ id: "fake-office", model: "Fake", quantization: "as deployed", production: { model: "office/fake/model" } }));
+    return dir;
+  }
+
+  async function run(argv: string[]) {
+    let out = "";
+    let err = "";
+    const code = await runBenchCommand(argv, { version: "test", launchDir: REPO, out: (text) => void (out += text), err: (text) => void (err += text), self: fromSource, detectToolchains: machine });
+    return { code, out, err };
+  }
+
+  test("run tops up each task to --trials, records what the server showed, and skips what this machine cannot build", async () => {
+    const endpoint = await fakeVllm();
+    const dir = await office(endpoint.baseUrl);
+    const results = path.join(dir, "results");
+    try {
+      const base = [path.join(dir, "fake.json"), "--pi-config", path.join(dir, "pi-outpost.json"), "--results", results];
+      const first = await run(["run", ...base, "--tasks", "c1-mail-total,c5-fortran-modernize", "--trials", "2"]);
+      assert.equal(first.code, 0, first.err);
+      assert.match(first.err, /c5-fortran-modernize: skipped, fortran is not installed/);
+      assert.match(first.err, /2 passed, 0 failed, 1 skipped/);
+      const records = await readResults(results);
+      const passes = records.filter((entry) => entry.task === "c1-mail-total");
+      assert.deepEqual(passes.map((entry) => [entry.trial, entry.status]), [[1, "pass"], [2, "pass"]]);
+      assert.deepEqual(passes[0].served, { model: "office/fake/model", contextWindow: 32768, maxTokens: 4096, observed: { maxModelLen: 32768, toolCalls: "structured" } });
+      assert.deepEqual(passes[0].tools, { calls: 1, errors: 0, names: ["read"] });
+      assert.equal(records.find((entry) => entry.task === "c5-fortran-modernize")?.status, "skipped");
+      await fs.access(path.join(results, "transcripts", "fake-office", "c1-mail-total", "2.jsonl"));
+      // Run again: nothing left to do for the task that has its trials.
+      const again = await run(["run", ...base, "--tasks", "c1-mail-total", "--trials", "2"]);
+      assert.equal(again.code, 0, again.err);
+      assert.match(again.err, /c1-mail-total: 2 result\(s\) already, nothing to run/);
+      assert.equal((await readResults(results)).length, records.length);
+      // check runs one trial of each smoke task, and says when one failed: this fake model only ever reads devis.eml.
+      const check = await run(["check", ...base, "--tasks", "c1-mail-total,c2-word-report"]);
+      assert.equal(check.code, 1);
+      assert.match(check.err, /c2-word-report trial 1: fail/);
+      assert.match(check.err, /a smoke task failed: its transcript says why/);
+    } finally {
+      await endpoint.close();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+
+  test("check stops before any task when nothing could run", async () => {
+    const dir = await office("http://127.0.0.1:9/v1");
+    try {
+      const { code, err } = await run(["check", path.join(dir, "fake.json"), "--pi-config", path.join(dir, "pi-outpost.json"), "--results", path.join(dir, "results")]);
+      assert.equal(code, 1);
+      assert.match(err, /does not answer/);
+      assert.doesNotMatch(err, /trial 1/);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("help, and every usage error, say what is wrong", async () => {
+    const dir = await tempDir();
+    try {
+      await fs.writeFile(path.join(dir, "bad.json"), "{ not json");
+      await fs.writeFile(path.join(dir, "ok.json"), JSON.stringify(rawConfig));
+      const help = await run(["--help"]);
+      assert.equal(help.code, 0);
+      assert.match(help.out, /pi-outpost bench check <config.json>/);
+      assert.equal((await run([])).code, 2);
+      const cases: [string[], RegExp][] = [
+        [["run", path.join(dir, "bad.json")], /bad\.json/],
+        [["run", path.join(dir, "ok.json"), "--trials", "0"], /--trials/],
+        [["run", path.join(dir, "ok.json"), "--pi-config", path.join(dir, "bad.json")], /bad\.json/],
+        [["run", path.join(dir, "ok.json"), "--tasks", "nothing-matches"], /no task matches/],
+        [["list", "extra"], /usage: pi-outpost bench list/],
+        [["compare", "a", "b", "--results", dir], /no results for "a"/],
+        [["report", "--bogus"], /bench --help/],
+      ];
+      for (const [argv, message] of cases) {
+        const { code, err } = await run(argv);
+        assert.equal(code, 2, argv.join(" "));
+        assert.match(err, message, argv.join(" "));
+      }
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("report --out writes the file it names", async () => {
+    const dir = await tempDir();
+    try {
+      const task = await loadTask(path.join(TASKS, "c1-mail-total"));
+      await appendResult(dir, record({ task: task.id, fingerprint: task.fingerprint }));
+      const { code, err } = await run(["report", "--results", dir, "--out", path.join(dir, "ranking.md")]);
+      assert.equal(code, 0);
+      assert.match(err, /wrote/);
+      assert.match(await fs.readFile(path.join(dir, "ranking.md"), "utf8"), /gemma-4-31b-awq/);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});

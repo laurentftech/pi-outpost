@@ -1,0 +1,11 @@
+{
+  "id": "c1-mail-total",
+  "criterion": "C1",
+  "level": 1,
+  "tags": ["smoke"],
+  "timeoutSeconds": 300,
+  "prompt": "Quel est le montant total TTC du devis dans devis.eml ? Donne le montant.",
+  "checks": [
+    { "kind": "answer-number", "value": 14976, "tolerance": 0.01 }
+  ]
+}

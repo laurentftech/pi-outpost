@@ -102,6 +102,11 @@ const pdfjsFiles = [
   ["dist/pdfjs/standard_fonts/LiberationSans-Regular.ttf", "the standard fonts a PDF names without embedding"],
   ["dist/pdfjs/LICENSE", "pdf.js's licence, beside the files it covers"],
 ];
+/** `pi-outpost bench` without its tasks has nothing to run: `bench list` would say so at once. */
+if (!packed.has("dist/bench-tasks/c1-mail-total/task.json")) {
+  fail("the tarball is missing dist/bench-tasks/ — run `npm run build --workspace cli` so `pi-outpost bench` has its tasks");
+}
+
 const missingPdfjs = pdfjsFiles.filter(([relative]) => !packed.has(relative));
 if (missingPdfjs.length > 0) {
   fail(
