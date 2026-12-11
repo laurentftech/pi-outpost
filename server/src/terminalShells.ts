@@ -20,6 +20,32 @@ export function findShellExecutable(command: string): string | undefined {
   });
 }
 
+/**
+ * Windows' default terminal shell. Unconfined: PowerShell 7 where it is installed — it parses the
+ * `&&` and `||` people and models write, and a command typed with `!` runs there too — else Windows
+ * PowerShell, else cmd. Confined: Windows PowerShell, the shell the runners are checked with.
+ */
+export function windowsDefaultShell(options: {
+  confined?: boolean;
+  pwsh?: string;
+  systemRoot: string;
+  comspec?: string;
+  exists: (file: string) => boolean;
+}): { shell: string; args: string[] } {
+  if (!options.confined && options.pwsh) return { shell: options.pwsh, args: ["-NoLogo"] };
+  const powershell = path.win32.join(options.systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  // Confined, PowerShell's progress bars fail: drawing one reads the console buffer back, which the
+  // sandbox refuses ("Accès refusé 0x5 … tampon de sortie de la console"), and the command dies with
+  // it (Invoke-WebRequest, Expand-Archive…). Turned off for the session. And its execution policy
+  // cannot be read there (the registry is refused), so every .ps1 - npm.ps1 included - fails
+  // "AuthorizationManager": given for the process, as Windows' own default.
+  if (options.exists(powershell)) return { shell: powershell, args: options.confined ? CONFINED_POWERSHELL_ARGS : [] };
+  return { shell: options.comspec ?? path.win32.join(options.systemRoot, "System32", "cmd.exe"), args: [] };
+}
+
+/** The default confined PowerShell's arguments (see windowsDefaultShell). */
+export const CONFINED_POWERSHELL_ARGS = ["-ExecutionPolicy", "RemoteSigned", "-NoExit", "-Command", "$ProgressPreference='SilentlyContinue'"];
+
 export function installedTerminalShells(options: {
   platform?: NodeJS.Platform;
   confined?: boolean;

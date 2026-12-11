@@ -1038,12 +1038,17 @@ export function resolveShell(shell: string, resolve: (p: string) => string, env:
   // `||`, and a model writes them anyway — a ParserError, even inside a command the user just
   // granted. A full path still names exactly the shell meant.
   if (platform === "win32" && /^powershell(\.exe)?$/i.test(shell)) {
-    const seven = findOnPath("pwsh.exe", env, platform) ?? pwshInProgramFiles(env);
+    const seven = findPowerShell7(env, platform);
     if (seven !== undefined) return seven;
   }
   const found = findOnPath(shell, env, platform);
   if (found !== undefined) return found;
   fail(`"sandbox.bashShell" names ${JSON.stringify(shell)}, which is not on PATH: give its full path (e.g. "C:\\\\Program Files\\\\PowerShell\\\\7\\\\pwsh.exe")`);
+}
+
+/** PowerShell 7 (`pwsh.exe`) on PATH or in its default installation, or undefined. */
+export function findPowerShell7(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | undefined {
+  return findOnPath("pwsh.exe", env, platform) ?? pwshInProgramFiles(env);
 }
 
 /** PowerShell 7's default installation, which an installer may leave off a service's PATH. */

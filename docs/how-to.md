@@ -767,7 +767,7 @@ As in pi's terminal, a message that begins with `!` is a shell command, not a qu
   because a command you type is your own hand, as the terminal is:
   - **Terminal on** (the default): in an unconfined shell in the project
     folder, as in pi's terminal. This is how to do something the agent's sandbox refuses. On
-    Windows that shell is PowerShell (`pwsh` 7 when it is installed, else Windows PowerShell), so a
+    Windows that shell is PowerShell (`pwsh` 7 when it is installed, else Windows PowerShell), as in the terminal panel, so a
     path such as `L:\tools\run.cmd` is typed as is; when `terminal.shell` names a `bash.exe` (Git
     Bash), that bash runs it instead. Elsewhere it is bash. It works under the `rpc` agent runtime
     too, through the agent's own `bash` command (Git Bash on Windows: double the backslashes, or

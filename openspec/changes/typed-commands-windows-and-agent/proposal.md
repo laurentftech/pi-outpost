@@ -20,8 +20,14 @@ retype in a terminal of the user's own, though the conversation could run it.
   agent to give a command meant for the user on one line starting with `!`, written for that
   shell. Where no typed command can run, it says nothing.
 
+- The terminal panel's default shell on Windows, unconfined, becomes PowerShell 7 where it is
+  installed (on PATH or in `Program Files\PowerShell\7`), as `!` uses, then Windows PowerShell,
+  then cmd. Confined, it stays Windows PowerShell, the shell the runners are checked with.
+  `terminal.shell` still wins, and every installed shell stays in the tab picker.
+
 ## Impact
 
 - `server/src/userShell.ts` (`terminalShellFor`, `localShellOperations`), `server/src/index.ts`
-  (`userShellChoice`), `server/src/embeddedRuntime.ts` (`runUserBash`), `server/src/systemPrompt.ts`.
+  (`userShellChoice`), `server/src/embeddedRuntime.ts` (`runUserBash`), `server/src/systemPrompt.ts`, `server/src/terminalShells.ts` (`windowsDefaultShell`),
+  `server/src/terminalManager.ts`, `server/src/config.ts` (`findPowerShell7`).
 - Docs: `docs/how-to.md`, `docs/configuration.md`.

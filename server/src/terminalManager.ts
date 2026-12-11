@@ -17,7 +17,8 @@ import { mxcPty, mxcSdk, sdkRequest, type MxcWireRequest, type PtyLike } from ".
 import { bundledMxcExecutor, linuxMxcExecutor, mxcMissingReason } from "./mxcExecutor.ts";
 import type { WebSocket } from "ws";
 
-import { installedTerminalShells } from "./terminalShells.ts";
+import { installedTerminalShells, windowsDefaultShell } from "./terminalShells.ts";
+import { findPowerShell7 } from "./config.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -313,8 +314,7 @@ function unixShellArgs(confined: boolean | undefined): string[] {
   return confined && process.platform === "darwin" ? CONFINED_MAC_SHELL_ARGS : ["-l"];
 }
 
-/** The default confined PowerShell's arguments (see getDefaultShell). */
-export const CONFINED_POWERSHELL_ARGS = ["-ExecutionPolicy", "RemoteSigned", "-NoExit", "-Command", "$ProgressPreference='SilentlyContinue'"];
+export { CONFINED_POWERSHELL_ARGS } from "./terminalShells.ts";
 
 export class TerminalManager {
   /**
@@ -349,7 +349,7 @@ export class TerminalManager {
 
   /**
    * Determine the default shell for the host platform.
-   * On Windows: PowerShell -> cmd. Git Bash is an explicit tab choice.
+   * On Windows: PowerShell 7 (unconfined) -> Windows PowerShell -> cmd. Git Bash is an explicit tab choice.
    * On Unix: $SHELL (or /bin/zsh on macOS, /bin/bash on Linux) with login shell args ["-l"].
    * Confined on macOS: interactive, not login (see CONFINED_MAC_SHELL_ARGS).
    */
@@ -362,23 +362,14 @@ export class TerminalManager {
     }
 
     if (process.platform === "win32") {
-      // PowerShell: check standard Windows installation
-      const systemRoot = process.env.SystemRoot || process.env.windir || "C:\\Windows";
-      const powershellPath = path.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-      if (fsSync.existsSync(powershellPath)) {
-        // Confined, PowerShell's progress bars fail: drawing one reads the console buffer
-        // back, which the sandbox refuses ("Accès refusé 0x5 … tampon de sortie de la
-        // console"), and the command dies with it (Invoke-WebRequest, Expand-Archive…).
-        // Turned off for the session. And its execution policy cannot be read there (the
-        // registry is refused), so every .ps1 - npm.ps1 included - fails
-        // "AuthorizationManager": given for the process, as Windows' own default.
-        // A shell named in terminal.shell is left as given.
-        return { shell: powershellPath, args: options?.confined ? CONFINED_POWERSHELL_ARGS : [] };
-      }
-
-      // 3. cmd as last resort
-      const comspec = process.env.COMSPEC || path.join(systemRoot, "System32", "cmd.exe");
-      return { shell: comspec, args: [] };
+      // A shell named in terminal.shell is left as given (above).
+      return windowsDefaultShell({
+        confined: options?.confined,
+        pwsh: options?.confined ? undefined : findPowerShell7(),
+        systemRoot: process.env.SystemRoot || process.env.windir || "C:\\Windows",
+        comspec: process.env.COMSPEC,
+        exists: fsSync.existsSync,
+      });
     }
 
     const shell = process.env.SHELL || (os.platform() === "darwin" ? "/bin/zsh" : "/bin/bash");
