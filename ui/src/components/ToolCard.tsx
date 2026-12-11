@@ -93,6 +93,32 @@ export function ToolCard({ item, dispatch = noopDispatch }: { item: ToolItem; di
         )}
         <span className="ml-auto text-xs text-zinc-400 dark:text-zinc-600">{open ? "▾" : "▸"}</span>
       </div>
+      {/*
+        A picture the tool returned is shown folded or not: it is what the call was for (an MCP
+        server's image, a rendered page), and a folded card holding only "[image]" read as nothing.
+      */}
+      {((item.images?.length ?? 0) > 0 || (item.imagesOmitted ?? 0) > 0) && (
+        <div className="border-t border-zinc-200 px-3 py-2 dark:border-zinc-800" data-tool-images="">
+          {item.images && item.images.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {item.images.map((image, j) => (
+                <img
+                  key={j}
+                  src={`data:${image.mimeType};base64,${image.data}`}
+                  alt={`${item.toolName} image ${j + 1}`}
+                  className="max-h-48 max-w-full rounded border border-zinc-200 bg-white object-contain dark:border-zinc-800"
+                />
+              ))}
+            </div>
+          )}
+          {(item.imagesOmitted ?? 0) > 0 && (
+            <p className="mt-1 text-xs text-zinc-500">
+              {item.imagesOmitted === 1 ? "1 more image" : `${item.imagesOmitted} more images`} not shown here: too large, or
+              not a picture the browser draws. The agent received {item.imagesOmitted === 1 ? "it" : "them"}.
+            </p>
+          )}
+        </div>
+      )}
       {item.running && item.progress != null && (
         <div className="border-t border-zinc-200 px-3 py-1.5 dark:border-zinc-800">
           <progress

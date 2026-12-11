@@ -142,6 +142,40 @@ export function contentText(content: string | AnyContent[] | undefined): string 
     .join("\n");
 }
 
+/** Image types a browser draws from a data URL without running anything. */
+const SHOWN_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+/** Bounds on the pictures of one tool result sent to clients: they travel in every snapshot too. */
+export const TOOL_IMAGE_LIMITS = { count: 8, eachBase64: 2 * 1024 * 1024, totalBase64: 4 * 1024 * 1024 } as const;
+
+/**
+ * The pictures of a tool result a client shows, in order, within `TOOL_IMAGE_LIMITS`, and how many
+ * were left out. The model saw them all; the card shows what fits, and says what does not.
+ */
+export function toolResultImages(content: string | AnyContent[] | undefined): { images?: WireImage[]; imagesOmitted?: number } {
+  if (!Array.isArray(content)) return {};
+  const images: WireImage[] = [];
+  let omitted = 0;
+  let total = 0;
+  for (const block of content) {
+    if (block.type !== "image") continue;
+    const { data, mimeType } = block as { data?: unknown; mimeType?: unknown };
+    const fits =
+      typeof data === "string" &&
+      typeof mimeType === "string" &&
+      SHOWN_IMAGE_TYPES.has(mimeType.toLowerCase()) &&
+      images.length < TOOL_IMAGE_LIMITS.count &&
+      data.length <= TOOL_IMAGE_LIMITS.eachBase64 &&
+      total + data.length <= TOOL_IMAGE_LIMITS.totalBase64;
+    if (!fits) {
+      omitted += 1;
+      continue;
+    }
+    images.push({ data: data as string, mimeType: (mimeType as string).toLowerCase() });
+    total += (data as string).length;
+  }
+  return { ...(images.length > 0 ? { images } : {}), ...(omitted > 0 ? { imagesOmitted: omitted } : {}) };
+}
+
 export function truncate(text: string, max = MAX_TOOL_OUTPUT): string {
   if (text.length <= max) return text;
   return `${text.slice(0, max)}\n… [truncated, ${text.length} chars total]`;
@@ -282,6 +316,7 @@ export function historyToItems(
           args: call?.args ?? {},
           output: truncate(contentText(message.content)),
           isError: message.isError ?? false,
+          ...toolResultImages(message.content),
           ...(callHtml ? { callHtml } : {}),
           ...(rendered
             ? { outputHtml: rendered.expanded, outputHtmlCollapsed: rendered.collapsed }

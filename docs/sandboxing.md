@@ -115,6 +115,21 @@ your global servers replaces it only once allowed: until then, yours starts in i
 MCP extension that replaces pi's, such as `pi-mcp-adapter`, reads the configuration itself and is not
 covered by this question: it has its own.
 
+An MCP server started as a command does not inherit the server's environment, which holds your
+model providers' keys. It gets what a program needs — `PATH`, the home directory, user, shell,
+terminal, locale, time zone, temporary directories, and their Windows equivalents — the network
+settings (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, `ALL_PROXY`, `NODE_EXTRA_CA_CERTS`,
+`SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`), and what its entry
+sets in `env`. To hand one a secret, name it there:
+
+```json
+{ "mcpServers": { "github": { "command": "github-mcp-server", "args": ["stdio"], "env": { "GITHUB_PERSONAL_ACCESS_TOKEN": "$GITHUB_TOKEN" } } } }
+```
+
+A server that worked by finding a token in your shell's environment needs that line now. This
+holds for pi's own MCP. `pi-mcp-adapter` starts its servers itself, with your whole environment,
+unless an entry sets `"inheritEnv": false` — set it, and name in `env` what the server needs.
+
 With no one to ask (`pi-outpost -p`), an extension not allowed is left out and named on stderr. The pi
 CLI run in the folder has its own question, about the whole folder.
 

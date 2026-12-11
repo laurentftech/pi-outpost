@@ -92,6 +92,7 @@ import type { UserShellChoice } from "./userShell.ts";
 import { LoginRelay } from "./loginRelay.ts";
 import { confineConfiguration, unconfineConfiguration } from "./confineCommand.ts";
 import { approvalStoreFor, extensionGate, packageCandidate } from "./extensionApproval.ts";
+import { confinedMcpTransport } from "./mcpServerEnvironment.ts";
 import {
   autoShown,
   autoUnavailableRefusal,
@@ -160,7 +161,7 @@ import {
   validBaseUrl,
   validProviderId,
 } from "./credentials.ts";
-import { assistantToItem, bashExecutionToItem, contentText, customMessageToItem, historyToItems, messageUsage, structuredExchangeField, toProgressFraction, truncate, userMessageText } from "./convert.ts";
+import { assistantToItem, bashExecutionToItem, contentText, customMessageToItem, historyToItems, messageUsage, structuredExchangeField, toProgressFraction, toolResultImages, truncate, userMessageText } from "./convert.ts";
 
 import { HistoryUnavailableError, type HistoryContext, historyWindow, olderItemCount } from "./history.ts";
 import { isStackExhaustion, noteCompaction, noteToolOutcome, noteTurnOutcome, recordTurnFailure } from "./turnFailureLog.ts";
@@ -1774,7 +1775,11 @@ const makeCreateRuntime =
               // The project's own MCP servers start only once allowed (`extensionApproval.ts`).
               {
                 name: "mcp",
-                factory: createMcpExtension({ loadConfig: (ctx) => gate.loadMcpConfig({ agentDir: AGENT_DIR, cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }) }),
+                factory: createMcpExtension({
+                  loadConfig: (ctx) => gate.loadMcpConfig({ agentDir: AGENT_DIR, cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }),
+                  // A stdio server gets what a program needs, and the secrets its entry names.
+                  createTransport: confinedMcpTransport,
+                }),
                 replaceable: true,
               },
             ]
@@ -3621,6 +3626,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
         toolCallId: event.toolCallId,
         isError: event.isError,
         text: truncate(contentText(event.content as never)),
+        ...toolResultImages(event.content as never),
         ...(rendered ? { outputHtml: rendered.expanded, outputHtmlCollapsed: rendered.collapsed } : {}),
         ...structured,
       });

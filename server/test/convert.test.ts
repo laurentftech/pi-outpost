@@ -8,6 +8,8 @@ import {
   assistantToItem,
   customMessageToItem,
   messageUsage,
+  toolResultImages,
+  TOOL_IMAGE_LIMITS,
 } from "../src/convert.ts";
 import { ExtensionRenderer } from "../src/extensionRender.ts";
 import type { ChatItem } from "@pi-outpost/shared";
@@ -761,5 +763,49 @@ describe("historyToItems — compaction", () => {
       items.map((item) => item.kind),
       ["user"],
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// toolResultImages
+// ---------------------------------------------------------------------------
+
+describe("toolResultImages", () => {
+  const image = (mimeType: string, data = "AAAA") => ({ type: "image", data, mimeType });
+
+  test("keeps the drawable pictures in order and counts the rest", () => {
+    const result = toolResultImages([
+      { type: "text", text: "before" },
+      image("image/png", "PNG1"),
+      image("image/svg+xml", "SVG"),
+      image("IMAGE/JPEG", "JPG"),
+      { type: "image", mimeType: "image/png" },
+    ]);
+    assert.deepEqual(result.images, [
+      { data: "PNG1", mimeType: "image/png" },
+      { data: "JPG", mimeType: "image/jpeg" },
+    ]);
+    assert.equal(result.imagesOmitted, 2, "an SVG, and an image without data");
+  });
+
+  test("leaves out a picture over its own bound, and those past the count or the total", () => {
+    const big = "A".repeat(TOOL_IMAGE_LIMITS.eachBase64 + 1);
+    assert.deepEqual(toolResultImages([image("image/png", big)]), { imagesOmitted: 1 });
+
+    const many = Array.from({ length: TOOL_IMAGE_LIMITS.count + 2 }, (_, i) => image("image/png", `P${i}`));
+    const counted = toolResultImages(many);
+    assert.equal(counted.images?.length, TOOL_IMAGE_LIMITS.count);
+    assert.equal(counted.imagesOmitted, 2);
+
+    const half = "B".repeat(TOOL_IMAGE_LIMITS.totalBase64 / 2);
+    const total = toolResultImages([image("image/png", half), image("image/png", half), image("image/png", "C")]);
+    assert.equal(total.images?.length, 2);
+    assert.equal(total.imagesOmitted, 1, "the third would pass the total");
+  });
+
+  test("a result without pictures carries neither field", () => {
+    assert.deepEqual(toolResultImages([{ type: "text", text: "only words" }]), {});
+    assert.deepEqual(toolResultImages("a string"), {});
+    assert.deepEqual(toolResultImages(undefined), {});
   });
 });

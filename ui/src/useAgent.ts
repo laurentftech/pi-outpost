@@ -1763,6 +1763,8 @@ function reduce(state: AgentState, action: Action): AgentState {
           output: message.text,
           isError: message.isError,
           running: false,
+          images: message.images,
+          imagesOmitted: message.imagesOmitted,
           outputHtml: message.outputHtml,
           outputHtmlCollapsed: message.outputHtmlCollapsed,
           structured: message.structured,

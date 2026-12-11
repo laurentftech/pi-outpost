@@ -87,6 +87,10 @@ export type ChatItem = ChatItemProvenance &
       outputHtmlCollapsed?: string;
       /** HTML from pi's renderCall (re-invoked server-side). */
       callHtml?: string;
+      /** Pictures the result holds — an MCP tool's image, a rendered page — within `toolResultImages`' bounds. */
+      images?: WireImage[];
+      /** Pictures of the result left out by those bounds, so the card can say so. */
+      imagesOmitted?: number;
       /**
        * A structured-exchange document the tool declared for itself, exactly as it
        * arrived. Carried separately from `output` because it is not display text
@@ -1513,6 +1517,8 @@ export type ServerMessage =
       text: string;
       outputHtml?: string;
       outputHtmlCollapsed?: string;
+      images?: WireImage[];
+      imagesOmitted?: number;
       /** Serialized structured-exchange document, when the tool declared one. */
       structured?: string;
     }

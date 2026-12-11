@@ -469,3 +469,32 @@ describe("ToolCard", () => {
     expect(button).toHaveAttribute("aria-expanded", "true");
   });
 });
+
+describe("ToolCard: pictures the tool returned", () => {
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+  it("shows them while the card is folded, and says how many were left out", () => {
+    render(
+      <ToolCard
+        item={{
+          ...TOOL_DEFAULTS,
+          kind: "tool",
+          toolName: "mcp__everything__get_tiny_image",
+          output: "Here's the image you requested:\n[image]",
+          images: [{ data: PNG, mimeType: "image/png" }],
+          imagesOmitted: 2,
+        }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /get_tiny_image/ })).toHaveAttribute("aria-expanded", "false");
+    const picture = screen.getByRole("img", { name: "mcp__everything__get_tiny_image image 1" });
+    expect(picture).toHaveAttribute("src", `data:image/png;base64,${PNG}`);
+    expect(screen.getByText(/2 more images not shown here/)).toBeInTheDocument();
+  });
+
+  it("adds nothing to a card without pictures", () => {
+    const { container } = render(<ToolCard item={{ ...TOOL_DEFAULTS, kind: "tool", toolName: "read", output: "text" }} />);
+    expect(container.querySelector("[data-tool-images]")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+});
