@@ -7,6 +7,18 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.76.0] - 2026-12-11
+
+### Added
+
+- **`pi-outpost bench` ranks the models you serve on office and code tasks, as your deployment runs them.** It runs the real agent with pi-outpost's own tools on 15 tasks across six criteria: reading documents, producing Word and PowerPoint files, structuring and synthesis, agentic conduct, code in Python, JavaScript, Java, C++ and Fortran, and reliability. It grades each answer and file by itself. Point it at a model your `models.json` already declares, and it measures that deployment as it is: it never asks for a server setting, and it records what the server showed of itself, such as its context length and whether tool calls come back structured. Results add up over time, one file per configuration, so models and quantizations can be compared as they arrive. `report` ranks them with 95 % intervals, and `compare` puts two side by side, task by task, with a sign test. See [Benchmarking local models](https://github.com/laurentftech/pi-outpost/blob/main/docs/local-model-bench.md). ([#671](https://github.com/laurentftech/pi-outpost/pull/671))
+- **`bench report --html` draws the ranking.** It writes one page that works offline: a chart for all tasks, one for each criterion and one for each language, every chart with its table, plus what each server showed and the task-by-task comparisons. Hover over a model to light it in every chart. ([#672](https://github.com/laurentftech/pi-outpost/pull/672))
+- **Your own tasks join the benchmark.** `--tasks-dir` now adds a folder of your tasks to the shipped ones, and can be given more than once. An id already in use is refused, and `report` names the results it could not place, so a forgotten folder no longer drops results silently. ([#673](https://github.com/laurentftech/pi-outpost/pull/673))
+
+### Changed
+
+- **The integrated terminal is on by default.** It is your own shell, unconfined unless `terminal.sandbox` names a runner, and commands typed with `!` follow it. Turn it off with `"terminal": { "enabled": false }`, `--no-terminal` or `PI_OUTPOST_TERMINAL=0`. **Operators:** a server that never mentioned the terminal now gives everyone holding its token an unconfined shell on it. On a shared server, turn it off or confine it, and lock it with `sandboxLocks.terminal`. Installations without the `node-pty` binding, such as the standalone executable, now say at startup that the terminal cannot open. ([#674](https://github.com/laurentftech/pi-outpost/pull/674))
+
 ## [0.75.1] - 2026-12-10
 
 ### Added
