@@ -295,7 +295,7 @@
 
 ## Integrated Terminal
 
-When enabled via `--terminal`, `PI_OUTPOST_TERMINAL=1`, or `"terminal": { "enabled": true }` in the configuration file, Pi Outpost provides an interactive pseudo-terminal (PTY) directly in the browser:
+Pi Outpost provides an interactive pseudo-terminal (PTY) directly in the browser. It is on by default: it is your own shell, unconfined unless `terminal.sandbox` names a runner. Turn it off with `--no-terminal`, `PI_OUTPOST_TERMINAL=0` or `"terminal": { "enabled": false }` in the configuration file, and keep it as configured with `sandboxLocks.terminal`.
 
 - **Full PTY multiplexing**: Real interactive login shells (`bash`, `zsh`, `powershell`) with 24-bit ANSI color and xterm.js emulation over the existing authenticated WebSocket connection.
 - **Multi-Tab with inline renaming**: Create tabs (`+`), close them (`✕`), and double-click on any tab title to rename it.

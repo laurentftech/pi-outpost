@@ -89,8 +89,8 @@ Options
   --open             open the interface in your browser once the server is listening
   --no-open          do not (the default wherever no desktop session exists)
   --open-in <shape>  window (its own window, the default) or browser (a tab)
-  --terminal         enable the integrated interactive web terminal (default: disabled)
-  --no-terminal      explicitly disable the integrated web terminal
+  --terminal         enable the integrated interactive web terminal (the default)
+  --no-terminal      disable the integrated web terminal
   --json             with -p: every event of the turn, one JSON line each, instead of the text
   --grants <answer>  with -p: refuse (default), once or session — the answer to a grant request
   --model <p/id>     with -p: the model for the turn, as provider/id

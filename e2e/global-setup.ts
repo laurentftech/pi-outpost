@@ -10,7 +10,13 @@ import { POSTER_EXAMPLE } from "@pi-outpost/posters/guide";
 // The same harness the server's own integration tests use: a real server, in its
 // own process group, against a throwaway workspace, with PI_OFFLINE set so the
 // SDK's model runtime never reaches the network.
-import { makeWorkspace, startServer } from "../server/test/harness.mjs";
+import { makeWorkspace, startServer as startHarnessServer } from "../server/test/harness.mjs";
+
+// The terminal is on by default. These servers test other things, and were written against a
+// header without its button and a page without its panel: they turn it off, as an operator
+// may. The terminal server below keeps the default.
+const startServer: typeof startHarnessServer = (root, config = {}, options = {}) =>
+  startHarnessServer(root, { terminal: { enabled: false }, ...config }, options);
 import { agentDirAtOldVersion } from "../server/test/fakePiPackages.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -416,14 +422,13 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     { env: { ...onlyOneFakeProvider(), PI_OUTPOST_TOKEN: undefined } },
   );
 
-  // A dedicated server with terminal: { enabled: true }
-  const terminalServer = await startServer(
+  // A dedicated server that says nothing of the terminal: it has one, by default.
+  const terminalServer = await startHarnessServer(
     await makeWorkspace({ "readme.md": "# terminal enabled\n" }),
     {
       server: { allowedOrigins: [host.url] },
       branding: { title: "terminal smoke" },
       sandbox: false,
-      terminal: { enabled: true },
     },
     { env: onlyOneFakeProvider() },
   );

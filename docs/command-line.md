@@ -46,7 +46,7 @@ pi-outpost update --extensions [--check]
 | `--offline` | Never fetch remote model catalogs |
 | `--open` / `--no-open` | Open the interface once listening (default: wherever a desktop session exists) |
 | `--open-in <shape>` | `window` (its own window, the default) or `browser` (a tab) |
-| `--terminal` / `--no-terminal` | Enable or disable the integrated web terminal (default `false`) |
+| `--terminal` / `--no-terminal` | Enable or disable the integrated web terminal (default: enabled) |
 | `-h, --help` / `-v, --version` | |
 | `login --provider <name>` | Run account sign-in when supported; otherwise store a key (prompted, or read from stdin — never a flag) |
 | `logout --provider <name>` | Remove the credential stored by this server for that provider |

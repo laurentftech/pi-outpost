@@ -31,7 +31,7 @@ test("a terminal enabled without node-pty is announced at startup, with the reme
 });
 
 test("nothing is said when the terminal is off, even without node-pty", async () => {
-  const log = await logAfterStart({}, { NODE_OPTIONS: `--import ${NO_NODE_PTY}` });
+  const log = await logAfterStart({ terminal: { enabled: false } }, { NODE_OPTIONS: `--import ${NO_NODE_PTY}` });
   assert.doesNotMatch(log, /\[terminal\]/);
 });
 

@@ -301,10 +301,11 @@ Without `bashFrom`, the extension loads but its `bash` is shadowed by pi-outpost
 commands run unconfined. With it, the session checks that the `bash` in place comes from that
 extension and refuses to start otherwise, naming the `bash` it found. The extension's policy is
 its own (pi-landstrip reads `~/.pi/agent/sandbox.json` and `.pi/sandbox.json`); pi-outpost does
-not interpret it. The terminal panel, when enabled (`terminal.enabled`), is a separate shell that
+not interpret it. The terminal panel, on by default (`terminal.enabled`), is a separate shell that
 no extension confines — unless `terminal.sandbox` names a sandbox runner, which then confines every
 terminal to the sandbox (see [docs/sandboxing.md](sandboxing.md#recommended-setup)).
-Otherwise leave it off where that matters, and lock it with `sandboxLocks.terminal`.
+Otherwise turn it off where that matters (`"terminal": { "enabled": false }`), and lock it with
+`sandboxLocks.terminal`.
 
 Without an extension, `sandbox.bashRunner` confines pi-outpost's own `bash` with the same runners as
 the terminal: each command runs inside the runner, with the terminal's policy. On Windows 11 this is
@@ -422,7 +423,7 @@ install that must stay small can omit it and name no `"mxc"`.
 | `branding` | `title` (default `"π"`), `welcome` message, `accentColor` |
 | `branding.defaultTheme` | `"light"` \| `"dark"` \| `"system"` (default), used when the client has no stored preference |
 | `branding.allowThemeToggle` | Show the theme toggle (default `true`). Set `false` when a host app drives the theme |
-| `terminal.enabled` | Enable integrated interactive web terminal (default `false` — explicit opt-in only). Commands typed with `!` then run as the terminal does: unconfined unless `terminal.sandbox` is set. See [Integrated Terminal](features.md#integrated-terminal) and [Run a shell command yourself](how-to.md#run-a-shell-command-yourself) |
+| `terminal.enabled` | Integrated interactive web terminal (default `true`). Commands typed with `!` run as the terminal does: unconfined unless `terminal.sandbox` is set. `false` turns both off: `!` then runs in the agent's shell. Turn it off, or set `terminal.sandbox`, where an unconfined shell must not be reachable from the interface. See [Integrated Terminal](features.md#integrated-terminal) and [Run a shell command yourself](how-to.md#run-a-shell-command-yourself) |
 | `terminal.shell` | Path to the shell executable (default: PowerShell -> cmd on Windows; `$SHELL` -> `/bin/zsh` -> `/bin/bash` on Unix) |
 | `terminal.shellArgs` | Arguments passed to the shell (default: `["-l"]` on Unix login shells) |
 | `terminal.sandbox` | A sandbox runner (landstrip's binary, `"mxc"` for MXC — on Windows 11, Linux or Apple-silicon macOS, see [MXC comes with pi-outpost](#mxc-comes-with-pi-outpost) — or `"seatbelt"` for macOS' own `sandbox-exec` on any Mac) every terminal — and every command typed with `!` — runs inside, confined to the sandbox root, with no keys in its environment. A missing or failing runner means no terminal, never an unconfined one. See [docs/sandboxing.md](sandboxing.md#recommended-setup) |

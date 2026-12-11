@@ -3,8 +3,8 @@
  */
 import { expect, test } from "@playwright/test";
 
-test.describe("Integrated Terminal (when disabled by default)", () => {
-  test("hides terminal button and disarms shortcut on default server", async ({ page }) => {
+test.describe("Integrated Terminal (when turned off in the configuration)", () => {
+  test("hides terminal button and disarms shortcut on a server that turned it off", async ({ page }) => {
     await page.goto(process.env.PI_E2E_SERVER_URL!);
     await expect(page.getByTitle("connected")).toBeVisible();
 
@@ -17,7 +17,7 @@ test.describe("Integrated Terminal (when disabled by default)", () => {
   });
 });
 
-test.describe("Integrated Terminal (when enabled via config/flag)", () => {
+test.describe("Integrated Terminal (on by default)", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(process.env.PI_E2E_TERMINAL_URL!);
     await expect(page.getByTitle("connected")).toBeVisible();
