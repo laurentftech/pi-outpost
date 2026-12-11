@@ -87,7 +87,7 @@ import { bindFailureMessage, holdConsoleIfOwned } from "./startupFailure.ts";
 import { BuildExeError, buildExecutable } from "./buildExe.ts";
 import { probePty, TerminalManager, type TerminalConfinement } from "./terminalManager.ts";
 import { terminalCommandOperations } from "./terminalCommand.ts";
-import type { UserShellChoice } from "./userShell.ts";
+import { localShellOperations, terminalShellFor, type UserShellChoice } from "./userShell.ts";
 import { LoginRelay } from "./loginRelay.ts";
 import { confineConfiguration, unconfineConfiguration } from "./confineCommand.ts";
 import { approvalStoreFor, extensionGate, packageCandidate } from "./extensionApproval.ts";
@@ -4913,12 +4913,15 @@ async function absolutizeMentions(workspace: Workspace, text: string): Promise<s
 /**
  * Which shell a command typed with `!` runs in: the terminal's settings decide, since a typed command
  * is the user's own hand, as the terminal is. The terminal off: the agent's shell only. On and
- * unconfined: the local shell, as pi's terminal runs it. Confined by `terminal.sandbox`: through that
+ * unconfined: the local shell the terminal opens here — PowerShell on Windows (terminalShellFor). Confined by `terminal.sandbox`: through that
  * runner — and while the runner is being checked, or when it cannot confine, nothing (a string: why).
  */
 function userShellChoice(workspace: Workspace): UserShellChoice | string {
   if (!config.terminal?.enabled) return { kind: "agent" };
-  if (!config.terminal.sandbox) return { kind: "local" };
+  if (!config.terminal.sandbox) {
+    const operations = localShellOperations(terminalShellFor(process.platform, config.terminal.shell));
+    return { kind: "local", ...(operations ? { operations } : {}) };
+  }
   const unavailable = terminalUnavailableReason();
   if (unavailable) return unavailable;
   const confine = terminalConfinement(workspace);

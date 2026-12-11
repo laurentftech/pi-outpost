@@ -12,6 +12,7 @@
  * other shell (an extension's) runs a typed command only through that extension's `user_bash`
  * handler, which is how pi lets an extension take it.
  */
+import path from "node:path";
 import { createLocalBashOperations, createLocalPowerShellOperations, type BashOperations } from "@earendil-works/pi-coding-agent";
 
 /** Where a shell tool built by the sandbox keeps the operations its own commands run with. */
@@ -45,13 +46,37 @@ export function localOperations(toolName: string): BashOperations {
  * Which shell a command the user types runs in, as the server decides it from the terminal's
  * settings — a typed command is the user's own hand, as the terminal panel is:
  * - `agent`: the terminal is off, so no shell beyond the agent's own: the agent's shell tool.
- * - `local`: the terminal is on and unconfined: pi's own local shell, as pi's terminal runs `!`.
+ * - `local`: the terminal is on and unconfined: a local shell, the one the terminal opens here
+ *   (`terminalShellFor`) — `operations` when that is not pi's own local bash.
  * - `operations`: the terminal is confined by a runner: these operations, through that runner.
  */
 export type UserShellChoice =
   | { kind: "agent" }
-  | { kind: "local" }
+  | { kind: "local"; operations?: BashOperations }
   | { kind: "operations"; operations: BashOperations };
+
+/**
+ * Which local shell an unconfined `!` runs in: the one the terminal panel opens on this platform, so a
+ * command typed in the conversation means what it means in the terminal.
+ * - Windows: PowerShell — pi's choice of it, PowerShell 7 where installed, else Windows PowerShell —
+ *   unless `terminal.shell` names a bash, which then runs it. A Windows path such as `L:\dir\x.cmd`
+ *   reaches the command as typed: Git Bash, pi's own default there, read its backslashes as escapes.
+ * - Elsewhere: pi's local bash, as pi's terminal runs `!`.
+ */
+export type LocalUserShell = { shell: "pi-bash" } | { shell: "powershell" } | { shell: "bash"; path: string };
+
+export function terminalShellFor(platform: NodeJS.Platform, terminalShell?: string): LocalUserShell {
+  if (platform !== "win32") return { shell: "pi-bash" };
+  if (terminalShell && /^(ba)?sh(\.exe)?$/i.test(path.win32.basename(terminalShell))) return { shell: "bash", path: terminalShell };
+  return { shell: "powershell" };
+}
+
+/** The operations for `terminalShellFor`'s answer; none for pi's own local bash, which `executeBash` runs by default. */
+export function localShellOperations(local: LocalUserShell): BashOperations | undefined {
+  if (local.shell === "powershell") return createLocalPowerShellOperations();
+  if (local.shell === "bash") return createLocalBashOperations({ shellPath: local.path });
+  return undefined;
+}
 
 export type UserShell =
   /** Run through these operations. */

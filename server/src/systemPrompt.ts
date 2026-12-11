@@ -1,3 +1,5 @@
+import { terminalShellFor } from "./userShell.ts";
+
 /** Rendering context owned by the product, never by operator configuration. */
 export const WEB_UI_CONTEXT = [
   "You are running inside pi-outpost, a web chat UI — not a terminal.",
@@ -24,6 +26,36 @@ export const WORK_PLAN_SYSTEM_GUIDANCE = [
 export const DEFERRED_TOOLS_GUIDANCE =
   "Tools for Word, Excel, PowerPoint, PDF and email files (.msg, .eml), the project model, draw.io diagrams, posters and structured-exchange documents are not listed until needed. When you need one, load it with tool_search, e.g. tool_search \"read an Excel spreadsheet\".";
 
+/**
+ * What the agent is told of `!`: that the user can run a command themselves, where it runs, and when to
+ * hand one over that way. Without it a model writes a bare command for the user to retype in a terminal
+ * of their own, as if the conversation could not run it.
+ */
+export function userShellGuidance(where: string, outsideYourShell: boolean): string {
+  return [
+    `The user can run a shell command themselves: a message that starts with ! runs it ${where}, shows its output in the conversation, and gives you the command and its output with their next message; !! does the same but keeps the output from you.`,
+    `When a command is for the user to run — ${outsideYourShell ? "one your own shell refuses or cannot reach, " : ""}one that needs their own hand, or one they ask how to run — give it on one line starting with !, ready to paste, written for that shell.`,
+  ].join(" ");
+}
+
+/** Where a typed command runs, said for the agent; undefined where none can run. Mirrors index.ts' userShellChoice. */
+export function userShellWhere(config: Pick<SystemPromptConfig, "terminal" | "sandbox" | "agentRuntime">, platform: NodeJS.Platform): { where: string; outsideYourShell: boolean } | undefined {
+  const terminal = config.terminal;
+  const rpc = config.agentRuntime?.mode === "rpc";
+  if (terminal?.enabled) {
+    // Under rpc a typed command runs only unconfined, through the agent process's own bash.
+    if (terminal.sandbox) return rpc ? undefined : { where: "in the terminal's sandbox, in the project folder", outsideYourShell: false };
+    if (rpc) return { where: "in bash, unconfined, in the project folder", outsideYourShell: true };
+    const local = terminalShellFor(platform, terminal.shell);
+    const shell = local.shell === "powershell" ? "PowerShell" : "bash";
+    return { where: `in ${shell}, unconfined, in the project folder`, outsideYourShell: true };
+  }
+  if (rpc) return undefined;
+  const sandbox = config.sandbox as { allowBash?: boolean } | undefined;
+  if (sandbox && !sandbox.allowBash) return undefined;
+  return { where: "in your own shell, with the same sandbox", outsideYourShell: false };
+}
+
 export interface SystemPromptConfig {
   webContext: boolean;
   appendSystemPrompt: readonly string[];
@@ -32,6 +64,9 @@ export interface SystemPromptConfig {
   noExtensions?: boolean;
   /** Sandboxed sessions use Pi Outpost's replacement toolset, which includes work_plan. */
   sandbox?: unknown;
+  /** Where a command the user types with `!` runs follows the terminal's settings. */
+  terminal?: { enabled: boolean; sandbox?: string; shell?: string };
+  agentRuntime?: { mode: string };
 }
 
 export function workPlanIsAvailable(config: Pick<SystemPromptConfig, "tools" | "sandbox">): boolean {
@@ -48,9 +83,11 @@ export function toolSearchIsAvailable(config: Pick<SystemPromptConfig, "tools" |
 }
 
 /** One composition path for both in-process resource loading and RPC argv. */
-export function composeAppendSystemPrompt(config: SystemPromptConfig): string[] {
+export function composeAppendSystemPrompt(config: SystemPromptConfig, platform: NodeJS.Platform = process.platform): string[] {
+  const userShell = config.webContext ? userShellWhere(config, platform) : undefined;
   return [
     ...(config.webContext ? [WEB_UI_CONTEXT] : []),
+    ...(userShell ? [userShellGuidance(userShell.where, userShell.outsideYourShell)] : []),
     ...(workPlanIsAvailable(config) ? [WORK_PLAN_SYSTEM_GUIDANCE] : []),
     ...(toolSearchIsAvailable(config) ? [DEFERRED_TOOLS_GUIDANCE] : []),
     ...config.appendSystemPrompt,
