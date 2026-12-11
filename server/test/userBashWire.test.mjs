@@ -37,7 +37,9 @@ async function shellServer(t, sandbox, { withModel = false, extra = {} } = {}) {
   const log = path.join(root, ".queue-log.jsonl");
   const server = await startServer(
     root,
-    { sandbox: { root, allowWrite: true, writableRoot: root, ...sandbox }, ...(withModel ? { extensionPaths: [PROVIDER], allowedModels: [MODEL] } : {}), ...extra },
+    // The terminal is on by default, and a typed command follows it: these servers turn it off, so
+    // that `!` runs in the agent's shell, unless a test turns it back on through `extra`.
+    { sandbox: { root, allowWrite: true, writableRoot: root, ...sandbox }, terminal: { enabled: false }, ...(withModel ? { extensionPaths: [PROVIDER], allowedModels: [MODEL] } : {}), ...extra },
     { env: { QUEUE_LOG: log } },
   );
   t.after(() => server.stop());
