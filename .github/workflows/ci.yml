@@ -214,7 +214,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS runs it in the `macos` job: one Mac per run.
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -231,18 +232,86 @@ jobs:
   # The two ways this project is consumed, in a real browser: the app the server
   # serves, and the widget a host page mounts. Shadow DOM, cross-origin wiring and
   # an actually-applied stylesheet are all invisible to jsdom, which is where the
-  # 847 UI tests run. Its own job: it needs a browser the other legs do not, and
-  # running in parallel keeps it off the critical path.
-  browser:
+  # UI tests run.
+  #
+  # The Chromium suite (`npm run test:e2e`) runs here, on Linux, split across shards. It ran
+  # on macOS from 2026-11-11 to 2026-12: in a Playwright container on Linux node-pty had to be
+  # compiled with a compiler apt-get fetched first, and Ubuntu's mirrors stopped resolving from
+  # the container. That was the container's problem: on the plain runner the compiler is there,
+  # as `check` shows on every run. macOS runners are the scarce ones (18 jobs in two weeks
+  # never got one), and the suite runs serially (one server per run, `workers: 1`): on one Mac
+  # it took 25 of a 30-minute limit. Each shard here starts its own servers, so the suite's
+  # serial rule still holds inside a shard. The shard count is read by
+  # scripts/ci-workflow.test.mjs, which checks the shards together list every test once.
+  e2e:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    # macOS, not a Playwright container on Linux. There node-pty has no prebuilt binary, so
-    # every run compiled it, with a compiler apt-get fetched first — and when Ubuntu's
-    # mirrors stopped resolving from the container (2026-11-11), the job failed before a
-    # single test, on every branch. Here node-pty ships prebuilt and the browsers need no
-    # system libraries. They are installed by the Playwright this repository locks, so the
-    # two cannot drift apart as an image tag could. Linux still runs every server suite,
-    # terminal included, in `check`.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Use the pinned npm
+        uses: ./.github/actions/setup-npm
+      # node-pty is optional for users, but the terminal's specs need it.
+      - run: npm ci --foreground-scripts
+      - name: Native terminal binding loads
+        run: node -e "require('node-pty')"
+      - name: The Playwright this repository locks
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      # Keyed by that version: a new Playwright downloads the browser it drives.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+      # Chromium alone, without --with-deps: that would bring apt back into the job. The
+      # runner image carries the libraries Chromium needs.
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+      # web/dist is what the server serves, embed/dist is what the host page imports
+      - run: npm run build
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+        env:
+          CI: true
+      - name: Keep status colour previews
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: status-colour-previews-${{ matrix.shard }}
+          path: e2e/test-results/**/status-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-reports-e2e-${{ matrix.shard }}
+          path: e2e/test-results/
+          retention-days: 7
+
+  # Everything that needs a Mac, in one job: one runner to wait for instead of three. Each
+  # check after the install runs even when an earlier one failed, so one red step does not
+  # hide the others; the job fails if any of them did.
+  # - The native terminal binding, prebuilt for macOS.
+  # - macOS' sandbox runners: Seatbelt through sandbox-exec, and MXC's mxc-exec-mac, which
+  #   ships for Apple silicon only — which macos-latest is and no developer machine here is.
+  #   The same script a developer on a Mac runs (scripts/mxc-macos/test.sh).
+  # - The npm install a person does, on macOS (Linux and Windows run it in `npm-install`).
+  # - The e2e specs that confine through MXC on Apple silicon; they skip on Linux.
+  # - The cross-browser bench: chosen user paths in Chromium, Firefox and WebKit, and the
+  #   accessibility scans.
+  macos:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -253,46 +322,53 @@ jobs:
           cache: npm
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
-      # node-pty is optional for users, but this job must exercise the terminal.
-      - run: npm ci --foreground-scripts
+      - name: Install
+        id: install
+        run: npm ci --foreground-scripts
       - name: Native terminal binding loads
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node -e "require('node-pty')"
+      - name: macOS sandbox runners
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash scripts/mxc-macos/test.sh
+      - name: npm install check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          npm run build --workspace cli
+          npm run test:npm-install
       - name: The Playwright this repository locks
         id: playwright
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       # Keyed by that version: a new Playwright downloads the browsers it drives.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: browsers
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         with:
           path: ~/Library/Caches/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - name: Install the browsers
-        if: steps.browsers.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.browsers.outputs.cache-hit != 'true' }}
         run: npx playwright install chromium firefox webkit
       # web/dist is what the server serves, embed/dist is what the host page imports
-      - run: npm run build
-      - name: Capture extension status colours
-        run: npm run test:e2e -- e2e/extension-status-colours.spec.ts
-        env:
-          CI: true
-      - name: Keep status colour previews
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: status-colour-previews
-          path: e2e/test-results/**/status-*.png
-          retention-days: 7
-      - run: npm run test:e2e
+      - name: Build
+        id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build
+      - name: Apple-silicon e2e specs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npm run test:e2e -- e2e/sandbox-refusals-mxc-mac.spec.ts
         env:
           CI: true
       - name: Cross-browser and accessibility bench
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: npm run test:webbench
         env:
           CI: true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-reports
+          name: playwright-reports-macos
           path: |
             e2e/test-results/
             e2e/test-results-webbench/
@@ -316,25 +392,6 @@ jobs:
       # docs/sandboxing.md tells an Ubuntu deployment to make, on an ephemeral host.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: bash scripts/mxc-linux/test.sh
-
-  # macOS' sandbox runners on a real Mac: Seatbelt through sandbox-exec, and MXC's mxc-exec-mac,
-  # which ships for Apple silicon only — which macos-latest is and no developer machine here is.
-  # The same script a developer on a Mac runs (scripts/mxc-macos/test.sh); these tests skip elsewhere.
-  mxc-macos:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: Use the pinned npm
-        uses: ./.github/actions/setup-npm
-      - run: npm ci --workspace server --workspace shared --workspace office --include-workspace-root=false
-      - run: bash scripts/mxc-macos/test.sh
 
   # MXC's process container on Windows, where it runs in process through its SDK: the real-MXC
   # suites on a runner that has the tier 1 base container (windows-11-arm, spike #558) — the
@@ -372,7 +429,7 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [changes, check, npm-install, browser, mxc-linux, mxc-macos]
+    needs: [changes, check, npm-install, e2e, macos, mxc-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
