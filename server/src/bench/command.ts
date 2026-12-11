@@ -53,7 +53,8 @@ Options
                        Its sandbox decides what the agent's shell may do, and its agentDir holds
                        the models.json a "production" configuration names. Default: the one
                        "pi-outpost init --global" writes.
-  --tasks-dir <dir>    read the tasks from there instead of the ones shipped with pi-outpost
+  --tasks-dir <dir>    also run your own tasks from that folder, next to the shipped ones
+                       (repeatable). Give report and compare the same folders.
   --html               with report: a self-contained HTML page with charts, instead of Markdown
   --out <file>         write the report or comparison there instead of printing it
   --keep               keep each trial's temporary folder
@@ -219,7 +220,7 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
       options: {
         results: { type: "string" },
         tasks: { type: "string" },
-        "tasks-dir": { type: "string" },
+        "tasks-dir": { type: "string", multiple: true },
         trials: { type: "string" },
         "pi-config": { type: "string" },
         out: { type: "string" },
@@ -239,7 +240,10 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
   }
   const at = (file: string) => path.resolve(context.launchDir, file);
   const resultsDir = at(values.results ?? "bench-results");
-  const tasksDir = values["tasks-dir"] ? at(values["tasks-dir"]) : await defaultTasksDir();
+  // Your folders come next to the shipped tasks. A single executable without its bench-tasks
+  // folder still runs your own tasks alone.
+  const ownTasks = (values["tasks-dir"] ?? []).map(at);
+  const tasksDir = [...(await defaultTasksDir().then((dir) => [dir], (error: unknown) => (ownTasks.length > 0 ? [] : Promise.reject(error)))), ...ownTasks];
   const expect = (count: number, usage: string) => {
     if (rest.length !== count) throw new UsageError(`usage: pi-outpost bench ${usage}`);
   };
@@ -248,6 +252,19 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
       await fs.writeFile(at(values.out), text);
       context.err(`[bench] wrote ${at(values.out)}\n`);
     } else context.out(text);
+  };
+
+  // The results, ranked against the suite. A result for a task the suite does not hold would be
+  // dropped without a word: say so, since it usually means a --tasks-dir was forgotten.
+  const measured = async () => {
+    const tasks = await loadTasks(tasksDir);
+    const records = await readResults(resultsDir, (message) => context.err(`[bench] ${message}\n`));
+    const known = new Set(tasks.map((task) => task.id));
+    const unknown = [...new Set(records.filter((record) => !known.has(record.task)).map((record) => record.task))].sort();
+    if (unknown.length > 0) {
+      context.err(`[bench] left out, no such task here: ${unknown.join(", ")} — give the --tasks-dir they were measured with\n`);
+    }
+    return { tasks, records, summaries: summarize(records, new Map(tasks.map((task) => [task.id, task.fingerprint]))) };
   };
 
   switch (command) {
@@ -293,17 +310,13 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
     }
     case "report": {
       expect(0, "report");
-      const tasks = await loadTasks(tasksDir);
-      const records = await readResults(resultsDir, (message) => context.err(`[bench] ${message}\n`));
-      const summaries = summarize(records, new Map(tasks.map((task) => [task.id, task.fingerprint])));
+      const { tasks, summaries } = await measured();
       await write(values.html ? renderHtmlReport(summaries, tasks.length, new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC") : renderReport(summaries, tasks.length));
       return 0;
     }
     case "compare": {
       expect(2, "compare <config id> <config id>");
-      const tasks = await loadTasks(tasksDir);
-      const records = await readResults(resultsDir, (message) => context.err(`[bench] ${message}\n`));
-      const summaries = summarize(records, new Map(tasks.map((task) => [task.id, task.fingerprint])));
+      const { records, summaries } = await measured();
       const [a, b] = rest.map((id) => summaries.find((summary) => summary.id === id) ?? (() => {
         throw new UsageError(`no results for "${id}" in ${resultsDir}`);
       })());
