@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CommandInfo, FileSearchEntry, WireImage } from "@pi-outpost/shared";
+import type { ArgumentCompletion, CommandInfo, FileSearchEntry, WireImage } from "@pi-outpost/shared";
 import { composePrompt, mentionedPaths, type Attachment } from "../attachments";
 import { isExcludedShellMode, isShellMode, parseShellCommand } from "../shellCommand";
-import type { FileSearch } from "../useAgent";
+import type { ArgumentCompletions, FileSearch } from "../useAgent";
 import { eventHitsNode } from "../util/clickOutside";
 
 /** A guard on DOM size, not a limit on what a reader may find. The list scrolls. */
@@ -20,6 +20,11 @@ interface ComposerProps {
   connected: boolean;
   commands: CommandInfo[];
   fileSearch: FileSearch | null;
+  /** The last answer to `onCompleteArguments`, with what it answers. */
+  argumentCompletions?: ArgumentCompletions | null;
+  /** Ask a command that completes its arguments for the completions of the text typed after it. */
+  onCompleteArguments?: (name: string, argumentPrefix: string) => void;
+  onClearArgumentCompletions?: () => void;
   /** Extension set_editor_text() request (see extensions.md#custom-ui) — bump nonce to reapply the same text. */
   prefill: { text: string; nonce: number } | null;
   attachments: Attachment[];
@@ -73,6 +78,9 @@ export function Composer({
   connected,
   commands,
   fileSearch,
+  argumentCompletions,
+  onCompleteArguments,
+  onClearArgumentCompletions,
   prefill,
   attachments,
   pendingUploads = [],
@@ -194,7 +202,42 @@ export function Composer({
       .slice(0, MAX_COMMAND_SUGGESTIONS);
   }, [commandPrefix, commands]);
 
-  const mention = commandPrefix === null ? findMention(text, cursor) : null;
+  /**
+   * `/name <arguments>` for a command that completes its arguments, as pi's terminal offers them:
+   * the arguments are everything after the first space, and a completion's value replaces them.
+   */
+  const argumentTyping = useMemo(() => {
+    const match = /^\/(\S+) ([\s\S]*)$/.exec(text);
+    if (!match) return null;
+    const command = commands.find((c) => c.name === match[1]);
+    return command?.completesArguments ? { name: command.name, argumentPrefix: match[2] } : null;
+  }, [text, commands]);
+
+  useEffect(() => {
+    if (!argumentTyping) {
+      onClearArgumentCompletions?.();
+      return;
+    }
+    const handle = window.setTimeout(() => onCompleteArguments?.(argumentTyping.name, argumentTyping.argumentPrefix), 100);
+    return () => clearTimeout(handle);
+    // `commands` too: a new list means a new runtime (another project, a reload), whose
+    // answer for the same text may differ.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [argumentTyping?.name, argumentTyping?.argumentPrefix, commands]);
+
+  /**
+   * The completions of exactly what is typed now; a late answer to earlier text is not shown. One
+   * equal to the typed arguments is left out: it is already there, and offering it again would
+   * make Enter fill the same text forever instead of sending it.
+   */
+  const argumentSuggestions = useMemo(() => {
+    if (!argumentTyping || !argumentCompletions) return [];
+    if (argumentCompletions.name !== argumentTyping.name || argumentCompletions.argumentPrefix !== argumentTyping.argumentPrefix) return [];
+    const typed = argumentTyping.argumentPrefix.trimEnd();
+    return argumentCompletions.items.filter((item) => item.value.trimEnd() !== typed);
+  }, [argumentTyping, argumentCompletions]);
+
+  const mention = commandPrefix === null && !argumentTyping ? findMention(text, cursor) : null;
 
   // Debounce the search request; drop it once the mention is gone or empty.
   useEffect(() => {
@@ -209,15 +252,23 @@ export function Composer({
 
   const menu = useMemo(() => {
     if (commandSuggestions.length > 0) return { kind: "command" as const, items: commandSuggestions };
+    if (argumentSuggestions.length > 0) return { kind: "argument" as const, items: argumentSuggestions };
     const fileItems = mention && fileSearch?.query === mention.query ? fileSearch.results : [];
     if (fileItems.length > 0) return { kind: "file" as const, items: fileItems };
     return null;
-  }, [commandSuggestions, mention, fileSearch]);
+  }, [commandSuggestions, argumentSuggestions, mention, fileSearch]);
 
   const open = menu !== null && !dismissed;
 
   // Reset the selection whenever the trigger text changes
-  const menuKey = commandPrefix !== null ? `cmd:${commandPrefix}` : mention ? `file:${mention.query}` : null;
+  const menuKey =
+    commandPrefix !== null
+      ? `cmd:${commandPrefix}`
+      : argumentTyping
+        ? `arg:${argumentTyping.name}:${argumentTyping.argumentPrefix}`
+        : mention
+          ? `file:${mention.query}`
+          : null;
   useEffect(() => {
     setSelected(0);
   }, [menuKey]);
@@ -231,7 +282,8 @@ export function Composer({
    * of text that opened the menu, so it survives typing and lifts when the "/" or
    * the "@" is no longer there.
    */
-  const menuKind = commandPrefix !== null ? "command" : mention ? "file" : null;
+  // Arguments: dismissed for this command until the text leaves it.
+  const menuKind = commandPrefix !== null ? "command" : argumentTyping ? `argument:${argumentTyping.name}` : mention ? "file" : null;
   useEffect(() => {
     setDismissed(false);
   }, [menuKind]);
@@ -312,6 +364,14 @@ export function Composer({
     setCursor(next.length);
   }
 
+  function pickArgument(item: ArgumentCompletion) {
+    if (!argumentTyping) return;
+    const next = `/${argumentTyping.name} ${item.value}`;
+    setText(next);
+    pendingCursorRef.current = next.length;
+    setCursor(next.length);
+  }
+
   function pickFile(entry: FileSearchEntry) {
     if (!mention) return;
     const before = text.slice(0, mention.start);
@@ -330,6 +390,9 @@ export function Composer({
     if (menu.kind === "command") {
       const command = menu.items[selected];
       if (command) pick(command);
+    } else if (menu.kind === "argument") {
+      const item = menu.items[selected];
+      if (item) pickArgument(item);
     } else {
       const entry = menu.items[selected];
       if (entry) pickFile(entry);
@@ -459,6 +522,25 @@ export function Composer({
                   </span>
                 </button>
               ))
+            : menu.kind === "argument"
+              ? menu.items.map((item, i) => (
+                  <button
+                    key={`${i}:${item.value}`}
+                    type="button"
+                    data-selected={i === selected}
+                    data-completion={item.value}
+                    onMouseEnter={() => setSelected(i)}
+                    onClick={() => pickArgument(item)}
+                    className={`flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-sm ${
+                      i === selected ? "bg-zinc-100 dark:bg-zinc-800" : ""
+                    }`}
+                  >
+                    <span className="font-mono text-zinc-800 dark:text-zinc-200">{item.label}</span>
+                    {item.description && (
+                      <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{item.description}</span>
+                    )}
+                  </button>
+                ))
             : menu.items.map((entry, i) => (
                 <button
                   key={entry.path}

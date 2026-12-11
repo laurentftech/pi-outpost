@@ -41,7 +41,8 @@
 - Sessions: list, resume, rename, delete, and full-text search across saved transcripts
 - Conversation tree: edit a past message to re-ask it; the old exchange stays reachable as a
   branch you can navigate back to
-- Slash commands (`/`) and file mentions (`@`) with autocompletion, and a button back to the
+- Slash commands (`/`) and file mentions (`@`) with autocompletion — a command's arguments too,
+  when its extension completes them (`/mcp reconnect <server>`) — and a button back to the
   latest message when you have scrolled up
 - Shell commands typed with `!` (or `!!`, kept out of the model's context), as in pi's terminal:
   run as the terminal runs its shell when the terminal is on (unconfined, or through

@@ -18,6 +18,7 @@ caution that goes with it. The [configuration reference](configuration.md) cover
 - [Let the agent read a big PDF, Word, Excel or PowerPoint file](#let-the-agent-read-a-big-pdf-word-excel-or-powerpoint-file)
 - [Make a PowerPoint deck from a template](#make-a-powerpoint-deck-from-a-template)
 - [Search the project's files](#search-the-projects-files)
+- [Complete a command's arguments](#complete-a-commands-arguments)
 - [Run a shell command yourself](#run-a-shell-command-yourself)
 - [Ask a side question while the agent works](#ask-a-side-question-while-the-agent-works)
 - [Lock down a shared deployment](#lock-down-a-shared-deployment)
@@ -746,6 +747,20 @@ Enter. The search runs on the server, over the project the file tree shows.
   the results say they are partial. Narrow the query to see everything.
 - Escape or **×** goes back to the tree. The query and the results are kept until you switch to
   another project, which drops them.
+
+## Complete a command's arguments
+
+Type `/` to pick a command. Once its name and a space are typed, a command whose extension
+completes its arguments lists them, as pi's terminal does: `/mcp ` offers `reconnect`, `enable`,
+`disable`… (pi-mcp-adapter) or `login`, `logout`, `reconnect` (pi's built-in MCP), and
+`/mcp reconnect ` then lists the servers with their state. Arrow keys, Enter, Tab or a click pick
+one; it replaces what follows the command's name. Once what is typed is complete, the list
+closes and Enter runs the command. Escape closes the list until you leave the command.
+
+The extension decides what is offered. A command whose completion fails, or takes more than two
+seconds, simply offers nothing; a command withheld by `blockedCommands` or `allowedCommands` is
+never asked. Pi's own full-screen managers (`/mcp` in its terminal) do not appear in the browser:
+their text subcommands are what runs here.
 
 ## Run a shell command yourself
 

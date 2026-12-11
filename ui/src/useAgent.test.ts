@@ -1275,6 +1275,42 @@ describe("stale responses", () => {
     expect(result.current.state.fileSearch?.results).toEqual([]);
   });
 
+  it("ALateAnswerIsDropped: keeps only the answer to the latest argument completion request", async () => {
+    const result = await connected();
+
+    act(() => result.current.completeArguments("mcp", "r"));
+    const first = lastRequestId();
+    act(() => result.current.completeArguments("mcp", "e"));
+    const second = lastRequestId();
+
+    act(() => mockWs!.receive({ type: "command_argument_completions", requestId: second, name: "mcp", argumentPrefix: "e", items: [{ value: "enable ", label: "enable" }] }));
+    act(() => mockWs!.receive({ type: "command_argument_completions", requestId: first, name: "mcp", argumentPrefix: "r", items: [{ value: "reconnect ", label: "reconnect" }] }));
+
+    await waitFor(() => expect(result.current.state.argumentCompletions?.status).toBe("loaded"));
+    expect(result.current.state.argumentCompletions?.argumentPrefix).toBe("e");
+    expect(result.current.state.argumentCompletions?.items).toEqual([{ value: "enable ", label: "enable" }]);
+  });
+
+  it("drops an argument completion answer that arrives after a switch to another project", async () => {
+    const result = await connected();
+
+    act(() => result.current.completeArguments("mcp", "reconnect "));
+    const asked = lastRequestId();
+    act(() =>
+      mockWs!.receive({
+        type: "workspace_switched",
+        sessionId: "sess_2",
+        workspace: { root: "/other", name: "other", activity: "idle" },
+        workspaces: [], branding: {}, model: "", thinkingLevel: "off", models: [], commands: [], isStreaming: false, items: [],
+      }),
+    );
+    expect(result.current.state.argumentCompletions).toBeNull();
+
+    // The first project's servers, answered late: not this project's.
+    act(() => mockWs!.receive({ type: "command_argument_completions", requestId: asked, name: "mcp", argumentPrefix: "reconnect ", items: [{ value: "reconnect github", label: "github" }] }));
+    expect(result.current.state.argumentCompletions).toBeNull();
+  });
+
   describe("content search", () => {
     const hit = { path: "src/a.ts", kind: "line", line: 2, column: 3, excerpt: "// needle" } as const;
     const switched = (root: string) => ({

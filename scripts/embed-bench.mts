@@ -330,6 +330,8 @@ const plain = await startServer(
     server: { allowedOrigins: [host.url], port: HOST_PORT + 1 },
     branding: { title: "bench" },
     noPromptTemplates: false,
+    // A command that completes its arguments as pi-mcp-adapter's /mcp does: type "/servers ".
+    extensionPaths: [path.join(REPO, "server/test/fixtures/argument-completion-extension.ts")],
     // The harness turns skills off so a test measures the tool alone. Here the
     // opposite is wanted: the bundled skill is what tells the agent this tool exists
     // and what its two hide lists mean, so leaving it out would make a live bench
