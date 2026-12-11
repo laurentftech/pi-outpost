@@ -24,6 +24,7 @@ import type {
   ExtensionUIRequest,
   FileOperation,
   FileSearchEntry,
+  ArgumentCompletion,
   GitFileLogEntry,
   GitFileState,
   GitCommitLogEntry,
@@ -129,6 +130,14 @@ export type OpenFile =
 
 /** Composer `@` mention autocomplete: results for the most recently issued search. */
 export type FileSearch = { status: "loading" | "loaded"; query: string; requestId: string; results: FileSearchEntry[] };
+/** Completions of `/name <argumentPrefix>`, as the command gave them. */
+export type ArgumentCompletions = {
+  status: "loading" | "loaded";
+  requestId: string;
+  name: string;
+  argumentPrefix: string;
+  items: ArgumentCompletion[];
+};
 
 /**
  * Files → Search in files: the most recently issued content search and its answer.
@@ -499,6 +508,8 @@ export interface AgentState {
   /** The provider sign-in this browser is running, if any: what it showed, what it asks, how it ended. */
   login: LoginFlowState | null;
   fileSearch: FileSearch | null;
+  /** The completions of the command arguments the composer last asked for, and what they answer. */
+  argumentCompletions: ArgumentCompletions | null;
   contentSearch: ContentSearch | null;
   /** Refusal of the last creation request, for the tree row that asked for it. */
   createError: { path: string; message: string } | null;
@@ -663,6 +674,7 @@ const initialState: AgentState = {
   tabFiles: {},
   previewRevision: 0,
   fileSearch: null,
+  argumentCompletions: null,
   contentSearch: null,
   createError: null,
   created: null,
@@ -725,6 +737,8 @@ type Action =
   | { type: "file_create_started" }
   | { type: "file_operation_started"; operation: FileOperation; path: string; requestId: string; paths?: string[] }
   | { type: "file_search_started"; query: string; requestId: string }
+  | { type: "argument_completions_started"; name: string; argumentPrefix: string; requestId: string }
+  | { type: "argument_completions_cleared" }
   | { type: "file_search_cleared" }
   | { type: "content_search_started"; query: string; requestId: string }
   | { type: "content_search_cleared" }
@@ -854,6 +868,9 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
   return {
     ...state,
     replyConformance: {},
+    // An answer still on its way was asked of the runtime this snapshot replaces — perhaps
+    // another project's, whose `/mcp` lists other servers. The composer asks again.
+    argumentCompletions: null,
     // Kept across a snapshot of the same project until the server says again, so a
     // drawing does not flash its automatic colours; another project's are dropped.
     structuredAppearance:
@@ -1171,6 +1188,10 @@ function reduce(state: AgentState, action: Action): AgentState {
     return { ...state, fileSearch: { status: "loading", query: action.query, requestId: action.requestId, results: [] } };
   }
   if (action.type === "file_search_cleared") return { ...state, fileSearch: null };
+  if (action.type === "argument_completions_started") {
+    return { ...state, argumentCompletions: { requestId: action.requestId, name: action.name, argumentPrefix: action.argumentPrefix, items: [], status: "loading" } };
+  }
+  if (action.type === "argument_completions_cleared") return { ...state, argumentCompletions: null };
   if (action.type === "content_search_started") {
     return {
       ...state,
@@ -1742,6 +1763,8 @@ function reduce(state: AgentState, action: Action): AgentState {
           output: message.text,
           isError: message.isError,
           running: false,
+          images: message.images,
+          imagesOmitted: message.imagesOmitted,
           outputHtml: message.outputHtml,
           outputHtmlCollapsed: message.outputHtmlCollapsed,
           structured: message.structured,
@@ -2031,6 +2054,10 @@ function reduce(state: AgentState, action: Action): AgentState {
       }
       return state;
     }
+    case "command_argument_completions":
+      // Only the request still pending: an answer to text typed over since is not shown.
+      if (state.argumentCompletions?.requestId !== message.requestId) return state;
+      return { ...state, argumentCompletions: { ...state.argumentCompletions, items: message.items, status: "loaded" } };
     case "file_search_results":
       // Ignore stale responses from a since-superseded (or since-cleared) search
       if (state.fileSearch?.requestId !== message.requestId) return state;
@@ -3414,6 +3441,13 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
       sendMessage({ type: "search_files", query, requestId });
     },
     clearFileSearch: () => dispatch({ type: "file_search_cleared" }),
+    /** The composer's `/name <arguments>`: ask the command what completes them. */
+    completeArguments: (name: string, argumentPrefix: string) => {
+      const requestId = `complete:${randomId()}`;
+      dispatch({ type: "argument_completions_started", name, argumentPrefix, requestId });
+      sendMessage({ type: "complete_command_arguments", name, argumentPrefix, requestId });
+    },
+    clearArgumentCompletions: () => dispatch({ type: "argument_completions_cleared" }),
     /** Files → Search in files. An empty or whitespace query runs nothing and shows nothing. */
     searchContent: (query: string) => {
       if (query.trim() === "") {

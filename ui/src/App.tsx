@@ -207,6 +207,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     closeTab: closeTabInAgent,
     closeFilePreview,
     searchFiles,
+    completeArguments,
+    clearArgumentCompletions,
     clearFileSearch,
     fetchGitDiff,
     clearGitDiff,
@@ -1999,6 +2001,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                 connected={state.connected}
                 commands={state.commands}
                 fileSearch={state.fileSearch}
+                argumentCompletions={state.argumentCompletions}
+                onCompleteArguments={completeArguments}
+                onClearArgumentCompletions={clearArgumentCompletions}
                 prefill={state.editorPrefill}
                 attachments={attachments}
                 pendingUploads={pendingUploads}

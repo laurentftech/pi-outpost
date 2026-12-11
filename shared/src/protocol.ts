@@ -87,6 +87,10 @@ export type ChatItem = ChatItemProvenance &
       outputHtmlCollapsed?: string;
       /** HTML from pi's renderCall (re-invoked server-side). */
       callHtml?: string;
+      /** Pictures the result holds — an MCP tool's image, a rendered page — within `toolResultImages`' bounds. */
+      images?: WireImage[];
+      /** Pictures of the result left out by those bounds, so the card can say so. */
+      imagesOmitted?: number;
       /**
        * A structured-exchange document the tool declared for itself, exactly as it
        * arrived. Carried separately from `output` because it is not display text
@@ -259,6 +263,15 @@ export interface CommandInfo {
   description?: string;
   argumentHint?: string;
   source: "extension" | "prompt" | "skill";
+  /** An extension command that completes its arguments: the composer may ask for them. */
+  completesArguments?: true;
+}
+
+/** One completion of a command's arguments, as the command returned it. `value` replaces the arguments. */
+export interface ArgumentCompletion {
+  value: string;
+  label: string;
+  description?: string;
 }
 
 /** A loadable agent resource managed by the resource repository surface. */
@@ -1504,6 +1517,8 @@ export type ServerMessage =
       text: string;
       outputHtml?: string;
       outputHtmlCollapsed?: string;
+      images?: WireImage[];
+      imagesOmitted?: number;
       /** Serialized structured-exchange document, when the tool declared one. */
       structured?: string;
     }
@@ -1706,6 +1721,8 @@ export type ServerMessage =
    */
   | { type: "directory_changed"; path: string }
   | { type: "file_search_results"; requestId: string; query: string; results: FileSearchEntry[] }
+  /** The answer to `complete_command_arguments`, naming what it answers. Empty when nothing completes. */
+  | { type: "command_argument_completions"; requestId: string; name: string; argumentPrefix: string; items: ArgumentCompletion[] }
   /**
    * Answer to `search_content`. `truncated` when a cap or the deadline stopped the search
    * early; `skipped` counts PDFs that could not be read (encrypted, corrupt, too slow).
@@ -1996,6 +2013,8 @@ export type ClientMessage =
   /** Put deleted entries back from the server's trash; answered by one `file_batch_result`. */
   | { type: "restore_deleted"; tokens: string[]; requestId: string }
   | { type: "search_files"; query: string; requestId: string }
+  /** The completions of an extension command's arguments typed so far (`/name <argumentPrefix>`). */
+  | { type: "complete_command_arguments"; requestId: string; name: string; argumentPrefix: string }
   /** Case-insensitive literal search of file contents under the browser root; a newer one supersedes it. */
   | { type: "search_content"; query: string; requestId: string }
   | { type: "list_tree" }

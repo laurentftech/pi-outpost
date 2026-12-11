@@ -10,6 +10,7 @@ import type { AgentSession, CreateAgentSessionRuntimeFactory, SessionManager } f
 import { createAgentSessionRuntime } from "@earendil-works/pi-coding-agent";
 import type {
   AgentResourceInfo,
+  ArgumentCompletion,
   CommandInfo,
   ContextUsage,
   ExtensionUIRequest,
@@ -199,6 +200,25 @@ type SdkRuntime = Awaited<ReturnType<typeof createAgentSessionRuntime>>;
  * Exported for the tests that drive one method against a stand-in session. Everything
  * else builds one through `createEmbeddedRuntime`, which needs a real SDK runtime.
  */
+/** How long a command may take to complete its arguments before the composer gets nothing. */
+export const ARGUMENT_COMPLETION_TIMEOUT_MS = 2000;
+/** The most completions one answer carries. */
+export const MAX_ARGUMENT_COMPLETIONS = 100;
+
+/** What a command returned, reduced to well-formed completions: text values and labels only. */
+export function argumentCompletions(answer: unknown): ArgumentCompletion[] {
+  if (!Array.isArray(answer)) return [];
+  const items: ArgumentCompletion[] = [];
+  for (const item of answer) {
+    if (items.length >= MAX_ARGUMENT_COMPLETIONS) break;
+    if (typeof item !== "object" || item === null) continue;
+    const { value, label, description } = item as Record<string, unknown>;
+    if (typeof value !== "string" || typeof label !== "string") continue;
+    items.push({ value, label, ...(typeof description === "string" && description ? { description } : {}) });
+  }
+  return items;
+}
+
 export class EmbeddedRuntime implements AgentRuntime {
   readonly kind = "embedded";
   readonly ok = true;
@@ -394,6 +414,7 @@ export class EmbeddedRuntime implements AgentRuntime {
         name: command.invocationName,
         ...(command.description ? { description: command.description } : {}),
         source: "extension",
+        ...(typeof command.getArgumentCompletions === "function" ? { completesArguments: true as const } : {}),
       });
     }
     const { prompts } = this.runtime.services.resourceLoader.getPrompts();
@@ -414,6 +435,32 @@ export class EmbeddedRuntime implements AgentRuntime {
       });
     }
     return commands.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * What an extension command offers for its arguments typed so far — pi's `getArgumentCompletions`,
+   * which its terminal shows as you type and pi-outpost's composer lists the same way. Bounded: a
+   * command that throws, answers something other than a list or takes longer than
+   * ARGUMENT_COMPLETION_TIMEOUT_MS gives nothing, and at most MAX_ARGUMENT_COMPLETIONS come back.
+   */
+  async completeCommandArguments(name: string, argumentPrefix: string): Promise<ArgumentCompletion[]> {
+    const command = this.session.extensionRunner.getCommand(name);
+    const complete = command?.getArgumentCompletions;
+    if (typeof complete !== "function") return [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const answer: unknown = await Promise.race([
+        Promise.resolve().then(() => complete.call(command, argumentPrefix)),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), ARGUMENT_COMPLETION_TIMEOUT_MS);
+        }),
+      ]);
+      return argumentCompletions(answer);
+    } catch {
+      return [];
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   private resources(): AgentResourceInfo[] {

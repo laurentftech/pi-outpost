@@ -56,6 +56,7 @@ import {
   type WireImage,
   type WorkPlan,
   type ProjectExtensionDecision,
+  type ArgumentCompletion,
 } from "@pi-outpost/shared";
 import { rewriteMentionedPaths } from "@pi-outpost/shared/mentions";
 import { isWorkPlanReadyForReview, validateWorkPlan } from "@pi-outpost/shared/work-plan";
@@ -82,7 +83,7 @@ import { CliError, helpText, parseCli, readSecret, runInit } from "./cli.ts";
 import { readFileSafely } from "./readFileSafely.ts";
 import { createBtwExtension } from "./btwExtension.ts";
 import { createImageLimitExtension } from "./modelImageLimit.ts";
-import { COMMAND_NOT_AVAILABLE, offeredCommands, refusesPrompt, type CommandPolicy } from "./commandPolicy.ts";
+import { COMMAND_NOT_AVAILABLE, commandOffered, offeredCommands, refusesPrompt, type CommandPolicy } from "./commandPolicy.ts";
 import { bindFailureMessage, holdConsoleIfOwned } from "./startupFailure.ts";
 import { BuildExeError, buildExecutable } from "./buildExe.ts";
 import { probePty, TerminalManager, type TerminalConfinement } from "./terminalManager.ts";
@@ -91,6 +92,7 @@ import { localShellOperations, terminalShellFor, type UserShellChoice } from "./
 import { LoginRelay } from "./loginRelay.ts";
 import { confineConfiguration, unconfineConfiguration } from "./confineCommand.ts";
 import { approvalStoreFor, extensionGate, packageCandidate } from "./extensionApproval.ts";
+import { confinedMcpTransport } from "./mcpServerEnvironment.ts";
 import {
   autoShown,
   autoUnavailableRefusal,
@@ -159,7 +161,7 @@ import {
   validBaseUrl,
   validProviderId,
 } from "./credentials.ts";
-import { assistantToItem, bashExecutionToItem, contentText, customMessageToItem, historyToItems, messageUsage, structuredExchangeField, toProgressFraction, truncate, userMessageText } from "./convert.ts";
+import { assistantToItem, bashExecutionToItem, contentText, customMessageToItem, historyToItems, messageUsage, structuredExchangeField, toProgressFraction, toolResultImages, truncate, userMessageText } from "./convert.ts";
 
 import { HistoryUnavailableError, type HistoryContext, historyWindow, olderItemCount } from "./history.ts";
 import { isStackExhaustion, noteCompaction, noteToolOutcome, noteTurnOutcome, recordTurnFailure } from "./turnFailureLog.ts";
@@ -1773,7 +1775,11 @@ const makeCreateRuntime =
               // The project's own MCP servers start only once allowed (`extensionApproval.ts`).
               {
                 name: "mcp",
-                factory: createMcpExtension({ loadConfig: (ctx) => gate.loadMcpConfig({ agentDir: AGENT_DIR, cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }) }),
+                factory: createMcpExtension({
+                  loadConfig: (ctx) => gate.loadMcpConfig({ agentDir: AGENT_DIR, cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }),
+                  // A stdio server gets what a program needs, and the secrets its entry names.
+                  createTransport: confinedMcpTransport,
+                }),
                 replaceable: true,
               },
             ]
@@ -2633,6 +2639,29 @@ function commandPolicy(): CommandPolicy {
  * the user's text enters, before anything else runs; the extension that registered the
  * command keeps doing everything else it does.
  */
+/**
+ * The completions of an extension command's arguments, answered to the socket that asked and naming
+ * what they answer, so a composer that has typed on drops a late answer. A command the policy keeps
+ * from users, or one the runtime does not list as completing, is never asked.
+ */
+async function answerArgumentCompletions(
+  workspace: Workspace,
+  socket: WebSocket,
+  message: { requestId: string; name: string; argumentPrefix: string },
+): Promise<void> {
+  const { requestId, name, argumentPrefix } = message;
+  let items: ArgumentCompletion[] = [];
+  try {
+    const listed = workspace.agent.snapshot().commands.find((command) => command.name === name);
+    if (listed?.completesArguments && commandOffered(name, commandPolicy()) && workspace.agent.completeCommandArguments) {
+      items = await workspace.agent.completeCommandArguments(name, argumentPrefix);
+    }
+  } catch {
+    items = [];
+  }
+  send(socket, { type: "command_argument_completions", requestId, name, argumentPrefix, items });
+}
+
 function refusesCommand(workspace: Workspace, text: string): boolean {
   return refusesPrompt(text, commandPolicy(), workspace.agent.snapshot().commands);
 }
@@ -3597,6 +3626,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
         toolCallId: event.toolCallId,
         isError: event.isError,
         text: truncate(contentText(event.content as never)),
+        ...toolResultImages(event.content as never),
         ...(rendered ? { outputHtml: rendered.expanded, outputHtmlCollapsed: rendered.collapsed } : {}),
         ...structured,
       });
@@ -7113,6 +7143,10 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
     case "search_files":
     case "search_content":
       fileMessages.handle(workspace, socket, message);
+      break;
+    case "complete_command_arguments":
+      if (typeof message.requestId !== "string" || typeof message.name !== "string" || typeof message.argumentPrefix !== "string") return;
+      void answerArgumentCompletions(workspace, socket, message);
       break;
     case "list_tree":
       try {

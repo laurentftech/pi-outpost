@@ -19,6 +19,7 @@
  */
 import type {
   AgentResourceInfo,
+  ArgumentCompletion,
   CommandInfo,
   ContextUsage,
   ExtensionUIRequest,
@@ -353,6 +354,11 @@ export interface AgentRuntime {
    * unlike `prompt`, it never starts one. Expanded like a prompt; refuses an extension
    * command. Used to queue again what `clearQueue` took back.
    */
+  /**
+   * The completions an extension command offers for its arguments typed so far, bounded in time and
+   * size; empty when the command has none, fails or is slow. Absent where the backend cannot ask.
+   */
+  completeCommandArguments?(name: string, argumentPrefix: string): Promise<ArgumentCompletion[]>;
   queueMessage?(text: string, images: WireImage[] | undefined, kind: "steer" | "followUp"): Promise<PromptDisposition | undefined>;
   /** Whether `clearQueue` and `queueMessage` can be used. Read each time: an RPC runtime learns it at start. */
   readonly canClearQueue?: boolean;

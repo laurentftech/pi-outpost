@@ -98,7 +98,9 @@ test("ShardsCoverTheSuite", async () => {
     return stdout
       .split(/\r?\n/)
       .filter((line) => line.includes(" › "))
-      .map((line) => line.trim());
+      // A test is its file and its title. Its line is not part of it: on CI one listing of an
+      // unchanged spec once reported other lines than the three that ran beside it (#676).
+      .map((line) => line.trim().replace(/^(\S+?\.spec\.ts):\d+:\d+ › /, "$1 › "));
   };
   const [whole, ...parts] = await Promise.all([list(), ...numbers.map((n) => list(`--shard=${n}/${count}`))]);
   assert.ok(whole.length > 0, "the suite lists tests");
