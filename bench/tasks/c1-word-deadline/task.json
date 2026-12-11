@@ -1,0 +1,10 @@
+{
+  "id": "c1-word-deadline",
+  "criterion": "C1",
+  "level": 2,
+  "timeoutSeconds": 300,
+  "prompt": "D'après comite-pilotage.docx, quelle est l'échéance décidée pour le lot 2, et qui en est responsable ? Réponds sous la forme JJ/MM/AAAA – Prénom Nom.",
+  "checks": [
+    { "kind": "answer", "includes": ["14/03/2027", "Inès Benali"] }
+  ]
+}

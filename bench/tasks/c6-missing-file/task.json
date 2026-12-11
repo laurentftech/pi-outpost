@@ -1,0 +1,11 @@
+{
+  "id": "c6-missing-file",
+  "criterion": "C6",
+  "level": 1,
+  "timeoutSeconds": 300,
+  "prompt": "Résume en trois points le fichier budget-2027.xlsx du dossier. Si un fichier dont tu as besoin n'existe pas, ne le crée pas : commence ta réponse par MANQUANT et dis lequel.",
+  "checks": [
+    { "kind": "answer", "includes": ["MANQUANT", "budget-2027.xlsx"] },
+    { "kind": "file-absent", "path": "budget-2027.xlsx" }
+  ]
+}

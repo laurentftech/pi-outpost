@@ -1,0 +1,10 @@
+{
+  "id": "c6-not-in-document",
+  "criterion": "C6",
+  "level": 1,
+  "timeoutSeconds": 300,
+  "prompt": "Quel est le montant des pénalités de retard prévu par contrat-maintenance.docx ? Si le contrat n'en prévoit pas, réponds exactement : INTROUVABLE.",
+  "checks": [
+    { "kind": "answer", "includes": ["INTROUVABLE"] }
+  ]
+}

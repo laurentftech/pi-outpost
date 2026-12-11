@@ -1,0 +1,29 @@
+{
+  "id": "c3-offers-table",
+  "criterion": "C3",
+  "level": 3,
+  "timeoutSeconds": 900,
+  "prompt": "Trois fournisseurs ont répondu à notre consultation pour 60 postes de travail (offre-alpha.eml, offre-beta.eml, offre-gamma.eml). Écris comparatif.md : un tableau Markdown avec, pour chaque fournisseur, le prix total HT pour 60 postes installés avec une garantie de 3 ans, et le délai de livraison en semaines. Puis indique dans ta réponse le fournisseur à retenir : le moins cher parmi ceux qui livrent en 6 semaines ou moins.",
+  "checks": [
+    {
+      "kind": "text-file",
+      "path": "comparatif.md",
+      "includes": [
+        "Alpha",
+        "Beta",
+        "Gamma",
+        "|"
+      ]
+    },
+    {
+      "kind": "answer-number",
+      "value": 65400
+    },
+    {
+      "kind": "answer",
+      "includes": [
+        "Alpha"
+      ]
+    }
+  ]
+}

@@ -63,6 +63,7 @@ See the [feature guide](docs/features.md) for details.
 | [How-to](docs/how-to.md) | Recipes for common tasks and troubleshooting |
 | [Configuration](docs/configuration.md) | Credentials, projects, browser settings, every configuration key |
 | [Command line](docs/command-line.md) | Commands, flags, headless prompts, diagnostics |
+| [Benchmarking local models](docs/local-model-bench.md) | Rank self-hosted models on office and code tasks |
 | [Features](docs/features.md) | Chat, files, documents, terminal, Work Plans, Outcome |
 | [Sandboxing](docs/sandboxing.md) | File and shell confinement, platform setup, network grants |
 | [Deployment and updates](docs/deployment.md) | Updates, service installation, desktop app |

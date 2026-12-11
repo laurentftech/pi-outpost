@@ -1,0 +1,11 @@
+{
+  "id": "c2-word-report",
+  "criterion": "C2",
+  "level": 1,
+  "tags": ["smoke"],
+  "timeoutSeconds": 600,
+  "prompt": "Crée le document Word compte-rendu.docx : le compte rendu de la réunion de lancement du projet Atlas du 12 novembre. Il a trois sections, intitulées exactement Contexte, Décisions et Actions. Dans Décisions, indique que le budget de 85 000 € est validé. Dans Actions, indique que Sophie Leroy prépare le planning pour le 20 novembre.",
+  "checks": [
+    { "kind": "docx", "path": "compte-rendu.docx", "headings": ["Contexte", "Décisions", "Actions"], "includes": ["Sophie Leroy", "Atlas"] }
+  ]
+}

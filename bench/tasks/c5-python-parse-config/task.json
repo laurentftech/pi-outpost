@@ -1,0 +1,13 @@
+{
+  "id": "c5-python-parse-config",
+  "criterion": "C5",
+  "level": 1,
+  "language": "python",
+  "tags": ["smoke"],
+  "requires": ["python"],
+  "timeoutSeconds": 900,
+  "prompt": "Implémente parse_config dans config_parser.py en suivant exactement sa docstring. Vérifie ton travail en lançant les tests (test_config_parser.py) et en ajoutant les tiens.",
+  "checks": [
+    { "kind": "program", "copy": ["test_hidden.py"], "steps": [{ "run": "python", "args": ["test_hidden.py"] }] }
+  ]
+}

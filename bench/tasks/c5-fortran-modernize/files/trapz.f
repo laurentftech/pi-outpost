@@ -1,0 +1,24 @@
+C     INTEGRATION D'UNE FONCTION TABULEE PAR LA METHODE DES TRAPEZES,
+C     PAS NON UNIFORMES. N POINTS X(1..N) CROISSANTS, VALEURS Y(1..N).
+C     RETOURNE L'INTEGRALE DANS S.
+C     IER = 0 : CORRECT
+C     IER = 1 : MOINS DE DEUX POINTS (S = 0)
+C     IER = 2 : X PAS STRICTEMENT CROISSANT (S = 0)
+      SUBROUTINE TRAPZ(N, X, Y, S, IER)
+      INTEGER N, IER, I
+      DOUBLE PRECISION X(N), Y(N), S
+      S = 0.0D0
+      IER = 0
+      IF (N .GE. 2) GOTO 10
+      IER = 1
+      RETURN
+   10 I = 1
+   20 IF (X(I+1) .GT. X(I)) GOTO 30
+      IER = 2
+      S = 0.0D0
+      RETURN
+   30 S = S + 0.5D0*(X(I+1)-X(I))*(Y(I+1)+Y(I))
+      I = I + 1
+      IF (I .LT. N) GOTO 20
+      RETURN
+      END

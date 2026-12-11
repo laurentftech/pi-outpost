@@ -27,6 +27,8 @@ pi-outpost login --provider <name>
                               run account sign-in, or store an API key
 pi-outpost logout --provider <name>
                               remove this server's stored credential
+pi-outpost bench <command>    rank local models on office and code tasks: list, check, run,
+                              report, compare (see local-model-bench.md)
 pi-outpost build-exe [options]
                               build a standalone executable from this installation
 pi-outpost update [--check]   move to the newest published version, or just look
@@ -86,6 +88,12 @@ server's log, the tools the agent calls and every answer given go to stderr. The
 the turn ended, 1 when it failed (a provider error, a model not allowed). With nobody there to click,
 a grant request is answered by `--grants` (refused by default), and an extension's dialog is declined,
 each said on stderr. `--json` prints the turn's events instead of its text.
+
+### `pi-outpost bench`
+
+Ranks the models you serve yourself — vLLM or any OpenAI-compatible endpoint — on office and
+code tasks, each a real agent turn run through `pi-outpost -p --json`, and keeps every result
+so the ranking grows as models arrive. See [Benchmarking local models](local-model-bench.md).
 
 ### `pi-outpost doctor`
 

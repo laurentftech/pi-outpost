@@ -1,0 +1,10 @@
+{
+  "id": "c4-mail-to-word",
+  "criterion": "C4",
+  "level": 2,
+  "timeoutSeconds": 900,
+  "prompt": "Lis relance.eml et rédige la réponse dans le document Word reponse-roux.docx : nous acceptons la livraison partielle du 11 décembre et le solde au 18 janvier 2027. Reprends la référence de la commande et adresse-toi à l'expéditrice par son nom.",
+  "checks": [
+    { "kind": "docx", "path": "reponse-roux.docx", "includes": ["CMD-2291", "Roux", "18 janvier", "partielle"] }
+  ]
+}
