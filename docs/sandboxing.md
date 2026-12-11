@@ -302,7 +302,7 @@ the stable contract, confined the same, and nothing is reported of files.
 
 MXC's native library exists for Apple silicon only: on an Intel Mac `"mxc"` is refused at start, saying so —
 [Seatbelt](#macos-every-mac-seatbelt) is the runner there.
-`sandbox.bashImage` (WSLC) is Windows only. CI's `mxc-macos` job runs this runner's tests on a real
+`sandbox.bashImage` (WSLC) is Windows only. CI's `macos` job runs this runner's tests on a real
 Mac (`scripts/mxc-macos/test.sh`, on any Apple-silicon Mac with `npm ci` done).
 
 ## macOS, every Mac: Seatbelt
