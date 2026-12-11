@@ -32,6 +32,8 @@ annotations already name the test.
 
 ### D2 — Chromium e2e on Linux, three shards
 
+**Outcome (PR #677, run 48878673814):** on `ubuntu-latest`, node-pty installed, Chromium started without `--with-deps`, the e2e servers started without a sandbox runner, and the three shards passed in 6.5–7.5 min; `macos` took 8 min 15 after a 5-minute queue.
+
 A new `e2e` job, matrix `shard: [1, 2, 3]`, on `ubuntu-latest`:
 `npm ci --foreground-scripts`, `node -e "require('node-pty')"`, Chromium from the locked Playwright
 (cached by version, as today), `npm run build`, `npm run test:e2e -- --shard=N/3`.

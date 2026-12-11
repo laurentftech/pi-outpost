@@ -2,18 +2,18 @@
 
 ## 1. Verify the risky assumption first
 
-- [ ] 1.1 On a draft PR, one `e2e` shard on `ubuntu-latest`: node-pty installs, Chromium starts without `--with-deps`, the e2e servers start without a sandbox runner. Record the outcome in design.md (D2).
+- [x] 1.1 On a draft PR, one `e2e` shard on `ubuntu-latest`: node-pty installs, Chromium starts without `--with-deps`, the e2e servers start without a sandbox runner. Record the outcome in design.md (D2).
 
 ## 2. Chromium e2e on Linux
 
 - [x] 2.1 New `e2e` job, matrix `shard: [1, 2, 3]`, Chromium cached by Playwright version, `npm run test:e2e -- --shard=N/3`.
 - [x] 2.2 Status-colour previews uploaded per shard (`status-colour-previews-N`); failure reports per shard.
-- [ ] 2.3 Every spec that newly fails on Linux is fixed or explained here — none is skipped to get green.
+- [x] 2.3 Every spec that newly fails on Linux is fixed or explained here — none is skipped to get green.
 
 ## 3. One macOS job
 
 - [x] 3.1 `macos` job: full install, node-pty, `scripts/mxc-macos/test.sh`, `test:npm-install`, build, `e2e/sandbox-refusals-mxc-mac.spec.ts`, `test:webbench`; each test step `!cancelled() && install succeeded`.
-- [ ] 3.2 Remove `browser`, `mxc-macos`, and `macos-latest` from `npm-install`'s matrix; timeouts sized from the first green runs.
+- [x] 3.2 Remove `browser`, `mxc-macos`, and `macos-latest` from `npm-install`'s matrix; timeouts sized from the first green runs.
 - [x] 3.3 `CI ok` needs `changes, check, npm-install, e2e, macos, mxc-linux`.
 
 ## 4. Automatic re-run
@@ -30,7 +30,7 @@
 ## 6. Docs and coverage
 
 - [x] 6.1 `docs/development.md` (where browser tests run), `docs/quality.md` (`CI ok`'s jobs, the automatic re-run).
-- [ ] 6.2 `scenario-coverage.md`; `npm run check:scenarios`; `openspec validate --strict`.
+- [x] 6.2 `scenario-coverage.md`; `npm run check:scenarios`; `openspec validate --strict`.
 - [ ] 6.3 Two green CI runs on the PR, with the new job lengths recorded in the PR description.
 
 ## 7. Follow-ups, each its own change, started right after this one
