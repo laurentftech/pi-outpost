@@ -754,6 +754,12 @@ describe("bench HTML report", () => {
     assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
     assert.doesNotMatch(html, /\b(?:src|href)=["']?(?:https?:)?\/\//);
     assert.doesNotMatch(html, /@import|url\(/);
+    // A configuration with nothing run yet, and one served without a known context, still get a row.
+    const empty = { ...summaries[1], id: "nothing-yet", tasks: 0, toolCalls: 0, byCriterion: {}, byLanguage: {} };
+    const unknown = { ...summaries[0], id: "unknown-context", served: { model: "office/x", observed: { toolCalls: "none" as const } } };
+    const sparse = renderHtmlReport([...summaries, empty, unknown] as typeof summaries, 2, "now");
+    assert.match(sparse, /<td>nothing-yet<\/td>(?:<td>[^<]*<\/td>){6}<td>0 \/ 2<\/td><td>—<\/td><td>—<\/td>/);
+    assert.match(sparse, /<td>— \/ unknown<\/td><td>none<\/td>/);
   });
 
   test("bench report --html writes the page", async () => {
