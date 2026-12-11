@@ -1,7 +1,7 @@
 # slash-argument-completions Specification
 
 ## Purpose
-TBD - created by archiving change slash-argument-completions. Update Purpose after archive.
+Complete the arguments of extension slash commands in the composer, as pi's terminal does, without letting a withheld, slow or failing command, or a stale answer, reach the reader.
 
 ## Requirements
 

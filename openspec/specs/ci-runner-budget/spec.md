@@ -1,7 +1,7 @@
 # ci-runner-budget Specification
 
 ## Purpose
-TBD - created by archiving change ci-mac-runner-budget. Update Purpose after archive.
+Keep CI dependent on as few scarce macOS runners as possible, without testing less, and retry a run only when a runner was never assigned.
 
 ## Requirements
 

@@ -1,7 +1,7 @@
 # mcp-server-environment Specification
 
 ## Purpose
-TBD - created by archiving change mcp-server-environment. Update Purpose after archive.
+Start the stdio servers of pi's built-in MCP with what a program needs and what their entry names, never with the keys the pi-outpost process holds.
 
 ## Requirements
 

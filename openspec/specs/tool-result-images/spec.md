@@ -1,7 +1,7 @@
 # tool-result-images Specification
 
 ## Purpose
-TBD - created by archiving change tool-result-images. Update Purpose after archive.
+Show in the conversation the pictures a tool's result holds, within bounds, live and after a reload, and say when some are not shown.
 
 ## Requirements
 
