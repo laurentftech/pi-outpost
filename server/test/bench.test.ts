@@ -490,6 +490,49 @@ describe("bench command", () => {
     assert.match(out, /c5-fortran-modernize/);
   });
 
+  test("your own tasks run next to the shipped ones, and the report says which results it could not place", async () => {
+    const dir = await tempDir();
+    const own = path.join(dir, "own");
+    const results = path.join(dir, "results");
+    const write = async (root: string, id: string, criterion = "C3") => {
+      await fs.mkdir(path.join(root, id), { recursive: true });
+      await fs.writeFile(path.join(root, id, "task.json"), JSON.stringify({ id, criterion, level: 2, tags: ["office"], prompt: "Résume ventes.csv.", checks: [{ kind: "answer", includes: ["Nord"] }] }));
+    };
+    try {
+      await write(own, "c3-own-sales");
+      const shipped = (await loadTasks(TASKS)).length;
+      const list = await run(["list", "--tasks-dir", own]);
+      assert.equal(list.code, 0, list.err);
+      assert.match(list.out, /c1-mail-total/);
+      assert.match(list.out, /\| c3-own-sales \| C3 Structuring and synthesis \| N2 \|/);
+      assert.equal((list.out.match(/^\| c\d-/gm) ?? []).length, shipped + 1);
+      // A filter reaches your tasks by tag like any other.
+      assert.deepEqual((await loadTasks([TASKS, own], "office")).map((task) => task.id), ["c3-own-sales"]);
+
+      // A result for your task, read without the folder it came from, is named rather than silently dropped.
+      const task = await loadTask(path.join(own, "c3-own-sales"));
+      await appendResult(results, record({ task: task.id, fingerprint: task.fingerprint, criterion: "C3" }));
+      const blind = await run(["report", "--results", results]);
+      assert.equal(blind.code, 0);
+      assert.match(blind.err, /left out, no such task here: c3-own-sales — give the --tasks-dir/);
+      assert.match(blind.out, new RegExp(`over the ${shipped} current tasks`));
+      const seen = await run(["report", "--results", results, "--tasks-dir", own]);
+      assert.equal(seen.code, 0);
+      assert.doesNotMatch(seen.err, /left out/);
+      assert.match(seen.out, new RegExp(`over the ${shipped + 1} current tasks`));
+      assert.match(seen.out, new RegExp(`\\| — \\| — \\| 100 % \\(21–100\\) \\| — \\| — \\| — \\| 1/${shipped + 1} \\|`));
+
+      // An id that is already shipped would mix two tasks' results: refused, both folders named.
+      await write(own, "c1-mail-total", "C1");
+      const clash = await run(["list", "--tasks-dir", own]);
+      assert.equal(clash.code, 1);
+      assert.ok(clash.err.includes(path.join(TASKS, "c1-mail-total")) && clash.err.includes(path.join(own, "c1-mail-total")), clash.err);
+      assert.match(clash.err, /give yours another id/);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test("usage errors exit 2 and say what is wrong", async () => {
     assert.equal((await run(["frobnicate"])).code, 2);
     assert.equal((await run(["check", "x.json", "--trials", "3"])).code, 2);

@@ -244,14 +244,24 @@ export async function defaultTasksDir(): Promise<string> {
 }
 
 /** Every task under `root`, sorted by id. `filter` keeps ids, tags or criteria it names (comma-separated). */
-export async function loadTasks(root: string, filter?: string): Promise<Task[]> {
+/**
+ * The suite: the tasks of every folder in `roots`, sorted by id, then narrowed by `filter`.
+ * Two folders may not hold the same id: results are keyed by it, so one would silently stand in
+ * for the other.
+ */
+export async function loadTasks(roots: string | readonly string[], filter?: string): Promise<Task[]> {
   const wanted = filter?.split(",").map((part) => part.trim()).filter(Boolean);
-  const tasks: Task[] = [];
-  const entries = (await fs.readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory()).sort((a, b) => a.name.localeCompare(b.name));
-  for (const entry of entries) {
-    const task = await loadTask(path.join(root, entry.name));
-    if (wanted && !wanted.some((want) => task.id === want || task.tags.includes(want) || task.criterion === want.toUpperCase())) continue;
-    tasks.push(task);
+  const byId = new Map<string, Task>();
+  for (const root of typeof roots === "string" ? [roots] : roots) {
+    const entries = (await fs.readdir(root, { withFileTypes: true })).filter((entry) => entry.isDirectory());
+    for (const entry of entries) {
+      const task = await loadTask(path.join(root, entry.name));
+      const clash = byId.get(task.id);
+      if (clash) throw new Error(`task "${task.id}" is in both ${clash.dir} and ${task.dir}: give yours another id`);
+      byId.set(task.id, task);
+    }
   }
-  return tasks;
+  return [...byId.values()]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .filter((task) => !wanted || wanted.some((want) => task.id === want || task.tags.includes(want) || task.criterion === want.toUpperCase()));
 }

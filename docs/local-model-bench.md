@@ -151,7 +151,7 @@ a difference shows with far fewer trials than by comparing overall rates.
 | `--tasks <list>` | Only these task ids, tags or criteria, comma-separated |
 | `--trials <n>` | Results wanted per task, with `run` (default 5) |
 | `--pi-config <file>` | The pi-outpost configuration each trial starts from: use production's. Its sandbox is the agent's, and its `agentDir` holds the `models.json` a `production` configuration names. Default: the one `pi-outpost init --global` writes |
-| `--tasks-dir <dir>` | Read the tasks from there instead of the shipped ones |
+| `--tasks-dir <dir>` | Add your own tasks from that folder to the shipped ones; repeatable. Give `report` and `compare` the same folders |
 | `--html` | With `report`: an HTML page with charts instead of Markdown |
 | `--out <file>` | Write the report or comparison to a file |
 | `--keep` | Keep each trial's temporary folder, to look at what the agent wrote |
@@ -198,7 +198,20 @@ The benchmark runs where you launch it; only the model is remote.
 
 ## Writing a task
 
-A task is a folder under `bench/tasks/`, named by its id:
+A task is a folder named by its id. Put yours in a folder of your own and add it to the shipped
+tasks with `--tasks-dir`; a task meant for everyone goes in `bench/tasks/` in the repository.
+
+```bash
+pi-outpost bench run gemma-4-31b-awq.json --tasks-dir office-tasks
+pi-outpost bench report --tasks-dir office-tasks --out ranking.md
+```
+
+Give `report` and `compare` the same `--tasks-dir` as `run`: the ranking counts only the tasks
+it can see, and names on stderr the results it had to leave out. An id already used by a shipped
+task is refused, since results are kept by task id and the two would be counted as one. The six criteria are fixed: a task
+belongs to one of them, and a new criterion is a change to pi-outpost itself.
+
+A task folder holds:
 
 ```text
 bench/tasks/c3-offers-table/
@@ -225,6 +238,8 @@ bench/tasks/c3-offers-table/
 The id starts with its criterion (`c1-` … `c6-`). Optional fields: `tags` (`smoke` puts a task
 in `bench check`), `requires` (toolchains: `python`, `node`, `java`, `cpp`, `fortran`),
 `language` (required for C5, the column it is reported under), `timeoutSeconds` (default 600).
+A `program` check runs only the toolchains above: a language they cannot build needs a change to
+pi-outpost.
 
 | Check | Passes when |
 |---|---|
