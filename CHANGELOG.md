@@ -7,6 +7,20 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.75.1] - 2026-12-10
+
+### Added
+
+- **The agent writes Word documents and decks in your organisation's template without being told where it is.** Point `docx.template` (Word) and the new `pptx.template` (PowerPoint) at the templates everyone should use. A request that names no template, or asks for "the default template", is then written in them, even when they sit outside the workspace, next to the configuration. The agent never gets to read their folder. Without these settings, documents use Word's built-in style or the Office theme, and the agent says so rather than calling it "the default template". A document or deck you give as an example, attached with `@` or named, still comes first: the agent reads it to follow its structure and writes into its styles. ([#668](https://github.com/laurentftech/pi-outpost/pull/668))
+
+### Changed
+
+- **Pi 1.9.1.** The system prompt names the model it is sent to, Radius memberships join the providers, and pi no longer hangs on exit, `/reload` or disabling an MCP server whose stdio server leaves a process holding its output. ([#670](https://github.com/laurentftech/pi-outpost/pull/670))
+
+### Fixed
+
+- **"In the default template" no longer fails in a sandboxed session.** The agent used to pass the configured template's path to `docx_create`, which refused it as outside the sandbox. ([#668](https://github.com/laurentftech/pi-outpost/pull/668))
+
 ## [0.75.0] - 2026-12-09
 
 ### Changed
