@@ -29,6 +29,10 @@ export interface BenchContext {
   launchDir: string;
   out(text: string): void;
   err(text: string): void;
+  /** How to start a trial's pi-outpost. Default: this same pi-outpost (tests start it from source). */
+  self?: Command;
+  /** The toolchains on this machine. Default: detected (tests stand in for the machine). */
+  detectToolchains?: (cwd: string) => Promise<Toolchains>;
 }
 
 export const BENCH_HELP = `pi-outpost bench — rank local models on office and code tasks
@@ -105,7 +109,7 @@ async function runTasks(
   options: { trials: number; topUp: boolean; resultsDir: string; baseConfig: Record<string, unknown>; keep: boolean },
   context: BenchContext,
 ): Promise<{ passes: number; fails: number; skipped: number }> {
-  const toolchains = await detectToolchains(context.launchDir);
+  const toolchains = await (context.detectToolchains ?? detectToolchains)(context.launchDir);
   const found = Object.entries(toolchains).map(([name, toolchain]) => `${name} (${toolchain!.version})`);
   context.err(`[bench] toolchains: ${found.join(", ") || "none"}\n`);
   const existing = await readResults(options.resultsDir, (message) => context.err(`[bench] ${message}\n`));
@@ -159,7 +163,7 @@ async function runTasks(
         configId: config.id,
         target: prepared.target,
         baseConfig: options.baseConfig,
-        self: self(),
+        self: context.self ?? self(),
         toolchains,
         transcriptsDir: path.join(options.resultsDir, "transcripts"),
         keep: options.keep,
@@ -266,11 +270,12 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
       const baseConfig = piConfigFile ? await readJson(piConfigFile) : starterConfig(true);
       // Production's models are declared in the agent directory production's configuration names.
       const agentDir = piConfigFile && typeof baseConfig.agentDir === "string" ? path.resolve(path.dirname(piConfigFile), baseConfig.agentDir) : undefined;
+      // A usage mistake is said before the server is asked anything.
+      const tasks = await loadTasks(tasksDir, command === "check" ? (values.tasks ?? "smoke") : values.tasks);
+      if (tasks.length === 0) throw new UsageError(`no task matches "${values.tasks ?? "smoke"}"`);
       const prepared = await prepareTarget(config, { agentDir });
       for (const line of prepared.lines) context.err(`[bench] ${line}\n`);
       if (!prepared.ok || !prepared.target) return 1;
-      const tasks = await loadTasks(tasksDir, command === "check" ? (values.tasks ?? "smoke") : values.tasks);
-      if (tasks.length === 0) throw new UsageError(`no task matches "${values.tasks ?? "smoke"}"`);
       const counts = await runTasks(tasks, config, { target: prepared.target, observed: prepared.observed }, { trials, topUp: command === "run", resultsDir, baseConfig, keep: values.keep }, context);
       context.err(`[bench] ${counts.passes} passed, ${counts.fails} failed, ${counts.skipped} skipped — results in ${resultsDir}\n`);
       if (command === "check") {

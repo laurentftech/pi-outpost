@@ -613,3 +613,115 @@ describe("bench trial against an endpoint", () => {
     }
   });
 });
+
+describe("bench check and run", () => {
+  // This pi-outpost from source, as `pi-outpost bench` starts itself in a checkout.
+  const fromSource = { command: process.execPath, prefix: [...childExecArgv(["--import", "tsx"], (specifier) => import.meta.resolve(specifier)), path.join(REPO, "server", "src", "index.ts")] };
+  const machine = async (): Promise<Toolchains> => ({ node: { command: { command: process.execPath, prefix: [] }, version: process.version } });
+
+  async function office(baseUrl: string) {
+    const dir = await tempDir();
+    await fs.mkdir(path.join(dir, "agent"));
+    await fs.writeFile(
+      path.join(dir, "agent", "models.json"),
+      JSON.stringify({ providers: { office: { baseUrl, api: "openai-completions", apiKey: "office-key", compat: { supportsDeveloperRole: false, supportsReasoningEffort: false }, models: [{ id: "fake/model", contextWindow: 32768, maxTokens: 4096 }] } } }),
+    );
+    await fs.writeFile(path.join(dir, "pi-outpost.json"), JSON.stringify({ ...starterConfig(true), agentDir: "agent" }));
+    await fs.writeFile(path.join(dir, "fake.json"), JSON.stringify({ id: "fake-office", model: "Fake", quantization: "as deployed", production: { model: "office/fake/model" } }));
+    return dir;
+  }
+
+  async function run(argv: string[]) {
+    let out = "";
+    let err = "";
+    const code = await runBenchCommand(argv, { version: "test", launchDir: REPO, out: (text) => void (out += text), err: (text) => void (err += text), self: fromSource, detectToolchains: machine });
+    return { code, out, err };
+  }
+
+  test("run tops up each task to --trials, records what the server showed, and skips what this machine cannot build", async () => {
+    const endpoint = await fakeVllm();
+    const dir = await office(endpoint.baseUrl);
+    const results = path.join(dir, "results");
+    try {
+      const base = [path.join(dir, "fake.json"), "--pi-config", path.join(dir, "pi-outpost.json"), "--results", results];
+      const first = await run(["run", ...base, "--tasks", "c1-mail-total,c5-fortran-modernize", "--trials", "2"]);
+      assert.equal(first.code, 0, first.err);
+      assert.match(first.err, /c5-fortran-modernize: skipped, fortran is not installed/);
+      assert.match(first.err, /2 passed, 0 failed, 1 skipped/);
+      const records = await readResults(results);
+      const passes = records.filter((entry) => entry.task === "c1-mail-total");
+      assert.deepEqual(passes.map((entry) => [entry.trial, entry.status]), [[1, "pass"], [2, "pass"]]);
+      assert.deepEqual(passes[0].served, { model: "office/fake/model", contextWindow: 32768, maxTokens: 4096, observed: { maxModelLen: 32768, toolCalls: "structured" } });
+      assert.deepEqual(passes[0].tools, { calls: 1, errors: 0, names: ["read"] });
+      assert.equal(records.find((entry) => entry.task === "c5-fortran-modernize")?.status, "skipped");
+      await fs.access(path.join(results, "transcripts", "fake-office", "c1-mail-total", "2.jsonl"));
+      // Run again: nothing left to do for the task that has its trials.
+      const again = await run(["run", ...base, "--tasks", "c1-mail-total", "--trials", "2"]);
+      assert.equal(again.code, 0, again.err);
+      assert.match(again.err, /c1-mail-total: 2 result\(s\) already, nothing to run/);
+      assert.equal((await readResults(results)).length, records.length);
+      // check runs one trial of each smoke task, and says when one failed: this fake model only ever reads devis.eml.
+      const check = await run(["check", ...base, "--tasks", "c1-mail-total,c2-word-report"]);
+      assert.equal(check.code, 1);
+      assert.match(check.err, /c2-word-report trial 1: fail/);
+      assert.match(check.err, /a smoke task failed: its transcript says why/);
+    } finally {
+      await endpoint.close();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+
+  test("check stops before any task when nothing could run", async () => {
+    const dir = await office("http://127.0.0.1:9/v1");
+    try {
+      const { code, err } = await run(["check", path.join(dir, "fake.json"), "--pi-config", path.join(dir, "pi-outpost.json"), "--results", path.join(dir, "results")]);
+      assert.equal(code, 1);
+      assert.match(err, /does not answer/);
+      assert.doesNotMatch(err, /trial 1/);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("help, and every usage error, say what is wrong", async () => {
+    const dir = await tempDir();
+    try {
+      await fs.writeFile(path.join(dir, "bad.json"), "{ not json");
+      await fs.writeFile(path.join(dir, "ok.json"), JSON.stringify(rawConfig));
+      const help = await run(["--help"]);
+      assert.equal(help.code, 0);
+      assert.match(help.out, /pi-outpost bench check <config.json>/);
+      assert.equal((await run([])).code, 2);
+      const cases: [string[], RegExp][] = [
+        [["run", path.join(dir, "bad.json")], /bad\.json/],
+        [["run", path.join(dir, "ok.json"), "--trials", "0"], /--trials/],
+        [["run", path.join(dir, "ok.json"), "--pi-config", path.join(dir, "bad.json")], /bad\.json/],
+        [["run", path.join(dir, "ok.json"), "--tasks", "nothing-matches"], /no task matches/],
+        [["list", "extra"], /usage: pi-outpost bench list/],
+        [["compare", "a", "b", "--results", dir], /no results for "a"/],
+        [["report", "--bogus"], /bench --help/],
+      ];
+      for (const [argv, message] of cases) {
+        const { code, err } = await run(argv);
+        assert.equal(code, 2, argv.join(" "));
+        assert.match(err, message, argv.join(" "));
+      }
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("report --out writes the file it names", async () => {
+    const dir = await tempDir();
+    try {
+      const task = await loadTask(path.join(TASKS, "c1-mail-total"));
+      await appendResult(dir, record({ task: task.id, fingerprint: task.fingerprint }));
+      const { code, err } = await run(["report", "--results", dir, "--out", path.join(dir, "ranking.md")]);
+      assert.equal(code, 0);
+      assert.match(err, /wrote/);
+      assert.match(await fs.readFile(path.join(dir, "ranking.md"), "utf8"), /gemma-4-31b-awq/);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
