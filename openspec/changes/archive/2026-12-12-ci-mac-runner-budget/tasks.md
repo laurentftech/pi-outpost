@@ -31,7 +31,7 @@
 
 - [x] 6.1 `docs/development.md` (where browser tests run), `docs/quality.md` (`CI ok`'s jobs, the automatic re-run).
 - [x] 6.2 `scenario-coverage.md`; `npm run check:scenarios`; `openspec validate --strict`.
-- [ ] 6.3 Two green CI runs on the PR, with the new job lengths recorded in the PR description.
+- [x] 6.3 Two green CI runs with the new jobs: 48878673814 (#677), then 48884186027 attempt 3 (#676) and 48891727121 (#678). Job lengths: design.md, D2.
 
 ## 7. Follow-ups, each its own change, started right after this one
 
