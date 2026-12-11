@@ -114,8 +114,8 @@ on `main`:
 
 - requires a pull request, and prevents deletion and force-push;
 - requires these status checks to pass, on a branch up to date with `main`:
-  - `CI ok`, the CI job that waits for all the others (`check`, `npm-install`, `browser`,
-    `mxc-linux`, `mxc-macos`) and fails if any of them failed or was cancelled;
+  - `CI ok`, the CI job that waits for all the others (`check`, `npm-install`, `e2e`,
+    `macos`, `mxc-linux`) and fails if any of them failed or was cancelled;
   - `Analyze (actions)`, `Analyze (csharp)` and `Analyze (javascript-typescript)`;
 - blocks a merge on a CodeQL alert of high severity or above;
 - has **no bypass**: administrators are held to the same checks;
@@ -127,6 +127,11 @@ No legacy branch protection is set on `main`; the ruleset is the only rule. This
 verify the live ruleset when reviewing enforcement. If CI is broken by something outside the
 repository (a runner outage), the ruleset has to be relaxed explicitly by an administrator; there
 is no silent bypass.
+
+One outside cause is handled without a person: a job GitHub never gives a runner (most often a
+macOS one, cancelled after 15 minutes as "not acquired by Runner"). When that is a run's only
+failure, `.github/workflows/ci-rerun-unacquired.yml` re-runs its failed jobs once, on the first
+attempt only. A test failure, a timeout or a cancellation by a person is never re-run.
 
 Requiring `CI ok` rather than each job keeps the rule valid when jobs are added, and does not
 wait forever on a matrix job that was skipped (a skipped matrix reports no per-platform check).

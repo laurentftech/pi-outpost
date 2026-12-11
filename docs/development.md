@@ -90,8 +90,10 @@ when changing dependencies. Review install-script changes explicitly: `npm
 approve-scripts --allow-scripts-pending` lists undecided packages. The committed
 `allowScripts` policy allows reviewed native/build scripts and denies the Google
 SDK no-op and protobufjs version advisory. `.npmrc` rejects unreviewed scripts. CI's
-browser job runs on macOS and installs the browsers of the locked `@playwright/test`
-version, cached per version, so a Playwright update needs no workflow change.
+browser jobs install the browsers of the locked `@playwright/test` version, cached per
+version, so a Playwright update needs no workflow change: the Chromium e2e suite runs on
+Linux in three shards (`e2e`), and the cross-browser bench runs in the one job that needs a
+Mac (`macos`), with the macOS sandbox runners and the macOS npm install check.
 
 ### The pinned npm
 
