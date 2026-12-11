@@ -1,6 +1,6 @@
 # Scenario coverage — ci-mac-runner-budget
 
-One capability: `ci-runner-budget` (7 scenarios).
+One capability: `ci-runner-budget` (8 scenarios).
 
 `scripts/ci-workflow.test.mjs` reads `.github/workflows/ci.yml` as committed and checks its shape. Its
 shard test asks Playwright itself to list the suite whole and per shard. Its `CI ok` test runs the
