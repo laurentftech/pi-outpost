@@ -131,10 +131,16 @@ five more. `--tasks C5,c1-mail-total` limits it to tasks by criterion, tag or id
 
 ```bash
 pi-outpost bench report --out ranking.md
+pi-outpost bench report --html --out ranking.html
 pi-outpost bench compare gemma-4-31b-awq qwen-3-8-27b-fp8
 ```
 
 `report` ranks every configuration in the results folder, per criterion and per language.
+With `--html`, `report` writes one self-contained page instead, readable offline and fit to
+attach or share: a panel per criterion and per language, each a bar per configuration with its
+95 % interval drawn across the bar's end, configurations in the same order in every panel (best
+overall first) and lit together on hover; a table under each panel; what each server showed of
+itself; and every pair of configurations compared task by task.
 `compare` puts two configurations side by side, task by task: on how many tasks each did
 better, and whether that difference could be chance (an exact sign test). Paired this way,
 a difference shows with far fewer trials than by comparing overall rates.
@@ -146,6 +152,7 @@ a difference shows with far fewer trials than by comparing overall rates.
 | `--trials <n>` | Results wanted per task, with `run` (default 5) |
 | `--pi-config <file>` | The pi-outpost configuration each trial starts from: use production's. Its sandbox is the agent's, and its `agentDir` holds the `models.json` a `production` configuration names. Default: the one `pi-outpost init --global` writes |
 | `--tasks-dir <dir>` | Read the tasks from there instead of the shipped ones |
+| `--html` | With `report`: an HTML page with charts instead of Markdown |
 | `--out <file>` | Write the report or comparison to a file |
 | `--keep` | Keep each trial's temporary folder, to look at what the agent wrote |
 

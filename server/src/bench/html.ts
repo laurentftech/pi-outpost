@@ -1,0 +1,175 @@
+/**
+ * The ranking as one self-contained HTML page: no network, no script or font from elsewhere,
+ * so it opens from a share or an attachment at the office.
+ *
+ * Small multiples — one panel per criterion, then one per language — each a set of horizontal
+ * bars, one per configuration, with the 95 % interval drawn across the bar's end. One colour:
+ * the configurations are told apart by their row label, never by hue, so the page holds any
+ * number of them. Every panel lists the configurations in the same order (best overall first),
+ * and hovering one lights it in every panel. Each panel has its table twin.
+ */
+import type { ConfigSummary, Rate } from "./report.ts";
+import { pairedComparison, wilson } from "./stats.ts";
+import { CRITERIA, type Criterion } from "./tasks.ts";
+
+/** Text and attribute content: every name here comes from a file someone wrote. */
+function escape(text: string): string {
+  return text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
+}
+
+const percent = (value: number) => `${Math.round(value * 100)} %`;
+
+function total(summary: ConfigSummary): Rate {
+  return Object.values(summary.byCriterion).reduce<Rate>((sum, rate) => ({ passes: sum.passes + rate!.passes, trials: sum.trials + rate!.trials }), { passes: 0, trials: 0 });
+}
+
+// Geometry of a panel, in SVG units; the SVG scales to its column.
+const WIDTH = 360;
+const LABEL = 150;
+const RIGHT = 46;
+const ROW = 28;
+const BAR = 16;
+const TOP = 8;
+const AXIS = 22;
+const PLOT = WIDTH - LABEL - RIGHT;
+const x = (fraction: number) => LABEL + fraction * PLOT;
+
+/** A label that would not fit its column is shortened; the full name is in the tooltip and table. */
+function fitted(name: string): string {
+  const max = Math.floor((LABEL - 10) / 6.6);
+  return name.length <= max ? name : `${name.slice(0, max - 1)}…`;
+}
+
+function panel(title: string, rows: { id: string; rate: Rate | undefined }[]): string {
+  const height = TOP + rows.length * ROW + AXIS;
+  const grid = [0, 0.25, 0.5, 0.75, 1]
+    .map((tick) => `<line class="grid" x1="${x(tick)}" x2="${x(tick)}" y1="${TOP}" y2="${TOP + rows.length * ROW}"/><text class="tick" x="${x(tick)}" y="${height - 6}" text-anchor="middle">${tick * 100}</text>`)
+    .join("");
+  const marks = rows
+    .map((row, index) => {
+      const top = TOP + index * ROW;
+      const middle = top + ROW / 2;
+      const label = `<text class="name" x="${LABEL - 8}" y="${middle + 4}" text-anchor="end">${escape(fitted(row.id))}</text>`;
+      if (!row.rate || row.rate.trials === 0) {
+        return `<g class="row" data-config="${escape(row.id)}">${label}<text class="value" x="${x(0) + 6}" y="${middle + 4}">—</text></g>`;
+      }
+      const value = row.rate.passes / row.rate.trials;
+      const { low, high } = wilson(row.rate.passes, row.rate.trials);
+      const end = x(value);
+      const radius = Math.min(4, end - LABEL);
+      // Square at the baseline, 4px round at the data end.
+      const bar =
+        end - LABEL < 0.5
+          ? ""
+          : `<path class="bar" d="M${LABEL} ${middle - BAR / 2}H${end - radius}a${radius} ${radius} 0 0 1 ${radius} ${radius}V${middle + BAR / 2 - radius}a${radius} ${radius} 0 0 1 -${radius} ${radius}H${LABEL}Z"/>`;
+      const whisker = `<path class="interval" d="M${x(low)} ${middle}H${x(high)}M${x(low)} ${middle - 4}V${middle + 4}M${x(high)} ${middle - 4}V${middle + 4}"/>`;
+      const tip = `${percent(value)}|${row.id}|${row.rate.passes} of ${row.rate.trials} trials passed|95 % interval ${Math.round(low * 100)}–${Math.round(high * 100)} %`;
+      return (
+        `<g class="row" data-config="${escape(row.id)}" data-tip="${escape(tip)}" tabindex="0" role="img" aria-label="${escape(`${row.id}: ${percent(value)}, ${row.rate.passes} of ${row.rate.trials}, interval ${Math.round(low * 100)} to ${Math.round(high * 100)} %`)}">` +
+        `<rect class="hit" x="0" y="${top}" width="${WIDTH}" height="${ROW}"/>${label}${bar}${whisker}` +
+        `<text class="value" x="${Math.max(end, x(high)) + 6}" y="${middle + 4}">${percent(value)}</text></g>`
+      );
+    })
+    .join("");
+  const table =
+    `<details><summary>Table</summary><table><thead><tr><th>Configuration</th><th>Pass rate</th><th>Passed</th><th>95 % interval</th></tr></thead><tbody>` +
+    rows
+      .map((row) => {
+        if (!row.rate || row.rate.trials === 0) return `<tr><td>${escape(row.id)}</td><td>—</td><td>—</td><td>—</td></tr>`;
+        const { low, high } = wilson(row.rate.passes, row.rate.trials);
+        return `<tr><td>${escape(row.id)}</td><td>${percent(row.rate.passes / row.rate.trials)}</td><td>${row.rate.passes} / ${row.rate.trials}</td><td>${Math.round(low * 100)}–${Math.round(high * 100)} %</td></tr>`;
+      })
+      .join("") +
+    `</tbody></table></details>`;
+  return `<figure class="panel"><figcaption>${escape(title)}</figcaption><svg viewBox="0 0 ${WIDTH} ${height}" role="group" aria-label="${escape(title)}">${grid}<line class="axis" x1="${LABEL}" x2="${LABEL}" y1="${TOP}" y2="${TOP + rows.length * ROW}"/>${marks}</svg>${table}</figure>`;
+}
+
+const STYLE = `
+.viz-root{color-scheme:light;--surface-1:#ffffff;--page:#f9f9f9;--text-primary:#191919;--text-secondary:#666666;--series-1:#257de0;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,0.10)}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-1:#191919;--page:#0b0b0b;--text-primary:#efefef;--text-secondary:#9c9c9c;--series-1:#338ced;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,0.10)}}
+:root[data-theme="dark"] .viz-root{color-scheme:dark;--surface-1:#191919;--page:#0b0b0b;--text-primary:#efefef;--text-secondary:#9c9c9c;--series-1:#338ced;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,0.10)}
+body{margin:0}
+.viz-root{background:var(--page);color:var(--text-primary);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px;min-height:100vh;box-sizing:border-box}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:32px 0 4px}
+.lede,.note{color:var(--text-secondary);margin:0 0 12px;max-width:72ch}
+.grid-panels{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+.panel{margin:0;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:12px 12px 8px}
+figcaption{font-weight:600;margin-bottom:4px}
+svg{width:100%;height:auto;display:block;overflow:visible}
+.grid{stroke:var(--grid);stroke-width:1}.axis{stroke:var(--axis);stroke-width:1}
+.tick{fill:var(--text-secondary);font-size:10px;font-variant-numeric:tabular-nums}
+.name{fill:var(--text-primary);font-size:11px}.value{fill:var(--text-primary);font-size:11px;font-variant-numeric:tabular-nums}
+.bar{fill:var(--series-1)}.interval{stroke:var(--text-secondary);stroke-width:1.5;fill:none}
+.hit{fill:transparent}.row{outline:none;cursor:default}
+.row.lit .hit{fill:var(--grid)}.row:focus-visible .hit{stroke:var(--text-primary);stroke-width:1}
+.dim .row:not(.lit) .bar{opacity:.45}
+details{margin-top:6px;color:var(--text-secondary);font-size:12px}summary{cursor:pointer}
+table{border-collapse:collapse;margin-top:6px;font-size:12px;color:var(--text-primary)}
+th,td{text-align:left;padding:3px 10px 3px 0;border-bottom:1px solid var(--grid);white-space:nowrap}td{font-variant-numeric:tabular-nums}
+.wide{background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:12px;overflow-x:auto}
+.wide table{margin:0;font-size:13px}
+#tip{position:fixed;pointer-events:none;background:var(--surface-1);color:var(--text-primary);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;max-width:280px}
+#tip strong{font-size:14px;display:block}#tip span{display:block;color:var(--text-secondary)}
+`;
+
+// Tooltips and cross-panel highlight. Names go in with textContent, never as markup.
+const SCRIPT = `
+const tip=document.getElementById("tip");const root=document.querySelector(".viz-root");
+function light(id){root.classList.toggle("dim",id!==null);for(const row of document.querySelectorAll(".row"))row.classList.toggle("lit",id!==null&&row.dataset.config===id)}
+function show(row,cx,cy){const parts=(row.dataset.tip||"").split("|");if(!parts[0])return;tip.replaceChildren();const v=document.createElement("strong");v.textContent=parts[0];tip.append(v);for(const p of parts.slice(1)){const s=document.createElement("span");s.textContent=p;tip.append(s)}tip.style.display="block";const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.left=Math.min(cx+14,innerWidth-w-8)+"px";tip.style.top=Math.min(cy+14,innerHeight-h-8)+"px"}
+function hide(){tip.style.display="none";light(null)}
+for(const row of document.querySelectorAll(".row")){row.addEventListener("pointermove",e=>{light(row.dataset.config);show(row,e.clientX,e.clientY)});row.addEventListener("pointerleave",hide);row.addEventListener("focus",()=>{light(row.dataset.config);const r=row.getBoundingClientRect();show(row,r.right-120,r.bottom)});row.addEventListener("blur",hide)}
+`;
+
+/** The whole page. `generatedAt` is shown as given, so the caller decides the clock. */
+export function renderHtmlReport(summaries: ConfigSummary[], suiteSize: number, generatedAt: string): string {
+  // One order everywhere: best overall first, so a configuration sits on the same row in every panel.
+  const ordered = [...summaries].sort((a, b) => {
+    const ra = total(a);
+    const rb = total(b);
+    return (rb.trials ? rb.passes / rb.trials : -1) - (ra.trials ? ra.passes / ra.trials : -1) || a.id.localeCompare(b.id);
+  });
+  const criteria = Object.keys(CRITERIA) as Criterion[];
+  const overall = panel("All tasks", ordered.map((s) => ({ id: s.id, rate: total(s) })));
+  const byCriterion = criteria.map((c) => panel(`${c} ${CRITERIA[c]}`, ordered.map((s) => ({ id: s.id, rate: s.byCriterion[c] })))).join("");
+  const languages = [...new Set(summaries.flatMap((s) => Object.keys(s.byLanguage)))].sort();
+  const byLanguage = languages.map((language) => panel(language, ordered.map((s) => ({ id: s.id, rate: s.byLanguage[language] })))).join("");
+
+  const served = ordered
+    .map((s) => {
+      const context = s.served ? `${s.served.contextWindow ?? "—"} / ${s.served.observed.maxModelLen ?? "unknown"}` : "—";
+      return `<tr><td>${escape(s.id)}</td><td>${escape(s.record.model)}</td><td>${escape(s.record.quantization)}</td><td>${escape(s.record.serving?.hardware ?? "—")}</td><td>${escape(s.served?.model ?? "—")}</td><td>${escape(context)}</td><td>${escape(s.served?.observed.toolCalls ?? "—")}</td><td>${s.tasks} / ${suiteSize}</td><td>${s.tasks ? percent(s.consistent / s.tasks) : "—"}</td><td>${s.toolCalls ? percent(s.toolErrors / s.toolCalls) : "—"}</td></tr>`;
+    })
+    .join("");
+
+  const pairs: string[] = [];
+  for (let i = 0; i < ordered.length; i++) {
+    for (let j = i + 1; j < ordered.length; j++) {
+      const [a, b] = [ordered[i], ordered[j]];
+      const result = pairedComparison(a.taskRates, b.taskRates);
+      if (result.tasks === 0) continue;
+      const verdict = result.p < 0.05 ? (result.wins > result.losses ? `${a.id} ahead` : `${b.id} ahead`) : "no significant difference";
+      pairs.push(`<tr><td>${escape(a.id)}</td><td>${escape(b.id)}</td><td>${result.tasks}</td><td>${result.wins}</td><td>${result.losses}</td><td>${result.ties}</td><td>${result.p < 0.001 ? "&lt; 0.001" : result.p.toFixed(3)}</td><td>${escape(verdict)}</td></tr>`);
+    }
+  }
+  const outdated = summaries.filter((s) => s.outdated > 0);
+
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local model benchmark</title><style>${STYLE}</style></head>
+<body><main class="viz-root">
+<h1>Local model benchmark</h1>
+<p class="lede">${summaries.length} configuration${summaries.length === 1 ? "" : "s"}, ${suiteSize} current tasks. Generated ${escape(generatedAt)}. Bars: share of trials passed; the line across each bar's end is its 95 % interval — two configurations whose intervals overlap widely are not told apart. Configurations keep the same row in every panel, best overall first.</p>
+${summaries.length === 0 ? `<p class="note">No results yet.</p>` : `
+<div class="grid-panels">${overall}</div>
+<h2>By criterion</h2>
+<div class="grid-panels">${byCriterion}</div>
+${languages.length ? `<h2>C5 Code, by language</h2><div class="grid-panels">${byLanguage}</div>` : ""}
+<h2>As served</h2>
+<p class="note">What each server showed of itself before its latest run, and how steady each configuration was. Context: what pi planned with / what the server accepts. Tool calls: “structured” is what an agent needs.</p>
+<div class="wide"><table><thead><tr><th>Configuration</th><th>Model</th><th>Quantization</th><th>Hardware</th><th>Model as run</th><th>Context</th><th>Tool calls</th><th>Tasks</th><th>Consistent</th><th>Tool errors</th></tr></thead><tbody>${served}</tbody></table></div>
+${pairs.length ? `<h2>Task by task</h2><p class="note">Each pair compared on the current tasks both ran: tasks each passed more often, and an exact two-sided sign test.</p><div class="wide"><table><thead><tr><th>A</th><th>B</th><th>Common tasks</th><th>A better</th><th>B better</th><th>Equal</th><th>p</th><th>Verdict</th></tr></thead><tbody>${pairs.join("")}</tbody></table></div>` : ""}
+${outdated.length ? `<p class="note">Left out, measured on an earlier version of a task: ${escape(outdated.map((s) => `${s.id} (${s.outdated})`).join(", "))}.</p>` : ""}`}
+<div id="tip" role="tooltip"></div>
+</main><script>${SCRIPT}</script></body></html>
+`;
+}
