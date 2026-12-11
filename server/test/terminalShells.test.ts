@@ -3,7 +3,8 @@ import { test } from "node:test";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import { installedTerminalShells, findShellExecutable } from "../src/terminalShells.ts";
+import { CONFINED_POWERSHELL_ARGS, installedTerminalShells, findShellExecutable, windowsDefaultShell } from "../src/terminalShells.ts";
+import { findPowerShell7 } from "../src/config.ts";
 import { TerminalManager } from "../src/terminalManager.ts";
 
 test("InstalledShellsOnly: missing executables and duplicate paths are excluded", () => {
@@ -11,10 +12,24 @@ test("InstalledShellsOnly: missing executables and duplicate paths are excluded"
   assert.deepEqual(shells, [{ id: "default", label: "bash", shell: "/bin/bash", args: ["-l"] }]);
 });
 
-test("PowerShellByDefault: Windows starts PowerShell even with Git Bash installed", { skip: process.platform !== "win32" }, () => {
+// openlore: scenario=PowerShellByDefault spec=terminal
+test("PowerShellByDefault: Windows starts PowerShell 7 where it is installed, else Windows PowerShell, else cmd; confined, Windows PowerShell", () => {
+  const systemRoot = "C:\\Windows";
+  const windowsPowerShell = path.win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const pwsh = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
+  const all = (file: string) => file === windowsPowerShell;
+  assert.deepEqual(windowsDefaultShell({ pwsh, systemRoot, exists: all }), { shell: pwsh, args: ["-NoLogo"] });
+  assert.deepEqual(windowsDefaultShell({ systemRoot, exists: all }), { shell: windowsPowerShell, args: [] });
+  assert.deepEqual(windowsDefaultShell({ systemRoot, comspec: "C:\\cmd.exe", exists: () => false }), { shell: "C:\\cmd.exe", args: [] });
+  // Confined, the shell the runners are checked with, PowerShell 7 or not.
+  assert.deepEqual(windowsDefaultShell({ confined: true, pwsh, systemRoot, exists: all }), { shell: windowsPowerShell, args: CONFINED_POWERSHELL_ARGS });
+});
+
+test("PowerShellByDefault: on this Windows host, the default is PowerShell 7 when it is installed, never Git Bash", { skip: process.platform !== "win32" }, () => {
   const shell = new TerminalManager().getDefaultShell();
-  assert.match(shell.shell, /powershell\.exe$/i);
-  assert.deepEqual(shell.args, []);
+  const seven = findPowerShell7();
+  if (seven) assert.deepEqual(shell, { shell: seven, args: ["-NoLogo"] });
+  else assert.match(shell.shell, /powershell\.exe$/i);
 });
 
 test("ConfiguredShellWins: the configured shell and arguments stay first", () => {

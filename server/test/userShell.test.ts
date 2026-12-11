@@ -17,7 +17,9 @@ import { chmod, writeFile } from "node:fs/promises";
 import {
   COMMAND_RUNNING_REFUSAL,
   NO_SHELL_REFUSAL,
+  localShellOperations,
   resolveUserShell,
+  terminalShellFor,
   TURN_RUNNING_REFUSAL,
   typedCommandsRun,
   USER_SHELL,
@@ -226,6 +228,30 @@ describe("a typed command runs as the terminal does (user-shell-availability)", 
     assert.equal(executed.length, 1);
     assert.equal(executed[0].operations, undefined, "pi's own local shell, as pi's terminal runs !");
     assert.equal(executed[0].excludeFromContext, true);
+  });
+
+  // openlore: scenario=AWindowsPathRunsAsTyped spec=user-shell-commands
+  test("AWindowsPathRunsAsTyped: the unconfined shell is the terminal's — PowerShell on Windows unless terminal.shell names a bash", () => {
+    assert.deepEqual(terminalShellFor("win32"), { shell: "powershell" });
+    assert.deepEqual(terminalShellFor("win32", "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"), { shell: "powershell" });
+    assert.deepEqual(terminalShellFor("win32", "pwsh.exe"), { shell: "powershell" });
+    assert.deepEqual(terminalShellFor("win32", "C:\\Program Files\\Git\\bin\\bash.exe"), { shell: "bash", path: "C:\\Program Files\\Git\\bin\\bash.exe" });
+    // Elsewhere, pi's own local bash, which executeBash runs when given no operations.
+    assert.deepEqual(terminalShellFor("linux", "/bin/zsh"), { shell: "pi-bash" });
+    assert.equal(localShellOperations({ shell: "pi-bash" }), undefined);
+    assert.equal(typeof localShellOperations({ shell: "powershell" })?.exec, "function");
+    assert.equal(typeof localShellOperations({ shell: "bash", path: "/bin/bash" })?.exec, "function");
+  });
+
+  test("TheTerminalsShellRunsIt: unconfined, the terminal's local operations — after an extension's own, as in pi", async () => {
+    const terminal: BashOperations = { exec: async () => ({ exitCode: 0 }) };
+    const theirs: BashOperations = { exec: async () => ({ exitCode: 0 }) };
+    const plain = standIn({ tools: [{ name: "read" }] });
+    await plain.runtime.runUserBash("ls", { shell: { kind: "local", operations: terminal }, excludeFromContext: false });
+    assert.equal(plain.executed[0].operations, terminal);
+    const extended = standIn({ tools: [{ name: "read" }], handler: async () => ({ operations: theirs }) });
+    await extended.runtime.runUserBash("ls", { shell: { kind: "local", operations: terminal }, excludeFromContext: false });
+    assert.equal(extended.executed[0].operations, theirs);
   });
 
   test("TheTerminalsShellRunsIt: confined, the terminal runner's operations — never an extension's in their place", async () => {

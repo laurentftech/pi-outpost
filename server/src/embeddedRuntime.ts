@@ -737,7 +737,8 @@ export class EmbeddedRuntime implements AgentRuntime {
         return handled.result;
       }
       // Confined, an extension's own operations do not replace the runner's: that would run unconfined.
-      const operations = options.shell.kind === "operations" ? options.shell.operations : handled?.operations;
+      // Unconfined, an extension's come first, as in pi's terminal; then the terminal's local shell.
+      const operations = options.shell.kind === "operations" ? options.shell.operations : (handled?.operations ?? options.shell.operations);
       return session.executeBash(command, options.onOutput, { excludeFromContext, ...(operations ? { operations } : {}) });
     }
     const shell = resolveUserShell(session);

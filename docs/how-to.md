@@ -766,8 +766,12 @@ As in pi's terminal, a message that begins with `!` is a shell command, not a qu
 - Where the command runs follows the [terminal](features.md#integrated-terminal)'s settings,
   because a command you type is your own hand, as the terminal is:
   - **Terminal on** (the default): in an unconfined shell in the project
-    folder, as in pi's terminal. This is how to do something the agent's sandbox refuses. It works
-    under the `rpc` agent runtime too, through the agent's own `bash` command.
+    folder, as in pi's terminal. This is how to do something the agent's sandbox refuses. On
+    Windows that shell is PowerShell (`pwsh` 7 when it is installed, else Windows PowerShell), as in the terminal panel, so a
+    path such as `L:\tools\run.cmd` is typed as is; when `terminal.shell` names a `bash.exe` (Git
+    Bash), that bash runs it instead. Elsewhere it is bash. It works under the `rpc` agent runtime
+    too, through the agent's own `bash` command (Git Bash on Windows: double the backslashes, or
+    write `/` in paths).
   - **Terminal on and confined** (`terminal.sandbox`): through the terminal's runner, confined as a
     terminal is. Not under the `rpc` runtime, whose agent process runs the command out of the
     runner's reach.
@@ -778,6 +782,9 @@ As in pi's terminal, a message that begins with `!` is a shell command, not a qu
 - **stop** on a running command stops it. A command has no timeout. One command runs at a time,
   and none while the agent is working: stop the agent, or wait for it, then run the command.
 - Attachments in the composer stay there for your next message.
+- The agent is told that `!` exists and where it runs. When a command is for you to run — one
+  its own sandbox refuses, one that needs your hand, or one you ask how to run — it gives it on a
+  line starting with `!`, written for that shell, ready to paste into the composer.
 
 ## Ask a side question while the agent works
 

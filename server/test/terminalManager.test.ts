@@ -117,6 +117,7 @@ describe("TerminalManager", () => {
       assert.ok(
         defaultShell.shell.toLowerCase().endsWith("bash.exe") ||
         defaultShell.shell.toLowerCase().endsWith("powershell.exe") ||
+        defaultShell.shell.toLowerCase().endsWith("pwsh.exe") ||
         defaultShell.shell.toLowerCase().endsWith("cmd.exe"),
       );
       const bash = findWindowsGitBash("C:\\nonexistent\\path\\to\\git.exe");

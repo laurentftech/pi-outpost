@@ -6,13 +6,12 @@
  * shell without a runner is PowerShell and the same path is covered by userShell.test.ts.
  */
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { connect, makeWorkspace, startServer } from "./harness.mjs";
 
-const skip = process.platform === "win32" ? "the unconfined shell without a runner is bash" : false;
 
 /** Every recorded message of `role` in the workspace's session files. */
 async function recorded(root, role) {
@@ -66,7 +65,7 @@ async function turn(page, text) {
 
 // openlore: scenario=ABangRunsTheCommand spec=user-shell-commands
 // openlore: scenario=ACommandSurvivesAReload spec=user-shell-commands
-test("ABangRunsTheCommand: every page sees it run and end, the session records it, the model reads it next turn, and a reload shows it in place", { skip }, async (t) => {
+test("ABangRunsTheCommand: every page sees it run and end, the session records it, the model reads it next turn, and a reload shows it in place", async (t) => {
   const { root, open, lastRequest } = await shellServer(t, { allowBash: true }, { withModel: true });
   const asking = await open();
   const watching = await open();
@@ -113,7 +112,7 @@ test("ABangRunsTheCommand: every page sees it run and end, the session records i
 });
 
 // openlore: scenario=ADoubleBangStaysOutOfTheContext spec=user-shell-commands
-test("ADoubleBangStaysOutOfTheContext: recorded and shown, never sent to the model", { skip }, async (t) => {
+test("ADoubleBangStaysOutOfTheContext: recorded and shown, never sent to the model", async (t) => {
   const { root, open, lastRequest } = await shellServer(t, { allowBash: true }, { withModel: true });
   const page = await open();
   page.send({ type: "set_model", ...MODEL });
@@ -133,7 +132,7 @@ test("ADoubleBangStaysOutOfTheContext: recorded and shown, never sent to the mod
 
 // openlore: scenario=StopEndsTheCommand spec=user-shell-commands
 // openlore: scenario=OneThingAtATime spec=user-shell-commands
-test("StopEndsTheCommand: a running command is stopped and ends cancelled; meanwhile another is refused", { skip }, async (t) => {
+test("StopEndsTheCommand: a running command is stopped and ends cancelled; meanwhile another is refused", async (t) => {
   const { open } = await shellServer(t, { allowBash: true });
   const page = await open();
   page.send({ type: "user_bash", command: "echo started; sleep 30", excludeFromContext: false });
@@ -172,7 +171,7 @@ test("NoShellMeansNoCommand: a session whose agent has no shell refuses, to the 
 });
 
 // openlore: scenario=TheTerminalsShellRunsIt spec=user-shell-commands
-test("TheTerminalsShellRunsIt: with the terminal on, a typed command runs where the agent has no shell, and is recorded", { skip }, async (t) => {
+test("TheTerminalsShellRunsIt: with the terminal on, a typed command runs where the agent has no shell, and is recorded", async (t) => {
   const { open } = await shellServer(t, { allowBash: false }, { extra: { terminal: { enabled: true } } });
   const page = await open();
   assert.equal(page.hello.userShell, true, "the page is told a typed command can run");
@@ -189,7 +188,7 @@ test("TheTerminalsShellRunsIt: with the terminal on, a typed command runs where 
 });
 
 // openlore: scenario=StopEndsTheCommand spec=user-shell-commands
-test("StopEndsTheCommand: a command that writes nothing is shown running at once, to a page that connects late too, and is stopped from there", { skip }, async (t) => {
+test("StopEndsTheCommand: a command that writes nothing is shown running at once, to a page that connects late too, and is stopped from there", async (t) => {
   const { open } = await shellServer(t, { allowBash: false }, { extra: { terminal: { enabled: true } } });
   const page = await open();
   page.send({ type: "user_bash", command: "sleep 30", excludeFromContext: false });
@@ -207,4 +206,19 @@ test("StopEndsTheCommand: a command that writes nothing is shown running at once
   assert.ok(Date.now() - began < 20_000, "stopped, not waited out");
   const after = await open();
   assert.equal(after.hello.items.some((item) => item.kind === "bash" && item.running), false, "no longer shown running once it ended");
+});
+
+// openlore: scenario=AWindowsPathRunsAsTyped spec=user-shell-commands
+test("AWindowsPathRunsAsTyped: on Windows a typed command runs in the terminal's PowerShell, so a path's backslashes reach it", { skip: process.platform !== "win32" && "a Windows path is a Windows matter" }, async (t) => {
+  const { root, open } = await shellServer(t, { allowBash: false }, { extra: { terminal: { enabled: true } } });
+  await mkdir(path.join(root, "tools"), { recursive: true });
+  await writeFile(path.join(root, "tools", "hello.cmd"), "@echo hello-from-cmd %1\r\n");
+  const page = await open();
+  // As typed in the composer: an absolute path, backslashes and all. Git Bash read them as escapes
+  // and answered "L:benchmarck-pibench-java27.cmd: command not found".
+  page.send({ type: "user_bash", command: `${path.join(root, "tools", "hello.cmd")} world`, excludeFromContext: false });
+  const end = await page.waitFor("user_bash_end", 60_000);
+  assert.equal(end.item.error, undefined);
+  assert.equal(end.item.exitCode, 0, end.item.output);
+  assert.match(end.item.output, /hello-from-cmd world/);
 });
