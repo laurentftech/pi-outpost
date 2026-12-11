@@ -153,7 +153,8 @@ describe("bench grading", () => {
     assert.equal(slideCount("## Slide 1 — A\n…\n## Slide 2 — B\n…\n## Slide 3"), 3);
   });
 
-  const output = (answer: string, workspace = os.tmpdir(), toolCalls: TrialOutput["toolCalls"] = []): TrialOutput => ({ answer, workspace, toolCalls });
+  // No workspace by default: answer checks never read it, and a shared folder is no place to read files from.
+  const output = (answer: string, workspace = path.join(TASKS, "c1-mail-total", "files"), toolCalls: TrialOutput["toolCalls"] = []): TrialOutput => ({ answer, workspace, toolCalls });
 
   test("answer checks: phrases, excluded phrases, numbers and tool calls", async () => {
     const task = (await loadTasks(TASKS, "c1-mail-total"))[0];
@@ -239,7 +240,7 @@ describe("bench trial stream", () => {
   });
 
   test("a trial's pi-outpost configuration points at its own workspace", () => {
-    const workspace = path.join(os.tmpdir(), "ws");
+    const workspace = path.resolve("trial", "workspace");
     const config = trialConfig({ cwd: "C:/work", workspaces: ["C:/a"], token: "secret", agentDir: "x", sandbox: { mode: "auto", root: "C:/work" }, theme: "dark" }, workspace);
     assert.deepEqual(config, { cwd: workspace, sandbox: { mode: "auto", root: workspace }, theme: "dark" });
   });
@@ -347,7 +348,7 @@ describe("bench endpoint and machine", () => {
   test("toolchains are found in order, and Java needs both javac and java", async () => {
     const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: "", timedOut: false });
     const no: RunResult = { code: 1, stdout: "", stderr: "", timedOut: false };
-    const found = await detectToolchains(os.tmpdir(), async (command) => {
+    const found = await detectToolchains(REPO, async (command) => {
       if (command.command === "python3") return no;
       if (command.command === "python") return ok("Python 3.12.1");
       if (command.command === "javac") return { ...ok(""), stderr: "Picked up JAVA_TOOL_OPTIONS: -Xmx1g\njavac 21.0.2" };
