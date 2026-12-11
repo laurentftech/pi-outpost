@@ -192,8 +192,9 @@ export interface SandboxLocks {
 
 export interface TerminalConfig {
   /**
-   * Whether the integrated web terminal (PTY) is enabled. Default: false.
-   * Explicit opt-in only.
+   * Whether the integrated web terminal (PTY) is enabled. Default: true — the user's own shell,
+   * unconfined unless `sandbox` is set. `false`, `--no-terminal` or `PI_OUTPOST_TERMINAL=0` turn
+   * it off, and `sandboxLocks.terminal` keeps it as configured.
    */
   enabled: boolean;
   /**
@@ -1133,7 +1134,7 @@ export function loadConfig(
     uploads: { maxBytes: DEFAULT_UPLOADS_MAX_BYTES },
     office: { renderer: "auto", renderTimeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
     structuredExchange: { maxBytes: DEFAULT_STRUCTURED_EXCHANGE_MAX_BYTES },
-    terminal: { enabled: false },
+    terminal: { enabled: true },
   };
 
   let raw: Record<string, unknown>;
@@ -1689,7 +1690,7 @@ export function loadConfig(
     const shell = optionalString(terminal, "shell", "terminal.shell");
     const sandbox = optionalString(terminal, "sandbox", "terminal.sandbox");
     config.terminal = {
-      enabled: optionalBoolean(terminal, "enabled", false),
+      enabled: optionalBoolean(terminal, "enabled", true),
       shell: shell !== undefined && (shell.includes("/") || shell.includes("\\")) ? resolve(shell) : shell,
       shellArgs: optionalStringArray(terminal, "shellArgs"),
       ...(sandbox !== undefined ? { sandbox: resolveRunner(sandbox, "terminal.sandbox") } : {}),

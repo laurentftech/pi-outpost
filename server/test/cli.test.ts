@@ -348,7 +348,7 @@ describe("--terminal", () => {
     const help = helpText();
     assert.match(help, /--terminal/);
     assert.match(help, /--no-terminal/);
-    assert.match(help, /default: disabled/);
+    assert.match(help, /--terminal .*\(the default\)/);
   });
 });
 

@@ -434,6 +434,26 @@ describe("loadConfig — resource path resolution", () => {
     });
   });
 
+  // openlore: scenario=DefaultConfigurationEnablesTerminal spec=config
+  test("the terminal is on unless the file, a flag or the variable turns it off", async () => {
+    await withTempDir(async (dir) => {
+      const configPath = path.join(dir, "config.json");
+      const load = (raw: object, flags: { terminal?: boolean } = {}, env: NodeJS.ProcessEnv = {}) =>
+        writeFile(configPath, JSON.stringify(raw)).then(() => loadConfig(dir, { config: configPath, ...flags }, env).terminal);
+      // Nothing said, or a terminal section that leaves `enabled` out: on, and unconfined.
+      assert.deepEqual(await load({}), { enabled: true });
+      assert.equal((await load({ terminal: { shell: "/bin/zsh" } })).enabled, true);
+      assert.equal((await load({ terminal: { shell: "/bin/zsh" } })).sandbox, undefined);
+      // Turned off in the file, by the flag, or by the variable.
+      assert.equal((await load({ terminal: { enabled: false } })).enabled, false);
+      assert.equal((await load({}, { terminal: false })).enabled, false);
+      assert.equal((await load({}, {}, { PI_OUTPOST_TERMINAL: "0" })).enabled, false);
+      // And the flag and the variable still switch it back on over the file.
+      assert.equal((await load({ terminal: { enabled: false } }, { terminal: true })).enabled, true);
+      assert.equal((await load({ terminal: { enabled: false } }, {}, { PI_OUTPOST_TERMINAL: "1" })).enabled, true);
+    });
+  });
+
   test("a terminal sandbox is absent until configured, and resolved against the config file", async () => {
     await withTempDir(async (dir) => {
       const configPath = path.join(dir, "config.json");

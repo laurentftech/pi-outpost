@@ -57,7 +57,8 @@ test("InstalledShellsOnly: removing an advertised executable refuses a stale cho
   assert.match(answer.message, /no longer available/);
 });
 
-test("a server with no terminal configured advertises none and refuses to open one", async (t) => {
+// openlore: scenario=DefaultConfigurationEnablesTerminal spec=config
+test("a server that says nothing of the terminal advertises one and opens it", async (t) => {
   const root = await makeWorkspace();
   const server = await startServer(root, { sandbox: false });
   t.after(() => server.stop());
@@ -66,7 +67,28 @@ test("a server with no terminal configured advertises none and refuses to open o
 
   const hello = await client.waitFor((m) => m.type === "hello");
   const state = hello.state ?? hello;
-  assert.deepEqual(state.terminal, { enabled: false }, "the default snapshot must not advertise a terminal");
+  assert.equal(state.terminal.enabled, true, "the default snapshot must advertise the terminal");
+  assert.equal(state.terminal.confined, undefined, "the default terminal is the user's own shell, unconfined");
+
+  // A host without a usable `node-pty` still fails here — the optional dependency, not the
+  // switch — so what this asserts is that no configuration refusal comes back.
+  const answer = await openTerminal(client, "probe-0");
+  if (answer.type === "terminal_error") {
+    assert.doesNotMatch(answer.message, /disabled by server configuration|disabled in the current sandbox/);
+  }
+  client.send({ type: "terminal_close", terminalId: "probe-0" });
+});
+
+test("a server with the terminal turned off advertises none and refuses to open one", async (t) => {
+  const root = await makeWorkspace();
+  const server = await startServer(root, { sandbox: false, terminal: { enabled: false } });
+  t.after(() => server.stop());
+  const client = connect(server.wsUrl());
+  t.after(() => client.close());
+
+  const hello = await client.waitFor((m) => m.type === "hello");
+  const state = hello.state ?? hello;
+  assert.deepEqual(state.terminal, { enabled: false }, "a terminal turned off must not be advertised");
 
   // The client asks anyway — a browser console, a stale page, anything holding
   // an authenticated socket. Nothing but the server stands between that and a shell.

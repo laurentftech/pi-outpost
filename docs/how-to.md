@@ -765,13 +765,13 @@ As in pi's terminal, a message that begins with `!` is a shell command, not a qu
   long, private or of no use to the agent.
 - Where the command runs follows the [terminal](features.md#integrated-terminal)'s settings,
   because a command you type is your own hand, as the terminal is:
-  - **Terminal on** (`terminal.enabled`, or `--terminal`): in an unconfined shell in the project
+  - **Terminal on** (the default): in an unconfined shell in the project
     folder, as in pi's terminal. This is how to do something the agent's sandbox refuses. It works
     under the `rpc` agent runtime too, through the agent's own `bash` command.
   - **Terminal on and confined** (`terminal.sandbox`): through the terminal's runner, confined as a
     terminal is. Not under the `rpc` runtime, whose agent process runs the command out of the
     runner's reach.
-  - **Terminal off** (the default): in the agent's own shell, with the same sandbox and the same
+  - **Terminal off** (`"terminal": { "enabled": false }`, or `--no-terminal`): in the agent's own shell, with the same sandbox and the same
     refusals. Where the agent has no shell (`allowBash` off), there is none for you either.
 - Where the session has no shell to run it in, the composer does not offer `!`: typing `!ls` says
   so, and Enter neither runs it nor sends it to the model.
@@ -865,7 +865,8 @@ For a server other people connect to, decide what the browser may change:
 
 ```json
 {
-  "sandboxLocks": { "root": true, "writableRoot": true, "allowWrite": true, "allowBash": true },
+  "sandboxLocks": { "root": true, "writableRoot": true, "allowWrite": true, "allowBash": true, "terminal": true },
+  "terminal": { "enabled": false },
   "extensionLock": true,
   "workspaceLock": true,
   "blockedCommands": ["setup*", "config-*"],
@@ -873,14 +874,17 @@ For a server other people connect to, decide what the browser may change:
 }
 ```
 
-- `sandboxLocks` freezes the sandbox fields, individually
+- `sandboxLocks` freezes the sandbox fields, individually, and with `terminal` the terminal's
+  switch
+- `"terminal": { "enabled": false }`: the terminal is on by default, and it is an unconfined shell
+  on the server. Turn it off here, or confine it with `terminal.sandbox`
 - `extensionLock` forbids adding extension directories — that is loading *code*, which
   is why it is separate from skill paths, and why skill paths stay editable under it
 - `workspaceLock` pins the server to one project
 - Users can type `!command` to run a shell command
   ([Run a shell command yourself](#run-a-shell-command-yourself)). It follows the terminal: with
-  `terminal.enabled` it is an unconfined shell on the server, unless `terminal.sandbox` confines it.
-  Leave the terminal off on a shared server, and `!` runs only in the agent's own shell; `allowBash`
+  the terminal on (the default) it is an unconfined shell on the server, unless `terminal.sandbox`
+  confines it. Turn the terminal off on a shared server, and `!` runs only in the agent's own shell; `allowBash`
   off, locked with `sandboxLocks`, then removes it with the agent's shell
 - `blockedCommands` keeps an extension's operator commands — reconfigure its credentials,
   change what it captures — out of the users' composer, and refuses them if typed; the
