@@ -43,7 +43,7 @@ function attemptJobs(repo, runId, attempt) {
     annotations:
       job.conclusion === "success" || job.conclusion === "skipped"
         ? []
-        : JSON.parse(gh(["api", `repos/${repo}/check-runs/${job.id}/annotations`])).map((annotation) => annotation.message),
+        : JSON.parse(gh(["api", `repos/${repo}/check-runs/${job.id}/annotations?per_page=100`])).map((annotation) => annotation.message),
   }));
 }
 
