@@ -17,6 +17,7 @@ import { parseArgs } from "node:util";
 import { starterConfig } from "../cli.ts";
 import { type BenchConfig, loadConfig } from "./config.ts";
 import { prepareTarget, type Prepared, type Target } from "./target.ts";
+import { renderHtmlReport } from "./html.ts";
 import { renderComparison, renderReport, summarize } from "./report.ts";
 import { appendResult, publicConfig, readResults, type ResultRecord } from "./results.ts";
 import { CRITERIA, defaultTasksDir, loadTasks, type Task } from "./tasks.ts";
@@ -41,7 +42,7 @@ Usage
   pi-outpost bench list                     list the tasks
   pi-outpost bench check <config.json>      see what the server does, then run each smoke task once
   pi-outpost bench run <config.json>        run every task until each has --trials results
-  pi-outpost bench report                   print the ranking built from the results
+  pi-outpost bench report [--html]          print the ranking built from the results (--html: a page with charts)
   pi-outpost bench compare <id> <id>        compare two configurations task by task
 
 Options
@@ -53,6 +54,7 @@ Options
                        the models.json a "production" configuration names. Default: the one
                        "pi-outpost init --global" writes.
   --tasks-dir <dir>    read the tasks from there instead of the ones shipped with pi-outpost
+  --html               with report: a self-contained HTML page with charts, instead of Markdown
   --out <file>         write the report or comparison there instead of printing it
   --keep               keep each trial's temporary folder
 
@@ -222,6 +224,7 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
         "pi-config": { type: "string" },
         out: { type: "string" },
         keep: { type: "boolean", default: false },
+        html: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
       },
     });
@@ -293,7 +296,7 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
       const tasks = await loadTasks(tasksDir);
       const records = await readResults(resultsDir, (message) => context.err(`[bench] ${message}\n`));
       const summaries = summarize(records, new Map(tasks.map((task) => [task.id, task.fingerprint])));
-      await write(renderReport(summaries, tasks.length));
+      await write(values.html ? renderHtmlReport(summaries, tasks.length, new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC") : renderReport(summaries, tasks.length));
       return 0;
     }
     case "compare": {

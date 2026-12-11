@@ -15,6 +15,7 @@ import { childExecArgv, runBenchCommand } from "../src/bench/command.ts";
 import { endpointModelsJson, parseConfig, type BenchConfig } from "../src/bench/config.ts";
 import { prepareTarget, resolveSecret } from "../src/bench/target.ts";
 import { grade, headingsOf, normalize, numbersIn, runCheck, slideCount, type TrialOutput } from "../src/bench/grading.ts";
+import { renderHtmlReport } from "../src/bench/html.ts";
 import { renderComparison, renderReport, summarize } from "../src/bench/report.ts";
 import { publicConfig, readResults, appendResult, type ResultRecord } from "../src/bench/results.ts";
 import { pairedComparison, signTest, wilson } from "../src/bench/stats.ts";
@@ -720,6 +721,57 @@ describe("bench check and run", () => {
       assert.equal(code, 0);
       assert.match(err, /wrote/);
       assert.match(await fs.readFile(path.join(dir, "ranking.md"), "utf8"), /gemma-4-31b-awq/);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("bench HTML report", () => {
+  test("the HTML report draws one panel per criterion and language, each with its table, and fetches nothing", () => {
+    const hostile = "<img src=x onerror=alert(1)>";
+    const config = publicConfig(parseConfig({ ...rawConfig, model: hostile }));
+    const other = publicConfig(parseConfig({ ...rawConfig, id: "qwen-3-8-27b-fp8" }));
+    const served = { model: "office/gemma", contextWindow: 131072, observed: { maxModelLen: 32768, toolCalls: "as-text" as const } };
+    const records = ["c1-a", "c5-b"].flatMap((task, index) => [
+      record({ task, config, served, status: "pass", ...(index ? { criterion: "C5" as const, language: "fortran" } : {}) }),
+      record({ task, config: other, status: "fail", ...(index ? { criterion: "C5" as const, language: "fortran" } : {}) }),
+    ]);
+    const summaries = summarize(records, new Map([["c1-a", "f1"], ["c5-b", "f1"]]));
+    const html = renderHtmlReport(summaries, 2, "2026-12-11 08:00 UTC");
+    // Seven panels — all tasks, then C1 to C6 — and one per language, each with its table twin.
+    assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1);
+    assert.equal((html.match(/<details><summary>Table<\/summary>/g) ?? []).length, 8);
+    assert.match(html, /<figcaption>fortran<\/figcaption>/);
+    // Best overall first in every panel; a criterion without trials shows a dash, not a bar.
+    assert.ok(html.indexOf('data-config="gemma-4-31b-awq"') < html.indexOf('data-config="qwen-3-8-27b-fp8"'));
+    assert.match(html, /1 of 1 trials passed\|95 % interval 21–100 %/);
+    // What the server showed, and the paired comparison, travel with the charts.
+    assert.match(html, /<td>131072 \/ 32768<\/td><td>as-text<\/td>/);
+    assert.match(html, /<td>gemma-4-31b-awq<\/td><td>qwen-3-8-27b-fp8<\/td><td>2<\/td><td>2<\/td><td>0<\/td>/);
+    // Names are data: escaped, never markup. And nothing is loaded from anywhere.
+    assert.ok(!html.includes(hostile));
+    assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+    assert.doesNotMatch(html, /\b(?:src|href)=["']?(?:https?:)?\/\//);
+    assert.doesNotMatch(html, /@import|url\(/);
+    // A configuration with nothing run yet, and one served without a known context, still get a row.
+    const empty = { ...summaries[1], id: "nothing-yet", tasks: 0, toolCalls: 0, byCriterion: {}, byLanguage: {} };
+    const unknown = { ...summaries[0], id: "unknown-context", served: { model: "office/x", observed: { toolCalls: "none" as const } } };
+    const sparse = renderHtmlReport([...summaries, empty, unknown] as typeof summaries, 2, "now");
+    assert.match(sparse, /<td>nothing-yet<\/td>(?:<td>[^<]*<\/td>){6}<td>0 \/ 2<\/td><td>—<\/td><td>—<\/td>/);
+    assert.match(sparse, /<td>— \/ unknown<\/td><td>none<\/td>/);
+  });
+
+  test("bench report --html writes the page", async () => {
+    const dir = await tempDir();
+    try {
+      const task = await loadTask(path.join(TASKS, "c1-mail-total"));
+      await appendResult(dir, record({ task: task.id, fingerprint: task.fingerprint }));
+      let out = "";
+      const code = await runBenchCommand(["report", "--html", "--results", dir], { version: "test", launchDir: REPO, out: (text) => void (out += text), err: () => {} });
+      assert.equal(code, 0);
+      assert.match(out, /^<!DOCTYPE html>/);
+      assert.match(out, /<figcaption>C1 Reading documents<\/figcaption>/);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }
