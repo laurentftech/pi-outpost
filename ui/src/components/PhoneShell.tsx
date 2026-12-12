@@ -71,7 +71,7 @@ export function PhoneHeader({ header, session, state, onOpen }: { header: Header
       {choosable ? (
         <button type="button" data-header-action="project" aria-haspopup="dialog" onClick={() => onOpen("projects")} className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 text-left">
           {where}
-          <Icon name="down" className="h-4 w-4 text-zinc-500" />
+          <Icon name="down" className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
         </button>
       ) : (
         <div className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5">{where}</div>
@@ -124,7 +124,6 @@ export function PhoneNav({
             type="button"
             data-header-action={action}
             aria-current={surface === id ? "page" : undefined}
-            aria-label={asks ? "Chat, the agent is waiting for you" : progress ? `Plan, ${plan!.done} of ${plan!.total} done${plan!.readyForReview ? ", ready for review" : ""}` : label}
             onClick={() => onSelect(id)}
             className={`flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-medium ${
               surface === id ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100" : "text-zinc-600 dark:text-zinc-400"
@@ -133,12 +132,15 @@ export function PhoneNav({
             <span className="relative">
               <Icon name={icon} />
               {(asks || progress) && (
-                <span data-testid={asks ? "chat-mark" : undefined} className={`absolute -top-1.5 left-4 rounded-full px-1.5 text-[11px] font-semibold leading-4 text-white ${asks || plan?.readyForReview ? "bg-amber-700" : "bg-emerald-700"}`}>
+                <span aria-hidden="true" data-testid={asks ? "chat-mark" : undefined} className={`absolute -top-1.5 left-4 rounded-full px-1.5 text-[11px] font-semibold leading-4 text-white ${asks || plan?.readyForReview ? "bg-amber-700" : "bg-emerald-700"}`}>
                   {asks ? "!" : progress}
                 </span>
               )}
             </span>
-            {label}
+            <span>
+              {label}
+              {(asks || progress) && <span className="sr-only">{asks ? ", the agent is waiting for you" : `, ${plan!.done} of ${plan!.total} done${plan!.readyForReview ? ", ready for review" : ""}`}</span>}
+            </span>
           </button>
         );
       })}

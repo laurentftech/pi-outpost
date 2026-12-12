@@ -352,9 +352,9 @@ describe("GitMenu", () => {
       const main = within(screen.getByText("on main").closest("button")!).getByText("main");
       const feature = within(screen.getByText("on feature").closest("button")!).getByText("feature");
       expect(main).toHaveClass("font-semibold");
-      expect(main).toHaveStyle({ color: CURRENT_COLOR });
+      expect(main).toHaveStyle({ borderColor: CURRENT_COLOR });
       expect(feature).not.toHaveClass("font-semibold");
-      expect(feature).not.toHaveStyle({ color: CURRENT_COLOR });
+      expect(feature).not.toHaveStyle({ borderColor: CURRENT_COLOR });
       expect(within(screen.getByText("base").closest("button")!).queryByText(/main|feature/)).not.toBeInTheDocument();
     });
 

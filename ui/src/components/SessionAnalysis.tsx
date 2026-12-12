@@ -43,7 +43,7 @@ const COST_SERIES: Series[] = [
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
-      <h3 className="mb-2 font-mono text-[11px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500">{title}</h3>
+      <h3 className="mb-2 font-mono text-[11px] uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{title}</h3>
       {children}
     </section>
   );
@@ -51,7 +51,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 /** Absent data says what is missing; a zero would read as a measurement. */
 function Missing({ children }: { children: React.ReactNode }) {
-  return <p className="text-xs text-zinc-400 dark:text-zinc-500">{children}</p>;
+  return <p className="text-xs text-zinc-500 dark:text-zinc-400">{children}</p>;
 }
 
 function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -62,7 +62,7 @@ function Tile({ label, value, hint }: { label: string; value: string; hint?: str
         {value}
       </div>
       <div className="text-[11px] text-zinc-500 dark:text-zinc-400">{label}</div>
-      {hint && <div className="text-[10px] text-zinc-400 dark:text-zinc-500">{hint}</div>}
+      {hint && <div className="text-[10px] text-zinc-500 dark:text-zinc-400">{hint}</div>}
     </div>
   );
 }
@@ -103,7 +103,7 @@ function TurnChart({
       <div className="flex">
         <div
           aria-hidden
-          className="flex w-12 shrink-0 flex-col justify-between py-2 pr-1 text-right font-mono text-[9px] text-zinc-400 dark:text-zinc-600"
+          className="flex w-12 shrink-0 flex-col justify-between py-2 pr-1 text-right font-mono text-[9px] text-zinc-500 dark:text-zinc-400"
           style={{ height: CHART_HEIGHT }}
         >
           <span>{format(max)}</span>
@@ -157,7 +157,7 @@ function TurnChart({
                   <title>{`turn ${turn.number} · ${describe(turn)}`}</title>
                 </rect>
                 {(turns.length <= 12 || turn.number % 5 === 0) && (
-                  <text x={x(i)} y={LABEL_Y} textAnchor="middle" className="fill-zinc-400 text-[9px] dark:fill-zinc-600">
+                  <text x={x(i)} y={LABEL_Y} textAnchor="middle" className="fill-zinc-500 text-[9px] dark:fill-zinc-400">
                     {turn.number}
                   </text>
                 )}
@@ -242,7 +242,7 @@ export function SessionAnalysisPanel({ analysis, onJump, onClose }: SessionAnaly
                   <Tile label="average turn" value={formatCost(analysis.averageTurnCost)} />
                   <Tile label="median turn" value={formatCost(analysis.medianTurnCost)} />
                 </div>
-                <p className="mt-1 text-[11px] text-zinc-400 dark:text-zinc-500">
+                <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
                   over {analysis.pricedTurns} priced turn{analysis.pricedTurns === 1 ? "" : "s"}
                   {totals.unpriced > 0 && `, ${totals.unpriced} unpriced`}
                 </p>
@@ -294,7 +294,7 @@ export function SessionAnalysisPanel({ analysis, onJump, onClose }: SessionAnaly
                   describe={(turn) => formatCost(turn.usage.cost ?? 0)}
                 />
                 {totals.unpriced > 0 && (
-                  <p className="mt-1 text-[10px] text-zinc-400 dark:text-zinc-500">
+                  <p className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">
                     {totals.unpriced} unpriced turn{totals.unpriced === 1 ? "" : "s"} left out — they carry no price to plot
                   </p>
                 )}
@@ -322,7 +322,7 @@ export function SessionAnalysisPanel({ analysis, onJump, onClose }: SessionAnaly
                     <option value="failure">failure</option>
                   </select>
                 </div>
-                <p className="mb-1 text-[10px] text-zinc-400 dark:text-zinc-500">
+                <p className="mb-1 text-[10px] text-zinc-500 dark:text-zinc-400">
                   measured content size, not tokens — a tool call carries no price
                 </p>
                 {rankedTools.slice(0, 10).map((call) => (
@@ -333,7 +333,7 @@ export function SessionAnalysisPanel({ analysis, onJump, onClose }: SessionAnaly
                   >
                     <span className="font-mono text-zinc-600 dark:text-zinc-300">{call.name}</span>
                     {call.isError && <span className="text-red-500">failed</span>}
-                    {call.running && <span className="text-zinc-400">running</span>}
+                    {call.running && <span className="text-zinc-500 dark:text-zinc-400">running</span>}
                     <span className="ml-auto font-mono text-zinc-500 dark:text-zinc-400">
                       in {formatSize(call.inputSize)} · out {formatSize(call.outputSize)}
                     </span>
@@ -349,7 +349,7 @@ export function SessionAnalysisPanel({ analysis, onJump, onClose }: SessionAnaly
             ) : (
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="text-left text-[10px] uppercase text-zinc-400 dark:text-zinc-500">
+                  <tr className="text-left text-[10px] uppercase text-zinc-500 dark:text-zinc-400">
                     <th className="font-normal">tool</th>
                     <th className="font-normal">calls</th>
                     <th className="font-normal">failed</th>
@@ -389,7 +389,7 @@ export function SessionAnalysisPanel({ analysis, onJump, onClose }: SessionAnaly
                     {formatTokens(request.totalTokens)} tok
                     {request.cost !== undefined && ` · ${formatCost(request.cost)}`}
                   </span>
-                  <span className="shrink-0 text-[10px] text-zinc-400 dark:text-zinc-500">
+                  <span className="shrink-0 text-[10px] text-zinc-500 dark:text-zinc-400">
                     {request.turns}t / {request.toolCalls}c
                     {request.failedToolCalls > 0 && ` · ${request.failedToolCalls}✗`}
                   </span>

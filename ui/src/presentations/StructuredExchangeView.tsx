@@ -1598,7 +1598,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
         // producer could include an element for context. The reader is looking at a
         // mixture, and the sentence has to say which half is which, or a box drawn
         // plainly reads as a change nobody marked.
-        <p className="text-xs text-zinc-500" data-testid="structured-proposal-note">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400" data-testid="structured-proposal-note">
           Proposed changes to <span className="font-mono">{targetRef(envelope)}</span>
           {revisionOf(envelope) === undefined ? null : (
             <>
@@ -1614,9 +1614,9 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
         // still has to be told there is one — it is the difference between "status"
         // as a word and "status" as somebody's defined term. Shown as text: a
         // profile that looks like a URL is not thereby a link.
-        <p className="text-xs text-zinc-500" data-testid="structured-profile">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400" data-testid="structured-profile">
           Vocabulary: <span className="font-mono">{described.profile}</span>
-          <span className="ml-1 text-zinc-400">— names what the kinds and attributes mean; not resolved here</span>
+          <span className="ml-1 text-zinc-500 dark:text-zinc-400">— names what the kinds and attributes mean; not resolved here</span>
         </p>
       )}
 
@@ -1637,7 +1637,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
       )}
 
       {described.artifacts.length > 0 && (
-        <ul className="text-xs text-zinc-500" data-testid="structured-document-artifacts">
+        <ul className="text-xs text-zinc-500 dark:text-zinc-400" data-testid="structured-document-artifacts">
           {described.artifacts.map((artifact, index) => (
             <li key={index} className="break-all font-mono">
               {artifactText(artifact)}
@@ -1650,7 +1650,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
         // A key, for the same reason roles have one: a reader meeting `verifiedBy`
         // for the first time needs to see the vocabulary in use, and the colour of a
         // relation says nothing on its own.
-        <p className="text-xs text-zinc-500" data-testid="structured-relation-key">
+        <p className="text-xs text-zinc-500 dark:text-zinc-400" data-testid="structured-relation-key">
           Relations:{" "}
           {[...new Set(described.traces.map((trace) => trace.kind))].map((kind, index) => (
             <span key={kind} className="font-mono">
@@ -1658,7 +1658,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
               {kind}
             </span>
           ))}
-          <span className="ml-1 text-zinc-400">— declared by the producer; nothing is inferred about what is missing</span>
+          <span className="ml-1 text-zinc-500 dark:text-zinc-400">— declared by the producer; nothing is inferred about what is missing</span>
         </p>
       )}
 
@@ -1746,7 +1746,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
               <button type="button" onClick={copyDiagram} className={LINK_BUTTON}>
                 copy markup
               </button>
-              {copied !== null && <span className="text-xs text-zinc-500">{copied}</span>}
+              {copied !== null && <span className="text-xs text-zinc-500 dark:text-zinc-400">{copied}</span>}
             </>
           )
         }
@@ -1782,7 +1782,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
             control that does nothing, and a native one is keyboard-reachable and states
             its current value without any focus handling of our own. */}
         {declaredViewpoints.length > 0 && (
-          <label className="flex items-center gap-1 text-zinc-500">
+          <label className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
             viewpoint
             <select
               data-testid="viewpoint-select"
@@ -1851,7 +1851,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
           <>
             <button
               type="button"
-              className="text-zinc-500 underline"
+              className="text-zinc-500 dark:text-zinc-400 underline"
               title={
                 narrowedExport === 0
                   ? "Save as .csv — opens in any spreadsheet"
@@ -1863,7 +1863,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
             </button>
             <button
               type="button"
-              className="text-zinc-500 underline"
+              className="text-zinc-500 dark:text-zinc-400 underline"
               title={
                 narrowedExport === 0
                   ? "Save as .xlsx — one sheet, values typed as they are declared"
@@ -1875,7 +1875,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
             </button>
             <button
               type="button"
-              className="text-zinc-500 underline"
+              className="text-zinc-500 dark:text-zinc-400 underline"
               title={
                 narrowedExport === 0
                   ? "Save as .md — each chapter a heading, its rows a table"
@@ -1908,7 +1908,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
             </button>
             <button
               type="button"
-              className="text-zinc-500 underline"
+              className="text-zinc-500 dark:text-zinc-400 underline"
               title="Copy the SVG markup, for somewhere that takes it directly"
               onClick={() => void copyDiagram()}
             >
@@ -1916,24 +1916,24 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
             </button>
           </>
         )}
-        <button type="button" className="text-zinc-500 underline" onClick={() => setShowText((open) => !open)}>
+        <button type="button" className="text-zinc-500 dark:text-zinc-400 underline" onClick={() => setShowText((open) => !open)}>
           {showText ? "hide" : "show"} text equivalent
         </button>
         {mermaid !== undefined && (
-          <button type="button" className="text-zinc-500 underline" onClick={() => setShowExport((open) => !open)}>
+          <button type="button" className="text-zinc-500 dark:text-zinc-400 underline" onClick={() => setShowExport((open) => !open)}>
             {showExport ? "hide" : "show"} derived diagram syntax
           </button>
         )}
-        <button type="button" className="text-zinc-500 underline" onClick={() => setShowEnvelope((open) => !open)}>
+        <button type="button" className="text-zinc-500 dark:text-zinc-400 underline" onClick={() => setShowEnvelope((open) => !open)}>
           {showEnvelope ? "hide" : "show"} envelope
         </button>
         {rawOutput !== undefined && (
-          <button type="button" className="text-zinc-500 underline" onClick={() => setShowRaw((open) => !open)}>
+          <button type="button" className="text-zinc-500 dark:text-zinc-400 underline" onClick={() => setShowRaw((open) => !open)}>
             {showRaw ? "hide" : "show"} original output
           </button>
         )}
         {copied !== null && (
-          <span role="status" className="text-emerald-600 dark:text-emerald-400">
+          <span role="status" className="text-emerald-700 dark:text-emerald-400">
             {copied}
           </span>
         )}
@@ -1946,7 +1946,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
       )}
       {showExport && mermaid !== undefined && (
         <div>
-          <p className="mb-1 text-[11px] text-zinc-500">
+          <p className="mb-1 text-[11px] text-zinc-500 dark:text-zinc-400">
             Derived from the structured data above. It is an export, not the source.
           </p>
           <pre data-testid="structured-derived-export" className="overflow-x-auto rounded bg-zinc-100 p-2 text-xs dark:bg-zinc-800">
@@ -1963,7 +1963,7 @@ export function StructuredExchangeDocument({ envelope, source, rawOutput, dispat
               thing the card did not show. Not the raw output either: that is
               what the tool wrote for the model, and the envelope never reaches
               the model at all. */}
-          <p className="mb-1 text-[11px] text-zinc-500">
+          <p className="mb-1 text-[11px] text-zinc-500 dark:text-zinc-400">
             The validated document this view is drawn from. It is not sent to the model.
           </p>
           <pre data-testid="structured-envelope" className="max-h-80 overflow-auto rounded bg-zinc-100 p-2 text-xs dark:bg-zinc-800">

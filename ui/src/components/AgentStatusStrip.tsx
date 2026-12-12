@@ -62,7 +62,7 @@ export function AgentStatusStrip({
           token, and announcing it would read the reply out a token at a time. */}
       <span role="status" aria-live="polite" className="flex shrink-0 items-center gap-2">
         <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full motion-reduce:animate-none ${DOT[status.kind]}`} />
-        <span className={status.kind === "idle" ? "text-zinc-400 dark:text-zinc-500" : "font-medium text-zinc-700 dark:text-zinc-200"}>
+        <span className={status.kind === "idle" ? "text-zinc-500 dark:text-zinc-400" : "font-medium text-zinc-700 dark:text-zinc-200"}>
           {label(status)}
         </span>
       </span>

@@ -114,13 +114,13 @@ export function EnlargedView({
         className="flex max-h-full min-w-0 w-auto max-w-[95vw] flex-col overflow-hidden rounded-lg bg-white p-4 shadow-xl dark:bg-zinc-900"
       >
         <div className="mb-2 flex shrink-0 items-center justify-between gap-4">
-          <span className="text-xs text-zinc-500">{label}</span>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">{label}</span>
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="rounded px-2 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              className="rounded px-2 py-0.5 text-xs text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
             >
               ✕
             </button>

@@ -82,7 +82,7 @@ export function DocxExportButton({
   }
 
   const className =
-    "shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300";
+    "shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300";
   const label = (kind: "plain" | "template", idle: string) =>
     state === "working" && which === kind ? "… exporting" : state === "failed" && which === kind ? "⚠ export failed" : idle;
   const title = (kind: "plain" | "template", idle: string) => (state === "failed" && which === kind ? `Could not export: ${reason ?? "unknown reason"}` : idle);

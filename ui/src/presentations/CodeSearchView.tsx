@@ -18,7 +18,7 @@ export function CodeSearchView({ item, dispatch }: PresentationProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-xs text-zinc-500">
+      <div className="text-xs text-zinc-500 dark:text-zinc-400">
         {countHits(groups)} match{countHits(groups) === 1 ? "" : "es"} in {groups.length} file
         {groups.length === 1 ? "" : "s"}
       </div>
@@ -30,17 +30,17 @@ export function CodeSearchView({ item, dispatch }: PresentationProps) {
             className="flex items-center gap-2 truncate text-left font-mono text-xs text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
           >
             <span className="truncate">{group.path}</span>
-            <span className="shrink-0 text-zinc-400 dark:text-zinc-600">{group.hits.length}</span>
+            <span className="shrink-0 text-zinc-500 dark:text-zinc-400">{group.hits.length}</span>
           </button>
           <div className="overflow-x-auto rounded border border-zinc-200 font-mono text-xs dark:border-zinc-800">
             {group.hits.slice(0, HITS_PER_FILE).map((hit, i) => (
               <div key={i} className="flex gap-2 px-2">
-                <span className="shrink-0 select-none text-zinc-400 dark:text-zinc-600">{hit.line}</span>
+                <span className="shrink-0 select-none text-zinc-500 dark:text-zinc-400">{hit.line}</span>
                 <span className="whitespace-pre text-zinc-700 dark:text-zinc-300">{hit.text}</span>
               </div>
             ))}
             {group.hits.length > HITS_PER_FILE && (
-              <div className="px-2 text-zinc-400 dark:text-zinc-600">
+              <div className="px-2 text-zinc-500 dark:text-zinc-400">
                 +{group.hits.length - HITS_PER_FILE} more in this file
               </div>
             )}
@@ -51,7 +51,7 @@ export function CodeSearchView({ item, dispatch }: PresentationProps) {
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="self-start text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+          className="self-start text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
         >
           show {groups.length - FILES_SHOWN} more file{groups.length - FILES_SHOWN === 1 ? "" : "s"}
         </button>

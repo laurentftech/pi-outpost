@@ -166,9 +166,9 @@ export function GitFileHistory({ history, diff, dirty, onFetchDiff, onClearDiff,
             className="shrink-0 font-mono text-xs text-zinc-500 dark:text-zinc-400"
             aria-label={`Comparing ${revisionLabel(base)} to ${revisionLabel(target)}`}
           >
-            <span className="text-amber-600 dark:text-amber-500">{revisionLabel(base)}</span>
+            <span className="text-amber-700 dark:text-amber-500">{revisionLabel(base)}</span>
             {" → "}
-            <span className="text-amber-600 dark:text-amber-500">{revisionLabel(target)}</span>
+            <span className="text-amber-700 dark:text-amber-500">{revisionLabel(target)}</span>
           </span>
         )}
         {base !== null && target !== null && (
@@ -176,7 +176,7 @@ export function GitFileHistory({ history, diff, dirty, onFetchDiff, onClearDiff,
             type="button"
             onClick={swap}
             title="Compare the other way round"
-            className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             ⇄ swap
           </button>
@@ -185,7 +185,7 @@ export function GitFileHistory({ history, diff, dirty, onFetchDiff, onClearDiff,
           <button
             type="button"
             onClick={clear}
-            className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             clear
           </button>
@@ -195,7 +195,7 @@ export function GitFileHistory({ history, diff, dirty, onFetchDiff, onClearDiff,
           onClick={onClose}
           title="Close (Esc)"
           aria-label="Close file history"
-          className="shrink-0 px-1 text-sm text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-300"
+          className="shrink-0 px-1 text-sm text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
         >
           ✕
         </button>
@@ -220,14 +220,14 @@ export function GitFileHistory({ history, diff, dirty, onFetchDiff, onClearDiff,
               }
             }}
           >
-            {history.status === "loading" && <div className="px-3 py-2 text-xs text-zinc-500">Reading history…</div>}
+            {history.status === "loading" && <div className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">Reading history…</div>}
             {history.status === "error" && (
               <div className="m-3 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
                 {history.error}
               </div>
             )}
             {history.status === "loaded" && history.entries.length === 0 && (
-              <div className="px-3 py-2 text-xs text-zinc-500">No commits touch this file yet.</div>
+              <div className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">No commits touch this file yet.</div>
             )}
             {history.status === "loaded" && history.entries.length > 0 && (
               <div className="relative" role="group" aria-label="Commits">
@@ -295,7 +295,7 @@ function Cap({ label, className }: { label: string; className: string }) {
 }
 
 const ACTION_CLASS =
-  "shrink-0 rounded px-1 py-0.5 text-[10px] text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 aria-disabled:cursor-default aria-disabled:opacity-30 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
+  "shrink-0 rounded px-1 py-0.5 text-[10px] text-zinc-500 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 aria-disabled:cursor-default aria-disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
 
 interface HistoryRowProps {
   row: FileGraphRow;
@@ -341,20 +341,20 @@ function HistoryRow({ row, laneCount, role, isFocused, onSelect, onFocus, ref }:
       <Rail row={row} laneCount={laneCount} />
       {entry ? (
         <>
-          <span className="shrink-0 font-mono text-xs text-amber-600 dark:text-amber-500">{entry.sha.slice(0, 7)}</span>
+          <span className="shrink-0 font-mono text-xs text-amber-700 dark:text-amber-500">{entry.sha.slice(0, 7)}</span>
           {/* The row truncates to keep the graph dense; hovering restores what
               was cut, which is usually the half of the subject that says why. */}
           <span className="min-w-0 flex-1 truncate text-sm text-zinc-700 dark:text-zinc-300" title={entry.subject}>
             {entry.subject}
           </span>
-          <span className="shrink-0 text-[10px] text-zinc-400 dark:text-zinc-600">
+          <span className="shrink-0 text-[10px] text-zinc-500 dark:text-zinc-400">
             {entry.author} · {relativeDate(entry.date)}
           </span>
           <span
             className="shrink-0 font-mono text-[10px] tabular-nums"
             aria-label={`${entry.added} lines added, ${entry.deleted} removed`}
           >
-            <span className="text-emerald-600 dark:text-emerald-500">+{entry.added}</span>{" "}
+            <span className="text-emerald-700 dark:text-emerald-500">+{entry.added}</span>{" "}
             <span className="text-red-600 dark:text-red-400">−{entry.deleted}</span>
           </span>
         </>
@@ -391,10 +391,10 @@ function HistoryRow({ row, laneCount, role, isFocused, onSelect, onFocus, ref }:
 
 function DiffPane({ diff, base, target }: { diff: GitFileDiffState | null; base: GitRevision | null; target: GitRevision | null }) {
   if (base === null && target === null) {
-    return <p className="text-sm text-zinc-400 dark:text-zinc-600">Pick a commit to see what changed.</p>;
+    return <p className="text-sm text-zinc-500 dark:text-zinc-400">Pick a commit to see what changed.</p>;
   }
   if (base === null || target === null) {
-    return <p className="text-sm text-zinc-400 dark:text-zinc-600">Now pick the version to compare it against.</p>;
+    return <p className="text-sm text-zinc-500 dark:text-zinc-400">Now pick the version to compare it against.</p>;
   }
   if (diff?.status === "error") {
     return (
@@ -403,16 +403,16 @@ function DiffPane({ diff, base, target }: { diff: GitFileDiffState | null; base:
       </div>
     );
   }
-  if (diff === null) return <p className="text-sm text-zinc-400 dark:text-zinc-600">Loading…</p>;
+  if (diff === null) return <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading…</p>;
   if (diff.status === "loaded" && diff.beforeText === diff.afterText) {
-    return <p className="text-sm text-zinc-400 dark:text-zinc-600">These two versions are identical.</p>;
+    return <p className="text-sm text-zinc-500 dark:text-zinc-400">These two versions are identical.</p>;
   }
   // The diff compares lines without their terminators, so a pair that differs
   // only in those has nothing to mark — and a screen of unchanged lines would
   // read as "identical", which is not what happened.
   if (diff.status === "loaded" && differsOnlyInLineEndings(diff.beforeText, diff.afterText)) {
     return (
-      <p className="text-sm text-zinc-400 dark:text-zinc-600">
+      <p className="text-sm text-zinc-500 dark:text-zinc-400">
         These two versions differ only in their line endings.
       </p>
     );

@@ -35,7 +35,7 @@ export function SendQueueNow({ isStreaming, count, canSend = true, onSend }: Sen
   const label = count === 1 ? "send now" : `send all ${count} now`;
   if (!confirming || !canSend) {
     return (
-      <div className="flex justify-end gap-1.5 pr-1 text-xs text-zinc-500">
+      <div className="flex justify-end gap-1.5 pr-1 text-xs text-zinc-500 dark:text-zinc-400">
         <span>queued</span>
         {canSend && (
           <>

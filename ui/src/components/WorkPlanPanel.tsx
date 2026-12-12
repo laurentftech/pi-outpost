@@ -103,7 +103,7 @@ export function WorkPlanPanel({ plan, outcome, onClose, onRefresh, onOpenWorkspa
                     {status.icon}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={task.status === "done" ? "text-zinc-500 line-through" : "text-zinc-800 dark:text-zinc-200"}>{task.title}</span>
+                    <span className={task.status === "done" ? "text-zinc-500 dark:text-zinc-400 line-through" : "text-zinc-800 dark:text-zinc-200"}>{task.title}</span>
                     {/* Why it stopped is for the reader to see, not to look for. */}
                     {task.statusReason && task.status !== "done" && <span className={`block text-xs ${status.className}`}>{task.statusReason}</span>}
                   </span>
@@ -146,7 +146,7 @@ export function WorkPlanPanel({ plan, outcome, onClose, onRefresh, onOpenWorkspa
                     </a>
                   );
                 return (
-                  <span key={resource.uri} className="block truncate text-zinc-500" title="No navigator is available for this resource">
+                  <span key={resource.uri} className="block truncate text-zinc-500 dark:text-zinc-400" title="No navigator is available for this resource">
                     {label}
                   </span>
                 );

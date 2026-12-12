@@ -63,14 +63,14 @@ describe("what the selector offers", () => {
     const { props } = setup();
 
     fireEvent.click(screen.getByRole("button", { expanded: false }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /beta/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^beta/ }));
     expect(props.onSwitch).toHaveBeenCalledWith("/srv/beta");
 
     // The current project is passed on too: coming back to it while a switch away is
     // still in flight must reach the server. useAgent's switchWorkspace ignores it when
     // nothing is in flight ("says nothing when the project asked for is the one already bound").
     fireEvent.click(screen.getByRole("button", { expanded: false }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /alpha/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^alpha/ }));
     expect(props.onSwitch).toHaveBeenLastCalledWith("/srv/alpha");
   });
 
@@ -80,7 +80,7 @@ describe("what the selector offers", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { expanded: false }));
-    fireEvent.click(screen.getByRole("button", { name: "Close beta" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Close beta" }));
     expect(props.onClose).toHaveBeenCalledWith("/srv/beta");
   });
 
@@ -125,7 +125,13 @@ describe("what the selector offers", () => {
     const after = screen.getByRole("button", { expanded: false });
     expect({ tag: after.tagName, title: after.getAttribute("title"), text: after.textContent }).toEqual(shape);
     fireEvent.click(after);
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem")).toHaveLength(3);
+    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((entry) => entry.getAttribute("aria-label") ?? entry.textContent)).toEqual([
+      expect.stringContaining("/srv/alpha"),
+      "Close alpha",
+      expect.stringContaining("/srv/beta"),
+      "Close beta",
+      "Open a project…",
+    ]);
   });
 });
 
@@ -289,19 +295,19 @@ describe("side sessions", () => {
     const projects = screen.getAllByTestId("project-row");
     expect(projects).toHaveLength(2);
     for (const row of projects) {
-      const control = within(row).getByRole("button", { name: /^New side session on / });
+      const control = within(row).getByRole("menuitem", { name: /^New side session on / });
       // Always shown: not hidden until hover, as the close button is.
       expect(control.className).not.toMatch(/opacity-0/);
     }
     const sideRow = screen.getByTestId("side-session-row");
-    expect(within(sideRow).queryByRole("button", { name: /New side session/ })).toBeNull();
+    expect(within(sideRow).queryByRole("menuitem", { name: /New side session/ })).toBeNull();
   });
 
   it("starts a side session on the row's project, even when it is not the one shown", () => {
     // TheProjectRowStartsASideSession
     const { props } = setup({ onOpenSide: vi.fn() });
     open();
-    fireEvent.click(screen.getByRole("button", { name: "New side session on beta" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "New side session on beta" }));
     expect(props.onOpenSide).toHaveBeenCalledWith("/srv/beta");
     expect(props.onSwitch).not.toHaveBeenCalled();
     expect(screen.queryByRole("menu")).toBeNull();
@@ -310,27 +316,27 @@ describe("side sessions", () => {
   it("lists a side session under its project, by its label, and switches and closes it by id", () => {
     const { props } = setup({ workspaces: [side(), workspace({ root: "/srv/beta", name: "beta" }), workspace()] });
     open();
-    const rows = screen.getAllByRole("menuitem").map((item) => item.textContent ?? "");
+    const rows = screen.getAllByRole("menuitem").map((item) => item.textContent ?? "").filter(Boolean);
     const alpha = rows.findIndex((text) => text.startsWith("alpha"));
     expect(rows[alpha + 1]).toMatch(/^fix typo/);
 
     const sideRow = screen.getByTestId("side-session-row");
-    fireEvent.click(within(sideRow).getByRole("button", { name: "Close fix typo" }));
+    fireEvent.click(within(sideRow).getByRole("menuitem", { name: "Close fix typo" }));
     expect(props.onClose).toHaveBeenCalledWith("/srv/alpha", "/srv/alpha#side-1");
-    fireEvent.click(within(sideRow).getByRole("menuitem"));
+    fireEvent.click(within(sideRow).getByRole("menuitem", { name: "fix typo" }));
     expect(props.onSwitch).toHaveBeenCalledWith("/srv/alpha", "/srv/alpha#side-1");
   });
 
   it("closes a side session even when its project is the only one open", () => {
     setup({ workspaces: [workspace(), side()] });
     open();
-    expect(within(screen.getByTestId("side-session-row")).getByRole("button", { name: "Close fix typo" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("side-session-row")).getByRole("menuitem", { name: "Close fix typo" })).toBeInTheDocument();
     expect(within(screen.getByTestId("project-row")).queryByRole("button", { name: /^Close/ })).toBeNull();
   });
 
   it("offers no side session where none was wired", () => {
     setup();
     open();
-    expect(screen.queryByRole("button", { name: /New side session/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /New side session/ })).toBeNull();
   });
 });

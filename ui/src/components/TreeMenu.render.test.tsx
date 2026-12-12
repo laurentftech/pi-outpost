@@ -117,7 +117,7 @@ describe("TreeMenu", () => {
     it("rewinds to before the message on redo, reply or not", () => {
       const { onNavigate } = setup();
       openMenu();
-      fireEvent.click(within(row("fix the parser")).getByRole("button", { name: "Rewind to before this message" }));
+      fireEvent.click(within(row("fix the parser")).getByRole("button", { name: "redo: rewind to before this message" }));
       expect(onNavigate).toHaveBeenCalledWith("a1");
     });
 

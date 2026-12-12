@@ -75,7 +75,7 @@ export function CollectionSkills({
     <section className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800" aria-label="Collection skills">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-          Skills <span className="font-normal text-zinc-500">· {onCount} of {skills.length} on</span>
+          Skills <span className="font-normal text-zinc-500 dark:text-zinc-400">· {onCount} of {skills.length} on</span>
         </h3>
         <div className="flex gap-2">
           <button type="button" disabled={disabled || onCount === skills.length} onClick={() => setAll(skills, true)} className="rounded-md border px-2.5 py-1 text-xs disabled:opacity-50">All on</button>
@@ -119,7 +119,7 @@ export function CollectionSkills({
               <li key={skill.relativePath} className="flex items-start justify-between gap-2 px-1">
                 <span className="min-w-0 text-xs">
                   <span className="font-medium text-zinc-800 dark:text-zinc-100">{skill.name}</span>{" "}
-                  <span className="font-mono text-[11px] text-zinc-500">{skill.group || "(repository root)"}</span>
+                  <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">{skill.group || "(repository root)"}</span>
                   <SkillState skill={skill} checked />
                 </span>
                 <button
@@ -136,8 +136,8 @@ export function CollectionSkills({
           </ul>
         </div>
       ) : null}
-      {skills.length === 0 ? <p className="mt-4 text-xs text-zinc-400">This repository holds no skills.</p> : null}
-      {filtering && matchCount === 0 ? <p className="mt-4 text-xs text-zinc-400">{onlyOn && !needle ? "No skill is on." : "No skill matches."}</p> : null}
+      {skills.length === 0 ? <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">This repository holds no skills.</p> : null}
+      {filtering && matchCount === 0 ? <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">{onlyOn && !needle ? "No skill is on." : "No skill matches."}</p> : null}
       <ul className="mt-3 space-y-2">
         {groups.map((group) => {
           // While filtering, a folder shows only its matches, open, and its bulk
@@ -151,9 +151,9 @@ export function CollectionSkills({
             <li key={group.path} className="rounded-lg border border-zinc-100 dark:border-zinc-800">
               <div className="flex items-center justify-between gap-2 px-3 py-2">
                 <button type="button" aria-expanded={open} onClick={() => flip(group.path)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                  <span aria-hidden="true" className="text-xs text-zinc-400">{open ? "▾" : "▸"}</span>
+                  <span aria-hidden="true" className="text-xs text-zinc-500 dark:text-zinc-400">{open ? "▾" : "▸"}</span>
                   <span className="truncate font-mono text-xs font-medium text-zinc-700 dark:text-zinc-200">{group.label}</span>
-                  <span className="shrink-0 text-[11px] text-zinc-500">{on}/{members.length} on</span>
+                  <span className="shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400">{on}/{members.length} on</span>
                 </button>
                 <div className="flex shrink-0 gap-1">
                   <button type="button" aria-label={`All on in ${group.label}`} disabled={disabled || on === members.length} onClick={() => setAll(members, true)} className="rounded border px-2 py-0.5 text-[11px] disabled:opacity-50">All on</button>
@@ -181,7 +181,7 @@ export function CollectionSkills({
                             <span className="block truncate text-sm text-zinc-800 dark:text-zinc-100">{skill.name}</span>
                             {/* Inline rather than `line-clamp-2`: the embedded build ships no such
                                 utility, and unclamped descriptions made each row six lines tall. */}
-                            {skill.description ? <span title={skill.description} style={CLAMP_TWO_LINES} className="text-[11px] text-zinc-500">{skill.description}</span> : null}
+                            {skill.description ? <span title={skill.description} style={CLAMP_TWO_LINES} className="text-[11px] text-zinc-500 dark:text-zinc-400">{skill.description}</span> : null}
                             <SkillState skill={skill} checked={checked} />
                           </span>
                         </label>

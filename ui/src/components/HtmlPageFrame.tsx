@@ -46,7 +46,7 @@ export function HtmlPageFrame({ source, path, load, onOpen }: { source: string; 
     return () => window.removeEventListener("message", onMessage);
   }, [path, onOpen]);
 
-  if (page === null) return <div className="p-4 text-sm text-zinc-500" data-testid="html-page-loading">Loading…</div>;
+  if (page === null) return <div className="p-4 text-sm text-zinc-500 dark:text-zinc-400" data-testid="html-page-loading">Loading…</div>;
   return (
     <iframe
       ref={frame}

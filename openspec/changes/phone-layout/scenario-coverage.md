@@ -38,6 +38,8 @@ server, a real terminal and a scripted agent (`e2e/fixtures/phone-world.ts`).
 | ResourcesOpenOneAtATime | covered | `e2e/phone-layout.spec.ts`: a repository of 24 skills, at 390 and 320 px, with the back gesture and Escape; unit: `ui/src/components/AgentResourceManager.test.tsx` (an entry that leaves the inventory hands back the list) |
 | ControlsFitAThumb | covered | `e2e/phone-layout.spec.ts`: every visible control measured on each surface, sheet and question |
 | FocusingAFieldDoesNotZoom | covered | `e2e/phone-layout.spec.ts`: computed sizes, sign-in included; the viewport allows zooming |
+| EveryPhoneSurfaceReads | covered | `e2e/accessibility.spec.ts`: axe over 16 screens in each theme |
+| ReducedMotionStopsAnimations | covered | `e2e/accessibility.spec.ts`: computed style of the three animations under `prefers-reduced-motion` |
 | EnterStartsALineOnTouch | covered | `e2e/phone-layout.spec.ts`: the agent echoes the message it received |
 | EditingASentMessageFits | covered | `e2e/phone-layout.spec.ts`: measured at 390 and 320 px, then with the page shortened as by a keyboard; unit: `ui/src/components/UserMessage.test.tsx`, `ui/src/usePageStill.test.ts` |
 | ANarrowWindowWithAMouseStillSends | covered | `e2e/phone-layout.spec.ts`: 390 px with a fine pointer |

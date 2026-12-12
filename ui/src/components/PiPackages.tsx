@@ -116,7 +116,7 @@ export function PiPackages({ packages, update, locked, onCheck, onUpdate, edits 
       <div className="mb-1 flex items-center justify-between">
         <span className="font-medium text-zinc-600 dark:text-zinc-400">Packages</span>
         {packages.length > 0 && (
-          <button type="button" onClick={onCheck} className="text-zinc-500 underline hover:text-zinc-800 dark:hover:text-zinc-200">
+          <button type="button" onClick={onCheck} className="text-zinc-500 dark:text-zinc-400 underline hover:text-zinc-800 dark:hover:text-zinc-200">
             check for updates
           </button>
         )}
@@ -132,7 +132,7 @@ export function PiPackages({ packages, update, locked, onCheck, onUpdate, edits 
             <li key={`${key}:${entry.source}`} data-testid="pi-package" className="rounded bg-zinc-50 px-2 py-1 dark:bg-zinc-800">
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`min-w-0 flex-1 truncate font-medium ${entry.removed ? "text-zinc-400 line-through dark:text-zinc-500" : "text-zinc-700 dark:text-zinc-200"}`}
+                  className={`min-w-0 flex-1 truncate font-medium ${entry.removed ? "text-zinc-500 line-through dark:text-zinc-400" : "text-zinc-700 dark:text-zinc-200"}`}
                   title={entry.source}
                 >
                   {entry.name}
@@ -273,7 +273,7 @@ function AddPackage({ edits, busy }: { edits: PiPackageEdits; busy: boolean }) {
           type="button"
           disabled={busy}
           onClick={() => setOpen(true)}
-          className="mt-1 text-zinc-500 underline hover:text-zinc-800 disabled:opacity-50 dark:hover:text-zinc-200"
+          className="mt-1 text-zinc-500 dark:text-zinc-400 underline hover:text-zinc-800 disabled:opacity-50 dark:hover:text-zinc-200"
         >
           Add a package
         </button>

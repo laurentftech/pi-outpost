@@ -31,7 +31,7 @@ export function CustomMessageCard({ item }: { item: CustomItem }) {
             type="button"
             onClick={() => setOpen(!open)}
             title="Show details"
-            className="ml-auto text-xs text-violet-500 hover:text-violet-700 dark:text-violet-500 dark:hover:text-violet-300"
+            className="ml-auto text-xs text-violet-700 hover:text-violet-700 dark:text-violet-500 dark:hover:text-violet-300"
           >
             {open ? "▾" : "▸"}
           </button>
@@ -50,7 +50,7 @@ export function CustomMessageCard({ item }: { item: CustomItem }) {
         </div>
       )}
       {open && hasDetails && (
-        <pre className="mt-2 max-h-96 overflow-auto border-t border-violet-200 pt-2 font-mono text-xs text-violet-600 dark:border-violet-900/60 dark:text-violet-400">
+        <pre className="mt-2 max-h-96 overflow-auto border-t border-violet-200 pt-2 font-mono text-xs text-violet-700 dark:border-violet-900/60 dark:text-violet-400">
           {JSON.stringify(item.details, null, 2)}
         </pre>
       )}

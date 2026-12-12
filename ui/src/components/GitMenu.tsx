@@ -102,8 +102,8 @@ export function GitLogList({ current, log, onFetchLog, onCloseLog, onShowCommit,
           history unavailable: {failure}
         </div>
       )}
-      {entries === null && failure === null && <div className="px-3 py-2 text-xs text-zinc-500">loading…</div>}
-      {entries?.length === 0 && <div className="px-3 py-2 text-xs text-zinc-500">no commits</div>}
+      {entries === null && failure === null && <div className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">loading…</div>}
+      {entries?.length === 0 && <div className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">no commits</div>}
       {graph?.rows.map((row) => {
         const { entry } = row;
         return (
@@ -118,15 +118,16 @@ export function GitLogList({ current, log, onFetchLog, onCloseLog, onShowCommit,
             className="flex w-full items-center gap-2 pl-2 pr-3 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
             <Rail row={row} laneCount={graph.laneCount} />
-            <span className="shrink-0 font-mono text-xs text-amber-600 dark:text-amber-500">{entry.sha.slice(0, 7)}</span>
+            <span className="shrink-0 font-mono text-xs text-amber-700 dark:text-amber-500">{entry.sha.slice(0, 7)}</span>
             {entry.refs.map((ref) => {
-              // The checked-out branch wears the line's emerald; the others their lane's colour
+              // The checked-out branch wears the line's emerald; the others their lane's colour. On the
+              // frame alone: those colours are too pale to read as text.
               const color = ref === current.branch ? CURRENT_COLOR : laneColor(row.lane);
               return (
                 <span
                   key={ref}
-                  style={{ borderColor: color, color }}
-                  className={`max-w-[8rem] shrink-0 truncate rounded-full border px-1.5 font-mono text-[10px] leading-4 ${
+                  style={{ borderColor: color }}
+                  className={`max-w-[8rem] shrink-0 truncate rounded-full border px-1.5 font-mono text-[10px] leading-4 text-zinc-700 dark:text-zinc-200 ${
                     ref === current.branch ? "font-semibold" : ""
                   }`}
                 >
@@ -149,7 +150,7 @@ export function GitLogList({ current, log, onFetchLog, onCloseLog, onShowCommit,
             <span className="min-w-0 flex-1 truncate text-zinc-700 dark:text-zinc-300" title={entry.subject}>
               {entry.subject}
             </span>
-            <span className="shrink-0 text-xs text-zinc-400 dark:text-zinc-600">
+            <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
               {entry.author} · {relativeDate(entry.date)}
             </span>
           </button>
@@ -185,7 +186,7 @@ export function GitMenu({ status, selected, log, onFetchLog, onCloseLog, onShowC
         disabled={current === null}
         onClick={() => setOpen(!open)}
         title={current === null ? "no repository selected" : `git history — ${current.repo === "" ? "this project" : current.repo}`}
-        className={`${HEADER_CONTROL_SHRINKS} max-w-full border-zinc-300 font-mono text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 disabled:cursor-default disabled:hover:border-zinc-300 disabled:hover:text-zinc-500 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200 dark:disabled:hover:border-zinc-800 dark:disabled:hover:text-zinc-400`}
+        className={`${HEADER_CONTROL_SHRINKS} max-w-full border-zinc-300 font-mono text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 disabled:cursor-default disabled:hover:border-zinc-300 disabled:hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200 dark:disabled:hover:border-zinc-800 dark:disabled:hover:text-zinc-400`}
       >
         <span className="truncate">
           {prefix}⎇ {label}

@@ -81,7 +81,7 @@ export function WorkspaceRootControl(props: WorkspaceRootControlProps) {
   if (!sandbox) {
     return (
       <span
-        className={`${HEADER_CONTROL} border-dashed border-zinc-300 text-zinc-400 dark:border-zinc-700 dark:text-zinc-500`}
+        className={`${HEADER_CONTROL} border-dashed border-zinc-300 text-zinc-500 dark:border-zinc-700 dark:text-zinc-400`}
         title="This server runs without a sandbox, so there is no root to move"
       >
         No sandbox
@@ -106,12 +106,12 @@ export function WorkspaceRootControl(props: WorkspaceRootControlProps) {
         }}
         className={`${HEADER_CONTROL_SHRINKS} max-w-full gap-1.5 ${
           locked
-            ? "cursor-not-allowed border-zinc-200 text-zinc-400 dark:border-zinc-800 dark:text-zinc-500"
+            ? "cursor-not-allowed border-zinc-200 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400"
             : "border-zinc-300 text-zinc-600 hover:border-zinc-400 hover:text-zinc-800 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500 dark:hover:text-zinc-100"
         }`}
       >
         <span className="truncate font-mono">{label}</span>
-        {locked ? <span className="text-zinc-400">(locked)</span> : <span aria-hidden="true">▾</span>}
+        {locked ? <span className="text-zinc-500 dark:text-zinc-400">(locked)</span> : <span aria-hidden="true">▾</span>}
       </button>
       {/* `blocked` is answered in the render, not only by the effect above: an
           effect runs after the render that scheduled it, so a picker yielding to

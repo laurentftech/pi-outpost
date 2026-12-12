@@ -179,26 +179,26 @@ describe("FileTree", () => {
   describe("the writable zone", () => {
     it("dims nothing when there is no sandbox", () => {
       setup({ writableRoot: undefined });
-      // Match the light-mode token only: dark:text-zinc-400 is what an *undimmed*
-      // row carries, so a bare /zinc-400/ would pass on either
-      expect(screen.getByText("readme.md").className).not.toMatch(/(^|\s)text-zinc-400\b/);
+      // Match the light-mode token only: a hover or dark variant is not
+      // what dims a row, so a bare /zinc-500/ would prove nothing
+      expect(screen.getByText("readme.md").className).not.toMatch(/(^|\s)text-zinc-500\b/);
     });
 
     it("dims everything when the sandbox is read-only", () => {
       setup({ writableRoot: null });
-      expect(screen.getByText("readme.md").className).toMatch(/(^|\s)text-zinc-400\b/);
+      expect(screen.getByText("readme.md").className).toMatch(/(^|\s)text-zinc-500\b/);
     });
 
     it("dims only what sits outside the writable subtree", () => {
       setup({ writableRoot: "src" });
       fireEvent.click(dirToggle("src"));
-      expect(screen.getByText("main.ts").className).not.toMatch(/(^|\s)text-zinc-400\b/);
-      expect(screen.getByText("readme.md").className).toMatch(/(^|\s)text-zinc-400\b/);
+      expect(screen.getByText("main.ts").className).not.toMatch(/(^|\s)text-zinc-500\b/);
+      expect(screen.getByText("readme.md").className).toMatch(/(^|\s)text-zinc-500\b/);
     });
 
     it("does not treat a sibling sharing a prefix as inside the zone", () => {
       setup({ tree: { "": [file("src-generated.ts")] }, writableRoot: "src" });
-      expect(screen.getByText("src-generated.ts").className).toMatch(/(^|\s)text-zinc-400\b/);
+      expect(screen.getByText("src-generated.ts").className).toMatch(/(^|\s)text-zinc-500\b/);
     });
   });
 

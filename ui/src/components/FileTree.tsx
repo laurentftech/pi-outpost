@@ -31,7 +31,7 @@ const SELECTION_DRAG_TYPE = "application/x-pi-outpost-selection";
  */
 const REVEALED_ON_HOVER =
   "group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0";
-const MORE_CLASS = `mr-1 shrink-0 rounded px-1 text-xs leading-none text-zinc-400 hover:bg-zinc-200 dark:text-zinc-600 dark:hover:bg-zinc-700 ${REVEALED_ON_HOVER}`;
+const MORE_CLASS = `mr-1 min-h-6 min-w-6 shrink-0 rounded px-1 text-xs leading-none text-zinc-500 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-zinc-700 ${REVEALED_ON_HOVER}`;
 const SELECTED_ROW = "bg-blue-50 dark:bg-blue-950/40";
 type UndoKind = "move" | "rename" | "delete";
 const UNDONE: Record<UndoKind, string> = { move: "Move undone.", rename: "Rename undone.", delete: "Deletion undone." };
@@ -183,9 +183,9 @@ interface TreeProps {
 }
 
 const GIT_BADGE: Record<GitFileState, { label: string; className: string }> = {
-  modified: { label: "M", className: "text-amber-600 dark:text-amber-400" },
-  added: { label: "A", className: "text-emerald-600 dark:text-emerald-400" },
-  untracked: { label: "U", className: "text-emerald-600 dark:text-emerald-400" },
+  modified: { label: "M", className: "text-amber-700 dark:text-amber-400" },
+  added: { label: "A", className: "text-emerald-700 dark:text-emerald-400" },
+  untracked: { label: "U", className: "text-emerald-700 dark:text-emerald-400" },
   deleted: { label: "D", className: "text-red-600 dark:text-red-400" },
   conflicted: { label: "C", className: "text-purple-600 dark:text-purple-400" },
 };
@@ -347,7 +347,7 @@ function DirChildren({ path, depth, ...props }: TreeProps & { path: string; dept
     return (
       <>
         {input}
-        <div style={{ paddingLeft: depth * 12 + 4 }} className="py-0.5 text-xs text-zinc-400 dark:text-zinc-600">
+        <div style={{ paddingLeft: depth * 12 + 4 }} className="py-0.5 text-xs text-zinc-500 dark:text-zinc-400">
           loading…
         </div>
       </>
@@ -368,7 +368,7 @@ function DirChildren({ path, depth, ...props }: TreeProps & { path: string; dept
       <>
         {input}
         {input === null && (
-          <div style={{ paddingLeft: depth * 12 + 4 }} className="py-0.5 text-xs text-zinc-400 dark:text-zinc-600">
+          <div style={{ paddingLeft: depth * 12 + 4 }} className="py-0.5 text-xs text-zinc-500 dark:text-zinc-400">
             empty
           </div>
         )}
@@ -429,8 +429,8 @@ function ReferenceToggle({ name, path, props }: { name: string; path: string; pr
       title={attached ? "Remove from the prompt" : "Reference in the prompt"}
       aria-label={attached ? `Remove ${name} from the prompt` : `Reference ${name} in the prompt`}
       aria-pressed={attached}
-      className={`mr-1 shrink-0 rounded px-1 font-mono text-xs hover:bg-zinc-200 dark:hover:bg-zinc-700 ${
-        attached ? "font-bold text-blue-600 dark:text-blue-400" : `text-zinc-400 dark:text-zinc-600 ${REVEALED_ON_HOVER}`
+      className={`min-h-6 min-w-6 shrink-0 rounded px-1 font-mono text-xs hover:bg-zinc-200 dark:hover:bg-zinc-700 ${
+        attached ? "font-bold text-blue-600 dark:text-blue-400" : `text-zinc-500 dark:text-zinc-400 ${REVEALED_ON_HOVER}`
       }`}
     >
       @
@@ -573,10 +573,10 @@ function TreeNode({
             style={{ paddingLeft: depth * 12 }}
             className="flex min-w-0 flex-1 items-center gap-1 rounded py-0.5 text-left"
           >
-            <span className="w-3 shrink-0 text-xs text-zinc-400 dark:text-zinc-600">{open ? "▾" : "▸"}</span>
+            <span className="w-3 shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{open ? "▾" : "▸"}</span>
             <span
               title={entry.name}
-              className={`truncate ${readOnly ? "text-zinc-400 dark:text-zinc-600" : "text-zinc-700 dark:text-zinc-300"}`}
+              className={`truncate ${readOnly ? "text-zinc-500 dark:text-zinc-400" : "text-zinc-700 dark:text-zinc-300"}`}
             >
               {entry.name}
             </span>
@@ -643,7 +643,7 @@ function TreeNode({
       >
         <span
           title={entry.name}
-          className={`truncate ${readOnly ? "text-zinc-400 dark:text-zinc-600" : "text-zinc-600 dark:text-zinc-400"}`}
+          className={`truncate ${readOnly ? "text-zinc-500 dark:text-zinc-400" : "text-zinc-700 dark:text-zinc-200"}`}
         >
           {entry.name}
         </span>
@@ -1306,7 +1306,7 @@ export function FileTree(props: TreeProps) {
         <div
           data-drop-directory=""
           title={rootWritable ? "Drop files here to import into the workspace root" : "The workspace root is read-only"}
-          className={`mb-1 rounded border border-dashed px-2 py-1 text-xs ${rootWritable ? "text-zinc-500 dark:text-zinc-400" : "text-zinc-400 dark:text-zinc-600"} ${rootDropActive && rootWritable && !importing ? "bg-blue-50 ring-1 ring-blue-400 dark:bg-blue-950/40" : "border-zinc-200 dark:border-zinc-800"}`}
+          className={`mb-1 rounded border border-dashed px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400 ${rootDropActive && rootWritable && !importing ? "bg-blue-50 ring-1 ring-blue-400 dark:bg-blue-950/40" : "border-zinc-200 dark:border-zinc-800"}`}
           onDragOver={(event) => {
             const types = Array.from(event.dataTransfer.types);
             if (types.includes(FILE_DRAG_TYPE) && rootWritable && props.onMoveFile && (draggedRef.current ?? []).every((path) => path.includes("/"))) {
@@ -1404,7 +1404,7 @@ export function FileTree(props: TreeProps) {
           </button>
         </div>
       )}
-      {importing && <p role="status" className="mb-1 px-2 text-xs text-zinc-500">Importing files…</p>}
+      {importing && <p role="status" className="mb-1 px-2 text-xs text-zinc-500 dark:text-zinc-400">Importing files…</p>}
       {importPaths.length > 0 && <p role="status" className="mb-1 break-words px-2 text-xs text-emerald-700 dark:text-emerald-400">Imported: {importPaths.join(", ")}</p>}
       {importErrors.map((error, index) => <p key={index} role="alert" className="mb-1 break-words px-2 text-xs text-red-600 dark:text-red-400">{error}</p>)}
       {props.fileOperation?.status === "error" && (props.fileOperation.operation !== "rename_file" || isUndo) && (
@@ -1456,7 +1456,7 @@ export function FileTree(props: TreeProps) {
               onClick={() => creation.start("", "file")}
               aria-label="New file in the workspace root"
               title="New file in the workspace root"
-              className="rounded px-1 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-400"
+              className="rounded px-1 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
             >
               + file
             </button>
@@ -1467,7 +1467,7 @@ export function FileTree(props: TreeProps) {
               onClick={() => creation.start("", "directory")}
               aria-label="New folder in the workspace root"
               title="New folder in the workspace root"
-              className="rounded px-1 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-400"
+              className="rounded px-1 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
             >
               + folder
             </button>
@@ -1482,7 +1482,7 @@ export function FileTree(props: TreeProps) {
               // row and would drown the tree, this one is a single control for the
               // whole panel — and it is the way out of a tree that has gone stale,
               // which is not a state you can see before you look for the way out.
-              className="ml-auto rounded px-1 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-400"
+              className="ml-auto rounded px-1 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
             >
               ↻
             </button>

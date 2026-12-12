@@ -10,7 +10,7 @@ export function SplitDiffBlock({ lines, fill = false }: { lines: DiffLine[]; fil
     >
       {rowsWithContext(toSideBySide(lines)).map((row, i) =>
         row === null ? (
-          <div key={i} className="bg-zinc-100 px-2 text-center text-zinc-400 dark:bg-zinc-800/60 dark:text-zinc-600">
+          <div key={i} className="bg-zinc-100 px-2 text-center text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400">
             ⋯
           </div>
         ) : (
@@ -21,7 +21,7 @@ export function SplitDiffBlock({ lines, fill = false }: { lines: DiffLine[]; fil
                   ? row.left === null
                     ? "bg-zinc-50 dark:bg-zinc-900/40"
                     : "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
-                  : "text-zinc-500 dark:text-zinc-500"
+                  : "text-zinc-500 dark:text-zinc-400"
               }`}
             >
               {row.left ?? " "}
@@ -32,7 +32,7 @@ export function SplitDiffBlock({ lines, fill = false }: { lines: DiffLine[]; fil
                   ? row.right === null
                     ? "bg-zinc-50 dark:bg-zinc-900/40"
                     : "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                  : "text-zinc-500 dark:text-zinc-500"
+                  : "text-zinc-500 dark:text-zinc-400"
               }`}
             >
               {row.right ?? " "}
@@ -50,7 +50,7 @@ export function DiffBlock({ lines }: { lines: DiffLine[] }) {
     <pre className="max-h-72 overflow-auto rounded border border-zinc-200 font-mono text-xs leading-relaxed dark:border-zinc-800">
       {withContext(lines).map((line, i) =>
         line === null ? (
-          <div key={i} className="bg-zinc-100 px-2 text-center text-zinc-400 dark:bg-zinc-800/60 dark:text-zinc-600">
+          <div key={i} className="bg-zinc-100 px-2 text-center text-zinc-500 dark:bg-zinc-800/60 dark:text-zinc-400">
             ⋯
           </div>
         ) : (
@@ -61,7 +61,7 @@ export function DiffBlock({ lines }: { lines: DiffLine[] }) {
                 ? "bg-emerald-50 px-2 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
                 : line.type === "del"
                   ? "bg-red-50 px-2 text-red-700 dark:bg-red-950/40 dark:text-red-300"
-                  : "px-2 text-zinc-500 dark:text-zinc-500"
+                  : "px-2 text-zinc-500 dark:text-zinc-400"
             }
           >
             {line.type === "add" ? "+ " : line.type === "del" ? "− " : "  "}

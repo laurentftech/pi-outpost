@@ -6,6 +6,7 @@ Scenario inventory: `rg '^#### Scenario:' openspec/changes/header-and-plan/`.
 
 | Scenario | Status | Evidence |
 | --- | --- | --- |
+| EveryWideSurfaceReads | covered | `e2e/accessibility.spec.ts`: axe over each screen in each theme; the paler read-only files: `ui/src/components/FileTree.test.tsx` |
 | EveryIconHasAName | covered | `ui/src/components/Header.test.tsx`, same name: accessible name and title of every control |
 | SecondaryActionsWaitInOneMenu | covered | `ui/src/components/Header.test.tsx`, same name: the entries, a choice and the way back; the tree, the filters and the export through it: `ui/src/App.test.tsx`, `ui/src/App.history.test.tsx`, `e2e/html-export-reasoning.spec.ts` |
 | TheClosedMenuSaysWhatIsHidden | covered | `ui/src/components/Header.test.tsx`, same name |

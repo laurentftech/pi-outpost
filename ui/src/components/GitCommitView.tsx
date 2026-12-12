@@ -36,14 +36,14 @@ export function GitCommitView({ show, onClose }: { show: GitShowState; onClose: 
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-white dark:bg-zinc-950">
       <div className="flex items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
-        <span className="font-mono text-xs text-amber-600 dark:text-amber-500">{show.sha.slice(0, 12)}</span>
+        <span className="font-mono text-xs text-amber-700 dark:text-amber-500">{show.sha.slice(0, 12)}</span>
         <span className="min-w-0 flex-1 truncate text-sm text-zinc-500 dark:text-zinc-400">commit diff</span>
         <button
           type="button"
           onClick={onClose}
           title="Close (Esc)"
           aria-label="Close commit diff"
-          className="shrink-0 px-1 text-sm text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-300"
+          className="shrink-0 px-1 text-sm text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
         >
           ✕
         </button>
@@ -61,12 +61,12 @@ export function GitCommitView({ show, onClose }: { show: GitShowState; onClose: 
               row.kind === "file"
                 ? "mt-3 border-t border-zinc-200 pt-2 font-bold text-zinc-700 first:mt-0 first:border-t-0 first:pt-0 dark:border-zinc-800 dark:text-zinc-200"
                 : row.kind === "hunk"
-                  ? "text-sky-600 dark:text-sky-400"
+                  ? "text-sky-700 dark:text-sky-400"
                   : row.kind === "add"
                     ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
                     : row.kind === "del"
                       ? "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
-                      : "text-zinc-500 dark:text-zinc-500"
+                      : "text-zinc-500 dark:text-zinc-400"
             }
           >
             {row.kind === "add" ? "+ " : row.kind === "del" ? "− " : ""}
