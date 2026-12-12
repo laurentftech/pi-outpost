@@ -27,8 +27,12 @@ export interface LayerStack {
 }
 
 const KEY = "piOutpostLayer";
-/** A `history.go` that never answers (an entry the browser dropped) must not block the next one. */
-const GO_TIMEOUT_MS = 500;
+/**
+ * A `history.go` that never answers (an entry the browser dropped) must not block the next one. Given
+ * up too early, its answer would pass for the reader going back and close what was opened meanwhile:
+ * a busy device can take more than half a second.
+ */
+const GO_TIMEOUT_MS = 3000;
 
 const depthOf = (state: unknown): number => {
   const depth = state && typeof state === "object" ? (state as Record<string, unknown>)[KEY] : undefined;

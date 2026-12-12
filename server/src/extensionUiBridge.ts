@@ -26,7 +26,11 @@ type PendingExtensionRequest = { resolve: (response: ExtensionUIResponse) => voi
 export class ExtensionUiBridge {
   private readonly pending = new Map<string, PendingExtensionRequest>();
 
-  constructor(private readonly emit: (request: ExtensionUIRequest) => void) {}
+  constructor(
+    private readonly emit: (request: ExtensionUIRequest) => void,
+    /** A dialog stopped waiting: answered, timed out, or withdrawn by its extension. */
+    private readonly settled: (id: string) => void = () => {},
+  ) {}
 
   /** Resolve a pending dialog/editor request the client just answered. */
   answer(response: ExtensionUIResponse): void {
@@ -34,6 +38,7 @@ export class ExtensionUiBridge {
     if (!pending) return;
     this.pending.delete(response.id);
     pending.resolve(response);
+    this.settled(response.id);
   }
 
   /** Unblock every extension still awaiting an answer from a session about to be replaced. */
@@ -57,19 +62,17 @@ export class ExtensionUiBridge {
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
       const cleanup = () => {
         if (timeoutId) clearTimeout(timeoutId);
-        opts?.signal?.removeEventListener("abort", onAbort);
+        opts?.signal?.removeEventListener("abort", giveUp);
         this.pending.delete(id);
       };
-      const onAbort = () => {
+      const giveUp = () => {
         cleanup();
         resolve(defaultValue);
+        this.settled(id);
       };
-      opts?.signal?.addEventListener("abort", onAbort, { once: true });
+      opts?.signal?.addEventListener("abort", giveUp, { once: true });
       if (opts?.timeout) {
-        timeoutId = setTimeout(() => {
-          cleanup();
-          resolve(defaultValue);
-        }, opts.timeout);
+        timeoutId = setTimeout(giveUp, opts.timeout);
       }
       this.pending.set(id, {
         resolve: (response) => {

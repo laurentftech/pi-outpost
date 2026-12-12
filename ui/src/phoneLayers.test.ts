@@ -36,7 +36,7 @@ function fakeWindow(initial: unknown = null) {
   };
 }
 
-const settle = () => vi.advanceTimersByTimeAsync(2_000);
+const settle = () => vi.advanceTimersByTimeAsync(5_000);
 
 describe("the phone's layers and the browser's history", () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -140,6 +140,18 @@ describe("the phone's layers and the browser's history", () => {
     view.back();
     await settle();
     expect(stack.size).toBe(0);
+  });
+
+  it("its own step back, answered late by a busy device, does not close what was opened since", async () => {
+    const { view, stack, open } = setup();
+    open("sheet");
+    await settle();
+    view.history.go.mockImplementationOnce((delta) => void setTimeout(() => (view.back as () => void)(), delta === -1 ? 1_500 : 0));
+    stack.remove("sheet");
+    await vi.advanceTimersByTimeAsync(10);
+    open("files");
+    await settle();
+    expect([stack.size, view.position()]).toEqual([1, 1]);
   });
 
   it("QuickTapsLeaveNoStaleSurface: random opens, closes, backs and forwards end in step, never off the page", async () => {

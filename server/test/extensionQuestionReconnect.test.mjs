@@ -80,8 +80,17 @@ export default pi => pi.registerCommand("ask", {handler: async (_args, ctx) => {
     const pending = await client.waitFor(blocking, 10_000);
     assert.equal(restored.sessionId, original.sessionId);
     assert.equal(pending.id, first.id, "the original question, not a replacement, is replayed");
+    // Another page on the same project, a phone beside a computer: the answer given on one
+    // takes the question off the other.
+    const beside = connect(server.wsUrl());
+    t.after(() => beside.close());
+    await beside.waitFor("hello");
+    beside.send({ type: "switch_workspace", root: beta });
+    assert.equal((await beside.waitFor(blocking, 10_000)).id, first.id);
     client.send({ type: "extension_ui_response", id: pending.id, value: "Keep" });
     await eventually(records, entries => entries.some(r => r.value === "Keep"));
+    await beside.waitFor(m => m.type === "extension_ui_settled" && m.id === first.id, 10_000);
+    beside.close();
 
     // openlore: scenario=DeliberateSessionReplacementCanAbandonAQuestion spec=extension-question-reconnect
     const seen = client.received.length;

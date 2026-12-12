@@ -1601,6 +1601,11 @@ export type ServerMessage =
    */
   | { type: "queued_prompt_refused"; message: string; text?: string }
   | { type: "context_usage"; usage: ContextUsage }
+  /**
+   * An extension's question no longer waits: answered on one of the pages, timed out, or withdrawn
+   * by the extension. Every page showing it drops it.
+   */
+  | { type: "extension_ui_settled"; id: string }
   /** A confinement canary finished (or started): the project's verdicts as they now stand. */
   | { type: "confinement"; confinement: NonNullable<SessionSnapshot["confinement"]> }
   /** The agent asks the user to approve a grant: show it until it is resolved. */

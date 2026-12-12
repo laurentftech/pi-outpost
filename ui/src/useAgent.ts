@@ -742,7 +742,7 @@ type Action =
   | { type: "composer_prefilled"; text: string; notice?: string }
   | { type: "dismiss_notification"; id: string }
   | { type: "extension_allowed_seen" }
-  | { type: "dialog_answered" }
+  | { type: "dialog_answered"; id: string }
   | { type: "dir_list_started"; path: string; requestId: string; preserveEntries?: boolean }
   | { type: "raw_preview_changed"; path: string }
   | { type: "file_read_started"; path: string; requestId: string; preserveContent?: boolean; reveal?: FileReveal }
@@ -1088,6 +1088,12 @@ function reduceWithTabs(state: AgentState, action: Action): AgentState {
   return openTabs === next.openTabs && tabFiles === next.tabFiles ? next : { ...next, openTabs, tabFiles };
 }
 
+/** By its id, not its place: another page's answer may have removed the one before it. */
+function withoutDialog(state: AgentState, id: string): AgentState {
+  if (!state.dialogQueue.some((request) => request.id === id)) return state;
+  return { ...state, dialogQueue: state.dialogQueue.filter((request) => request.id !== id) };
+}
+
 function reduce(state: AgentState, action: Action): AgentState {
   // Handled by reduceWithTabs, which owns the tab list.
   if (action.type === "close_tab") return state;
@@ -1164,7 +1170,7 @@ function reduce(state: AgentState, action: Action): AgentState {
   if (action.type === "dismiss_notification") {
     return { ...state, notifications: state.notifications.filter((n) => n.id !== action.id) };
   }
-  if (action.type === "dialog_answered") return { ...state, dialogQueue: state.dialogQueue.slice(1) };
+  if (action.type === "dialog_answered") return withoutDialog(state, action.id);
   if (action.type === "dir_list_started") {
     const current = state.fileTree[action.path];
     return {
@@ -2204,6 +2210,9 @@ function reduce(state: AgentState, action: Action): AgentState {
         return { ...state, gitLog: { ...state.gitLog, entries: null, error: message.message } };
       }
       return { ...state, errors: [...state.errors, `git: ${message.message}`] };
+    // Answered on another page, timed out, or withdrawn: nothing here could answer it any more.
+    case "extension_ui_settled":
+      return withoutDialog(state, message.id);
     case "extension_ui_request":
       switch (message.method) {
         case "select":
@@ -3349,7 +3358,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     /** Answer the dialog at the head of the queue and pop it locally. */
     respondToDialog: (response: { id: string; value: string } | { id: string; confirmed: boolean } | { id: string; cancelled: true }) => {
       sendMessage({ type: "extension_ui_response", ...response });
-      dispatch({ type: "dialog_answered" });
+      dispatch({ type: "dialog_answered", id: response.id });
     },
     /** Answer a grant request. Its dialog stays until the server resolves it, whoever answered first. */
     dismissGrantNotice: (id: string) => sendMessage({ type: "sandbox_grant_notice_dismiss", id }),

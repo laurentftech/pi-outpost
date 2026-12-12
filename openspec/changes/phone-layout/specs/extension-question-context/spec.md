@@ -32,3 +32,19 @@ choices are checkboxes. Any other line of that text SHALL stay shown.
 - **GIVEN** a question whose text lists choices that are not all offered as controls
 - **WHEN** it is shown
 - **THEN** its text is shown unchanged
+
+### Requirement: ASettledQuestionLeavesEveryPage
+
+When a question stops waiting, because it was answered on one page, timed out, or was withdrawn by its
+extension, every page showing it SHALL drop it and keep the other questions that still wait. A runtime
+that does not report a withdrawal SHALL have its remaining questions dropped when the turn ends.
+
+#### Scenario: AnsweredOnAnotherPage
+- **GIVEN** the same question shown on two pages
+- **WHEN** it is answered on one
+- **THEN** the other stops showing it, and the extension receives that answer once
+
+#### Scenario: WithdrawnByItsExtension
+- **GIVEN** a question that its extension withdraws or that times out
+- **WHEN** it stops waiting
+- **THEN** no page shows it any more, and another question still waiting can be answered

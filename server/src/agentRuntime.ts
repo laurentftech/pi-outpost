@@ -165,6 +165,8 @@ export type RuntimeEvent =
   | { type: "usage_recorded" }
   /** An extension asked the user something; the answer comes back via `answerExtensionUI`. */
   | { type: "extension_ui_request"; request: ExtensionUIRequest }
+  /** That question waits no more, whoever or whatever ended it. A runtime that cannot tell does not say. */
+  | { type: "extension_ui_settled"; id: string }
   /** Something went wrong but the runtime is still usable (an extension threw, a command failed). */
   | { type: "error"; message: string }
   /** Fail-closed: the runtime is unusable from here on. Reported once. */

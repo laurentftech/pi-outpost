@@ -52,6 +52,8 @@ server, a real terminal and a scripted agent (`e2e/fixtures/phone-world.ts`).
 | ARepeatedListIsDropped | covered | `ui/src/components/ExtensionDialog.test.tsx` |
 | OtherContextStays | covered | `ui/src/components/ExtensionDialog.test.tsx` |
 | APartialMatchIsKept | covered | `ui/src/components/ExtensionDialog.test.tsx`, one case per kind of difference |
+| AnsweredOnAnotherPage | covered | `server/test/extensionQuestionReconnect.test.mjs`: two sockets, both runtimes; `e2e/phone-layout.spec.ts` (TheMarkGoesWithTheAnswer): answered from another client |
+| WithdrawnByItsExtension | covered | `server/test/extensionUiBridge.test.ts` (settled once, timeout and withdrawal); `ui/src/useAgent.test.ts` (the next question stays answerable); `e2e/phone-layout.spec.ts`: withdrawn under a real agent turn |
 
 ## settings-credits
 

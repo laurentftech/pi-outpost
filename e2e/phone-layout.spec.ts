@@ -34,11 +34,19 @@ const entry = (page: Page, name: string) => nav(page).getByRole("button", { name
 const composer = (page: Page) => page.locator("[data-composer-area] textarea").first();
 const agent = (page: Page) => page.getByRole("status", { name: "Agent" });
 
+/** How many sessions each page was told it moved to. */
+const replacements = new WeakMap<Page, number>();
+
 async function open(browser: Browser, options: BrowserContextOptions = PHONE, url = world.url): Promise<Page> {
   const context = await browser.newContext({ storageState: undefined, ...options });
   contexts.push(context);
   const page = await context.newPage();
   page.on("pageerror", (error) => errors.push(error.message));
+  page.on("websocket", (socket) =>
+    socket.on("framereceived", ({ payload }) => {
+      if (String(payload).startsWith('{"type":"session_replaced"')) replacements.set(page, (replacements.get(page) ?? 0) + 1);
+    }),
+  );
   await page.goto(url);
   await expect(composer(page)).toBeEnabled();
   return page;
@@ -47,8 +55,11 @@ async function open(browser: Browser, options: BrowserContextOptions = PHONE, ur
 /** A phone on a conversation of its own, so no test reads another's. */
 async function phone(browser: Browser, options: BrowserContextOptions = PHONE): Promise<Page> {
   const page = await open(browser, options);
+  const before = replacements.get(page) ?? 0;
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("button", { name: "Start a new session" }).click();
+  // Not the empty conversation the page may already have been on: a file opened there would close.
+  await expect.poll(() => replacements.get(page) ?? 0).toBeGreaterThan(before);
   await expect(page.getByText("Send a message to start the agent.")).toBeVisible();
   return page;
 }
@@ -279,9 +290,15 @@ test("AskedWhileReadingAFile and TheMarkGoesWithTheAnswer: answered, or withdraw
   await expect(mark).toBeVisible();
   await entry(page, "Chat").click();
   await page.getByRole("button", { name: /Delete the file/ }).click();
-  await expect(page.getByText("tool said: 2. Delete the file")).toBeVisible();
+  await expect(page.getByRole("paragraph").filter({ hasText: "tool said: 2. Delete the file" })).toBeVisible();
   await entry(page, "Files").click();
   await expect(mark).toHaveCount(0);
+  // Answered on the computer while the phone shows something else.
+  other.send({ type: "prompt", text: "ASK" });
+  await expect(mark).toBeVisible();
+  other.send({ type: "extension_ui_response", id: other.received.findLast((message) => message.type === "extension_ui_request" && message.method === "select")!.id, value: "1. Keep the file — Nothing changes on disk" });
+  await expect(mark).toHaveCount(0);
+  await expect(agent(page)).toHaveText("Ready");
   other.send({ type: "prompt", text: "WITHDRAW" });
   await expect(mark).toBeVisible();
   await expect(mark).toHaveCount(0, { timeout: 8_000 });
@@ -388,18 +405,20 @@ test("EveryViewerControlIsReachable: at 320 px, the same controls as on a wide s
   const wide = await open(browser, DESKTOP);
   await wide.getByRole("button", { name: "files", exact: false }).first().click();
   await wide.getByRole("button", { name: "readme.md", exact: true }).dblclick();
-  await expect(wide.getByRole("button", { name: "✎ edit" })).toBeVisible();
+  // The last to come: it waits for git's answer.
+  await expect(wide.getByRole("button", { name: "⎇ history" })).toBeVisible();
   const expected = (await wide.getByRole("button", { name: "✎ edit" }).locator("..").getByRole("button").allTextContents()).filter((name) => name !== "✕");
   expect(expected.length).toBeGreaterThan(5);
 
   const page = await phone(browser, { ...PHONE, viewport: { width: 320, height: 600 } });
   await entry(page, "Files").click();
   await page.getByRole("button", { name: "readme.md", exact: true }).tap();
-  await expect(page.getByRole("button", { name: "✎ edit" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "⎇ history" })).toBeVisible();
   expect(await controls(page, "[data-testid='viewer-controls']")).toEqual(expected);
   for (const button of await page.getByTestId("viewer-controls").getByRole("button").all()) {
     await button.scrollIntoViewIfNeeded();
-    await expect(button).toBeInViewport({ ratio: 1 });
+    // Not 1: the strip scrolls by fractions of a pixel.
+    await expect(button).toBeInViewport({ ratio: 0.99 });
     await button.click({ trial: true });
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
   }
@@ -487,6 +506,7 @@ test("ExtensionStatusesAreReadable: in full, and updated while the sheet is open
   const page = await phone(browser);
   const other = connect(world.server.wsUrl());
   await other.waitFor("hello", 30_000);
+  other.send({ type: "prompt", text: "/status Tests: 128 passed on the last run, 2 skipped because they need a Windows machine" });
   await page.getByRole("button", { name: "More actions" }).click();
   const statuses = page.getByRole("list", { name: "Extension statuses" });
   await expect(statuses).toHaveText("Tests: 128 passed on the last run, 2 skipped because they need a Windows machine");
