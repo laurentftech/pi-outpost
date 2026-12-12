@@ -89,7 +89,7 @@ panel limited to 40% of the viewport height. Clicking the conversation does not 
 question; use its answer buttons or the explicit refusal control. Brief choices use up to
 two columns when the panel has room for roughly 320 px per choice. Narrow panels and long
 descriptions stay in one column; checkbox selections survive resizing. On narrow screens the
-header controls wrap to keep the page within the screen width. Questions without an
+header keeps one row, its labels giving way to icons. Questions without an
 extension-defined time limit stay pending when the browser sleeps or disconnects, and
 reappear on reconnection. Returning to the conversation or clicking outside the question
 does not refuse it. Starting a new session deliberately abandons the old question.

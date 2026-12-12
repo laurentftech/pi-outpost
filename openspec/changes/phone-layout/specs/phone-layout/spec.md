@@ -139,8 +139,7 @@ to Settings.
 ### Requirement: PhoneFilesReadFullScreen
 
 Opening a file from Files or from a reply SHALL show it full screen, named, with its controls
-reachable by touch. Commits, a file's history, the outcome and the session analysis SHALL open the
-same way.
+reachable by touch. Commits, a file's history and the session analysis SHALL open the same way.
 
 #### Scenario: OpenAFileFromAReply
 - **WHEN** the user selects a file named in a reply

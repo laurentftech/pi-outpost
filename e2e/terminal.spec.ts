@@ -9,7 +9,7 @@ test.describe("Integrated Terminal (when turned off in the configuration)", () =
     await expect(page.getByTitle("connected")).toBeVisible();
 
     // The header button should not exist
-    await expect(page.getByRole("button", { name: />_ terminal/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Terminal", exact: true })).toHaveCount(0);
 
     // Pressing Ctrl+` should not open terminal panel
     await page.keyboard.press("Control+`");
@@ -24,7 +24,7 @@ test.describe("Integrated Terminal (on by default)", () => {
   });
 
   test("shows header button and toggles terminal panel", async ({ page }) => {
-    const terminalButton = page.getByRole("button", { name: />_ terminal/i });
+    const terminalButton = page.getByRole("button", { name: "Terminal", exact: true });
     await expect(terminalButton).toBeVisible();
 
     // Open terminal via header button
@@ -49,7 +49,7 @@ test.describe("Integrated Terminal (on by default)", () => {
 
   // openlore: scenario=ConsumerInstallsKeepTheirTerminal spec=npm-install-security
   test("executes a real terminal command after opening and reopening the panel", async ({ page }) => {
-    const button = page.getByRole("button", { name: />_ terminal/i });
+    const button = page.getByRole("button", { name: "Terminal", exact: true });
     await button.click();
     const input = page.locator(".xterm-helper-textarea").first();
     await expect(page.locator(".xterm-rows")).toContainText(/[$#>%]/);
@@ -67,7 +67,7 @@ test.describe("Integrated Terminal (on by default)", () => {
   });
 
   test("supports adding and renaming terminal tabs", async ({ page }) => {
-    await page.getByRole("button", { name: />_ terminal/i }).click();
+    await page.getByRole("button", { name: "Terminal", exact: true }).click();
     await expect(page.getByText("terminal 1")).toBeVisible();
 
     // Add second tab

@@ -14,7 +14,7 @@ describe("@pi-outpost/ui's public entry", () => {
       "addPathAttachment", "imagePreviewToAttachment", "removeAttachment", "replacePreviewAttachment", "textPreviewToAttachment",
       "filesToAttachments", "composePrompt", "mentionedPaths",
       "Composer", "ExtensionDialog", "ExtensionNotifications", "ExtensionWidgets", "FileViewer", "FileTree", "GitCommitView", "GitMenu",
-      "Header", "ModelBar", "Onboarding", "OutcomePanel", "SettingsMenu", "AgentResourceManager", "Sidebar", "TokenGate", "TreeMenu", "TerminalPanel",
+      "Header", "ModelBar", "Onboarding", "SettingsMenu", "AgentResourceManager", "Sidebar", "TokenGate", "TreeMenu", "TerminalPanel", "WorkPlanPanel",
     ];
     for (const name of names) expect(ui[name as keyof typeof ui], name).toBeDefined();
     expect(Object.keys(ui).sort()).toEqual([...names].sort());

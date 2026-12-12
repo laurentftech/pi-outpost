@@ -6,7 +6,7 @@
  * name went onto two lines and every box ended up a different height. Every control is
  * now one height and never wraps.
  */
-export const HEADER_CONTROL = "inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs leading-none";
+export const HEADER_CONTROL = "inline-flex h-7 align-top shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs leading-none";
 
 /**
  * For a label whose length the user does not choose — a project, a branch, a root, an
@@ -16,4 +16,4 @@ export const HEADER_CONTROL = "inline-flex h-7 shrink-0 items-center gap-1 white
  * floor — `min-w-[4rem]`, enough for "pi-…" — since a flex item keeps the width of its
  * content unless told it may have less, and one told "0" crushes to an unreadable stub.
  */
-export const HEADER_CONTROL_SHRINKS = "inline-flex h-7 min-w-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs leading-none";
+export const HEADER_CONTROL_SHRINKS = "inline-flex h-7 align-top min-w-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs leading-none";

@@ -735,7 +735,7 @@ export function SettingsMenu({
         aria-label="Settings"
         className={`${HEADER_CONTROL} border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200`}
       >
-        ⚙
+        <Icon name="settings" className="h-4 w-4" />
       </button>
       {open && (
         <div ref={keepInViewport} className="absolute right-0 top-full z-20 mt-1 flex max-h-[80vh] w-[380px] max-w-[calc(100vw-1rem)] flex-col rounded-lg border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">

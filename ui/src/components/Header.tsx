@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { PiPackageInfo, ProjectExtensionDecision, Theme } from "@pi-outpost/shared";
 import type { AgentState } from "../useAgent";
-import { MIN_SESSION_QUERY_LENGTH, type AgentResourceInventory, type GitUnavailable, type SessionSummary, type TreeNode, type WorkspaceInfo } from "@pi-outpost/shared";
+import { MIN_SESSION_QUERY_LENGTH, type AgentResourceInventory, type GitUnavailable, type SessionSummary, type TreeNode, type WorkPlan, type WorkspaceInfo } from "@pi-outpost/shared";
 import { ProjectMenu } from "./ProjectMenu";
 import { WorkspaceRootControl, type WorkspaceRootSandbox } from "./WorkspaceRootControl";
 import type { AgentResourceOperationState, GitHostCredentialState, GitLogState, GitStatusState, ServerBrowseState, SessionSearch, SettingsApplyState } from "../useAgent";
@@ -11,16 +11,24 @@ import { useClickOutside } from "../util/clickOutside";
 import {
   CONVERSATION_FILTER_KINDS,
   CONVERSATION_FILTER_LABELS,
-  hiddenCount,
   type ConversationFilterKind,
   type ConversationFilters,
 } from "../conversationFilters";
 import { GitMenu } from "./GitMenu";
 import { SettingsMenu } from "./SettingsMenu";
 import type { PiPackageEdits } from "./PiPackages";
-import { TreeMenu } from "./TreeMenu";
+import { HeaderMore } from "./HeaderMore";
+import { Icon } from "./Icon";
+import { PlanButton } from "./PlanButton";
 import { HEADER_CONTROL } from "./headerControl";
 import { keepInViewport } from "../util/keepInViewport";
+
+const QUIET = "border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200";
+const PRESSED = "border-zinc-400 bg-zinc-100 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200";
+/** A label the icon can stand for: it gives its room away on a narrower bar, and stays the control's name. */
+const WORDS = "max-lg:hidden";
+
+const Divider = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-zinc-200 dark:bg-zinc-800" />;
 
 export interface HeaderProps {
   credentials?: AgentState["credentials"];
@@ -92,7 +100,9 @@ export interface HeaderProps {
   /** Extension setStatus() key/text pairs — see extensions.md#custom-ui. */
   statuses: Record<string, string>;
   sidebarOpen: boolean;
-  outcomeOpen: boolean;
+  /** The session's plan, null when it has none, and whether its panel is open. */
+  workPlan: WorkPlan | null;
+  planOpen: boolean;
   /** What the conversation shows; true means the kind is present. */
   filters: ConversationFilters;
   gitAvailable: boolean;
@@ -142,7 +152,7 @@ export interface HeaderProps {
     allowExecutableChanges?: boolean,
   ) => void;
   onToggleSidebar: () => void;
-  onToggleOutcome: () => void;
+  onTogglePlan: () => void;
   onFilterChange: (kind: ConversationFilterKind, shown: boolean) => void;
   /** Take the whole conversation away as one HTML file. Absent where there is nothing to export. */
   onExportConversation?: () => void;
@@ -387,9 +397,13 @@ function SessionMenu(props: SessionListProps) {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className={`${HEADER_CONTROL} border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200`}
+        title="Sessions"
+        aria-label="Sessions"
+        aria-expanded={open}
+        className={`${HEADER_CONTROL} ${open ? PRESSED : QUIET}`}
       >
-        sessions
+        <Icon name="sessions" className="h-4 w-4" />
+        <span className={WORDS}>Sessions</span>
       </button>
       {open && (
         <div ref={keepInViewport} className="absolute right-0 top-full z-20 mt-1 flex max-h-96 w-[min(24rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] flex-col rounded-lg border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
@@ -418,69 +432,6 @@ export function FilterChoices({ filters, onFilterChange }: { filters: Conversati
         </button>
       ))}
     </>
-  );
-}
-
-/**
- * What the conversation shows, as one menu rather than a button per kind.
- *
- * Checked means shown. The control this replaced was pressed when it was
- * *hiding*, which is what nobody could read off it: a row of checkboxes meaning
- * "hide this" is a double negative on every glance.
- *
- * Stateless about filtering — it renders what it is given and reports intent —
- * so nothing here can disagree with the conversation it sits above.
- */
-function ConversationFilterMenu({
-  filters,
-  onFilterChange,
-}: {
-  filters: ConversationFilters;
-  onFilterChange: (kind: ConversationFilterKind, shown: boolean) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useClickOutside(() => setOpen(false));
-  const hidden = hiddenCount(filters);
-  // The count is the whole point of the closed state: "am I looking at all of
-  // it?" has to be answerable without opening the menu.
-  const label = hidden > 0 ? `Filter · ${hidden} hidden` : "Filter";
-
-  return (
-    <div
-      data-header-action="filter"
-      className="relative"
-      ref={ref}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && open) {
-          event.stopPropagation();
-          setOpen(false);
-        }
-      }}
-    >
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="Choose what the conversation shows"
-        className={`${HEADER_CONTROL} ${
-          hidden > 0
-            ? "border-zinc-400 bg-zinc-100 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-            : "border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200"
-        }`}
-      >
-        {label}
-      </button>
-      {open && (
-        <div
-          role="menu"
-          ref={keepInViewport}
-          className="absolute right-0 z-30 mt-1 w-[min(12rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
-        >
-          <FilterChoices filters={filters} onFilterChange={onFilterChange} />
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -633,44 +584,6 @@ export function ThemeChoices({ theme, preference = theme, onToggle, onSetTheme, 
   );
 }
 
-function ThemeToggle({ theme, preference = theme, onToggle, onSetTheme }: { theme: "light" | "dark"; preference?: Theme; onToggle: () => void; onSetTheme?: (theme: Theme) => void }) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const ref = useClickOutside(() => setOpen(false));
-  useEffect(() => {
-    if (open) ref.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
-  }, [open]);
-  const label = { light: "Light", dark: "Dark", system: "System" }[preference];
-  return (
-    <div ref={ref} data-header-action="theme" className="relative" onKeyDown={event => {
-      if (event.key === "Escape") { event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
-      if (open && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-        event.preventDefault();
-        const items = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
-        const current = items.findIndex(item => item.matches(":focus"));
-        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-        items[next]?.focus();
-      }
-    }}>
-    <button
-      ref={trigger}
-      type="button"
-      onClick={() => setOpen(value => !value)}
-      title={`Theme: ${label}`}
-      aria-label={`Theme: ${label}`}
-      aria-haspopup="menu"
-      aria-expanded={open}
-      className={`${HEADER_CONTROL} border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200`}
-    >
-      {preference === "system" ? "◐" : theme === "dark" ? "☾" : "☀"}
-    </button>
-    {open && <div role="menu" aria-label="Theme" ref={keepInViewport} className="absolute right-0 top-full z-40 mt-2 min-w-32 max-w-[calc(100vw-1rem)] rounded-lg border border-zinc-300 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-      <ThemeChoices theme={theme} preference={preference} onToggle={onToggle} onSetTheme={onSetTheme} onDone={() => { setOpen(false); trigger.current?.focus(); }} />
-    </div>}
-    </div>
-  );
-}
-
 /** Settings, given what the header knows: behind its button, or as a phone's page. */
 export function HeaderSettings({ page, ...props }: HeaderProps & { page?: { open: boolean; onClose: () => void } }) {
   return (
@@ -739,11 +652,7 @@ export function HeaderSettings({ page, ...props }: HeaderProps & { page?: { open
  * there.
  */
 export function Header(props: HeaderProps) {
-  // Below lg the secondary controls wait behind ⋯, so the bar keeps to one row; opened,
-  // they take the rows after it, as themselves — their menus are never clipped.
-  const [moreOpen, setMoreOpen] = useState(false);
-  const tray = moreOpen ? "contents" : "contents max-lg:hidden";
-  const { isStreaming, connected } = props;
+  const { connected } = props;
   // State rather than a ref: the statuses measure the bar from their own layout effect,
   // which runs before a parent's ref is attached — a ref would still be empty then.
   const [bar, setBar] = useState<HTMLElement | null>(null);
@@ -754,10 +663,21 @@ export function Header(props: HeaderProps) {
     // own, the header competes there on DOM order alone — and the open FileViewer,
     // declared after it, wins. The menus would open *behind* the file preview.
     <header ref={setBar} className="relative z-30 flex min-w-0 flex-wrap items-center gap-1.5 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
-      {/* The workspace affordance comes first: it scopes everything else in this
-          bar. Which one appears is the deployment's choice; the project selector
-          still renders nothing while a single project is open or on a pinned
-          server, and `none` is an embed that offers neither. */}
+      {/* Where the agent works, then what is open beside it: on the left, the side the files open on. */}
+      <button
+        type="button"
+        data-header-action="files"
+        onClick={props.onToggleSidebar}
+        title={props.sidebarOpen ? "Hide files" : "Show files"}
+        aria-label="Files"
+        aria-pressed={props.sidebarOpen}
+        className={`${HEADER_CONTROL} ${props.sidebarOpen ? PRESSED : QUIET}`}
+      >
+        <Icon name="files" className="h-4 w-4" />
+      </button>
+      {/* The workspace affordance scopes everything else in this bar. Which one appears is the
+          deployment's choice; the project selector still renders nothing while a single project
+          is open or on a pinned server, and `none` is an embed that offers neither. */}
       {props.workspaceControl === "projects" && (
         <ProjectMenu
           workspace={props.workspace}
@@ -781,49 +701,19 @@ export function Header(props: HeaderProps) {
           onSelect={props.rootControl.onSelect}
         />
       )}
-      {/* File/repo controls live on the left, the side their panel opens on */}
-      <button
-        type="button"
-        data-header-action="files"
-        onClick={props.onToggleSidebar}
-        title={props.sidebarOpen ? "Hide files (panel opens on the left)" : "Show files"}
-        aria-pressed={props.sidebarOpen}
-        className={`${HEADER_CONTROL} ${
-          props.sidebarOpen
-            ? "border-zinc-400 bg-zinc-100 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-            : "border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200"
-        }`}
-      >
-        {props.sidebarOpen ? "◧" : "◨"} files
-      </button>
-      <span className={tray}>
-      <button
-        type="button"
-        data-header-action="outcome"
-        onClick={props.onToggleOutcome}
-        aria-pressed={props.outcomeOpen}
-        title="Review structured workspace Outcome"
-        className={`${HEADER_CONTROL} ${
-          props.outcomeOpen
-            ? "border-zinc-400 bg-zinc-100 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-            : props.workspace?.activity === "ready-for-review"
-              ? "border-amber-400 text-amber-700 dark:text-amber-300"
-              : "border-zinc-300 text-zinc-500 hover:border-zinc-400 dark:border-zinc-800 dark:text-zinc-400"
-        }`}
-      >
-        Outcome{props.workspace?.activity === "ready-for-review" ? " •" : ""}
-      </button>
+      {/* The narrowest bar leaves the commits to ⋯. */}
       {props.gitAvailable && (
-        <GitMenu
-          status={props.gitStatus}
-          selected={props.gitSelectedPath}
-          log={props.gitLog}
-          onFetchLog={props.onFetchGitLog}
-          onCloseLog={props.onCloseGitLog}
-          onShowCommit={props.onShowCommit}
-        />
+        <span className="contents max-sm:hidden">
+          <GitMenu
+            status={props.gitStatus}
+            selected={props.gitSelectedPath}
+            log={props.gitLog}
+            onFetchLog={props.onFetchGitLog}
+            onCloseLog={props.onCloseGitLog}
+            onShowCommit={props.onShowCommit}
+          />
+        </span>
       )}
-      </span>
 
       {/* The title gives way first: it names the deployment, which the reader knows,
           while the project and the branch beside it say where the agent works. */}
@@ -838,71 +728,10 @@ export function Header(props: HeaderProps) {
       <ExtensionStatuses statuses={props.statuses} bar={bar} />
 
       <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-1 sm:gap-1.5">
-        <span className={tray}>
-        <ConversationFilterMenu filters={props.filters} onFilterChange={props.onFilterChange} />
-        {props.onExportConversation && (
-          <button
-            type="button"
-            data-header-action="export"
-            onClick={props.onExportConversation}
-            disabled={Boolean(props.exportProgress)}
-            aria-busy={Boolean(props.exportProgress)}
-            title="Save the whole conversation as one HTML file"
-            aria-label="Export the conversation as HTML"
-            className={`${HEADER_CONTROL} border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 disabled:cursor-progress disabled:opacity-60 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200`}
-          >
-            {props.exportProgress ?? "↓ html"}
-          </button>
-        )}
-        {props.onToggleTerminal && (
-          <button
-            type="button"
-            data-header-action="terminal"
-            onClick={props.onToggleTerminal}
-            title={props.terminalOpen ? "Close Terminal (Ctrl+`)" : "Open Terminal (Ctrl+`)"}
-            aria-pressed={props.terminalOpen}
-            className={`${HEADER_CONTROL} ${
-              props.terminalOpen
-                ? "border-zinc-400 bg-zinc-100 text-zinc-700 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-200"
-                : "border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200"
-            }`}
-          >
-            &gt;_ terminal
-          </button>
-        )}
-        {props.showThemeToggle && <ThemeToggle theme={props.theme} preference={props.themePreference} onSetTheme={props.onSetTheme} onToggle={props.onToggleTheme} />}
-        </span>
-        <button
-          type="button"
-          data-header-action="new-session"
-          onClick={props.onNewSession}
-          title="new session"
-          className={`${HEADER_CONTROL} border-emerald-300 text-emerald-700 hover:border-emerald-500 hover:text-emerald-600 dark:border-emerald-900 dark:text-emerald-400 dark:hover:border-emerald-600 dark:hover:text-emerald-300`}
-        >
-          + new
+        <button type="button" data-header-action="new-session" onClick={props.onNewSession} title="New session" aria-label="New session" className={`${HEADER_CONTROL} border-emerald-300 text-emerald-700 hover:border-emerald-500 hover:text-emerald-600 dark:border-emerald-900 dark:text-emerald-400 dark:hover:border-emerald-600 dark:hover:text-emerald-300`}>
+          <Icon name="add" className="h-4 w-4" />
+          <span className={WORDS}>New session</span>
         </button>
-        <span className={tray}>
-        <TreeMenu
-          tree={props.tree}
-          isStreaming={isStreaming}
-          onListTree={props.onListTree}
-          onNavigate={props.onNavigateTree}
-          onFork={props.onForkSession}
-        />
-        </span>
-        <button
-          type="button"
-          data-header-action="more"
-          onClick={() => setMoreOpen((open) => !open)}
-          aria-expanded={moreOpen}
-          aria-label={moreOpen ? "Fewer controls" : "More controls"}
-          title={moreOpen ? "Fewer controls" : "More controls"}
-          className={`${HEADER_CONTROL} border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 lg:hidden dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200 ${moreOpen ? "bg-zinc-100 dark:bg-zinc-800" : ""}`}
-        >
-          ⋯
-        </button>
-        {/* On a phone the session list waits behind ⋯ too: one row has room for no more. */}
-        <span className={moreOpen ? "contents" : "contents max-sm:hidden"}>
         <SessionMenu
           sessions={props.sessions}
           sessionSearch={props.sessionSearch}
@@ -914,7 +743,24 @@ export function Header(props: HeaderProps) {
           onSearchSessions={props.onSearchSessions}
           onClearSessionSearch={props.onClearSessionSearch}
         />
-        </span>
+        <HeaderMore {...props} />
+        <Divider />
+        {/* The panels, above where they open. */}
+        {props.onToggleTerminal && (
+          <button
+            type="button"
+            data-header-action="terminal"
+            onClick={props.onToggleTerminal}
+            title={props.terminalOpen ? "Close Terminal (Ctrl+`)" : "Open Terminal (Ctrl+`)"}
+            aria-label="Terminal"
+            aria-pressed={props.terminalOpen}
+            className={`${HEADER_CONTROL} ${props.terminalOpen ? PRESSED : QUIET}`}
+          >
+            <Icon name="terminal" className="h-4 w-4" />
+          </button>
+        )}
+        <PlanButton plan={props.workPlan} open={props.planOpen} readyForReview={props.workspace?.activity === "ready-for-review"} onToggle={props.onTogglePlan} />
+        <Divider />
         <span className="contents" data-header-action="settings">
           <HeaderSettings {...props} />
         </span>

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act, within } from "@testing-library/react";
-import type { SessionSummary } from "@pi-outpost/shared";
+import type { SessionSummary, WorkPlan } from "@pi-outpost/shared";
 import { Header } from "./Header";
 
 function session(overrides: Partial<SessionSummary> = {}): SessionSummary {
@@ -32,7 +32,7 @@ function setup(overrides: Partial<Props> = {}) {
     onBrowseServerPath: vi.fn(),
     onCloseServerBrowser: vi.fn(),
     onToggleSidebar: vi.fn(),
-    onToggleOutcome: vi.fn(),
+    onTogglePlan: vi.fn(),
     onFilterChange: vi.fn(),
     onToggleTheme: vi.fn(),
     onNewSession: vi.fn(),
@@ -68,7 +68,8 @@ function setup(overrides: Partial<Props> = {}) {
     showThemeToggle: true,
     statuses: {},
     sidebarOpen: false,
-    outcomeOpen: false,
+    workPlan: null,
+    planOpen: false,
     filters: { tools: true, reasoning: true },
     gitAvailable: false,
     gitStatus: null,
@@ -92,8 +93,14 @@ function setup(overrides: Partial<Props> = {}) {
   return { ...handlers, ...view, rerenderWith };
 }
 
-const openSessions = () => fireEvent.click(screen.getByRole("button", { name: "sessions" }));
+const openSessions = () => fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
 const searchBox = () => screen.getByRole("searchbox", { name: "Search sessions" });
+const entry = (name: string) => screen.getByRole("menuitem", { name: new RegExp(`^${name}`) });
+/** Opens the ⋯ menu, and one of its choices when named. */
+function openMore(choice?: string) {
+  fireEvent.click(screen.getByRole("button", { name: /^More actions/ }));
+  if (choice) fireEvent.click(entry(choice));
+}
 
 describe("Header", () => {
   let confirmSpy: ReturnType<typeof vi.spyOn>;
@@ -147,7 +154,7 @@ describe("Header", () => {
       const controls = [...header.querySelectorAll<HTMLElement>("button, [data-status-text]")]
         .map((element) => (element.matches("[data-status-text]") ? element.parentElement! : element))
         .filter((element) => element.closest('[role="menu"], ul, [role="dialog"]') === null);
-      expect(controls.length).toBeGreaterThanOrEqual(12);
+      expect(controls.length).toBeGreaterThanOrEqual(11);
       // Named by their labels, so a failure says which control broke the row.
       const offRow = controls.filter((control) => !control.className.includes("h-7") || !control.className.includes("whitespace-nowrap")).map((control) => control.textContent);
       expect(offRow).toEqual([]);
@@ -249,25 +256,23 @@ describe("Header", () => {
     it("ChooseSystemTheme: offers Light, Dark and System with the current preference marked", () => {
       const onSetTheme = vi.fn();
       setup({ theme: "dark", themePreference: "system", onSetTheme });
-      fireEvent.click(screen.getByRole("button", { name: "Theme: System" }));
+      openMore("Change the theme");
       expect(screen.getByRole("menuitemradio", { name: "System" })).toHaveAttribute("aria-checked", "true");
       fireEvent.click(screen.getByRole("menuitemradio", { name: "System" }));
       expect(onSetTheme).toHaveBeenCalledWith("system");
       expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     });
 
-    it("offers the theme toggle only when branding allows it", () => {
+    it("offers the theme only when branding allows it, with the current one on its entry", () => {
       const { rerenderWith, onToggleTheme } = setup({ theme: "light" });
-      fireEvent.click(screen.getByRole("button", { name: "Theme: Light" }));
+      openMore();
+      expect(entry("Change the theme")).toHaveTextContent("Light");
+      fireEvent.click(entry("Change the theme"));
       fireEvent.click(screen.getByRole("menuitemradio", { name: "Dark" }));
       expect(onToggleTheme).toHaveBeenCalled();
       rerenderWith({ showThemeToggle: false });
-      expect(screen.queryByRole("button", { name: /Theme:/ })).not.toBeInTheDocument();
-    });
-
-    it("names the theme control after the current preference", () => {
-      setup({ theme: "dark" });
-      expect(screen.getByRole("button", { name: "Theme: Dark" })).toBeInTheDocument();
+      openMore();
+      expect(screen.queryByRole("menuitem", { name: /theme/ })).toBeNull();
     });
 
     it("shows the branch chip only when git is available", () => {
@@ -279,7 +284,7 @@ describe("Header", () => {
 
     it("starts a new session", () => {
       const { onNewSession } = setup();
-      fireEvent.click(screen.getByRole("button", { name: /new/ }));
+      fireEvent.click(screen.getByRole("button", { name: "New session" }));
       expect(onNewSession).toHaveBeenCalled();
     });
   });
@@ -497,8 +502,8 @@ describe("Header", () => {
   });
 
   describe("conversation filters", () => {
-    const trigger = () => screen.getByRole("button", { name: /^Filter/ });
-    const openMenu = () => fireEvent.click(trigger());
+    const trigger = () => screen.getByRole("button", { name: /^More actions/ });
+    const openMenu = () => openMore("Choose what is shown");
 
     it("reports the kind that was toggled rather than holding the state", () => {
       const { onFilterChange, rerenderWith } = setup({ filters: { tools: true, reasoning: true } });
@@ -515,7 +520,7 @@ describe("Header", () => {
 
     it("says on the closed trigger whether the conversation is filtered", () => {
       const { rerenderWith } = setup({ filters: { tools: true, reasoning: true } });
-      expect(trigger()).toHaveTextContent(/^Filter$/);
+      expect(trigger()).toHaveTextContent(/^$/);
 
       rerenderWith({ filters: { tools: false, reasoning: true } });
       expect(trigger()).toHaveTextContent(/1 hidden/);
@@ -550,16 +555,8 @@ describe("Header", () => {
 
   it("toggles the sidebar", () => {
     const { onToggleSidebar } = setup();
-    fireEvent.click(screen.getByRole("button", { name: /files/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
     expect(onToggleSidebar).toHaveBeenCalled();
-  });
-
-  it("keeps Outcome available and emphasizes review readiness", () => {
-    const { onToggleOutcome, rerenderWith } = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Outcome" }));
-    expect(onToggleOutcome).toHaveBeenCalled();
-    rerenderWith({ workspace: { root: "/work", name: "work", activity: "ready-for-review", needsAttention: true } });
-    expect(screen.getByRole("button", { name: /Outcome/ })).toHaveTextContent("•");
   });
 
   it("reports the connection state", () => {
@@ -567,13 +564,6 @@ describe("Header", () => {
     expect(screen.getByTitle("connected")).toBeInTheDocument();
     rerenderWith({ connected: false });
     expect(screen.getByTitle(/disconnected|connecting/i)).toBeInTheDocument();
-  });
-
-  it("keeps the tree menu out of the way until asked", () => {
-    const { onListTree } = setup();
-    expect(within(screen.getByRole("banner")).getByRole("button", { name: "tree" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "tree" }));
-    expect(onListTree).toHaveBeenCalled();
   });
 
   describe("the sandbox in Settings", () => {
@@ -605,27 +595,127 @@ describe("Header", () => {
   });
 });
 
-// jsdom applies no media query: these check the classes that put the secondary
-// controls behind ⋯ below lg (sessions below sm), and that ⋯ lifts them.
-describe("Header — controls behind ⋯ on narrow screens", () => {
-  const wrapperOf = (element: HTMLElement) => element.closest("span.contents") as HTMLElement;
+const task = (id: string, status: WorkPlan["tasks"][number]["status"], parentId?: string): WorkPlan["tasks"][number] => ({ id, title: id, status, parentId, evidence: [], dependsOn: [], resources: [] });
+const plan = (tasks: WorkPlan["tasks"]): WorkPlan => ({ version: 1, id: "p", title: "Ship", updatedAt: "2026-12-12T00:00:00Z", tasks });
 
-  it("keeps the secondary controls behind ⋯ until it is opened, then shows them", () => {
+describe("Header — more actions", () => {
+  // openlore: scenario=EveryIconHasAName spec=components
+  it("EveryIconHasAName: each control in the bar has a name, and an icon alone a title", () => {
+    const { container } = setup({ onExportConversation: vi.fn(), onToggleTerminal: vi.fn(), terminalOpen: false, workPlan: plan([task("a", "done")]) });
+    const controls = [...container.querySelectorAll<HTMLElement>("header button")];
+    expect(controls.length).toBeGreaterThanOrEqual(7);
+    for (const control of controls) {
+      expect(control).toHaveAccessibleName(/[A-Za-z]{3}/);
+      if (!control.textContent?.trim()) expect(control, control.outerHTML).toHaveAttribute("title", expect.stringMatching(/\w/));
+    }
+  });
+
+  // openlore: scenario=SecondaryActionsWaitInOneMenu spec=components
+  it("SecondaryActionsWaitInOneMenu: the conversation's less frequent actions, named in full", () => {
+    const onExportConversation = vi.fn();
+    const { onListTree } = setup({ onExportConversation });
+    expect(screen.queryByRole("menu")).toBeNull();
+    openMore();
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Go back to an earlier point", "Choose what is shown", "Export as HTML", "Change the themeLight"]);
+    expect(onListTree).not.toHaveBeenCalled();
+    fireEvent.click(entry("Go back to an earlier point"));
+    expect(onListTree).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Back to more actions" }));
+    fireEvent.click(entry("Export as HTML"));
+    expect(onExportConversation).toHaveBeenCalledOnce();
+  });
+
+  // openlore: scenario=TheClosedMenuSaysWhatIsHidden spec=components
+  it("TheClosedMenuSaysWhatIsHidden: the number of hidden kinds shows on the button and in its name", () => {
+    const { rerenderWith } = setup();
+    expect(screen.getByRole("button", { name: "More actions" })).toHaveTextContent(/^$/);
+    rerenderWith({ filters: { tools: false, reasoning: true } });
+    expect(screen.getByRole("button", { name: "More actions, 1 hidden in the conversation" })).toHaveTextContent("1 hidden");
+  });
+
+  it("says how far an export is, on its entry and on the closed button", () => {
+    setup({ onExportConversation: vi.fn(), exportProgress: "3 of 9" });
+    expect(screen.getByRole("button", { name: "More actions" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "More actions" })).toHaveAttribute("title", "Exporting: 3 of 9");
+    openMore();
+    expect(entry("Export as HTML")).toHaveTextContent("3 of 9");
+    expect(entry("Export as HTML")).toBeDisabled();
+  });
+
+  // openlore: scenario=MoreActionsFromTheKeyboard spec=components
+  it("MoreActionsFromTheKeyboard: arrows move, Escape closes and hands the focus back", () => {
     setup();
-    const more = screen.getByRole("button", { name: "More controls" });
-    expect(more).toHaveAttribute("aria-expanded", "false");
-    expect(more).toHaveClass("lg:hidden");
-    const outcome = screen.getByRole("button", { name: /Outcome/ });
-    const sessions = screen.getByRole("button", { name: "sessions" });
-    expect(wrapperOf(outcome)).toHaveClass("max-lg:hidden");
-    expect(wrapperOf(sessions)).toHaveClass("max-sm:hidden");
-    // The primary controls are never behind it.
-    expect(screen.getByRole("button", { name: /\+ new/ }).closest("span.contents")).toBeNull();
+    openMore();
+    expect(entry("Go back to an earlier point")).toHaveFocus();
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    press("ArrowDown");
+    expect(entry("Choose what is shown")).toHaveFocus();
+    press("End");
+    expect(entry("Change the theme")).toHaveFocus();
+    press("ArrowDown");
+    expect(entry("Go back to an earlier point")).toHaveFocus();
+    press("ArrowUp");
+    expect(entry("Change the theme")).toHaveFocus();
+    press("Home");
+    expect(entry("Go back to an earlier point")).toHaveFocus();
+    press("Escape");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("button", { name: "More actions" })).toHaveFocus();
+  });
 
-    fireEvent.click(more);
+  it("leaves the commits to the menu on the narrowest bar, where the branch has no room", () => {
+    const git = { gitAvailable: true, gitStatus: { repos: [{ repo: "", branch: "main", ahead: 0, behind: 0 }], files: {} } };
+    const { onFetchGitLog } = setup(git as Partial<Props>);
+    openMore("Browse commits");
+    expect(onFetchGitLog).toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Back to more actions" }), { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Back to more actions" })).toBeNull();
+  });
+});
 
-    expect(screen.getByRole("button", { name: "Fewer controls" })).toHaveAttribute("aria-expanded", "true");
-    expect(wrapperOf(outcome)).not.toHaveClass("max-lg:hidden");
-    expect(wrapperOf(sessions)).not.toHaveClass("max-sm:hidden");
+describe("Header — plan", () => {
+  // openlore: scenario="Toggle the panel from the header" spec=work-plan
+  it("Toggle the panel from the header: the button carries the progress, and whether the panel is open", () => {
+    const { onTogglePlan, rerenderWith } = setup();
+    const button = () => screen.getByRole("button", { name: /^Plan/ });
+    expect(button()).toHaveTextContent(/^Plan$/);
+    fireEvent.click(button());
+    expect(onTogglePlan).toHaveBeenCalledOnce();
+    rerenderWith({ workPlan: plan([task("a", "done"), task("b", "todo")]), planOpen: true });
+    expect(button()).toHaveAccessibleName("Plan, 1 of 2 done");
+    expect(button()).toHaveTextContent("Plan 1/2");
+    expect(button()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  // openlore: scenario="Review readiness shows on the plan" spec=workspace-outcome
+  it("Review readiness shows on the plan: in the button's name, with or without a plan", () => {
+    const { rerenderWith } = setup({ workspace: { root: "/work", name: "work", activity: "ready-for-review", needsAttention: true } });
+    expect(screen.getByRole("button", { name: "Plan, ready for review" })).toBeInTheDocument();
+    rerenderWith({ workPlan: plan([task("a", "done")]) });
+    expect(screen.getByRole("button", { name: "Plan, 1 of 1 done, ready for review" })).toBeInTheDocument();
+  });
+
+  // openlore: scenario="Preview a collapsed plan" spec=work-plan
+  it("Preview a collapsed plan: its first tasks on hover, gone on Escape, on click and while the panel is open", () => {
+    const tasks = [task("parent", "in_progress"), task("child", "done", "parent"), ...Array.from({ length: 8 }, (_, index) => task(`more ${index}`, "todo"))];
+    const { rerenderWith } = setup({ workPlan: plan(tasks) });
+    const button = screen.getByRole("button", { name: /^Plan/ });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseEnter(button.parentElement!);
+    const preview = screen.getByRole("tooltip");
+    expect(button).toHaveAttribute("aria-describedby", preview.id);
+    expect(within(preview).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["☐parent", "☑child", ...Array.from({ length: 6 }, (_, index) => `☐more ${index}`)]);
+    expect(preview).toHaveTextContent("+2 more");
+    expect(within(preview).getByLabelText("Done")).toHaveTextContent("☑");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseLeave(button.parentElement!);
+    fireEvent.mouseEnter(button.parentElement!);
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseEnter(button.parentElement!);
+    rerenderWith({ planOpen: true });
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
 });

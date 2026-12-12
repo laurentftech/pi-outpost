@@ -511,7 +511,7 @@ Light and dark themes ship with the interface. Precedence: a local pick from the
 `setTheme()`, or a host page's `postMessage`) beats `branding.defaultTheme`, which falls
 back to the OS preference.
 
-The header's theme menu offers **Light**, **Dark** and **System**. System follows OS
+**⋯** → **Change the theme** in the header offers **Light**, **Dark** and **System**. System follows OS
 color-scheme changes immediately; the browser remembers the selected preference.
 
 ### Agent runtimes

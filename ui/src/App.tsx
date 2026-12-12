@@ -5,7 +5,7 @@ import { ReplyConformanceContext } from "./components/ReplyStructuredExchange";
 import { StructuredAppearanceContext } from "./presentations/structuredAppearance";
 import { DrawioFilesContext, type DrawioFiles } from "./components/drawioFiles";
 import { workspaceKey } from "./util/workspaceKey";
-import type { OutcomeTarget, Theme, WireImage } from "@pi-outpost/shared";
+import type { Theme, WireImage } from "@pi-outpost/shared";
 import { AssistantMessage } from "./components/AssistantMessage";
 import { CompactionBoundary } from "./components/CompactionBoundary";
 import { CustomMessageCard } from "./components/CustomMessageCard";
@@ -59,7 +59,6 @@ import { TokenGate } from "./components/TokenGate";
 import { ConnectPhone } from "./components/ConnectPhone";
 import { WorkPlanPanel } from "./components/WorkPlanPanel";
 import { TerminalPanel } from "./components/TerminalPanel";
-import { OutcomePanel } from "./components/OutcomePanel";
 import { useAgent } from "./useAgent";
 import { useViewport } from "./useViewport";
 import { useKeyboardFrame } from "./useKeyboardFrame";
@@ -593,7 +592,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   const [workPlanOpen, setWorkPlanOpen] = useState(true);
   const isNarrowViewport = viewport.phone;
   const [narrowWorkPlanOpen, setNarrowWorkPlanOpen] = useState(false);
-  const workPlanDisplayedOpen = phone ? surface === "plan" : isNarrowViewport ? narrowWorkPlanOpen : workPlanOpen;
+  // With no plan the panel still has the changed files to show, but only to someone who asked.
+  const [openedWithoutPlan, setOpenedWithoutPlan] = useState(false);
+  const planShown = phone ? surface === "plan" : isNarrowViewport ? narrowWorkPlanOpen : state.workPlan ? workPlanOpen : openedWithoutPlan;
   const [terminalOpen, setTerminalOpen] = useState(false);
   const terminalEnabled = state.terminal?.enabled ?? false;
   const terminalShown = phone ? surface === "terminal" : terminalOpen;
@@ -616,43 +617,43 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectSurface only sets state
   }, [terminalEnabled, phone, surface]);
 
-  const [outcomeOpen, setOutcomeOpen] = useState(false);
-  const [requestedTaskId, setRequestedTaskId] = useState<string | null>(null);
-  const clearRequestedTask = useCallback(() => setRequestedTaskId(null), []);
+  function closePlan() {
+    setWorkPlanOpen(false);
+    setNarrowWorkPlanOpen(false);
+    setOpenedWithoutPlan(false);
+  }
   function toggleAnalysis() {
     const next = !analysisOpen;
     setAnalysisOpen(next);
-    if (next) { setWorkPlanOpen(false); setNarrowWorkPlanOpen(false); setOutcomeOpen(false); }
+    if (next) closePlan();
   }
-  function toggleWorkPlan() {
-    if (isNarrowViewport) {
-      const next = !narrowWorkPlanOpen;
-      setNarrowWorkPlanOpen(next);
-      if (next) { setAnalysisOpen(false); setOutcomeOpen(false); }
+  // A file over the conversation covers the panel too: asking for the plan brings both forward.
+  const planCovered = !phone && viewerOpen && !viewerBeside && !conversationPeek;
+  function togglePlan() {
+    if (planCovered) setConversationPeek(true);
+    if (planShown && !planCovered) {
+      // Closed before there is a plan, it still opens by itself when the agent makes one.
+      if (isNarrowViewport) setNarrowWorkPlanOpen(false);
+      else if (state.workPlan) setWorkPlanOpen(false);
+      setOpenedWithoutPlan(false);
       return;
     }
-    const next = !workPlanOpen;
-    setWorkPlanOpen(next);
-    if (next) { setAnalysisOpen(false); setOutcomeOpen(false); }
-  }
-  function toggleOutcome() {
-    const next = !outcomeOpen;
-    setOutcomeOpen(next);
-    if (next) { setAnalysisOpen(false); setWorkPlanOpen(false); setNarrowWorkPlanOpen(false); }
+    setAnalysisOpen(false);
+    if (isNarrowViewport) setNarrowWorkPlanOpen(true);
+    else {
+      setWorkPlanOpen(true);
+      if (!state.workPlan) setOpenedWithoutPlan(true);
+    }
   }
   useEffect(() => {
-    setOutcomeActive(outcomeOpen);
+    setOutcomeActive(planShown);
     return () => setOutcomeActive(false);
-  }, [outcomeOpen, setOutcomeActive, state.sessionId, boundKey]);
-  useEffect(() => {
-    setOutcomeOpen(false);
-    setRequestedTaskId(null);
-  }, [boundKey]);
+  }, [planShown, setOutcomeActive, state.sessionId, boundKey]);
+  useEffect(() => setOpenedWithoutPlan(false), [boundKey]);
   /** Back to the surface itself: everything opened over it goes, unsaved edits staying in their file. */
   function closeOverlays() {
     setPhoneSheet(null);
     setPhoneFileShown(false);
-    setOutcomeOpen(false);
     setAnalysisOpen(false);
     if (state.gitShow) clearGitShow();
     if (state.gitFileHistory) closeGitFileHistory();
@@ -669,7 +670,6 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   }
   const phoneFileOpen = phone && viewerOpen && phoneFileShown;
   useLayerOf(phoneLayers, surface !== "chat", () => setSurface("chat"));
-  useLayerOf(phoneLayers, outcomeOpen, () => setOutcomeOpen(false));
   useLayerOf(phoneLayers, analysisOpen, () => setAnalysisOpen(false));
   useLayerOf(phoneLayers, phoneFileOpen, leavePhoneFile);
   useLayerOf(phoneLayers, state.gitFileHistory !== null, closeGitFileHistory);
@@ -699,6 +699,10 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
       setConversationPeek(viewerOpen && !phoneFileShown);
       if (surface === "terminal") setTerminalOpen(true);
       if (surface === "files") setSidebarOpen(true);
+      if (surface === "plan") {
+        setWorkPlanOpen(true);
+        setOpenedWithoutPlan(!state.workPlan);
+      }
       setPhoneSheet(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per crossing
@@ -1388,13 +1392,14 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     showThemeToggle: state.branding.allowThemeToggle !== false,
     statuses: state.statuses,
     sidebarOpen: sidebarOpen,
-    outcomeOpen: outcomeOpen,
+    workPlan: state.workPlan,
+    planOpen: planShown && !planCovered,
     filters: filters,
     onToggleSidebar: () => {
       setSidebarMounted(true);
       setSidebarOpen((open) => !open);
     },
-    onToggleOutcome: toggleOutcome,
+    onTogglePlan: togglePlan,
     onFilterChange: setFilter,
     ...(state.items.length > 0 ? { onExportConversation: () => void exportConversationToFile() } : {}),
     exportProgress: exportProgress,
@@ -1468,9 +1473,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   const firstPrompt = phone && !state.olderHistory ? state.items.find((item) => item.kind === "user") : undefined;
   const sessionTitle = sessionLabel !== state.sessionId ? sessionLabel : firstPrompt?.text.trim() || (state.olderHistory ? "Conversation" : "New session");
   // Something over the surface with a bar of its own.
-  const covered = phone && (phoneFileOpen || outcomeOpen || analysisOpen || state.gitShow !== null || state.gitFileHistory !== null);
+  const covered = phone && (phoneFileOpen || analysisOpen || state.gitShow !== null || state.gitFileHistory !== null);
   const conversationHidden = phone && (covered || surface !== "chat");
-  const planProgress = state.workPlan ? { done: state.workPlan.tasks.filter((task) => task.status === "done").length, total: state.workPlan.tasks.length } : null;
+  const planProgress = state.workPlan ? { done: state.workPlan.tasks.filter((task) => task.status === "done").length, total: state.workPlan.tasks.length, readyForReview: state.workspace?.activity === "ready-for-review" } : null;
 
   function closeProjectPicker() {
     setProjectPicker(false);
@@ -1743,49 +1748,19 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               <SessionList {...phoneHeaderProps} onDone={() => setSurface("chat")} />
             </section>
           )}
-          {phone && surface === "plan" && !state.workPlan && (
-            <section aria-label="Work Plan" className="absolute inset-0 z-[5] flex flex-col bg-white dark:bg-zinc-950">
-              <h2 className="flex min-h-[52px] items-center border-b border-zinc-200 px-4 text-base font-semibold dark:border-zinc-800">Plan</h2>
-              <p className="p-4 text-sm text-zinc-600 dark:text-zinc-400">This session has no plan. One appears here when the agent makes it.</p>
-            </section>
-          )}
-          {state.workPlan && (!phone || surface === "plan") && (
+          {planShown && (
             <WorkPlanPanel
               plan={state.workPlan}
-              open={workPlanDisplayedOpen}
-              onToggle={phone ? () => setSurface("chat") : toggleWorkPlan}
+              outcome={state.outcome}
+              onClose={phone ? () => setSurface("chat") : togglePlan}
+              onRefresh={refreshOutcome}
               onOpenWorkspace={(path) => {
                 setDiffOnOpen(false);
                 openInViewer(path);
               }}
-              requestedTaskId={requestedTaskId}
-              onTaskRequestHandled={clearRequestedTask}
-              // Just below the bar above, and at the same place whether that bar is the
-              // strip (the area below starts under it) or a file's toolbar over the
-              // conversation (the area starts with the cell): the chip never moves when
-              // the strip goes, so a second click on the strip's ✕ cannot land on it.
-              chipTop={viewerOpen && conversationPeek && !viewerBeside ? "0.5rem" : viewerOpen && !viewerBeside ? "3rem" : undefined}
-            />
-          )}
-          {outcomeOpen && (
-            <OutcomePanel
-              state={state.outcome}
-              onClose={() => setOutcomeOpen(false)}
-              onRefresh={refreshOutcome}
-              onTarget={(target: OutcomeTarget) => {
-                if (target.kind === "work-plan-task") {
-                  setRequestedTaskId(target.taskId);
-                  setOutcomeOpen(false);
-                  setAnalysisOpen(false);
-                  if (phone) setSurface("plan");
-                  else setWorkPlanOpen(true);
-                } else if (target.kind === "workspace-file") {
-                  setDiffOnOpen(false);
-                  openInViewer(target.path);
-                } else if (target.kind === "workspace-diff") {
-                  setDiffOnOpen(true);
-                  openInViewer(target.path);
-                }
+              onOpenDiff={(path) => {
+                setDiffOnOpen(true);
+                openInViewer(path);
               }}
             />
           )}
@@ -1852,7 +1827,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                screen-reader-only text (`sr-only` is `position: absolute`) first. Without it
                such text is placed against the page, at its spot far down the conversation,
                outside this scroller's clipping, and the page grows a second scrollbar. */
-            className={`relative flex-1 overflow-y-auto transition-opacity duration-150 ${state.switching || state.sessionChange ? "opacity-40" : "opacity-100"} ${analysisOpen ? "md:pr-[26rem]" : state.workPlan && workPlanDisplayedOpen ? "md:pr-[23rem]" : ""}`}
+            className={`relative flex-1 overflow-y-auto transition-opacity duration-150 ${state.switching || state.sessionChange ? "opacity-40" : "opacity-100"} ${analysisOpen || planShown ? "md:pr-[26rem]" : ""}`}
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-6">
               {state.items.length === 0 && (
@@ -2047,7 +2022,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               drawer, so the button centres on the conversation the reader can
               see rather than on the region the drawer is sitting in. */}
           <div
-            className={`pointer-events-none absolute inset-x-0 bottom-4 z-0 flex justify-center ${analysisOpen || outcomeOpen ? "md:pr-[26rem]" : state.workPlan && workPlanDisplayedOpen ? "md:pr-[23rem]" : ""}`}
+            className={`pointer-events-none absolute inset-x-0 bottom-4 z-0 flex justify-center ${analysisOpen || planShown ? "md:pr-[26rem]" : ""}`}
           >
           {!atBottom && (
             <button

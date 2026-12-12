@@ -12,7 +12,7 @@ import { FilterChoices, HeaderSettings, shownStatuses, ThemeChoices, type Header
 import { Icon, type IconName } from "./Icon";
 import { ProjectList } from "./ProjectMenu";
 import { BAR_BUTTON, Sheet, SHEET_ROW } from "./Sheet";
-import { TreeList } from "./TreeMenu";
+import { TreeMenu } from "./TreeMenu";
 import { hiddenCount } from "../conversationFilters";
 import { formatTokens, type SessionUsage } from "../util/sessionUsage";
 import { workspaceKey } from "../util/workspaceKey";
@@ -103,14 +103,14 @@ export function PhoneNav({
   onSelect: (surface: PhoneSurface) => void;
   /** A request waits for the user and something covers it. */
   waitingElsewhere: boolean;
-  plan: { done: number; total: number } | null;
+  plan: { done: number; total: number; readyForReview: boolean } | null;
   terminal: boolean;
 }) {
   const entries: { id: PhoneSurface; label: string; icon: IconName; action?: string }[] = [
     { id: "chat", label: "Chat", icon: "chat" },
     { id: "files", label: "Files", icon: "files", action: "files" },
     { id: "sessions", label: "Sessions", icon: "sessions", action: "sessions" },
-    { id: "plan", label: "Plan", icon: "plan" },
+    { id: "plan", label: "Plan", icon: "plan", action: "plan" },
     ...(terminal ? [{ id: "terminal" as const, label: "Terminal", icon: "terminal" as const, action: "terminal" }] : []),
   ];
   return (
@@ -124,7 +124,7 @@ export function PhoneNav({
             type="button"
             data-header-action={action}
             aria-current={surface === id ? "page" : undefined}
-            aria-label={asks ? "Chat, the agent is waiting for you" : progress ? `Plan, ${plan!.done} of ${plan!.total} done` : label}
+            aria-label={asks ? "Chat, the agent is waiting for you" : progress ? `Plan, ${plan!.done} of ${plan!.total} done${plan!.readyForReview ? ", ready for review" : ""}` : label}
             onClick={() => onSelect(id)}
             className={`flex min-h-[50px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-medium ${
               surface === id ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100" : "text-zinc-600 dark:text-zinc-400"
@@ -133,7 +133,7 @@ export function PhoneNav({
             <span className="relative">
               <Icon name={icon} />
               {(asks || progress) && (
-                <span data-testid={asks ? "chat-mark" : undefined} className={`absolute -top-1.5 left-4 rounded-full px-1.5 text-[11px] font-semibold leading-4 text-white ${asks ? "bg-amber-700" : "bg-emerald-700"}`}>
+                <span data-testid={asks ? "chat-mark" : undefined} className={`absolute -top-1.5 left-4 rounded-full px-1.5 text-[11px] font-semibold leading-4 text-white ${asks || plan?.readyForReview ? "bg-amber-700" : "bg-emerald-700"}`}>
                   {asks ? "!" : progress}
                 </span>
               )}
@@ -190,7 +190,6 @@ function Actions({ header, usage, onAnalyse, onOpen, onClose }: PhoneAnalysis & 
       <h3 className={GROUP}>Conversation</h3>
       <Action name="new-session" icon="add" label="Start a new session" onClick={then(header.onNewSession)} />
       <Action name="tree" icon="tree" label="Go back to an earlier point" onClick={() => onOpen("tree")} />
-      <Action name="outcome" icon="outcome" label="Review the outcome" detail={header.workspace?.activity === "ready-for-review" ? "Ready for review" : null} onClick={then(header.onToggleOutcome)} />
       <Action name="analysis" icon="analysis" label="Analyse the session" detail={usage.totalTokens > 0 ? `${formatTokens(usage.totalTokens)} tokens used` : null} onClick={then(onAnalyse)} />
       {header.onExportConversation && (
         // Stays open: the export takes a while, and says where it is here.
@@ -243,7 +242,7 @@ export function PhoneSheets({ header, sheet, usage, onAnalyse, onOpen, onClose }
       {sheet === "tree" && (
         <Sheet title="Go back to an earlier point" onClose={onClose} onBack={() => onOpen("actions")}>
           <div className={GRAPH}>
-            <TreeList tree={header.tree} isStreaming={header.isStreaming} onListTree={header.onListTree} onNavigate={header.onNavigateTree} onFork={header.onForkSession} onDone={onClose} />
+            <TreeMenu tree={header.tree} isStreaming={header.isStreaming} onListTree={header.onListTree} onNavigate={header.onNavigateTree} onFork={header.onForkSession} onDone={onClose} />
           </div>
         </Sheet>
       )}

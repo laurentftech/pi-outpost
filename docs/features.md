@@ -286,8 +286,8 @@ Below 768 px wide, the standalone interface shows one thing at a time:
 - The header names the session and the project, and says what the agent is doing: **Working…**,
   **Waiting for you**, **Ready** or **Not connected**. Tap it to switch projects
 - The bar at the bottom opens **Chat**, **Files**, **Sessions**, **Plan** and, when the server enables
-  it, **Terminal**. A mark on Chat says the agent waits for an answer while you read something else
-- Files, commits, the outcome and the session analysis open full screen. The phone's back gesture
+  it, **Terminal**. **Plan** holds the plan, its checks and the changed files. A mark on Chat says the agent waits for an answer while you read something else
+- Files, commits and the session analysis open full screen. The phone's back gesture
   closes what is on top, one at a time; a file with unsaved edits keeps them
 - **⋯** holds the rest: new session, commits, conversation tree, what is shown, export, theme, settings
 - The shell's lock opens what its confinement check found, and the project's sandbox rules
@@ -321,7 +321,7 @@ Pi Outpost provides an interactive pseudo-terminal (PTY) directly in the browser
 
 - **Full PTY multiplexing**: Real interactive login shells (`bash`, `zsh`, `powershell`) with 24-bit ANSI color and xterm.js emulation over the existing authenticated WebSocket connection.
 - **Multi-Tab with inline renaming**: Create tabs (`+`), close them (`✕`), and double-click on any tab title to rename it.
-- **Background minimization**: Press `Ctrl+\`` (or `Cmd+\``) or click `>_ terminal` in the header to minimize the panel without interrupting active builds, commands, or logs.
+- **Background minimization**: Press `Ctrl+\`` (or `Cmd+\``) or click the terminal button in the header to minimize the panel without interrupting active builds, commands, or logs.
 - **1-Click Workspace Repointing**: The terminal detects current working directory (`pwd`) in real time (supporting OSC 7). Clicking `📁 <dir> → open as project` repositions the AI agent, file browser, and git view to that subdirectory.
 
 The terminal runs on [`node-pty`](https://github.com/microsoft/node-pty), an optional
@@ -357,8 +357,8 @@ Tasks use five states: `todo`, `in_progress`, `blocked`, `needs_review` and `don
 or review state can carry a reason, and tasks can link to resources; workspace resources open
 directly in the file viewer. The panel is read-only for now, so the conversation stays your
 control surface while the agent owns the plan through its `work_plan` tool.
-At narrow window widths, the panel starts collapsed so the conversation stays visible; open
-the compact Work Plan control in the header to view it.
+The **Plan** button in the header shows its progress, lists its tasks on hover, and opens or
+closes the panel. On a phone, the panel is the **Plan** tab.
 
 The agent sees that tool in two halves. `work_plan` — creating a plan, adding, updating,
 moving and removing tasks — is always there. `work_plan_extended`, which sets a task's
@@ -401,8 +401,9 @@ panel.
 
 ## Workspace Outcome
 
-The **Outcome** control in the header opens a concise review of the current workspace. It is
-available even for older sessions without a Work Plan. The view is assembled directly from
+Below the plan's tasks, the same panel reviews what came of them: the recorded checks, then the
+changed files. The **Plan** button opens it even for a session without a Work Plan. It turns amber when
+the project is ready for review. The view is assembled directly from
 structured state already owned by Pi Outpost: current Work Plan tasks, their recorded evidence,
 and current git working-tree status across every repository in the workspace. Opening or
 refreshing it does not ask a model to write a summary and does not approve the work.
@@ -415,17 +416,17 @@ as **not recorded**. A completed task is therefore not automatically a verified 
 
 Changed files retain their repository, workspace-relative path, and git state. A clean
 repository, no repository, a partially unavailable repository set, and globally unavailable git
-status are distinct states—none is presented as successful completion. Select a task to open it
-in Work Plan, or select a changed file to open the existing confined file/diff viewer. Safe
+status are distinct states—none is presented as successful completion. Select a task to see its
+details, or a changed file to open the existing confined file/diff viewer. Safe
 HTTP(S) evidence links open externally; unsupported references remain readable text without a
 dead control.
 
 Outcome data never crosses workspace boundaries. Refreshes are correlated with the current
 workspace and session, so an older response is discarded after a project or session switch, and a
 result already on screen is dropped rather than carried into the next one. Switching project
-closes the drawer with the project it described; reopening it asks the workspace now bound. An
-Outcome left open across a dropped connection is asked for again once the connection is back.
-Every request is answered: a composition that fails says why in the drawer, and one the server
+shows the plan of the project now bound, or closes the panel when it has none. A
+panel left open across a dropped connection is asked for again once the connection is back.
+Every request is answered: a composition that fails says why in the panel, and one the server
 never answers is given up on, so **Refresh** always works rather than being disarmed by a request
 that stayed outstanding. The
 section contract is extensible: future structured sources can add sections without changing the
