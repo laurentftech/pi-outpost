@@ -1013,6 +1013,7 @@ const phoneAccess = new PhoneAccess({
   // nor one bound to another address alone.
   canShare: config.tls === undefined && ["127.0.0.1", "localhost", "0.0.0.0", "::"].includes(HOST),
   closeCode: WS_CLOSE_UNAUTHORIZED,
+  enabled: config.connectPhone !== false,
 });
 
 /**
@@ -1053,7 +1054,7 @@ const expectedTokenDigest = createHash("sha256").update(config.token).digest();
 function authenticate(candidate: unknown): Credential | undefined {
   if (typeof candidate !== "string" || candidate === "") return undefined;
   if (timingSafeEqual(expectedTokenDigest, createHash("sha256").update(candidate).digest())) return { kind: "shared" };
-  const device = phoneAccess.devices.check(candidate);
+  const device = phoneAccess.deviceOf(candidate);
   return device && { kind: "device", device };
 }
 
@@ -3116,6 +3117,7 @@ function projectFields(workspace: Workspace) {
           rootEditable: rootEditableFrom(workspace),
         }
       : undefined,
+    connectPhone: config.connectPhone !== false,
     terminal: {
       enabled: config.terminal?.enabled ?? false,
       ...(config.terminal?.enabled ? { shells: terminalManager.getShells({ ...config.terminal, gitPath: config.gitPath, confined: !!config.terminal.sandbox }).map(({ id, label }) => ({ id, label })) } : {}),

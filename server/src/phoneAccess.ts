@@ -22,6 +22,8 @@ export interface PhoneAccessOptions {
   canShare: boolean;
   /** The close code that sends a client to the token screen. */
   closeCode: number;
+  /** False where the operator turned "Connect a phone" off: nothing is paired, shared or let in by it. */
+  enabled: boolean;
   tailscale?: Tailscale;
 }
 
@@ -43,6 +45,7 @@ const SWEEP_MS = 10_000;
 /** How long a closed client has to leave by itself. */
 const CLOSE_GRACE_MS = 2_000;
 const WARM_UP_MS = 20_000;
+const TURNED_OFF = "Connecting a phone is turned off on this server (server.connectPhone in its configuration).";
 
 export class PhoneAccess {
   readonly devices: DeviceStore;
@@ -55,11 +58,23 @@ export class PhoneAccess {
   constructor(private readonly options: PhoneAccessOptions) {
     this.devices = new DeviceStore(options.agentDir);
     this.tailscale = options.tailscale ?? new Tailscale();
+    if (!options.enabled) {
+      // Turned off with an address still shared: nothing is let in by it, but Tailscale goes on forwarding.
+      const shared = this.devices.shares().filter((share) => share.ours);
+      for (const share of shared) console.warn(`[server] connecting a phone is turned off, but Tailscale may still forward ${share.origin} to port ${share.port}: stop it with "tailscale serve --https=${new URL(share.origin).port || 443} off"`);
+      return;
+    }
     if (this.devices.error) console.error(`[server] paired devices are refused: ${this.devices.error}`);
     setInterval(() => this.closeRemoved(), SWEEP_MS).unref();
   }
 
+  /** The paired device a token belongs to. */
+  deviceOf(token: string): Device | undefined {
+    return this.options.enabled ? this.devices.check(token) : undefined;
+  }
+
   private share() {
+    if (!this.options.enabled) return undefined;
     const port = this.options.port();
     return this.devices.shares().find((share) => share.port === port);
   }
@@ -156,6 +171,7 @@ export class PhoneAccess {
       reply.header("Cache-Control", "no-store");
       const origin = req.headers.origin;
       if (!checks.hostAllowed(req.headers.host) || (origin !== undefined && !checks.originAllowed(origin))) return reply.code(403).send({ error: "forbidden" });
+      if (!this.options.enabled) return reply.code(403).send({ error: "turned-off", message: TURNED_OFF });
     };
     const credentials = new WeakMap<FastifyRequest, Credential>();
     const authenticated = async (req: FastifyRequest, reply: FastifyReply) => {

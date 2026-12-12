@@ -33,6 +33,7 @@ function agentState(overrides: Record<string, unknown> = {}) {
   return {
     openTabs: shown ? [shown.path] : [],
     tabFiles: {},
+    connectPhone: true,
     connected: true,
     conversationReady: true,
     workspace: null,
@@ -1258,6 +1259,14 @@ describe("an embed under the default policy", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("button", { name: /Connect a phone/ })).toBeInTheDocument();
+  });
+
+  it("TurnedOffByTheOperator: Settings offers no phone connection when the server says it is off", () => {
+    mockUseAgent.mockImplementation(() => agentApi(agentState({ sandbox: { root: "/srv/alpha" }, connectPhone: false })));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connect a phone/ })).not.toBeInTheDocument();
   });
 
   it("leaves the standalone app's project selector alone", () => {
