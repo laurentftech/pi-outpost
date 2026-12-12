@@ -15,5 +15,5 @@
 ## 3. Verification
 
 - [x] 3.1 Update the unit and end-to-end tests; fill in the scenario matrix
-- [ ] 3.2 Drive the running app, then try to break it, in both themes and at several widths
+- [x] 3.2 Drive the running app, then try to break it, in both themes and at several widths
 - [x] 3.3 Update the documentation
