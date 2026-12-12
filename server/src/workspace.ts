@@ -26,6 +26,7 @@ import { type DirectoryWatcher, createDirectoryWatcher } from "./fileWatcher.ts"
 import { type GitMetadataWatcher, createGitMetadataWatcher } from "./gitMetadataWatcher.ts";
 import { resolveBrowserRoot, resolveWritableRoot } from "./fileBrowser.ts";
 import { discoverRepos, whyGitCannotServe, type GitRepo } from "./git.ts";
+import { HeldExtensionDisplay } from "./extensionDisplay.ts";
 import { ExtensionRenderer } from "./extensionRender.ts";
 import { QueuedPrompts } from "./queuedPrompts.ts";
 import { createSandboxedTools, type OfficeTemplates } from "./sandbox.ts";
@@ -273,6 +274,9 @@ export class Workspace {
    * clears when the last question is answered and not before.
    */
   readonly pendingDialogs = new Map<string, ExtensionUIRequest>();
+
+  /** The statuses, widgets and title this session's extensions are showing. */
+  readonly extensionDisplay = new HeldExtensionDisplay();
 
   get needsAttention(): boolean {
     return this.pendingDialogs.size > 0 || this.grants.hasPending || this.extensionQuestionsById.size > 0;
@@ -670,6 +674,7 @@ export class Workspace {
     this.retired = true;
     // The session goes, and its grants with it: the one rebuilt on next use starts without any.
     this.grants.endSession();
+    this.extensionDisplay.clear();
     this.fileWatcher?.close();
     this.fileWatcher = undefined;
     this.gitWatcher?.close();

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { randomId } from "./util/randomId";
-import type { LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, RecordedUsage, SessionSnapshot } from "@pi-outpost/shared";
+import type { ExtensionDisplay, LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, RecordedUsage, SessionSnapshot } from "@pi-outpost/shared";
 type PiPackageScope = PiPackageInfo["scope"];
 import type { ProjectAppearance, StructuredConformance } from "@pi-outpost/shared/structured-exchange/profile";
 import { workspaceKey } from "./util/workspaceKey";
@@ -871,6 +871,15 @@ function patchExistingTool(items: ChatItem[], toolCallId: string, patch: Partial
   return items;
 }
 
+/** Absent from a snapshot means the extensions show nothing. */
+function extensionDisplayState(display: ExtensionDisplay | undefined): Pick<AgentState, "statuses" | "widgets" | "extensionTitle"> {
+  return {
+    statuses: Object.fromEntries((display?.statuses ?? []).map(({ key, text }) => [key, text])),
+    widgets: Object.fromEntries((display?.widgets ?? []).map(({ key, lines, placement }) => [key, { lines, placement }])),
+    extensionTitle: display?.title,
+  };
+}
+
 function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: string }): AgentState {
   if (
     message.type !== "hello" &&
@@ -950,13 +959,11 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     errors: [],
     contextUsage: message.contextUsage ?? null,
     isCompacting: false,
-    // The old session's extensions (and any dialogs/toasts/status/widgets they
-    // set) are gone once the session is replaced — nothing survives a switch.
+    // Dialogs and toasts belong to the old session. Statuses, widgets and the title are
+    // the server's word too: what the extensions of the session in this snapshot show.
     dialogQueue: [],
     notifications: [],
-    statuses: {},
-    widgets: {},
-    extensionTitle: undefined,
+    ...extensionDisplayState(message.extensionDisplay),
     editorPrefill: null,
     // Stale after any snapshot: navigate_tree re-sends it, session switches invalidate it
     tree: null,

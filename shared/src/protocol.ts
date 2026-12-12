@@ -1134,6 +1134,18 @@ export interface SessionSnapshot {
    * (`project-extension-approval`), so a client connecting or reloading asks them.
    */
   extensionQuestions?: ProjectExtensionQuestion[];
+  /**
+   * What the session's extensions are showing now, so a client connecting, reloading or
+   * receiving a new snapshot keeps it. Absent when they show nothing.
+   */
+  extensionDisplay?: ExtensionDisplay;
+}
+
+/** What extensions show outside the conversation: `setStatus()`, `setWidget()` and `setTitle()`. */
+export interface ExtensionDisplay {
+  statuses: { key: string; text: string }[];
+  widgets: { key: string; lines: string[]; placement: "aboveEditor" | "belowEditor" }[];
+  title?: string;
 }
 
 /**

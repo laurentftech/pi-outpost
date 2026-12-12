@@ -94,7 +94,8 @@ extension-defined time limit stay pending when the browser sleeps or disconnects
 reappear on reconnection. Returning to the conversation or clicking outside the question
 does not refuse it. Starting a new session deliberately abandons the old question.
 Your composer draft returns after the questions are answered. `notify()` renders as a toast, `setStatus()` as a
-header badge, `setWidget()` above or below the composer. Status badges preserve ANSI
+header badge, `setWidget()` above or below the composer. Badges, widgets and the title set with
+`setTitle()` stay when the page is reloaded or reconnects, and go with their session. Status badges preserve ANSI
 foreground colours and text styles, including in the overflow list; hover titles use plain text.
 Extensions using `ctx.ui.theme.fg()` (for example pi-blackhole's gauges) receive the SDK's
 built-in dark theme rather than unstyled text, falling back to its generated system theme
