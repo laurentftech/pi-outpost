@@ -1246,6 +1246,19 @@ describe("an embed under the default policy", () => {
     expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
   });
 
+  it("EmbeddedWidgetDoesNotOfferIt: Settings pairs no phone from a widget, and does from the standalone app", () => {
+    const { unmount } = embedded();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connect a phone/ })).not.toBeInTheDocument();
+    unmount();
+
+    mockUseAgent.mockImplementation(() => agentApi(agentState({ sandbox: { root: "/srv/alpha" } })));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByRole("button", { name: /Connect a phone/ })).toBeInTheDocument();
+  });
+
   it("leaves the standalone app's project selector alone", () => {
     const alpha = workspace("/srv/alpha");
     const beta = workspace("/srv/beta");

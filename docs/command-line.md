@@ -31,6 +31,7 @@ pi-outpost bench <command>    rank local models on office and code tasks: list, 
                               report, compare (see local-model-bench.md)
 pi-outpost build-exe [options]
                               build a standalone executable from this installation
+pi-outpost pair               connect a phone: a QR code from the running server, once it is shared
 pi-outpost update [--check]   move to the newest published version, or just look
 pi-outpost update --extensions [--check]
                               the same for the agent's pi packages (--all: both)

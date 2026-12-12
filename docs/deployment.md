@@ -47,11 +47,24 @@ pi-outpost listener, not a separately deployed Open WebUI service or provider en
 
 ## Private access with Tailscale
 
-Use [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) to reach
-pi-outpost from devices in your tailnet without opening a router port or exposing the
-service to the public internet. Serve terminates HTTPS and forwards requests to a local
-HTTP service. Keep pi-outpost bound to loopback; its HTTP hop to Serve stays on the same
-machine.
+[Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) lets your own
+devices reach pi-outpost without opening a router port or exposing it to the public
+internet. Serve terminates HTTPS and forwards requests to a local HTTP service, so
+pi-outpost stays bound to loopback.
+
+**From the interface**: Settings, **Connect a phone**, does it for you, with no
+configuration to edit and no restart. See
+[Connect a phone](how-to.md#connect-a-phone). It never
+replaces what Tailscale already serves (it takes HTTPS port 443, else 8443, else 10000),
+never turns on the public Tailscale Funnel, and refuses an address Funnel has made public.
+On Linux, the account running pi-outpost needs the right to change Serve: run
+`sudo tailscale set --operator=<account>` once. A server in a container, or one with
+`server.tls`, is not shared this way.
+
+pi-outpost looks for the `tailscale` program on the `PATH`, then where macOS and Windows
+install it. `PI_OUTPOST_TAILSCALE` names another place.
+
+**By hand**, for a container or a setup you want in the configuration file:
 
 1. Install Tailscale on the server and the client devices, and sign them in to the same
    tailnet. In the Tailscale admin console, enable **MagicDNS** and **HTTPS Certificates**
@@ -90,7 +103,8 @@ machine.
    URL. Serve is private to the tailnet; do not use `tailscale funnel` for this setup.
    Tailnet access rules still control which devices can connect.
 
-To stop sharing the service, run `tailscale serve off`. pi-outpost remains available on
+To stop sharing the service, run `tailscale serve --https=443 off`, with the port it is served
+on. pi-outpost never removes an address you served by hand. pi-outpost remains available on
 the server's loopback address. For a Docker deployment on the same host, the supplied
 Compose file already publishes port 3141 on `127.0.0.1`, so the same Serve command can
 proxy to it without changing the container's network settings. See the

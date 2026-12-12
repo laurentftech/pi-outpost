@@ -235,7 +235,8 @@ variable > file > default** — except the fields you can change from Settings, 
 applied wins and persists. Environment variables: `PI_OUTPOST_PORT` (falling back to `PORT`,
 which platforms inject), `PI_OUTPOST_HOST`, `PI_OUTPOST_CWD`, `PI_OUTPOST_AGENT_DIR`,
 `PI_OUTPOST_TOKEN`, `PI_OUTPOST_TLS_CERT`, `PI_OUTPOST_TLS_KEY`,
-`PI_OUTPOST_ALLOW_INSECURE_HTTP` (`0` or `1`), `PI_OFFLINE`.
+`PI_OUTPOST_ALLOW_INSECURE_HTTP` (`0` or `1`), `PI_OFFLINE`, `PI_OUTPOST_TAILSCALE` (the
+`tailscale` program, when it is in an unusual place).
 
 One exception, and it is deliberate: **a sandbox that grants write or bash but names no
 `sandbox.root` refuses a `--cwd`/`PI_OUTPOST_CWD` override.** Such a sandbox falls back to

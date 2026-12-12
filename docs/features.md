@@ -286,6 +286,8 @@
   skill and extension directories — persisted to your configuration file, no restart; [pi
   packages](deployment.md#staying-up-to-date) added, updated and removed from Settings
 - A sandbox that decides what the agent can read, write and run, per project
+- [Connect a phone](how-to.md#connect-a-phone) by scanning a QR code, over your private Tailscale network
+  or your own HTTPS address; each device can be removed on its own
 - [Installable as an app](deployment.md#installing-it-as-an-app), and downloadable as a single executable
   with no Node.js needed
 - [Embeddable widget](integrations.md#embedding) (`@pi-outpost/embed`) with its own workspace policy

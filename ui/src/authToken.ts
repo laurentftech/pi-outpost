@@ -36,6 +36,15 @@ export function storedToken(): string | null {
   }
 }
 
+/** Leave nothing behind on a device that gave its access up. */
+export function forgetToken(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing was kept, then.
+  }
+}
+
 export function storeToken(token: string): void {
   try {
     localStorage.setItem(STORAGE_KEY, token);

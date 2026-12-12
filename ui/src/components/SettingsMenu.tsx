@@ -1,5 +1,5 @@
 import { Credits } from "./Credits";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PiPackageInfo, ProjectExtensionDecision } from "@pi-outpost/shared";
 import type { AgentState } from "../useAgent";
 import { PiPackages, type PiPackageEdits } from "./PiPackages";
@@ -87,6 +87,8 @@ interface SettingsMenuProps {
   piPackageEdits?: PiPackageEdits;
   /** The standalone interface may restart the server; a widget may not. */
   canRestartServer?: boolean;
+  /** "Connect a phone", where the interface offers it. */
+  connectPhone?: ReactNode;
   serverRestarting?: boolean;
   onCheckPiPackages?: () => void;
   onUpdatePiPackage?: (source: string) => void;
@@ -166,6 +168,7 @@ export function SettingsMenu({
   piPackageUpdate = null,
   piPackageEdits,
   canRestartServer = false,
+  connectPhone,
   serverRestarting = false,
   onCheckPiPackages,
   onUpdatePiPackage,
@@ -358,6 +361,7 @@ export function SettingsMenu({
 
           <div className="min-h-0 overflow-y-auto p-4">
             {creditsOpen ? <Credits /> : <>
+            {connectPhone}
             {/* Truthy, not `!== null`: a prop that never arrives must not take the whole
                 panel down with it — every other section here is unrelated to git. */}
             {gitUnavailable && (

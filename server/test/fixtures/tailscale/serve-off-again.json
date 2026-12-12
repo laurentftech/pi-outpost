@@ -1,0 +1,11 @@
+{
+  "args": [
+    "serve",
+    "--https=8443",
+    "off"
+  ],
+  "code": 1,
+  "ms": 379,
+  "stdout": "",
+  "stderr": "error: failed to remove web serve: handler does not exist\n\n2026/12/12 10:38:13 try `tailscale serve --help` for usage info\n"
+}
