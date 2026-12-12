@@ -74,6 +74,32 @@ export async function makeWorkspace(files = {}) {
 }
 
 /**
+ * The text of a JSON file another process writes, once it is there whole.
+ *
+ * The fixtures write theirs with writeFileSync, which creates the file before filling it: a read
+ * in between finds it empty (seen on CI's Linux, then on its Windows). Existing is not enough;
+ * only a whole JSON document is the result.
+ */
+export async function waitForJsonFile(file, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const text = await readFile(file, "utf8").catch(() => undefined);
+    if (text !== undefined && isJson(text)) return text;
+    if (Date.now() > deadline) throw new Error(`${path.basename(file)} never written whole: ${JSON.stringify(text)}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+function isJson(text) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Start a server on `config.server.port` with the given config (paths already
  * absolute). Resolves once /health answers. Always `await server.stop()`.
  */

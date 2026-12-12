@@ -8,27 +8,17 @@
  * provider has the agent `read` the path named in the prompt.
  */
 import assert from "node:assert/strict";
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { connect, makeWorkspace, startServer } from "./harness.mjs";
+import { connect, makeWorkspace, startServer, waitForJsonFile } from "./harness.mjs";
 
 const PROVIDER = fileURLToPath(new URL("./fixtures/read-call-provider.mjs", import.meta.url));
 const MODEL = { provider: "read-call-test", id: "read-call-test" };
 const BUNDLED = path.resolve(fileURLToPath(new URL("../../skills/structured-exchange/SKILL.md", import.meta.url)));
 const BUNDLED_REFERENCE = path.resolve(fileURLToPath(new URL("../../skills/structured-exchange/references/timelines.md", import.meta.url)));
 const OUTSIDE = path.resolve(fileURLToPath(new URL("../package.json", import.meta.url)));
-
-async function waitForFile(file, timeoutMs = 30_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await readFile(file, "utf8").catch(() => undefined);
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`${path.basename(file)} never written`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
 
 /** Starts a server with skills on and returns `read(path)`: what the agent's `read` tool answered. */
 async function agentReader(t) {
@@ -58,7 +48,7 @@ async function agentReader(t) {
     async read(target) {
       await rm(log, { force: true });
       client.send({ type: "prompt", text: `read ${target}` });
-      const result = JSON.parse(await waitForFile(log));
+      const result = JSON.parse(await waitForJsonFile(log, 30_000));
       await client.waitFor((message) => message.type === "agent_end" || message.type === "turn_end", 30_000).catch(() => undefined);
       return result.map((part) => part.text ?? "").join("");
     },

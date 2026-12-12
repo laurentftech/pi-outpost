@@ -12,21 +12,11 @@ import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { connect, makeWorkspace, startServer } from "./harness.mjs";
+import { connect, makeWorkspace, startServer, waitForJsonFile } from "./harness.mjs";
 
 const CONFINED = fileURLToPath(new URL("./fixtures/confined-bash-extension.mjs", import.meta.url));
 const PROVIDER = fileURLToPath(new URL("./fixtures/bash-call-provider.mjs", import.meta.url));
 const MODEL = { provider: "bash-call-test", id: "bash-call-test" };
-
-async function waitForFile(file, timeoutMs = 30_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await readFile(file, "utf8").catch(() => undefined);
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`${path.basename(file)} never written`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
 
 /** Starts a server, has the agent call `bash` once, and returns what ran and who registered it. */
 async function runBash(t, sandbox, { root, afterHello } = {}) {
@@ -50,7 +40,7 @@ async function runBash(t, sandbox, { root, afterHello } = {}) {
   client.send({ type: "set_model", ...MODEL });
   await client.waitFor("model_changed");
   client.send({ type: "prompt", text: "Run the shell." });
-  return { hello, result: await waitForFile(log), source: JSON.parse(await waitForFile(report)) };
+  return { hello, result: await waitForJsonFile(log, 30_000), source: JSON.parse(await waitForJsonFile(report, 30_000)) };
 }
 
 // openlore: scenario=ADelegatedBashIsTheExtensions spec=sandbox-delegated-bash
@@ -233,6 +223,6 @@ test("ExtensionsSeeTheServersAgentDirectory: an extension looking up Pi's agent 
   const client = connect(server.wsUrl());
   t.after(() => client.close());
   await client.waitFor("hello", 30_000);
-  const seen = JSON.parse(await waitForFile(report));
+  const seen = JSON.parse(await waitForJsonFile(report, 30_000));
   assert.equal(path.resolve(seen.agentDir), path.resolve(agentDir));
 });
