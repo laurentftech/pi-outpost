@@ -629,7 +629,8 @@ function TreeNode({
           // Opening a file can rearrange the whole window, so a mouse click only
           // selects. Enter (a click with no pointer: detail 0) and a tap open at once —
           // a touch screen has no double-click to spare, it zooms.
-          const pointer = (event.nativeEvent as PointerEvent).pointerType || event.currentTarget.dataset.pointer;
+          // The press says what it was: some WebKit builds call the click after a tap a mouse's.
+          const pointer = event.currentTarget.dataset.pointer || (event.nativeEvent as PointerEvent).pointerType;
           if (event.detail === 0 || pointer === "touch") props.onSelectFile(fullPath);
         }}
         onDoubleClick={(event) => {

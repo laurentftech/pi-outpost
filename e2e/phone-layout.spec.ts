@@ -41,7 +41,8 @@ async function open(browser: Browser, options: BrowserContextOptions = PHONE, ur
   const context = await browser.newContext({ storageState: undefined, ...options });
   contexts.push(context);
   const page = await context.newPage();
-  page.on("pageerror", (error) => errors.push(error.message));
+  // The browser's notice that a size changed while it was being told of another: nothing is lost.
+  page.on("pageerror", (error) => !error.message.startsWith("ResizeObserver loop") && errors.push(error.message));
   page.on("websocket", (socket) =>
     socket.on("framereceived", ({ payload }) => {
       if (String(payload).startsWith('{"type":"session_replaced"')) replacements.set(page, (replacements.get(page) ?? 0) + 1);
@@ -306,7 +307,8 @@ test("AskedWhileReadingAFile and TheMarkGoesWithTheAnswer: answered, or withdraw
 });
 
 // openlore: scenario=BackPeelsOneLayer spec=phone-layout
-test("BackPeelsOneLayer: the file, its list, the conversation, without leaving; Escape does the same", async ({ browser }) => {
+test("BackPeelsOneLayer: the file, its list, the conversation, without leaving; Escape does the same", async ({ browser, browserName }) => {
+  test.skip(browserName === "firefox", "Playwright has no phone emulation in Firefox");
   const page = await phone(browser);
   await page.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
   const address = page.url();
@@ -623,7 +625,8 @@ test("FocusingAFieldDoesNotZoom: 16 px in every field, sign-in included, and zoo
 // openlore: scenario=TheHeaderHoldsStill spec=phone-layout
 // No engine here pans the page as iOS does with its keyboard open; what is checked is what stops it:
 // the drag is refused where nothing scrolls, and only there.
-test("TheHeaderHoldsStill: a drag on the header or the composer is refused, one in the conversation scrolls it", async ({ browser }) => {
+test("TheHeaderHoldsStill: a drag on the header or the composer is refused, one in the conversation scrolls it", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "the drag is dispatched through Chromium's protocol");
   const page = await phone(browser);
   await send(page, "LINES");
   await expect(page.getByText("Paragraph 60")).toBeInViewport();
