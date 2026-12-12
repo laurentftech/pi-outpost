@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatItem, WireImage } from "@pi-outpost/shared";
+import { Icon } from "./Icon";
 
 type UserItem = Extract<ChatItem, { kind: "user" }>;
 
@@ -17,6 +18,10 @@ interface UserMessageProps {
     /** The open draft, or null once closed: the owner keeps it if the prompt leaves the queue under it. */
     onDraftChange?: (draft: string | null) => void;
   };
+  /** The phone layout: icons and buttons for a thumb, and the whole width while editing. */
+  phone?: boolean;
+  /** False where Enter starts a line, as in the composer: the button, or Control with Enter, sends. */
+  enterSends?: boolean;
 }
 
 /**
@@ -28,7 +33,7 @@ interface UserMessageProps {
  * so the same pencil rewrites it where it stands, and ✕ takes it out. The visible
  * "queued" word sits once under the whole queue (SendQueueNow), not on every bubble.
  */
-export function UserMessage({ item, canEdit, onEdit, queued }: UserMessageProps) {
+export function UserMessage({ item, canEdit, onEdit, queued, phone = false, enterSends = true }: UserMessageProps) {
   const [draft, setDraft] = useState<string | null>(null);
   // A removal is on its way: offer nothing more on a prompt about to leave the queue.
   const [removing, setRemoving] = useState(false);
@@ -72,10 +77,12 @@ export function UserMessage({ item, canEdit, onEdit, queued }: UserMessageProps)
     setDraft(null);
   }
 
-  const actionClass =
-    "mt-1.5 inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded px-1 py-0.5 text-xs text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
+  const actionClass = phone
+    ? "-mr-1 -mt-[3px] inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-500 active:bg-zinc-200 dark:text-zinc-400 dark:active:bg-zinc-700"
+    : "mt-1.5 inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded px-1 py-0.5 text-xs text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
+  const answerClass = phone ? "min-h-11 rounded-lg px-4 text-[15px]" : "rounded px-2 py-0.5";
   return (
-    <div className="group ml-auto flex max-w-[85%] items-start gap-1.5" {...(queued ? { "data-queued-prompt": item.entryId } : {})}>
+    <div className={`group ml-auto flex items-start gap-1.5 ${phone && editing ? "w-full" : "max-w-[85%]"}`} {...(queued ? { "data-queued-prompt": item.entryId } : {})}>
       {editable && !editing && (
         <button
           type="button"
@@ -84,7 +91,7 @@ export function UserMessage({ item, canEdit, onEdit, queued }: UserMessageProps)
           aria-label={queued ? "Edit this queued message" : "Edit this prompt"}
           className={actionClass}
         >
-          ✎
+          {phone ? <Icon name="edit" /> : "✎"}
         </button>
       )}
       {queued && editable && !editing && (
@@ -98,7 +105,7 @@ export function UserMessage({ item, canEdit, onEdit, queued }: UserMessageProps)
           aria-label="Remove this queued message"
           className={actionClass}
         >
-          ✕
+          {phone ? <Icon name="close" /> : "✕"}
         </button>
       )}
       <div
@@ -126,14 +133,16 @@ export function UserMessage({ item, canEdit, onEdit, queued }: UserMessageProps)
         {!editing ? (
           <div className="whitespace-pre-wrap">{item.text}</div>
         ) : (
-          <div>
+          // Named for the conversation, which keeps it on screen, buttons included, instead of its own end.
+          // On a phone, clear of the "Latest" button that floats over that end.
+          <div data-prompt-editor className={phone ? "scroll-mb-16" : undefined}>
             <textarea
               ref={textareaRef}
               value={draft}
               aria-label="Edit prompt"
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && (enterSends || event.ctrlKey || event.metaKey)) {
                   event.preventDefault();
                   submit();
                 }
@@ -144,8 +153,8 @@ export function UserMessage({ item, canEdit, onEdit, queued }: UserMessageProps)
               rows={Math.min(10, Math.max(2, draft.split("\n").length))}
               className="w-full resize-none rounded-md bg-white/70 px-2 py-1 text-[15px] outline-none ring-1 ring-blue-300 dark:bg-zinc-900/60 dark:ring-blue-900"
             />
-            <div className="mt-1.5 flex items-center justify-end gap-2 text-xs">
-              <span className="mr-auto text-blue-900/70 dark:text-zinc-400">
+            <div className={`mt-1.5 flex items-center justify-end gap-2 text-xs ${phone ? "flex-wrap" : ""}`}>
+              <span className={`mr-auto text-blue-900/70 dark:text-zinc-400 ${phone ? "basis-full text-[13px]" : ""}`}>
                 {queued
                   ? canEdit
                     ? "replaces the queued message — the agent has not read it yet"
@@ -157,7 +166,7 @@ export function UserMessage({ item, canEdit, onEdit, queued }: UserMessageProps)
               <button
                 type="button"
                 onClick={() => setDraft(null)}
-                className="rounded border border-blue-300 px-2 py-0.5 hover:bg-white/60 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                className={`${answerClass} border border-blue-300 hover:bg-white/60 dark:border-zinc-700 dark:hover:bg-zinc-800`}
               >
                 cancel
               </button>
@@ -165,7 +174,7 @@ export function UserMessage({ item, canEdit, onEdit, queued }: UserMessageProps)
                 type="button"
                 onClick={submit}
                 disabled={!canEdit || !draft.trim() || draft.trim() === item.text}
-                className="rounded border border-blue-400 bg-white/70 px-2 py-0.5 font-medium disabled:opacity-50 dark:border-blue-800 dark:bg-zinc-900/60"
+                className={`${answerClass} border border-blue-400 bg-white/70 font-medium disabled:opacity-50 dark:border-blue-800 dark:bg-zinc-900/60`}
               >
                 {queued ? "save" : "send"}
               </button>

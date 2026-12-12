@@ -56,6 +56,18 @@ describe("UserMessage", () => {
     });
   });
 
+  describe("on a touch screen", () => {
+    it("starts a line on Enter, and sends with Control", () => {
+      const { onEdit } = setup({ phone: true, enterSends: false });
+      startEditing();
+      fireEvent.change(draftBox(), { target: { value: "another question" } });
+      expect(fireEvent.keyDown(draftBox(), { key: "Enter" })).toBe(true);
+      expect(onEdit).not.toHaveBeenCalled();
+      fireEvent.keyDown(draftBox(), { key: "Enter", ctrlKey: true });
+      expect(onEdit).toHaveBeenCalledWith("e1", "another question", undefined);
+    });
+  });
+
   describe("editing", () => {
     it("opens on the current text", () => {
       setup();

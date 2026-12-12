@@ -218,10 +218,18 @@ Where the main pointer is touch, Enter SHALL start a new line and the send butto
 or Command with Enter SHALL send too. Elsewhere Enter SHALL keep sending. The composer SHALL state no
 keyboard shortcut that does not apply.
 
+Editing a sent or queued message SHALL follow the same rule, and SHALL keep the field and its buttons
+whole on screen when it opens and when the keyboard opens.
+
 #### Scenario: EnterStartsALineOnTouch
 - **GIVEN** a touch screen
 - **WHEN** the user types, presses Enter, types again and taps send
 - **THEN** one message with two lines is sent
+
+#### Scenario: EditingASentMessageFits
+- **GIVEN** a phone-width touch screen and a conversation longer than it
+- **WHEN** the user taps the pencil of their last message, then the keyboard opens
+- **THEN** the field, "cancel" and "send" are whole on screen, each label inside its button, and Enter starts a line
 
 #### Scenario: ANarrowWindowWithAMouseStillSends
 - **GIVEN** a phone-width window on a computer with a mouse

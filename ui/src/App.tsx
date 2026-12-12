@@ -111,6 +111,9 @@ interface AppProps {
  */
 const NEAR_BOTTOM_PX = 120;
 
+/** The sent or queued message being edited in this conversation, if the reader is in it. */
+const promptEditor = (main: HTMLElement) => main.querySelector<HTMLElement>("[data-prompt-editor]:focus-within");
+
 /**
  * The agent is working. Drawn at the end of the conversation, so it holds for the
  * whole turn rather than only until the first thing the agent produces.
@@ -307,6 +310,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   // One surface at a time, for the standalone interface only: a widget keeps the layout its host
   // page was designed around, however narrow.
   const phone = !embedded && viewport.phone;
+  const enterSends = embedded || !viewport.coarse;
   const keyboard = useKeyboardFrame(phone);
   usePageStill(phone);
   usePressedControl(phone);
@@ -910,6 +914,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   const evaluatePosition = useCallback(() => {
     const main = mainRef.current;
     if (!main) return;
+    const editing = promptEditor(main) !== null;
     const near = main.scrollHeight - main.scrollTop - main.clientHeight < NEAR_BOTTOM_PX;
     const last = lastGeometry.current;
     lastGeometry.current = { scrollTop: main.scrollTop, scrollHeight: main.scrollHeight };
@@ -919,7 +924,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     // CI: a wheel at 1,449 px, the transcript growing by 622, and a jump to the end.
     const byReader = tookOver.current;
     tookOver.current = false;
-    if (!byReader && !near && stickToBottom.current && last && main.scrollHeight > last.scrollHeight && main.scrollTop >= last.scrollTop) {
+    if (!byReader && !editing && !near && stickToBottom.current && last && main.scrollHeight > last.scrollHeight && main.scrollTop >= last.scrollTop) {
       // The end moved away, the viewport did not move up: content grew under a
       // reader being followed (a reply's last block landing in one piece, with the
       // browser reporting a scroll for it). A reader leaving always moves up; a
@@ -984,7 +989,15 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     main.addEventListener("scrollend", settle);
     let observer: ResizeObserver | undefined;
     if (typeof ResizeObserver !== "undefined") {
-      observer = new ResizeObserver(() => {
+      observer = new ResizeObserver((entries) => {
+        // A message opened for editing grows, and an on-screen keyboard takes the room under it:
+        // the reader is there, not at the end.
+        const editor = promptEditor(main);
+        if (editor && (stickToBottom.current || entries.some((entry) => entry.target === main))) {
+          editor.scrollIntoView({ block: "nearest" });
+          evaluatePosition();
+          return;
+        }
         if (stickToBottom.current) {
           // A reader being followed has not gone anywhere: the end moved. Content
           // that finishes rendering after it arrived — a diagram, an image — grows
@@ -1872,6 +1885,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                       // of how the item was built.
                       canEdit={!item.readOnly && !state.isStreaming && state.connected}
                       onEdit={editPrompt}
+                      phone={phone}
+                      enterSends={enterSends}
                     />,
                   );
                 }
@@ -1971,6 +1986,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                   item={{ kind: "user", text: prompt.text, entryId: prompt.id, ...(prompt.images ? { images: prompt.images } : {}) }}
                   canEdit={prompt.editable && state.connected}
                   onEdit={(id, text) => editQueuedPrompt(id, text)}
+                  phone={phone}
+                  enterSends={enterSends}
                   queued={{ onRemove: () => removeQueuedPrompt(prompt.id), onDraftChange: trackQueuedDraft(prompt.id, prompt.text) }}
                 />
               ))}
@@ -2154,7 +2171,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                 onSearchFiles={searchFiles}
                 onClearFileSearch={clearFileSearch}
                 phone={phone}
-                enterSends={embedded || !viewport.coarse}
+                enterSends={enterSends}
               />
               <ExtensionWidgets widgets={state.widgets} placement="belowEditor" />
               <ModelBar
