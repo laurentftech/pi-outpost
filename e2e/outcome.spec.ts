@@ -181,3 +181,35 @@ test("an Outcome left open across a dropped connection is asked for again", asyn
   await expect(reconnected.getByText("alpha/committed.md")).toBeVisible({ timeout: 20_000 });
   await expect(reconnected.getByRole("status")).toHaveCount(0);
 });
+
+test("Outcome stays readable while files keep changing under it", async ({ page }) => {
+  const panel = await openOutcome(page);
+  const files = panel.getByRole("heading", { name: "Changed files" });
+  await expect(files).toBeVisible();
+  // Every render of the panel without its sections, however short, is what a reader sees as loading.
+  await panel.evaluate((element) => {
+    const seen = window as unknown as { outcomeBlanks: number; outcomeRefreshes: number };
+    seen.outcomeBlanks = 0;
+    seen.outcomeRefreshes = 0;
+    new MutationObserver(() => {
+      if (element.querySelector("section") === null) seen.outcomeBlanks += 1;
+      if (element.getAttribute("aria-busy") === "true") seen.outcomeRefreshes += 1;
+    }).observe(element, { childList: true, subtree: true, attributes: true });
+  });
+  const churn = path.join(WORKSPACE(), "alpha", "churn.md");
+  try {
+    for (let turn = 0; turn < 12; turn += 1) {
+      await writeFile(churn, `turn ${turn}\n`);
+      await page.waitForTimeout(150);
+    }
+    await expect(panel.getByText("alpha/churn.md")).toBeVisible();
+    const seen = await page.evaluate(() => {
+      const counts = window as unknown as { outcomeBlanks: number; outcomeRefreshes: number };
+      return { blanks: counts.outcomeBlanks, refreshes: counts.outcomeRefreshes };
+    });
+    expect(seen.blanks).toBe(0);
+    expect(seen.refreshes).toBeGreaterThan(0);
+  } finally {
+    await rm(churn, { force: true });
+  }
+});
