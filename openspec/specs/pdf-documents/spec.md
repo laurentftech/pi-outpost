@@ -4,7 +4,9 @@
 Makes a workspace PDF readable by both parties: the user sees it rendered in the file viewer
 instead of a "binary file" refusal, and the agent can pull its text and tables out as markdown
 through a tool, without a shell and without an external binary.
+
 ## Requirements
+
 ### Requirement: DisplayPdfInViewer
 
 The system SHALL render a selected `.pdf` workspace file in the file viewer, instead of reporting
@@ -543,3 +545,14 @@ comments could not be read. The extraction SHALL NOT fail for it.
 - **GIVEN** a page whose annotations cannot be read
 - **WHEN** it is extracted
 - **THEN** its text is returned, it says its comments could not be read, and the other pages are extracted as usual
+
+### Requirement: ViewerDrawsScannedPages
+
+The viewer SHALL draw the pictures of a page in the encodings document scanners use (JBIG2, CCITT
+fax and JPEG 2000), in the application and in the embedded widget. The decoders SHALL come with the
+interface, never from a third party, and SHALL be loaded only for a document that needs one.
+
+#### Scenario: AScanIsDrawn
+- **GIVEN** a PDF whose page is one picture in JBIG2, CCITT fax or JPEG 2000
+- **WHEN** the user opens it in the viewer
+- **THEN** the picture is drawn on the page

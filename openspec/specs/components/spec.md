@@ -39,12 +39,14 @@ extension-rendered HTML and normalized markdown.
 - **GIVEN** a custom conversation item supplied by an extension
 - **WHEN** `CustomMessageCard` renders the item
 - **THEN** supported rendered HTML or normalized markdown is displayed
+
 ### Requirement: PromptComposition
 
 `Composer` SHALL present prompt composition from the connection, streaming, command, file-search,
 and prefill state supplied by its consumer. It SHALL use the attachment composition utilities to
 compose the submitted prompt and identify mentioned workspace paths, and SHALL report user actions
-through callbacks rather than communicating with the server directly.
+through callbacks rather than communicating with the server directly. The application SHALL offer it
+for typing only once the server has sent the conversation of the current connection.
 
 #### Scenario: ComposeConnectedPrompt
 - **GIVEN** a connected, non-streaming application with composer input and attachments
@@ -60,6 +62,13 @@ through callbacks rather than communicating with the server directly.
 - **GIVEN** prefill state supplied to `Composer`
 - **WHEN** the component receives that state
 - **THEN** the prefill is made available for editing before submission
+
+#### Scenario: NothingIsTypedBeforeTheConversationArrives
+- **GIVEN** a connection that is open, whose conversation the server has not sent yet
+- **WHEN** the user goes to type a message
+- **THEN** the composer is disabled and says it is connecting
+- **AND** once the conversation arrives, what is typed stays and is sent
+
 ### Requirement: WorkspaceAndGitNavigation
 
 The component layer SHALL provide `FileTree`, `FileViewer`, `Sidebar`, `GitMenu`,
@@ -96,6 +105,7 @@ revision-pair state. Navigation and mutation requests SHALL be emitted through c
 - **GIVEN** file-history state supplied to `GitFileHistory`
 - **WHEN** the user picks two revisions
 - **THEN** the requested revision pair is reported through its diff-request callback
+
 ### Requirement: FileTree lifecycle controls
 
 `FileTree` SHALL expose callbacks for opening a file natively, renaming a file or folder, deleting a file or folder, moving a writable file or folder to a directory, and copying a read-only file or folder to a writable directory; it SHALL not perform filesystem operations itself. For a writable file or folder, it SHALL offer rename and delete in the row's actions menu. Submitting a blank inline rename SHALL cancel the edit, restore the existing row, and report no rename request. It SHALL show a confirmation naming the target before reporting a delete request — for a folder, saying that everything inside it is deleted too — and cancellation SHALL report no request. It SHALL make a regular file or folder row draggable and accept it only on a directory row that is a valid writable destination other than the dragged folder or one of its descendants, reporting a move for a writable source and a copy for a read-only source. It SHALL offer native opening in the actions menu of any listed file inside the browser root, including a read-only file.
@@ -150,6 +160,7 @@ Every truncated file or directory label SHALL expose its complete entry name thr
 - **GIVEN** a writable folder row `drafts` and a writable folder row `archive`
 - **WHEN** the user drops `drafts` on `archive`, and then tries to drop `drafts` on one of its own subfolders
 - **THEN** `FileTree` reports one move of `drafts` to `archive`, and the drop on its subfolder is not accepted
+
 ### Requirement: Resizable Files Sidebar
 
 When the Files sidebar is open, the component layer SHALL expose a focusable vertical resize handle on its right boundary. Pointer movement and keyboard commands on that handle SHALL change the sidebar width within a 224-pixel minimum and a 640-pixel maximum. The default width SHALL remain 288 pixels.
@@ -180,6 +191,7 @@ The component layer SHALL persist a valid user-selected width in local browser s
 - **GIVEN** the stored sidebar-width preference is missing, malformed, or outside the supported bounds
 - **WHEN** the Files sidebar opens
 - **THEN** the sidebar renders at the default width or the nearest supported boundary without an application error
+
 ### Requirement: Resizable File History Split
 
 When file History presents its commit list and diff side by side, the component layer SHALL expose a focusable vertical resize handle between them. Pointer and keyboard resizing SHALL change the commit-list width within the same 224-pixel minimum and 640-pixel maximum, with 416 pixels as its default.
@@ -200,6 +212,7 @@ The History width SHALL use a local browser-storage preference distinct from the
 - **GIVEN** file History displays the commit list above the diff in a narrow layout
 - **WHEN** the History surface renders
 - **THEN** the commit list retains its responsive stacked sizing and no vertical resize handle is available
+
 ### Requirement: ExtensionInteractionSurfaces
 
 The component layer SHALL provide distinct surfaces for extension dialogs, notifications, and
@@ -234,6 +247,7 @@ offer a dismiss control on each notification.
 - **GIVEN** extension widget state supplied by the application
 - **WHEN** `ExtensionWidgets` renders
 - **THEN** the widgets are presented by the dedicated extension surface
+
 ### Requirement: RuntimeControls
 
 The component layer SHALL expose runtime controls through `Header`, `ModelBar`, `SettingsMenu`,
@@ -341,6 +355,7 @@ the server happened to report.
 - **GIVEN** conversation-tree state supplied to `TreeMenu`
 - **WHEN** the user selects a navigation or fork action
 - **THEN** the requested action is reported through the corresponding callback
+
 ### Requirement: SharedPresentationPrimitives
 
 The domain SHALL provide shared presentation primitives for copying text, syntax highlighting,
@@ -373,6 +388,7 @@ render pipeline; content originating in a tool's own output SHALL NOT be routed 
 - **GIVEN** a tool result whose own output contains markup
 - **WHEN** a presentation renders that output
 - **THEN** the output is presented as inert text rather than through `RenderedHtml`
+
 ### Requirement: SharedGraphPrimitives
 
 The component layer SHALL render the conversation tree and the file-history graph from one set of
@@ -394,6 +410,7 @@ rendering.
 #### Scenario: LayoutIsTestableWithoutRendering
 - **WHEN** lane assignment is exercised
 - **THEN** it can be computed and asserted without mounting a component
+
 ### Requirement: FileTreeReflectsDiskChanges
 
 The frontend SHALL keep the file tree in agreement with the workspace without requiring the user
@@ -436,6 +453,7 @@ Git status SHALL be refreshed on the same signal, so badges do not outlive the s
 - **GIVEN** a file open in edit mode with unsaved changes
 - **WHEN** the frontend is told that the file's directory changed
 - **THEN** the unsaved buffer is left alone
+
 ### Requirement: ManualTreeRefresh
 
 The frontend SHALL offer a control that re-lists every directory the tree is currently holding,
@@ -451,6 +469,7 @@ indistinguishable from a workspace that did not change.
 #### Scenario: RefreshIsAlwaysAvailable
 - **GIVEN** any file tree
 - **THEN** the refresh control is present, independently of whether directory watching is on
+
 ### Requirement: AModelWithOneLevelIsStatedNotDrawnAsARange
 
 Where the accepted set supplied to `ModelBar` holds a single level, the thinking control
@@ -471,6 +490,7 @@ already happened.
 - **GIVEN** `ModelBar` is supplied with `high` as the current level and an accepted set without it
 - **WHEN** the thinking control is opened
 - **THEN** the control still reads `high`
+
 ### Requirement: AgentResourceManager
 
 The component layer SHALL expose a dedicated Agent resources dialog from Settings as the single interactive surface for adding and removing user skill and extension roots, for turning collection skills on and off, and for removing repositories. Settings SHALL retain the loaded and configured resource summary but SHALL open this dialog instead of presenting separate add-directory controls. The dialog SHALL present separate **Add local folder…** and **Add Git repository…** buttons. The dialog SHALL otherwise use a repository-first split layout: a searchable and filterable repository list with an attention summary on the left, and the selected repository's status, actions, skills, and extensions on the right. Non-Git and provenance-unavailable resources SHALL be reachable as non-updateable groups.
@@ -615,6 +635,7 @@ The component SHALL render only supplied inventory and operation state and SHALL
 - **GIVEN** a selected repository that supplies a path declared in the configuration file
 - **WHEN** its details are displayed
 - **THEN** no Remove repository action is offered and the dialog says why
+
 ### Requirement: ConversationFilterControls
 
 `Header` SHALL expose the conversation's content filters as a single labelled menu rather than one button per kind. The menu SHALL render only the filter state supplied to it and SHALL report each requested change through a callback, holding no filtering state of its own. Its trigger SHALL carry the filtered/unfiltered state so it is legible while the menu is closed, and the menu SHALL be dismissible the way the application's other popovers are — a click outside it and the Escape key — so it cannot be stranded open over a conversation that has moved on.
@@ -658,6 +679,7 @@ Each entry SHALL be an accessible checkbox-like control reporting its checked st
 - **GIVEN** an assistant item rendered with reasoning hidden
 - **WHEN** the same item is rendered again with reasoning shown
 - **THEN** its reasoning is present in full
+
 ### Requirement: ACodeBlockCanBeCopied
 
 Every code block shown as code in an assistant reply SHALL carry a copy control in its top-right corner that copies the block's content exactly, without its fence or language tag, and SHALL confirm the copy.
@@ -666,6 +688,7 @@ Every code block shown as code in an assistant reply SHALL carry a copy control 
 - **GIVEN** a reply containing a ```` ```ts ```` block
 - **WHEN** the reader activates the block's copy control
 - **THEN** the clipboard holds the block's content without the fence, and the control shows that it copied
+
 ### Requirement: MermaidActionsMatchOtherDiagrams
 
 Mermaid SHALL show a visible action row below its picture, with the same action
@@ -701,6 +724,7 @@ the content scrolls. The close control SHALL stay at the top right.
 - **WHEN** download is requested repeatedly while an export is pending
 - **THEN** only one export runs
 - **AND** replacing the source before it completes prevents the obsolete file from downloading
+
 ### Requirement: HeaderControlsShareOneRow
 
 `Header` SHALL keep its controls on one row of one height, none of them wrapping its label.
@@ -774,6 +798,7 @@ Each file and folder row SHALL carry one actions menu, opened by a `⋯` control
 - **GIVEN** an open actions menu
 - **WHEN** the user opens another row's menu, clicks outside it, or the listed project changes
 - **THEN** the first menu is closed
+
 ### Requirement: FileTree multi-selection
 
 `FileTree` SHALL let the user select several file and folder rows: Shift-click SHALL select every visible row between the anchor and the clicked row, Ctrl/Cmd-click SHALL add or remove one row, and Escape SHALL clear the selection. These clicks SHALL NOT open a file nor expand a folder, and a plain click that expands a folder SHALL NOT select it. An entry inside a selected folder SHALL be covered by it and acted on once. A path that leaves the listing SHALL leave the selection.
@@ -812,6 +837,7 @@ Each file and folder row SHALL carry one actions menu, opened by a `⋯` control
 - **GIVEN** a selection including `b`
 - **WHEN** `b` is deleted, or another project is listed
 - **THEN** `b`, or the whole selection, is no longer selected
+
 ### Requirement: FileTree acts on a selection
 
 The actions menu of a selected row SHALL act on the whole selection and say how many entries it covers; the menu of an unselected row SHALL first make that row the selection. On a selection it SHALL offer Delete…, Move to…, Download and Reference in prompt, each only when every selected entry can take it. Delete SHALL ask one confirmation naming the count. Download SHALL fetch one archive. Dropping a selected row on a folder SHALL move the selection.
@@ -845,6 +871,7 @@ The actions menu of a selected row SHALL act on the whole selection and say how 
 - **GIVEN** a focused selected row in a selection of writable entries
 - **WHEN** the user presses Delete
 - **THEN** the same single confirmation is asked as from the menu, and F2 on a single focused writable file or folder opens its rename
+
 ### Requirement: FileTree selection bar
 
 While two or more entries are selected, `FileTree` SHALL show a bar above the listing that stays in view while the tree scrolls. It SHALL name how many entries are selected, offer the actions the selection's menu offers, each running on the whole selection exactly as from the menu, and offer a control that clears the selection. With fewer than two entries selected, no bar SHALL be shown.
@@ -867,6 +894,7 @@ While two or more entries are selected, `FileTree` SHALL show a bar above the li
 #### Scenario: NoBarForOneEntry
 - **GIVEN** a single file clicked, or no selection
 - **THEN** no selection bar is shown
+
 ### Requirement: FileTree undo of the last change
 
 After a move, a rename or a deletion made from the tree succeeds, for one entry or several, `FileTree` SHALL say what changed and offer to undo it, by a control and by Ctrl/Cmd+Z in the tree. Undoing SHALL move entries back where they came from, rename back, or restore what was deleted. The offer SHALL last until another file operation or its dismissal; an undo SHALL NOT offer an undo.
@@ -909,6 +937,7 @@ After a move, a rename or a deletion made from the tree succeeds, for one entry 
 - **GIVEN** two files and a folder deleted from the tree, confirmed once
 - **WHEN** the user presses Undo
 - **THEN** `FileTree` asks the server to restore all three in one request, and says the deletion was undone
+
 ### Requirement: FileTree destination picking
 
 Move to… SHALL put the tree in a destination-picking mode that names what is being moved: every writable folder row other than a moved folder or its descendants, and the workspace root, SHALL become a target; clicking one SHALL report the move and leave the mode; Escape or a Cancel control SHALL leave it without a request. Folders SHALL still expand while picking.
