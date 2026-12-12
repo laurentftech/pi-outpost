@@ -1,7 +1,7 @@
 import { createRef } from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { PdfViewer, type PdfViewerHandle } from "./PdfViewer";
+import { BundledDecoders, PdfViewer, type PdfViewerHandle } from "./PdfViewer";
 
 const getPage = vi.fn();
 const getDocument = vi.fn();
@@ -87,6 +87,22 @@ describe("PdfViewer", () => {
     const [url, init] = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
     expect(url).not.toContain("secret-token");
     expect((init as RequestInit).headers).toEqual({ Authorization: "Bearer secret-token" });
+  });
+
+  it("gives pdf.js the decoders of scanned pages, and says which file it has not got", async () => {
+    serverReturnsPdf();
+    render(<PdfViewer path="scan.pdf" />);
+    await screen.findByText("Page 1 / 3");
+    const { BinaryDataFactory } = getDocument.mock.calls[0][0] as { BinaryDataFactory: typeof BundledDecoders };
+    const decoders = new BinaryDataFactory();
+
+    for (const filename of ["jbig2.wasm", "openjpeg.wasm"]) {
+      expect(await decoders.fetch({ kind: "wasmUrl", filename })).toEqual(new Uint8Array([1, 2, 3]));
+      expect(String(vi.mocked(globalThis.fetch).mock.lastCall![0])).toContain(filename);
+    }
+    await expect(decoders.fetch({ kind: "wasmUrl", filename: "other.wasm" })).rejects.toThrow("other.wasm is not bundled");
+    serverRefuses(404);
+    await expect(decoders.fetch({ kind: "wasmUrl", filename: "jbig2.wasm" })).rejects.toThrow("jbig2.wasm could not be loaded (404)");
   });
 
   it("refetches changed bytes even when the workspace path stays the same", async () => {

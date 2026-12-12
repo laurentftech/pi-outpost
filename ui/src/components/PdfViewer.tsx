@@ -126,7 +126,12 @@ async function fetchPdfBytes(
  */
 interface PdfjsModule {
   GlobalWorkerOptions: { workerSrc: string };
-  getDocument(options: { data: Uint8Array; useWorkerFetch: boolean; isOffscreenCanvasSupported: boolean }): unknown;
+  getDocument(options: {
+    data: Uint8Array;
+    useWorkerFetch: boolean;
+    isOffscreenCanvasSupported: boolean;
+    BinaryDataFactory: new () => { fetch(request: { kind: string; filename: string }): Promise<Uint8Array> };
+  }): unknown;
   TextLayer: new (options: { textContentSource: unknown; container: HTMLElement; viewport: unknown }) => {
     render(): Promise<void>;
   };
@@ -138,6 +143,27 @@ function loadPdfjs(): Promise<PdfjsModule> {
   return pdfjsPromise;
 }
 
+/**
+ * The decoders pdf.js keeps out of its own code, for the encodings office scanners use: JBIG2 and
+ * CCITT fax (one module for both) and JPEG 2000. Without them such a page is drawn white, and only
+ * the console says so. Bundled beside the app like the worker, fetched when a document needs one.
+ */
+const DECODERS: Record<string, () => string> = {
+  "jbig2.wasm": () => new URL("pdfjs-dist/wasm/jbig2.wasm", import.meta.url).toString(),
+  "openjpeg.wasm": () => new URL("pdfjs-dist/wasm/openjpeg.wasm", import.meta.url).toString(),
+};
+
+/** Where pdf.js asks for its files by name. A bundled file's address carries a hash, so a base URL would not do. */
+export class BundledDecoders {
+  async fetch({ filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+    const address = DECODERS[filename];
+    if (address === undefined) throw new Error(`${filename} is not bundled with the viewer`);
+    const response = await fetch(address());
+    if (!response.ok) throw new Error(`${filename} could not be loaded (${response.status})`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+}
+
 /** Opens the document and hands back the task that owns it, for release later. */
 async function openDocument(bytes: Uint8Array): Promise<{ doc: PdfDocumentProxy; task: PdfLoadingTask }> {
   const pdfjs = await loadPdfjs();
@@ -147,6 +173,7 @@ async function openDocument(bytes: Uint8Array): Promise<{ doc: PdfDocumentProxy;
     data: bytes,
     useWorkerFetch: false,
     isOffscreenCanvasSupported: false,
+    BinaryDataFactory: BundledDecoders,
   }) as unknown as PdfLoadingTask;
   try {
     return { doc: await task.promise, task };
