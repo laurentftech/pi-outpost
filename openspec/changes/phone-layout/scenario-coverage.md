@@ -35,6 +35,7 @@ server, a real terminal and a scripted agent (`e2e/fixtures/phone-world.ts`).
 | TheShellLockOpensASheet | covered | `e2e/phone-layout.spec.ts`: 320 px, a confined shell; content: `ui/src/App.test.tsx` ("opens the shell's lock in a sheet…") |
 | KeysReachTheShell | covered | `e2e/phone-layout.spec.ts`: a program prints the bytes it reads from a real terminal; unit: `ui/src/util/terminalKeys.test.ts` |
 | LeavingKeepsTheProcess | covered | `e2e/phone-layout.spec.ts`: the same program answers after a visit to Chat |
+| ResourcesOpenOneAtATime | covered | `e2e/phone-layout.spec.ts`: a repository of 24 skills, at 390 and 320 px, with the back gesture and Escape; unit: `ui/src/components/AgentResourceManager.test.tsx` (an entry that leaves the inventory hands back the list) |
 | ControlsFitAThumb | covered | `e2e/phone-layout.spec.ts`: every visible control measured on each surface, sheet and question |
 | FocusingAFieldDoesNotZoom | covered | `e2e/phone-layout.spec.ts`: computed sizes, sign-in included; the viewport allows zooming |
 | EnterStartsALineOnTouch | covered | `e2e/phone-layout.spec.ts`: the agent echoes the message it received |

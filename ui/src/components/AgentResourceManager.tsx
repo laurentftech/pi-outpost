@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AgentResourceInfo,
   AgentResourceInventory,
@@ -10,6 +10,9 @@ import type { AgentResourceOperationState, GitHostCredentialState, ServerBrowseS
 import { GitHostCredentialPrompt } from "./GitHostCredentialPrompt";
 import { CollectionSkills, groupsOf, sameSelection, suppliedSelection } from "./CollectionSkills";
 import { ServerPathPicker } from "./ServerPathPicker";
+import { PhoneLayersContext, usePhoneLayer } from "../phoneLayers";
+import { Icon } from "./Icon";
+import { Sheet, SHEET_LINK, SHEET_ROW } from "./Sheet";
 
 type Group =
   | { id: string; name: string; path?: string; repository: AgentResourceRepository; resources: AgentResourceInfo[]; count?: number; onCount?: number }
@@ -262,6 +265,26 @@ export function AgentResourceManager(props: AgentResourceManagerProps) {
   }, [allGroups, attentionOnly, kind, query]);
   const selected = visibleGroups.find((group) => group.id === selectedId) ?? visibleGroups[0] ?? null;
 
+  /** A phone shows the list or one entry of it, never both. */
+  const phone = useContext(PhoneLayersContext) !== null;
+  const [viewing, setViewing] = useState(false);
+  // An entry that leaves the inventory hands back the list, not its neighbour.
+  const detailShown = addMode !== null || (viewing && selected !== null && selected.id === selectedId);
+  const leaveAdding = () => {
+    setExtensionAcknowledged(false);
+    setAddMode(null);
+    setPicker(null);
+    props.onCloseServerBrowser();
+  };
+  const backToList = () => {
+    setViewing(false);
+    if (addMode !== null) leaveAdding();
+  };
+  usePhoneLayer(props.open && detailShown, backToList);
+  usePhoneLayer(props.open && confirmRepository !== null, () => setConfirmRepository(null));
+  usePhoneLayer(props.open && confirmRemoval !== null, () => setConfirmRemoval(null));
+  useEffect(() => { if (!props.open) setViewing(false); }, [props.open]);
+
   useEffect(() => { closeHandler.current = props.onClose; }, [props.onClose]);
   /**
    * A new inventory rebases the pending selections rather than dropping them: one
@@ -294,13 +317,14 @@ export function AgentResourceManager(props: AgentResourceManagerProps) {
     closeRef.current?.focus();
   }, [props.open]);
   useEffect(() => {
-    if (!props.open) return;
+    // On a phone, Escape closes what is on top, like the back gesture: `phoneLayers`.
+    if (!props.open || phone) return;
     // Through the ref, so a new `onClose` identity does not re-register this and
     // does not drag the focus effect along with it.
     const onKeyDown = (event: KeyboardEvent) => { if (event.key !== "Escape") return; event.preventDefault(); closeHandler.current(); };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [props.open]);
+  }, [props.open, phone]);
   useEffect(() => {
     const result = props.operations.clonePath;
     if (result?.status === "ready" && result.path && !destinationEdited) setDestinationPath(result.path);
@@ -403,105 +427,107 @@ export function AgentResourceManager(props: AgentResourceManagerProps) {
   const removalState = removalShown ? props.operations.removals?.[removalShown.id] : undefined;
   const removalFailed = removalState?.status === "error" || removalState?.result?.status === "removed-delete-failed";
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) props.onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="agent-resources-title" className="flex h-[min(760px,92vh)] w-[min(1120px,96vw)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
-        <header className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
-          <div><h2 id="agent-resources-title" className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Agent resources</h2><p className="text-xs text-zinc-500">Skills and extensions, grouped by repository</p></div>
-          <div className="flex gap-2"><button type="button" disabled={props.operations.refresh?.status === "loading"} onClick={() => { setRetriedWith(null); props.onRefresh(); }} className="rounded-md border px-3 py-1.5 text-xs disabled:opacity-50">Refresh all</button><button ref={closeRef} type="button" aria-label="Close agent resources" onClick={props.onClose} className="rounded-md border px-2 py-1 text-sm">✕</button></div>
-        </header>
-        <div className="grid min-h-0 flex-1 grid-cols-[300px_1fr]">
-          <aside className="flex min-h-0 flex-col border-r border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-800 dark:bg-zinc-950/40">
-            <input aria-label="Search resources" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search repositories or resources" className="rounded-md border bg-white px-3 py-2 text-xs dark:bg-zinc-900" />
-            <div className="mt-2 flex flex-wrap gap-1">
-              {(["all", "skill", "extension"] as const).map((value) => <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)} className={`rounded px-2 py-1 text-[11px] ${kind === value ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "border"}`}>{value === "all" ? "All" : `${value}s`}</button>)}
-              <button type="button" aria-pressed={attentionOnly} onClick={() => setAttentionOnly((value) => !value)} className={`rounded px-2 py-1 text-[11px] ${attentionOnly ? "bg-amber-600 text-white" : "border"}`}>Needs attention</button>
-            </div>
-            <div className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">
-              {visibleGroups.map((group) => <button type="button" key={group.id} onClick={() => setSelectedId(group.id)} className={`w-full rounded-lg px-3 py-2.5 text-left ${selected?.id === group.id ? "bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700" : "hover:bg-white/70 dark:hover:bg-zinc-900"}`}>
-                <span className="flex items-center justify-between gap-2 text-sm font-medium"><span className="truncate">{group.name}</span><span className="shrink-0 text-xs text-zinc-400">{group.onCount !== undefined ? `${group.onCount} on · ${group.count}` : group.count ?? group.resources.length}</span></span>
-                <span className="mt-1 block text-xs text-zinc-500">{"repository" in group ? STATUS_LABEL[group.repository.assessment.status] : group.reason}</span>
-              </button>)}
-              {visibleGroups.length === 0 ? <p className="px-2 py-4 text-xs text-zinc-500">No matching resources</p> : null}
-            </div>
-            <div className="mt-3 grid gap-2 border-t pt-3"><button type="button" onClick={() => { setExtensionAcknowledged(false); setAddMode("local"); setPicker("local"); props.onBrowseServerPath(localPath || "/"); }} className="rounded-md border bg-white px-3 py-2 text-xs font-medium dark:bg-zinc-900">Add local folder…</button><button type="button" onClick={() => setAddMode("git")} className="rounded-md bg-zinc-900 px-3 py-2 text-xs font-medium text-white dark:bg-zinc-100 dark:text-zinc-900">Add Git repository…</button></div>
-          </aside>
-          <main className="min-w-0 overflow-y-auto p-6">
-            {removalShown && removalState ? (
-              <div role={removalFailed ? "alert" : "status"} className={`mb-4 flex items-start justify-between gap-3 rounded-lg border p-3 text-sm ${removalFailed ? "border-rose-200 bg-rose-50 text-rose-800" : "border-zinc-200 bg-zinc-50 text-zinc-700"}`}>
-                <p className="min-w-0 break-words">{removalMessage(removalShown.name, removalState)}</p>
-                {removalState.status !== "loading" ? <button type="button" onClick={() => setRemovalShown(null)} className="shrink-0 text-xs underline">Dismiss</button> : null}
-              </div>
-            ) : null}
-            {addMode === "local" ? <div className="max-w-xl space-y-4" data-testid="add-local-folder">
-              <div><h3 className="text-lg font-semibold">Add local folder</h3><p className="text-xs text-zinc-500">Choose an existing folder on the server and how the agent should load it.</p></div>
-              <div className="flex gap-2">{(["skill", "extension"] as const).map((value) => <button type="button" key={value} aria-pressed={localKind === value} disabled={value === "extension" && props.extensionLock} onClick={() => { setLocalKind(value); setExtensionAcknowledged(false); }} className={`rounded-md px-3 py-1.5 text-xs ${localKind === value ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "border"}`}>{value === "skill" ? "Skill folder" : "Extension folder"}</button>)}</div>
-              <div className="flex gap-2"><input aria-label="Local resource folder" value={localPath} onChange={(event) => { setExtensionAcknowledged(false); setLocalPath(event.target.value); }} className="min-w-0 flex-1 rounded-md border bg-transparent px-3 py-2 text-sm" /><button type="button" onClick={() => { setPicker("local"); props.onBrowseServerPath(localPath || "/"); }} className="rounded-md border px-3 text-xs">Browse…</button></div>
-              {picker === "local" ? <ServerPathPicker label="Choose a local resource folder" browse={props.serverBrowse} onBrowse={props.onBrowseServerPath} onSelect={(value) => { setExtensionAcknowledged(false); setLocalPath(value); setPicker(null); props.onCloseServerBrowser(); }} onCancel={() => { setPicker(null); props.onCloseServerBrowser(); }} /> : null}
-              {localKind === "extension" ? <label className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><input type="checkbox" checked={extensionAcknowledged} onChange={(event) => setExtensionAcknowledged(event.target.checked)} /><span>Extensions execute code with the agent's privileges. I trust every extension in this folder.</span></label> : null}
-              {props.extensionLock ? <p className="text-xs text-zinc-500">Extension paths are locked by this deployment.</p> : null}
-              {props.applyState?.status === "error" ? <p role="alert" className="text-xs text-red-600">{props.applyState.message}</p> : null}
-              <div className="flex gap-2"><button type="button" onClick={() => { setExtensionAcknowledged(false); setAddMode(null); setPicker(null); props.onCloseServerBrowser(); }} className="rounded-md border px-3 py-1.5 text-xs">Cancel</button><button type="button" disabled={!localPath.trim() || props.applyState?.status === "applying" || (localKind === "extension" && (!extensionAcknowledged || props.extensionLock))} onClick={applyLocal} className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs text-white disabled:opacity-50">{props.applyState?.status === "applying" ? "Applying…" : "Add folder"}</button></div>
-            </div> : addMode === "git" ? <div className="max-w-2xl space-y-4" data-testid="add-git-repository">
-              {props.operations.preview?.status === "ready" && props.operations.preview.preview ? <PreviewForm onCancel={() => { setAddMode(null); setPicker(null); props.onCloseServerBrowser(); }} preview={props.operations.preview.preview} busy={props.operations.enrollment?.status === "loading"} error={props.operations.enrollment?.status === "error" ? props.operations.enrollment.message : undefined} onApply={(skills, extensions, enabledSkills) => enabledSkills
-                ? props.onEnrollRepository(props.operations.preview!.preview!.token, skills, extensions, enabledSkills)
-                : props.onEnrollRepository(props.operations.preview!.preview!.token, skills, extensions)} /> : <>
-                <div><h3 className="text-lg font-semibold">Add Git repository</h3><p className="text-xs text-zinc-500">Clone it to a local folder, then choose what to turn on.</p></div>
-                <label className="block"><span className="text-xs font-medium">Repository address</span><input aria-label="Repository address" value={repositoryUrl} onChange={(event) => { setRepositoryUrl(event.target.value); setRetriedWith(null); setPendingRetry(null); }} onBlur={() => { const address = repositoryUrl.trim(); if (address) { setDestinationEdited(false); setSuggestedFor(address); props.onSuggestClonePath(repositoryUrl); } }} placeholder="https://github.com/team/resources.git" className="mt-1 w-full rounded-md border bg-transparent px-3 py-2 text-sm" /></label>
-                <label className="block"><span className="text-xs font-medium">Local folder</span><div className="mt-1 flex gap-2"><input aria-label="Local clone folder" value={destinationPath} onChange={(event) => { setDestinationEdited(true); setDestinationPath(event.target.value); setPendingRetry(null); }} placeholder="/path/to/resource-repositories/team-resources-ab12cd" className="min-w-0 flex-1 rounded-md border bg-transparent px-3 py-2 text-sm" /><button type="button" onClick={() => { setPicker("clone-parent"); props.onBrowseServerPath(parentPath(destinationPath)); }} className="rounded-md border px-3 text-xs">Choose parent…</button></div></label>
-                {props.operations.clonePath?.status === "loading" ? <p className="text-xs text-zinc-500">Suggesting a managed folder…</p> : null}
-                {props.operations.clonePath?.status === "error" && repositoryUrl.trim() === suggestedFor ? <p role="alert" className="text-xs text-red-600">{props.operations.clonePath.message}</p> : null}
-                {picker === "clone-parent" ? <ServerPathPicker label="Choose the clone's parent folder" browse={props.serverBrowse} onBrowse={props.onBrowseServerPath} onSelect={(value) => { setDestinationPath(joinParent(value, destinationPath)); setPicker(null); props.onCloseServerBrowser(); }} onCancel={() => { setPicker(null); props.onCloseServerBrowser(); }} /> : null}
-                {props.operations.preview?.status === "error" ? (props.operations.preview.auth ? (
-                  <GitHostCredentialPrompt
-                    key={props.operations.preview.auth.host}
-                    auth={props.operations.preview.auth}
-                    locked={props.credentialsLocked === true || !props.onSetGitHostCredential}
-                    state={credentialState}
-                    refused={retriedWith?.target.kind === "clone" && retriedWith.host === props.operations.preview.auth.host}
-                    initialUsername={retriedWith?.host === props.operations.preview.auth.host ? retriedWith.username : ""}
-                    onSubmit={askCredential(props.operations.preview.auth.host, { kind: "clone", repositoryUrl, destinationPath })}
-                  />
-                ) : <p role="alert" className="text-xs text-red-600">{props.operations.preview.message}</p>) : null}
-                <div className="flex gap-2"><button type="button" onClick={() => { setAddMode(null); setPicker(null); props.onCloseServerBrowser(); }} className="rounded-md border px-3 py-1.5 text-xs">Cancel</button><button type="button" disabled={!repositoryUrl.trim() || !destinationPath.trim() || props.operations.preview?.status === "loading"} onClick={() => { setRetriedWith(null); props.onCloneRepository(repositoryUrl, destinationPath); }} className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs text-white disabled:opacity-50">{props.operations.preview?.status === "loading" ? "Cloning…" : "Clone and inspect"}</button></div>
-              </>}
-            </div> : selected ? <>
-              <div className="flex items-start justify-between gap-4"><div className="min-w-0"><div className="flex items-center gap-2"><h3 className="text-xl font-semibold">{selected.name}</h3>{repository ? <span className="rounded-full border px-2 py-0.5 text-[11px]">{STATUS_LABEL[repository.assessment.status]}</span> : null}</div><p className="mt-1 truncate font-mono text-xs text-zinc-500">{"repository" in selected ? selected.path : selected.reason}</p>{assessment?.branch ? <p className="mt-1 text-xs text-zinc-400">{assessment.branch}{assessment.upstream ? ` → ${assessment.upstream}` : ""}</p> : null}{repository?.removal && !repository.removal.allowed ? <p className="mt-1 text-xs text-zinc-500">{repository.removal.reason}</p> : null}</div>{repository ? <div className="flex gap-2">{repository.removal?.allowed ? <button type="button" disabled={props.operations.removals?.[repository.id]?.status === "loading"} onClick={() => setConfirmRemoval(repository)} className="rounded-md border border-red-200 px-3 py-1.5 text-xs text-red-700 disabled:opacity-50 dark:border-red-900 dark:text-red-400">Remove repository</button> : null}<button type="button" disabled={props.operations.refresh?.status === "loading"} onClick={() => { setRetriedWith(null); props.onRefresh(repository.id); }} className="rounded-md border px-3 py-1.5 text-xs">Check</button>{/* Offered only when there is something to apply: a greyed button that does nothing on click explained nothing. */}{updateable || updateState?.status === "loading" ? <button type="button" disabled={updateState?.status === "loading"} onClick={() => repository.containsExtensions ? setConfirmRepository(repository) : requestUpdate(repository)} className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs text-white disabled:opacity-50">{updateState?.status === "loading" ? "Updating…" : "Update repository"}</button> : null}</div> : null}</div>
-              {repository && assessment?.status === "failed" && assessment.auth && props.operations.refresh?.status !== "loading" ? (
-                <div className="mt-5">
-                  <GitHostCredentialPrompt
-                    key={`${repository.id}:${assessment.auth.host}`}
-                    auth={assessment.auth}
-                    locked={props.credentialsLocked === true || !props.onSetGitHostCredential}
-                    state={credentialState}
-                    refused={retriedWith?.target.kind === "refresh" && retriedWith.target.repositoryId === repository.id && retriedWith.host === assessment.auth.host}
-                    initialUsername={retriedWith?.host === assessment.auth.host ? retriedWith.username : ""}
-                    onSubmit={askCredential(assessment.auth.host, { kind: "refresh", repositoryId: repository.id })}
-                  />
-                </div>
-              ) : null}
-              {assessment?.reason ? <div className={`mt-5 rounded-lg border p-3 text-sm ${assessment.status === "dirty" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-zinc-200 bg-zinc-50 text-zinc-700"}`}>{assessment.reason}{assessment.status === "dirty" ? <p className="mt-1 text-xs">Review and resolve these local changes in an external terminal, then check again. This updater never commits, stashes, discards, rebases, or merges them.</p> : null}</div> : null}
-              {assessment?.hasSubmodules ? <p className="mt-3 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">This repository declares submodules. Their working trees will not be initialized or updated.</p> : null}
-              {updateState?.status === "ready" ? <p role="status" className="mt-3 text-xs text-zinc-600">{updateState.result?.status === "updated" && updateState.result.reloads.some((reload) => reload.status === "restart-required") ? "Repository updated. Its skills are reloaded; its extension code runs after pi-outpost restarts — restart it from Settings." : updateState.result?.status === "updated" ? "Repository updated and runtimes reloaded." : updateState.result?.status === "updated-reload-failed" ? "Repository updated on disk, but at least one runtime failed to reload." : updateState.result?.reason}</p> : null}
-              {updateState?.status === "error" ? <p role="alert" className="mt-3 text-xs text-red-600">{updateState.message}</p> : null}
-              {collection && repository && kind !== "extension" ? <div className="mt-6 space-y-4">
-                {pendingChanges > 0 || skillsState?.status === "loading" ? (
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
-                    <span>{skillsState?.status === "loading" ? "Applying…" : `${pendingChanges} pending change${pendingChanges === 1 ? "" : "s"} — applying replaces the session`}</span>
-                    <div className="flex gap-2">
-                      <button type="button" disabled={skillsState?.status === "loading"} onClick={discardSkills} className="rounded border bg-white px-2.5 py-1 disabled:opacity-50 dark:bg-zinc-900">Discard</button>
-                      <button type="button" disabled={skillsState?.status === "loading" || pendingChanges === 0} onClick={applySkills} className="rounded bg-zinc-900 px-2.5 py-1 font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900">Apply</button>
-                    </div>
-                  </div>
-                ) : null}
-                {skillsState?.status === "error" ? <p role="alert" className="text-xs text-red-600">{skillsState.message}</p> : null}
-                <CollectionSkills key={repository.id} skills={collection.skills} groups={collection.groups} enabled={effectiveSkills} onChange={changeSkills} disabled={skillsState?.status === "loading"} {...(collection.bound ? { bound: collection.bound } : {})} />
-                {selected.resources.some((resource) => resource.kind === "extension") ? <ResourceList kind="extension" resources={selected.resources.filter((resource) => resource.kind === "extension")} removalLocked={props.extensionLock} onRemove={removeResource} /> : null}
-              </div> : <div className="mt-6 grid grid-cols-2 gap-4"><ResourceList kind="skill" resources={selected.resources.filter((resource) => resource.kind === "skill")} onRemove={removeResource} /><ResourceList kind="extension" resources={selected.resources.filter((resource) => resource.kind === "extension")} removalLocked={props.extensionLock} onRemove={removeResource} /></div>}
-            </> : <p className="text-sm text-zinc-500">No resources are reported by this runtime.</p>}
-          </main>
+  const refreshAll = (
+    <button type="button" disabled={props.operations.refresh?.status === "loading"} onClick={() => { setRetriedWith(null); props.onRefresh(); }} className={phone ? SHEET_LINK : "rounded-md border px-3 py-1.5 text-xs disabled:opacity-50"}>{phone && <Icon name="refresh" className="h-4 w-4" />}Refresh all</button>
+  );
+  const removalNotice = removalShown && removalState ? (
+    <div role={removalFailed ? "alert" : "status"} className={`mb-4 flex items-start justify-between gap-3 rounded-lg border p-3 text-sm ${removalFailed ? "border-rose-200 bg-rose-50 text-rose-800" : "border-zinc-200 bg-zinc-50 text-zinc-700"}`}>
+      <p className="min-w-0 break-words">{removalMessage(removalShown.name, removalState)}</p>
+      {removalState.status !== "loading" ? <button type="button" onClick={() => setRemovalShown(null)} className="shrink-0 text-xs underline">Dismiss</button> : null}
+    </div>
+  ) : null;
+  const addIcon = phone ? <span className="text-zinc-500 dark:text-zinc-400"><Icon name="add" /></span> : null;
+  const list = (
+    <>
+      <div className={phone ? "flex shrink-0 flex-col px-4" : "contents"}>
+        <input aria-label="Search resources" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search repositories or resources" className="rounded-md border bg-white px-3 py-2 text-xs dark:bg-zinc-900" />
+        <div className="mt-2 flex flex-wrap gap-1">
+          {(["all", "skill", "extension"] as const).map((value) => <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)} className={`rounded px-2 py-1 text-[11px] ${kind === value ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "border"}`}>{value === "all" ? "All" : `${value}s`}</button>)}
+          <button type="button" aria-pressed={attentionOnly} onClick={() => setAttentionOnly((value) => !value)} className={`rounded px-2 py-1 text-[11px] ${attentionOnly ? "bg-amber-600 text-white" : "border"}`}>Needs attention</button>
         </div>
       </div>
+      <div className={`mt-3 min-h-0 flex-1 overflow-y-auto ${phone ? "border-t border-zinc-200 dark:border-zinc-800" : "space-y-1"}`}>
+        {visibleGroups.map((group) => <button type="button" key={group.id} onClick={() => { setSelectedId(group.id); setViewing(true); }} className={phone ? `${SHEET_ROW} !block border-b border-zinc-200 dark:border-zinc-800` : `w-full rounded-lg px-3 py-2.5 text-left ${selected?.id === group.id ? "bg-white shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700" : "hover:bg-white/70 dark:hover:bg-zinc-900"}`}>
+          <span className={`flex items-center justify-between gap-2 ${phone ? "text-base" : "text-sm font-medium"}`}><span className="truncate">{group.name}</span><span className="shrink-0 text-xs text-zinc-400">{group.onCount !== undefined ? `${group.onCount} on · ${group.count}` : group.count ?? group.resources.length}</span></span>
+          <span className="mt-1 block text-xs text-zinc-500">{"repository" in group ? STATUS_LABEL[group.repository.assessment.status] : group.reason}</span>
+        </button>)}
+        {visibleGroups.length === 0 ? <p className="px-2 py-4 text-xs text-zinc-500">No matching resources</p> : null}
+      </div>
+      <div className={phone ? "border-t border-zinc-200 dark:border-zinc-800" : "mt-3 grid gap-2 border-t pt-3"}><button type="button" onClick={() => { setExtensionAcknowledged(false); setAddMode("local"); setPicker("local"); props.onBrowseServerPath(localPath || "/"); }} className={phone ? SHEET_ROW : "rounded-md border bg-white px-3 py-2 text-xs font-medium dark:bg-zinc-900"}>{addIcon}Add local folder…</button><button type="button" onClick={() => setAddMode("git")} className={phone ? SHEET_ROW : "rounded-md bg-zinc-900 px-3 py-2 text-xs font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"}>{addIcon}Add Git repository…</button></div>
+    </>
+  );
+  const detail = (
+    <>
+      {addMode === "local" ? <div className="max-w-xl space-y-4" data-testid="add-local-folder">
+        <div><h3 className="text-lg font-semibold">Add local folder</h3><p className="text-xs text-zinc-500">Choose an existing folder on the server and how the agent should load it.</p></div>
+        <div className="flex gap-2">{(["skill", "extension"] as const).map((value) => <button type="button" key={value} aria-pressed={localKind === value} disabled={value === "extension" && props.extensionLock} onClick={() => { setLocalKind(value); setExtensionAcknowledged(false); }} className={`rounded-md px-3 py-1.5 text-xs ${localKind === value ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "border"}`}>{value === "skill" ? "Skill folder" : "Extension folder"}</button>)}</div>
+        <div className="flex gap-2"><input aria-label="Local resource folder" value={localPath} onChange={(event) => { setExtensionAcknowledged(false); setLocalPath(event.target.value); }} className="min-w-0 flex-1 rounded-md border bg-transparent px-3 py-2 text-sm" /><button type="button" onClick={() => { setPicker("local"); props.onBrowseServerPath(localPath || "/"); }} className="rounded-md border px-3 text-xs">Browse…</button></div>
+        {picker === "local" ? <ServerPathPicker label="Choose a local resource folder" browse={props.serverBrowse} onBrowse={props.onBrowseServerPath} onSelect={(value) => { setExtensionAcknowledged(false); setLocalPath(value); setPicker(null); props.onCloseServerBrowser(); }} onCancel={() => { setPicker(null); props.onCloseServerBrowser(); }} /> : null}
+        {localKind === "extension" ? <label className="flex gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"><input type="checkbox" checked={extensionAcknowledged} onChange={(event) => setExtensionAcknowledged(event.target.checked)} /><span>Extensions execute code with the agent's privileges. I trust every extension in this folder.</span></label> : null}
+        {props.extensionLock ? <p className="text-xs text-zinc-500">Extension paths are locked by this deployment.</p> : null}
+        {props.applyState?.status === "error" ? <p role="alert" className="text-xs text-red-600">{props.applyState.message}</p> : null}
+        <div className="flex gap-2"><button type="button" onClick={leaveAdding} className="rounded-md border px-3 py-1.5 text-xs">Cancel</button><button type="button" disabled={!localPath.trim() || props.applyState?.status === "applying" || (localKind === "extension" && (!extensionAcknowledged || props.extensionLock))} onClick={applyLocal} className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900">{props.applyState?.status === "applying" ? "Applying…" : "Add folder"}</button></div>
+      </div> : addMode === "git" ? <div className="max-w-2xl space-y-4" data-testid="add-git-repository">
+        {props.operations.preview?.status === "ready" && props.operations.preview.preview ? <PreviewForm onCancel={leaveAdding} preview={props.operations.preview.preview} busy={props.operations.enrollment?.status === "loading"} error={props.operations.enrollment?.status === "error" ? props.operations.enrollment.message : undefined} onApply={(skills, extensions, enabledSkills) => enabledSkills
+          ? props.onEnrollRepository(props.operations.preview!.preview!.token, skills, extensions, enabledSkills)
+          : props.onEnrollRepository(props.operations.preview!.preview!.token, skills, extensions)} /> : <>
+          <div><h3 className="text-lg font-semibold">Add Git repository</h3><p className="text-xs text-zinc-500">Clone it to a local folder, then choose what to turn on.</p></div>
+          <label className="block"><span className="text-xs font-medium">Repository address</span><input aria-label="Repository address" value={repositoryUrl} onChange={(event) => { setRepositoryUrl(event.target.value); setRetriedWith(null); setPendingRetry(null); }} onBlur={() => { const address = repositoryUrl.trim(); if (address) { setDestinationEdited(false); setSuggestedFor(address); props.onSuggestClonePath(repositoryUrl); } }} placeholder="https://github.com/team/resources.git" className="mt-1 w-full rounded-md border bg-transparent px-3 py-2 text-sm" /></label>
+          <label className="block"><span className="text-xs font-medium">Local folder</span><div className="mt-1 flex gap-2"><input aria-label="Local clone folder" value={destinationPath} onChange={(event) => { setDestinationEdited(true); setDestinationPath(event.target.value); setPendingRetry(null); }} placeholder="/path/to/resource-repositories/team-resources-ab12cd" className="min-w-0 flex-1 rounded-md border bg-transparent px-3 py-2 text-sm" /><button type="button" onClick={() => { setPicker("clone-parent"); props.onBrowseServerPath(parentPath(destinationPath)); }} className="rounded-md border px-3 text-xs">Choose parent…</button></div></label>
+          {props.operations.clonePath?.status === "loading" ? <p className="text-xs text-zinc-500">Suggesting a managed folder…</p> : null}
+          {props.operations.clonePath?.status === "error" && repositoryUrl.trim() === suggestedFor ? <p role="alert" className="text-xs text-red-600">{props.operations.clonePath.message}</p> : null}
+          {picker === "clone-parent" ? <ServerPathPicker label="Choose the clone's parent folder" browse={props.serverBrowse} onBrowse={props.onBrowseServerPath} onSelect={(value) => { setDestinationPath(joinParent(value, destinationPath)); setPicker(null); props.onCloseServerBrowser(); }} onCancel={() => { setPicker(null); props.onCloseServerBrowser(); }} /> : null}
+          {props.operations.preview?.status === "error" ? (props.operations.preview.auth ? (
+            <GitHostCredentialPrompt
+              key={props.operations.preview.auth.host}
+              auth={props.operations.preview.auth}
+              locked={props.credentialsLocked === true || !props.onSetGitHostCredential}
+              state={credentialState}
+              refused={retriedWith?.target.kind === "clone" && retriedWith.host === props.operations.preview.auth.host}
+              initialUsername={retriedWith?.host === props.operations.preview.auth.host ? retriedWith.username : ""}
+              onSubmit={askCredential(props.operations.preview.auth.host, { kind: "clone", repositoryUrl, destinationPath })}
+            />
+          ) : <p role="alert" className="text-xs text-red-600">{props.operations.preview.message}</p>) : null}
+          <div className="flex gap-2"><button type="button" onClick={leaveAdding} className="rounded-md border px-3 py-1.5 text-xs">Cancel</button><button type="button" disabled={!repositoryUrl.trim() || !destinationPath.trim() || props.operations.preview?.status === "loading"} onClick={() => { setRetriedWith(null); props.onCloneRepository(repositoryUrl, destinationPath); }} className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900">{props.operations.preview?.status === "loading" ? "Cloning…" : "Clone and inspect"}</button></div>
+        </>}
+      </div> : selected ? <>
+        <div className={phone ? "space-y-3" : "flex items-start justify-between gap-4"}><div className="min-w-0"><div className="flex items-center gap-2"><h3 className="text-xl font-semibold">{selected.name}</h3>{repository ? <span className="rounded-full border px-2 py-0.5 text-[11px]">{STATUS_LABEL[repository.assessment.status]}</span> : null}</div><p className="mt-1 truncate font-mono text-xs text-zinc-500">{"repository" in selected ? selected.path : selected.reason}</p>{assessment?.branch ? <p className="mt-1 text-xs text-zinc-400">{assessment.branch}{assessment.upstream ? ` → ${assessment.upstream}` : ""}</p> : null}{repository?.removal && !repository.removal.allowed ? <p className="mt-1 text-xs text-zinc-500">{repository.removal.reason}</p> : null}</div>{repository ? <div className={phone ? "flex flex-wrap gap-2" : "flex gap-2"}>{repository.removal?.allowed ? <button type="button" disabled={props.operations.removals?.[repository.id]?.status === "loading"} onClick={() => setConfirmRemoval(repository)} className="rounded-md border border-red-200 px-3 py-1.5 text-xs text-red-700 disabled:opacity-50 dark:border-red-900 dark:text-red-400">Remove repository</button> : null}<button type="button" disabled={props.operations.refresh?.status === "loading"} onClick={() => { setRetriedWith(null); props.onRefresh(repository.id); }} className="rounded-md border px-3 py-1.5 text-xs">Check</button>{/* Offered only when there is something to apply: a greyed button that does nothing on click explained nothing. */}{updateable || updateState?.status === "loading" ? <button type="button" disabled={updateState?.status === "loading"} onClick={() => repository.containsExtensions ? setConfirmRepository(repository) : requestUpdate(repository)} className="rounded-md bg-zinc-900 px-3 py-1.5 text-xs text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900">{updateState?.status === "loading" ? "Updating…" : "Update repository"}</button> : null}</div> : null}</div>
+        {repository && assessment?.status === "failed" && assessment.auth && props.operations.refresh?.status !== "loading" ? (
+          <div className="mt-5">
+            <GitHostCredentialPrompt
+              key={`${repository.id}:${assessment.auth.host}`}
+              auth={assessment.auth}
+              locked={props.credentialsLocked === true || !props.onSetGitHostCredential}
+              state={credentialState}
+              refused={retriedWith?.target.kind === "refresh" && retriedWith.target.repositoryId === repository.id && retriedWith.host === assessment.auth.host}
+              initialUsername={retriedWith?.host === assessment.auth.host ? retriedWith.username : ""}
+              onSubmit={askCredential(assessment.auth.host, { kind: "refresh", repositoryId: repository.id })}
+            />
+          </div>
+        ) : null}
+        {assessment?.reason ? <div className={`mt-5 rounded-lg border p-3 text-sm ${assessment.status === "dirty" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-zinc-200 bg-zinc-50 text-zinc-700"}`}>{assessment.reason}{assessment.status === "dirty" ? <p className="mt-1 text-xs">Review and resolve these local changes in an external terminal, then check again. This updater never commits, stashes, discards, rebases, or merges them.</p> : null}</div> : null}
+        {assessment?.hasSubmodules ? <p className="mt-3 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">This repository declares submodules. Their working trees will not be initialized or updated.</p> : null}
+        {updateState?.status === "ready" ? <p role="status" className="mt-3 text-xs text-zinc-600">{updateState.result?.status === "updated" && updateState.result.reloads.some((reload) => reload.status === "restart-required") ? "Repository updated. Its skills are reloaded; its extension code runs after pi-outpost restarts — restart it from Settings." : updateState.result?.status === "updated" ? "Repository updated and runtimes reloaded." : updateState.result?.status === "updated-reload-failed" ? "Repository updated on disk, but at least one runtime failed to reload." : updateState.result?.reason}</p> : null}
+        {updateState?.status === "error" ? <p role="alert" className="mt-3 text-xs text-red-600">{updateState.message}</p> : null}
+        {collection && repository && kind !== "extension" ? <div className="mt-6 space-y-4">
+          {pendingChanges > 0 || skillsState?.status === "loading" ? (
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+              <span>{skillsState?.status === "loading" ? "Applying…" : `${pendingChanges} pending change${pendingChanges === 1 ? "" : "s"} — applying replaces the session`}</span>
+              <div className="flex gap-2">
+                <button type="button" disabled={skillsState?.status === "loading"} onClick={discardSkills} className="rounded border bg-white px-2.5 py-1 disabled:opacity-50 dark:bg-zinc-900">Discard</button>
+                <button type="button" disabled={skillsState?.status === "loading" || pendingChanges === 0} onClick={applySkills} className="rounded bg-zinc-900 px-2.5 py-1 font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900">Apply</button>
+              </div>
+            </div>
+          ) : null}
+          {skillsState?.status === "error" ? <p role="alert" className="text-xs text-red-600">{skillsState.message}</p> : null}
+          <CollectionSkills key={repository.id} skills={collection.skills} groups={collection.groups} enabled={effectiveSkills} onChange={changeSkills} disabled={skillsState?.status === "loading"} {...(collection.bound ? { bound: collection.bound } : {})} />
+          {selected.resources.some((resource) => resource.kind === "extension") ? <ResourceList kind="extension" resources={selected.resources.filter((resource) => resource.kind === "extension")} removalLocked={props.extensionLock} onRemove={removeResource} /> : null}
+        </div> : <div className={`mt-6 grid gap-4 ${phone ? "grid-cols-1" : "grid-cols-2"}`}><ResourceList kind="skill" resources={selected.resources.filter((resource) => resource.kind === "skill")} onRemove={removeResource} /><ResourceList kind="extension" resources={selected.resources.filter((resource) => resource.kind === "extension")} removalLocked={props.extensionLock} onRemove={removeResource} /></div>}
+      </> : <p className="text-sm text-zinc-500">No resources are reported by this runtime.</p>}
+    </>
+  );
+  const confirmations = (
+    <>
       {confirmRepository ? <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4"><div role="alertdialog" aria-modal="true" aria-labelledby="extension-update-title" className="w-full max-w-md rounded-xl bg-white p-5 shadow-2xl dark:bg-zinc-900"><h3 id="extension-update-title" className="font-semibold">Update executable extensions?</h3><p className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{confirmRepository.name} contains extensions that run with the agent's privileges. Confirm updating {confirmRepository.assessment.localRevision?.slice(0, 8)} to {confirmRepository.assessment.upstreamRevision?.slice(0, 8)}.</p><div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setConfirmRepository(null)} className="rounded border px-3 py-1.5 text-xs">Cancel</button><button type="button" onClick={() => { requestUpdate(confirmRepository, true); setConfirmRepository(null); }} className="rounded bg-amber-600 px-3 py-1.5 text-xs font-medium text-white">Confirm executable update</button></div></div></div> : null}
       {confirmRemoval ? <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4">
         <div role="alertdialog" aria-modal="true" aria-labelledby="remove-repository-title" aria-describedby="remove-repository-detail" className="w-full max-w-md rounded-xl bg-white p-5 shadow-2xl dark:bg-zinc-900">
@@ -513,10 +539,51 @@ export function AgentResourceManager(props: AgentResourceManagerProps) {
           </p>
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" onClick={() => setConfirmRemoval(null)} className="rounded border px-3 py-1.5 text-xs">Cancel</button>
-            <button type="button" onClick={() => { props.onRemoveRepository(confirmRemoval.id); setRemovalShown({ id: confirmRemoval.id, name: confirmRemoval.name }); setConfirmRemoval(null); }} className="rounded bg-red-600 px-3 py-1.5 text-xs font-medium text-white">{confirmRemoval.removal?.deletesFiles ? "Delete and remove" : "Remove repository"}</button>
+            <button type="button" onClick={() => { props.onRemoveRepository(confirmRemoval.id); setRemovalShown({ id: confirmRemoval.id, name: confirmRemoval.name }); setConfirmRemoval(null); setViewing(false); }} className="rounded bg-red-600 px-3 py-1.5 text-xs font-medium text-white">{confirmRemoval.removal?.deletesFiles ? "Delete and remove" : "Remove repository"}</button>
           </div>
         </div>
       </div> : null}
+    </>
+  );
+
+  if (phone) {
+    return (
+      <>
+        <Sheet full title="Agent resources" onClose={props.onClose} {...(detailShown ? { onBack: backToList, backLabel: "Back to agent resources" } : {})}>
+          {/* Kept while an entry is read: the reader comes back to the same place in it. */}
+          <div className={detailShown ? "hidden" : "phone-settings flex h-full flex-col"}>
+            <div className="flex items-center justify-between gap-3 py-2 pl-4 pr-1">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">Skills and extensions, by repository</p>
+              {refreshAll}
+            </div>
+            {detailShown || !removalNotice ? null : <div className="px-4">{removalNotice}</div>}
+            {list}
+          </div>
+          {detailShown ? <div className="phone-settings h-full overflow-y-auto p-4">{removalNotice}{detail}</div> : null}
+        </Sheet>
+        {confirmations}
+      </>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) props.onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="agent-resources-title" className="flex h-[min(760px,92vh)] w-[min(1120px,96vw)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-700 dark:bg-zinc-900">
+        <header className="flex items-center justify-between border-b border-zinc-200 px-5 py-4 dark:border-zinc-800">
+          <div><h2 id="agent-resources-title" className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Agent resources</h2><p className="text-xs text-zinc-500">Skills and extensions, grouped by repository</p></div>
+          <div className="flex gap-2">{refreshAll}<button ref={closeRef} type="button" aria-label="Close agent resources" onClick={props.onClose} className="rounded-md border px-2 py-1 text-sm">✕</button></div>
+        </header>
+        <div className="grid min-h-0 flex-1 grid-cols-[300px_1fr]">
+          <aside className="flex min-h-0 flex-col border-r border-zinc-200 bg-zinc-50/80 p-3 dark:border-zinc-800 dark:bg-zinc-950/40">
+            {list}
+          </aside>
+          <main className="min-w-0 overflow-y-auto p-6">
+            {removalNotice}
+            {detail}
+          </main>
+        </div>
+      </div>
+      {confirmations}
     </div>
   );
 }

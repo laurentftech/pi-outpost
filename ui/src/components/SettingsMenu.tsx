@@ -17,7 +17,8 @@ import type { LoginFlowState } from "../useAgent";
 import { HEADER_CONTROL } from "./headerControl";
 import { keepInViewport } from "../util/keepInViewport";
 import { usePhoneLayer } from "../phoneLayers";
-import { Sheet } from "./Sheet";
+import { Icon } from "./Icon";
+import { Sheet, SHEET_ROW } from "./Sheet";
 
 interface SandboxConfig {
   root: string;
@@ -255,7 +256,6 @@ export function SettingsMenu({
   });
   usePhoneLayer(open && creditsOpen, () => setCreditsOpen(false));
   usePhoneLayer(open && picking !== null, stopPicking);
-  usePhoneLayer(resourcesOpen, closeResources);
   const activeTools = tools.filter((tool) => tool.active);
   const inactiveTools = tools.filter((tool) => !tool.active);
   const skills = commands.filter((command) => command.source === "skill");
@@ -282,9 +282,9 @@ export function SettingsMenu({
   // message explaining why nothing happened landed behind a closed menu.
   const wasApplying = useRef(false);
   useEffect(() => {
-    if (wasApplying.current && applyState === null) close();
+    if (wasApplying.current && applyState === null && !(page && resourcesOpen)) close();
     wasApplying.current = applying;
-  }, [applyState, applying]);
+  }, [applyState, applying, page, resourcesOpen]);
 
   function close() {
     setCreditsOpen(false);
@@ -458,12 +458,14 @@ export function SettingsMenu({
       type="button"
       aria-label="Manage agent resources"
       onClick={() => {
-        setOpen(false);
+        // On a phone it opens over Settings, where closing it leads back.
+        if (!page) setOpen(false);
         setResourcesOpen(true);
       }}
-      className="mt-3 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+      className={page ? `${SHEET_ROW} justify-between !px-0` : "mt-3 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"}
     >
       Manage agent resources
+      {page && <Icon name="next" className="h-4 w-4 text-zinc-500" />}
     </button>
   </section>
   {/* Extensions section */}
@@ -677,7 +679,7 @@ export function SettingsMenu({
       </div>
     </section>
   )}
-  <button type="button" onClick={() => setCreditsOpen(true)} className="mt-4 w-full border-t border-zinc-200 pt-3 text-left text-sm text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100">Credits →</button>
+  <button type="button" onClick={() => setCreditsOpen(true)} className={page ? `${SHEET_ROW} mt-2 justify-between border-t border-zinc-200 !px-0 dark:border-zinc-700` : "mt-4 w-full border-t border-zinc-200 pt-3 text-left text-sm text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100"}>{page ? <>Credits <Icon name="next" className="h-4 w-4 text-zinc-500" /></> : "Credits →"}</button>
   </>;
 
   const resources = (
@@ -715,7 +717,7 @@ export function SettingsMenu({
       <>
         {open && (
           <Sheet full title={creditsOpen ? "Credits" : "Settings"} onClose={close} {...(creditsOpen ? { onBack: () => setCreditsOpen(false), backLabel: "Back to settings" } : {})}>
-            <div className="p-4">{content}</div>
+            <div className="phone-settings p-4">{content}</div>
           </Sheet>
         )}
         {resources}

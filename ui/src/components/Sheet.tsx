@@ -13,6 +13,11 @@ const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]):not([typ
 
 export const BAR_BUTTON = "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
 
+/** One line of a sheet: an action, or an entry that opens another page. */
+export const SHEET_ROW = "phone-row flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left text-base hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800";
+/** The action beside a page's title. */
+export const SHEET_LINK = "phone-row flex shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-emerald-700 hover:bg-zinc-100 disabled:opacity-50 dark:text-emerald-400 dark:hover:bg-zinc-800";
+
 interface SheetProps {
   title: string;
   onClose: () => void;

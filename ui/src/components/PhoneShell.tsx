@@ -11,7 +11,7 @@ import { RowHeightContext } from "./graph/rowHeight";
 import { FilterChoices, HeaderSettings, shownStatuses, ThemeChoices, type HeaderProps } from "./Header";
 import { Icon, type IconName } from "./Icon";
 import { ProjectList } from "./ProjectMenu";
-import { BAR_BUTTON, Sheet } from "./Sheet";
+import { BAR_BUTTON, Sheet, SHEET_ROW } from "./Sheet";
 import { TreeList } from "./TreeMenu";
 import { hiddenCount } from "../conversationFilters";
 import { formatTokens, type SessionUsage } from "../util/sessionUsage";
@@ -154,7 +154,7 @@ function Action({ name, icon, label, detail, onClick, disabled, busy }: { name: 
       onClick={onClick}
       disabled={disabled}
       aria-busy={busy || undefined}
-      className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left text-base hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
+      className={SHEET_ROW}
     >
       <span className="text-zinc-500 dark:text-zinc-400">
         <Icon name={icon} />

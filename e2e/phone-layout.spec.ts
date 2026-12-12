@@ -65,6 +65,10 @@ async function phone(browser: Browser, options: BrowserContextOptions = PHONE): 
   return page;
 }
 
+/** History follows what is shown a moment later, sooner than a hand can go back but not than a test. */
+const depth = (page: Page, layers: number) =>
+  expect.poll(() => page.evaluate(() => (history.state as { piOutpostLayer?: number } | null)?.piOutpostLayer ?? 0)).toBe(layers);
+
 async function send(page: Page, text: string) {
   await composer(page).fill(text);
   await page.getByRole("button", { name: "Send message" }).click();
@@ -157,7 +161,9 @@ test("TheStateFollowsTheAgent: working, waiting, working, ready, in words and an
   await expect(header).toContainText("Working…");
   await writeFile(world.release, "");
   await expect(header).toContainText("Ready");
-  expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(["Working…", "Waiting for you", "Working…", "Ready"]);
+  const heard = await page.evaluate(() => (window as unknown as { heard: string[] }).heard);
+  // A question asked at once may reach the page together with the start of the turn.
+  expect(heard[0] === "Working…" ? heard.slice(1) : heard).toEqual(["Waiting for you", "Working…", "Ready"]);
 });
 
 // openlore: scenario=ALostConnectionIsSaid spec=phone-layout
@@ -316,8 +322,7 @@ test("BackPeelsOneLayer: the file, its list, the conversation, without leaving; 
     await entry(page, "Files").click();
     await page.getByRole("button", { name: "readme.md", exact: true }).tap();
     await expect(page.getByRole("heading", { name: "readme.md" })).toBeVisible();
-    // History follows what is shown a moment later, sooner than a hand can go back.
-    await expect.poll(() => page.evaluate(() => (history.state as { piOutpostLayer?: number } | null)?.piOutpostLayer)).toBe(2);
+    await depth(page, 2);
     await back();
     await expect(page.getByRole("heading", { name: "readme.md" })).toBeHidden();
     await expect(page.getByRole("heading", { name: "Files" })).toBeVisible();
@@ -330,6 +335,7 @@ test("BackPeelsOneLayer: the file, its list, the conversation, without leaving; 
   // A sheet over a sheet, each closed on its own.
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(page.getByRole("dialog", { name: "Actions" })).toBeVisible();
+  await depth(page, 1);
   await page.goBack();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
@@ -559,6 +565,110 @@ test("KeysReachTheShell and LeavingKeepsTheProcess: the bytes a program reads, a
   await page.keyboard.type("z");
   await expect(rows).toContainText("<7a>");
   await page.keyboard.type("q");
+});
+
+/** A repository of skills, as the server reports one: enrolling a real one needs a Git remote. */
+const TEAM_SKILLS = {
+  id: "team",
+  name: "team-resources-with-a-rather-long-name",
+  path: "/srv/resource-repositories/team-resources-with-a-rather-long-name-ab12cd",
+  resourceIds: [],
+  containsExtensions: true,
+  assessment: { repositoryId: "team", status: "updateable", branch: "main", upstream: "origin/main", localRevision: "1".repeat(40), upstreamRevision: "2".repeat(40), token: "t" },
+  collection: {
+    groups: [{ path: "engineering/reviews", label: "engineering/reviews" }, { path: "writing", label: "writing" }],
+    skills: Array.from({ length: 24 }, (_, at) => ({
+      relativePath: `${at % 2 ? "writing" : "engineering/reviews"}/skill-${at}`,
+      name: `skill-${at}`,
+      description: "Reads the change and says what would break, with the line it looked at.",
+      group: at % 2 ? "writing" : "engineering/reviews",
+      state: at < 3 ? "on-loaded" : "off",
+    })),
+  },
+  removal: { allowed: true, deletesFiles: true, path: "/srv/resource-repositories/team-resources-with-a-rather-long-name-ab12cd" },
+};
+
+// openlore: scenario=ResourcesOpenOneAtATime spec=phone-layout
+test("ResourcesOpenOneAtATime: a repository of many skills, the list, Settings, the conversation", async ({ browser }) => {
+  for (const width of [390, 320]) {
+    const context = await browser.newContext({ ...PHONE, viewport: { width, height: 664 } });
+    contexts.push(context);
+    const page = await context.newPage();
+    page.on("pageerror", (error) => !error.message.startsWith("ResizeObserver loop") && errors.push(error.message));
+    await page.routeWebSocket(/./, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage((payload) => {
+        const message = JSON.parse(String(payload));
+        const inventory = message.agentResources ?? message.inventory;
+        if (!inventory?.repositories) return socket.send(payload);
+        inventory.repositories.push(TEAM_SKILLS);
+        socket.send(JSON.stringify(message));
+      });
+    });
+    await page.goto(world.url);
+    await expect(composer(page)).toBeEnabled();
+
+    const fits = async (where: string) => {
+      expect(await smallControls(page), `${where} at ${width}`).toEqual([]);
+      const cut = await page.evaluate(() => {
+        const dialog = [...document.querySelectorAll("[role=dialog]")].at(-1)!;
+        return [...dialog.querySelectorAll<HTMLElement>("*")]
+          .filter((element) => element.checkVisibility() && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().right > window.innerWidth + 0.5)
+          .map((element) => element.outerHTML.slice(0, 80));
+      });
+      expect(cut, `${where} at ${width}`).toEqual([]);
+    };
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const resources = page.getByRole("dialog", { name: "Agent resources" });
+    const search = resources.getByRole("textbox", { name: "Search resources" });
+    const skills = resources.getByRole("region", { name: "Collection skills" });
+    const row = resources.getByRole("button", { name: /^team-resources/ });
+
+    for (const back of [() => page.goBack(), () => page.keyboard.press("Escape")]) {
+      await page.getByRole("button", { name: "More actions" }).tap();
+      await page.getByRole("button", { name: "Open settings" }).tap();
+      await fits("Settings");
+      await settings.getByRole("button", { name: "Manage agent resources" }).tap();
+      await expect(row).toBeVisible();
+      await fits("the list");
+      await row.tap();
+      await expect(skills).toBeVisible();
+      await expect(search).toBeHidden();
+      await skills.getByRole("button", { name: /^writing/ }).tap();
+      await fits("a repository");
+      await depth(page, 3);
+
+      await back();
+      await expect(search).toBeVisible();
+      await expect(skills).toBeHidden();
+      await depth(page, 2);
+      await back();
+      await expect(resources).toBeHidden();
+      await expect(settings).toBeVisible();
+      await depth(page, 1);
+      await back();
+      await expect(settings).toBeHidden();
+      await expect(composer(page)).toBeVisible();
+      await depth(page, 0);
+    }
+
+    // Removing asks first, and going back from the question answers no.
+    await page.getByRole("button", { name: "More actions" }).tap();
+    await page.getByRole("button", { name: "Open settings" }).tap();
+    await settings.getByRole("button", { name: "Manage agent resources" }).tap();
+    await row.tap();
+    await resources.getByRole("button", { name: "Remove repository" }).tap();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("alertdialog")).toBeHidden();
+    await expect(skills).toBeVisible();
+    for (const add of ["Add local folder", "Add Git repository"]) {
+      await resources.getByRole("button", { name: "Back to agent resources" }).tap();
+      await resources.getByRole("button", { name: add }).tap();
+      await expect(resources.getByRole("heading", { name: add })).toBeVisible();
+      await fits(add);
+    }
+  }
 });
 
 // openlore: scenario=ControlsFitAThumb spec=phone-layout

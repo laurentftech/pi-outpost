@@ -123,6 +123,19 @@ otherwise. Closing SHALL return focus to the control that opened it.
 - **WHEN** the user taps navigation entries, back and close in quick succession
 - **THEN** one surface is shown, it is the one marked current, and nothing stays loading
 
+### Requirement: PhoneSettingsReadLikeTheOtherSheets
+
+Settings, and the agent resources opened from it, SHALL be full-screen pages of one column, with the
+rows, group titles and controls of the other phone sheets. Agent resources SHALL show either the list
+of repositories or one entry of it, never both; going back SHALL lead from the entry to the list, then
+to Settings.
+
+#### Scenario: ResourcesOpenOneAtATime
+- **GIVEN** Settings open on a phone, with a repository of many skills
+- **WHEN** the user opens the agent resources, then that repository, and goes back three times
+- **THEN** the repository, the list, Settings and the conversation are shown in that order
+- **AND** nothing on these pages is cut off at the side or smaller than a thumb
+
 ### Requirement: PhoneFilesReadFullScreen
 
 Opening a file from Files or from a reply SHALL show it full screen, named, with its controls

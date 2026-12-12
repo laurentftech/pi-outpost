@@ -120,6 +120,74 @@ html:has(.app-shell.phone-shell) body {
   min-height: 44px;
 }
 
+/* Settings and what it opens are written for a dense dropdown. On a phone they read like the other
+   sheets: plain group titles, rows the height of a thumb with the chevron at the end, body text. */
+@layer base {
+  /* Under the utilities, so that a border with a colour of its own keeps it. */
+  .phone-settings * {
+    @apply border-zinc-300 dark:border-zinc-700;
+  }
+}
+.phone-settings :is(.text-xs, .text-\[11px\], .text-\[10px\]) {
+  font-size: 14px;
+  line-height: 20px;
+}
+.phone-settings .font-mono:is(.text-xs, .text-\[11px\]) {
+  font-size: 13px;
+}
+.phone-settings h3.uppercase {
+  @apply mb-0 text-sm font-medium normal-case tracking-normal text-zinc-600 dark:text-zinc-400;
+}
+.phone-settings :is(summary, button[aria-expanded]) {
+  @apply flex min-h-[52px] items-center gap-2 text-left text-base font-normal normal-case tracking-normal text-zinc-900 dark:text-zinc-100;
+}
+.phone-settings summary {
+  list-style: none;
+}
+.phone-settings summary::-webkit-details-marker,
+.phone-settings button[aria-expanded] > [aria-hidden="true"] {
+  display: none;
+}
+.phone-settings :is(summary, button[aria-expanded])::after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-left: auto;
+  background: currentColor;
+  opacity: 0.55;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.phone-settings :is(details[open] > summary, button[aria-expanded="true"])::after {
+  transform: rotate(180deg);
+}
+/* One list, not a stack of boxes. */
+.phone-settings [data-testid="accounts-panel"] li {
+  @apply rounded-none border-x-0 border-t-0 p-0;
+}
+.phone-settings [data-testid="accounts-panel"] li details[open] {
+  @apply pb-3;
+}
+.phone-settings [data-testid="accounts-panel"] li summary .text-xs {
+  font-size: 16px;
+}
+.phone-settings section.rounded-xl {
+  @apply border-0 p-0;
+}
+.phone-settings button[aria-expanded] .truncate {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.phone-settings button:not([aria-expanded], .phone-row) {
+  @apply rounded-xl text-[15px];
+}
+.phone-settings button[aria-pressed] {
+  @apply rounded-full px-4;
+}
+.phone-settings button[aria-pressed]::first-letter {
+  text-transform: uppercase;
+}
+
 /* #root is body's equivalent inside the widget's shadow tree (no <body> there) —
    same id as the standalone app's mount point, see embed/src/mount.tsx. */
 body,

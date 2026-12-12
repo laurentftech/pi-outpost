@@ -11,6 +11,8 @@ const PATHS = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   back: "m15 5-7 7 7 7",
   down: "m6 9 6 6 6-6",
+  next: "m9 6 6 6-6 6",
+  refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
   close: "M6 6l12 12M18 6 6 18",
   add: "M12 5v14M5 12h14",
   tree: "M4 9h10a5 5 0 0 1 0 10H9M8 5 4 9l4 4",
