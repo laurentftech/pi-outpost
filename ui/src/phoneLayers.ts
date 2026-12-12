@@ -7,9 +7,10 @@ import { actingControl, returnFocus } from "./pressedControl";
  * leaving the page.
  *
  * The interface's own state stays the only truth about what is open. A layer registers while it is
- * shown and is asked to close itself; the stack never decides what is rendered. History follows: it
- * is brought back in step a tick after the last change, so a layer replaced by another, or several
- * taps in a row, cost no entry. Entries keep the page's address, which the sign-in and pairing
+ * shown and is asked to close itself; the stack never decides what is rendered. History follows: a
+ * layer gets its entry as it opens, so a back that comes at once closes that layer and not the one
+ * under it. Entries are taken away a tick after the last change, so a layer replaced by another, or
+ * several taps in a row, cost none. Entries keep the page's address, which the sign-in and pairing
  * fragments and shared links depend on.
  */
 interface Layer {
@@ -49,13 +50,17 @@ export function createLayerStack(view: Window = window): LayerStack {
 
   const stateAt = (at: number) => ({ ...(view.history.state as Record<string, unknown> | null), [KEY]: at });
 
-  function sync(): void {
-    scheduled = undefined;
-    if (!attached || going !== undefined) return;
-    while (depth < layers.length) {
+  function pushEntries(): void {
+    while (attached && going === undefined && depth < layers.length) {
       depth += 1;
       view.history.pushState(stateAt(depth), "");
     }
+  }
+
+  function sync(): void {
+    scheduled = undefined;
+    if (!attached || going !== undefined) return;
+    pushEntries();
     if (depth > layers.length) {
       const target = layers.length;
       going = setTimeout(() => {
@@ -78,6 +83,7 @@ export function createLayerStack(view: Window = window): LayerStack {
       // Our own step back: what is open already says where it should end.
       clearTimeout(going);
       going = undefined;
+      pushEntries();
     } else {
       // The reader went back: everything above that entry closes, the topmost first. One that
       // refuses (unsaved changes it asked about) is still open, and gets its entry again.
@@ -91,7 +97,8 @@ export function createLayerStack(view: Window = window): LayerStack {
       const known = layers.find((layer) => layer.id === id);
       if (known) known.close = close;
       else layers.push({ id, close });
-      schedule();
+      if (depth < layers.length) pushEntries();
+      else schedule();
     },
     remove(id) {
       const index = layers.findIndex((layer) => layer.id === id);

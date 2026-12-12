@@ -66,6 +66,18 @@ describe("the phone's layers and the browser's history", () => {
     expect([stack.size, view.position()]).toEqual([0, 0]);
   });
 
+  it("a back that comes as a layer opens closes that layer, not the one under it", async () => {
+    const { view, stack, open } = setup();
+    open("repository");
+    await settle();
+    open("question");
+    // Already there, with no tick in between: the back may be the very next thing to happen.
+    expect(view.position()).toBe(2);
+    view.back();
+    await settle();
+    expect([stack.size, view.position()]).toEqual([1, 1]);
+  });
+
   it("closing from the interface takes its entry away, and a replaced layer costs none", async () => {
     const { view, stack, open } = setup();
     open("files");
