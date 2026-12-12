@@ -46,10 +46,8 @@ export function PlanButton({ plan, open, readyForReview, onToggle }: { plan: Wor
         }`}
       >
         <Icon name="plan" className="h-4 w-4" />
-        <span>
-          Plan{plan && <span aria-hidden="true">{` ${done}/${total}`}</span>}
-          <span className="sr-only">{`${plan ? `, ${done} of ${total} done` : ""}${review}`}</span>
-        </span>
+        <span aria-hidden="true">Plan{plan ? ` ${done}/${total}` : ""}</span>
+        <span className="sr-only">{`Plan${plan ? `, ${done} of ${total} done` : ""}${review}`}</span>
         {readyForReview && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
       </button>
       {shown && (

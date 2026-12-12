@@ -678,7 +678,7 @@ describe("Header — plan", () => {
   it("Toggle the panel from the header: the button carries the progress, and whether the panel is open", () => {
     const { onTogglePlan, rerenderWith } = setup();
     const button = () => screen.getByRole("button", { name: /^Plan/ });
-    expect(button()).toHaveTextContent(/^Plan$/);
+    expect(button()).toHaveAccessibleName("Plan");
     fireEvent.click(button());
     expect(onTogglePlan).toHaveBeenCalledOnce();
     rerenderWith({ workPlan: plan([task("a", "done"), task("b", "todo")]), planOpen: true });

@@ -137,10 +137,8 @@ export function PhoneNav({
                 </span>
               )}
             </span>
-            <span>
-              {label}
-              {(asks || progress) && <span className="sr-only">{asks ? ", the agent is waiting for you" : `, ${plan!.done} of ${plan!.total} done${plan!.readyForReview ? ", ready for review" : ""}`}</span>}
-            </span>
+            <span aria-hidden={asks || progress ? "true" : undefined}>{label}</span>
+            {(asks || progress) && <span className="sr-only">{asks ? "Chat, the agent is waiting for you" : `Plan, ${plan!.done} of ${plan!.total} done${plan!.readyForReview ? ", ready for review" : ""}`}</span>}
           </button>
         );
       })}

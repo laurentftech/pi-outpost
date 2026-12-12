@@ -540,7 +540,7 @@ test("KeysReachTheShell and LeavingKeepsTheProcess: the bytes a program reads, a
   await page.keyboard.press("Enter");
   await expect(rows).toContainText("reading");
   const keys = page.getByRole("toolbar", { name: "Terminal keys" });
-  const control = keys.getByRole("button", { name: /^Control/ });
+  const control = keys.getByRole("button", { name: /^Ctrl/ });
   await control.click();
   await expect(control).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.type("c");
