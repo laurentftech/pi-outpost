@@ -42,7 +42,9 @@ export function UserMessage({ item, canEdit, onEdit, queued, phone = false, ente
   const editing = draft !== null;
 
   useEffect(() => {
-    if (editing) textareaRef.current?.focus();
+    if (!editing) return;
+    textareaRef.current?.focus();
+    textareaRef.current?.closest("[data-prompt-editor]")?.scrollIntoView?.({ block: "nearest" });
   }, [editing]);
 
   // Still here a while after: the server refused the removal (and said why). Offer it again.
@@ -79,7 +81,7 @@ export function UserMessage({ item, canEdit, onEdit, queued, phone = false, ente
 
   const actionClass = phone
     ? "-mr-1 -mt-[3px] inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-500 active:bg-zinc-200 dark:text-zinc-400 dark:active:bg-zinc-700"
-    : "mt-1.5 inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded px-1 py-0.5 text-xs text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
+    : "mt-1.5 inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded px-1 py-0.5 text-xs text-zinc-500 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
   const answerClass = phone ? "min-h-11 rounded-lg px-4 text-[15px]" : "rounded px-2 py-0.5";
   return (
     <div className={`group ml-auto flex items-start gap-1.5 ${phone && editing ? "w-full" : "max-w-[85%]"}`} {...(queued ? { "data-queued-prompt": item.entryId } : {})}>
@@ -151,10 +153,10 @@ export function UserMessage({ item, canEdit, onEdit, queued, phone = false, ente
                 setDraft(null);
               }}
               rows={Math.min(10, Math.max(2, draft.split("\n").length))}
-              className="w-full resize-none rounded-md bg-white/70 px-2 py-1 text-[15px] outline-none ring-1 ring-blue-300 dark:bg-zinc-900/60 dark:ring-blue-900"
+              className="w-full resize-none rounded-md bg-white/70 px-2 py-1 text-[15px] outline-none ring-1 ring-blue-300 focus:ring-2 focus:ring-blue-500 dark:bg-zinc-900/60 dark:ring-blue-900"
             />
             <div className={`mt-1.5 flex items-center justify-end gap-2 text-xs ${phone ? "flex-wrap" : ""}`}>
-              <span className={`mr-auto text-blue-900/70 dark:text-zinc-400 ${phone ? "basis-full text-[13px]" : ""}`}>
+              <span className={`mr-auto text-blue-900/90 dark:text-zinc-400 ${phone ? "basis-full text-[13px]" : ""}`}>
                 {queued
                   ? canEdit
                     ? "replaces the queued message — the agent has not read it yet"

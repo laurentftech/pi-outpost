@@ -699,7 +699,7 @@ export const PdfViewer = forwardRef<
   if (doc === null) {
     return (
       <div className="flex h-full items-center justify-center p-6">
-        <p className="text-sm text-zinc-500">Loading PDF…</p>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading PDF…</p>
       </div>
     );
   }
@@ -746,7 +746,7 @@ export const PdfViewer = forwardRef<
           >
             −
           </button>
-          <span className="tabular-nums text-zinc-500">{Math.round(ZOOM_STEPS[zoomStep] * 100)}%</span>
+          <span className="tabular-nums text-zinc-500 dark:text-zinc-400">{Math.round(ZOOM_STEPS[zoomStep] * 100)}%</span>
           <button
             type="button"
             onClick={() => setZoomStep((step) => Math.min(ZOOM_STEPS.length - 1, step + 1))}

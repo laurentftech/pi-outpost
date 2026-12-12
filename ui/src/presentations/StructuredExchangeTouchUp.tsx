@@ -141,7 +141,7 @@ export function StructuredExchangeTouchUp({
         <button type="button" className={DIAGRAM_ACTION} onClick={done} title="Leave the touch-up; touch-ups not kept are asked about first">
           done
         </button>
-        <span className="text-xs text-zinc-400" data-testid="structured-touchup-status">
+        <span className="text-xs text-zinc-500 dark:text-zinc-400" data-testid="structured-touchup-status">
           {state.dirty ? "● not kept yet" : "arranging — drag boxes, wire ends and labels; the document's content is not changed from here"}
         </span>
         {changed && (

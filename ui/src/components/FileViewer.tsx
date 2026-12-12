@@ -160,7 +160,7 @@ type ViewMode = "rendered" | "source" | "split";
 
 /** The toolbar's export buttons, as the Word export draws its own. */
 const TOOLBAR_EXPORT =
-  "shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300";
+  "shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300";
 
 function isMarkdown(path: string): boolean {
   return /\.(md|markdown)$/i.test(path);
@@ -695,7 +695,7 @@ export function FileViewer({
     edit === null ? null : (
       // Keyed apart from the read-only source view, which can sit in the same place
       // (the split's left pane): the editor's mode is fixed when it is created.
-      <Suspense key="editor" fallback={<div className="p-4 text-sm text-zinc-400 dark:text-zinc-600">loading editor…</div>}>
+      <Suspense key="editor" fallback={<div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">loading editor…</div>}>
         <LazyCodeEditor
           handle={editorRef}
           onReady={editorReady}
@@ -990,7 +990,7 @@ export function FileViewer({
             className={`rounded px-1.5 py-0.5 text-xs ${
               mode === value
                 ? "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+                : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
             }`}
           >
             {label}
@@ -1007,7 +1007,7 @@ export function FileViewer({
         className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
           showGitDiff
             ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-            : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+            : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
         }`}
       >
         ± diff
@@ -1018,7 +1018,7 @@ export function FileViewer({
         type="button"
         onClick={() => onOpenGitHistory(file.path)}
         title="Show this file's history"
-        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
       >
         ⎇ history
       </button>
@@ -1079,7 +1079,7 @@ export function FileViewer({
       </button>
     )}
     {loaded && edit === null && !writable && (
-      <span className="shrink-0 text-xs text-zinc-400 dark:text-zinc-600" title="Outside the writable zone">
+      <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400" title="Outside the writable zone">
         🔒 read-only
       </span>
     )}
@@ -1109,7 +1109,7 @@ export function FileViewer({
     )}
     </>
   );
-  const unsavedMark = unsaved && <span className="ml-1 text-amber-500">●</span>;
+  const unsavedMark = unsaved && <span className="ml-1 text-amber-700 dark:text-amber-400">●</span>;
 
   return (
     <div ref={rootRef} className="absolute inset-0 z-20 flex flex-col bg-white dark:bg-zinc-950">
@@ -1146,7 +1146,7 @@ export function FileViewer({
               onClick={requestClose}
               title="Close (Esc)"
               aria-label="Close file viewer"
-              className="flex min-w-6 shrink-0 items-center justify-center px-1 text-sm text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-300"
+              className="flex min-w-6 shrink-0 items-center justify-center px-1 text-sm text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300"
             >
               ✕
             </button>
@@ -1197,12 +1197,12 @@ export function FileViewer({
             {gitDiff?.path === file.path && "before" in gitDiff && (
               <SplitDiffBlock fill lines={diffLines(gitDiff.before, gitDiff.after)} />
             )}
-            {gitDiff?.path !== file.path && <div className="text-sm text-zinc-400 dark:text-zinc-600">loading diff…</div>}
+            {gitDiff?.path !== file.path && <div className="text-sm text-zinc-500 dark:text-zinc-400">loading diff…</div>}
           </div>
         )}
         {pdf && edit === null && !showGitDiff && (
           <ViewerErrorBoundary label="This PDF">
-            <Suspense fallback={<div className="p-4 text-sm text-zinc-400 dark:text-zinc-600">loading…</div>}>
+            <Suspense fallback={<div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">loading…</div>}>
               <PdfViewer
                 ref={pdfViewerRef}
                 path={file.path}
@@ -1229,7 +1229,7 @@ export function FileViewer({
           </div>
         )}
         {file.status === "loading" && edit === null && !showGitDiff && !image && !pdf && (
-          <div className="p-4 text-sm text-zinc-400 dark:text-zinc-600">loading…</div>
+          <div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">loading…</div>
         )}
         {file.status === "error" && !image && !pdf && (
           <div className="p-4 text-sm text-red-600 dark:text-red-400">{file.message}</div>
@@ -1307,7 +1307,7 @@ export function FileViewer({
                 </ul>
               )}
               {lastGood === undefined ? (
-                <p className="p-4 text-sm text-zinc-400 dark:text-zinc-600" data-testid="file-split-nothing">
+                <p className="p-4 text-sm text-zinc-500 dark:text-zinc-400" data-testid="file-split-nothing">
                   Nothing to draw yet. {liveRefusal ?? "This document does not satisfy the schema it declares."}
                 </p>
               ) : (

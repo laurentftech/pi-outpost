@@ -58,7 +58,7 @@ export function ViewerTabs({
               title={`Close ${name}`}
               onMouseDown={keepFocus}
               onClick={() => onClose(tab.path)}
-              className="mr-1 flex min-h-6 min-w-6 items-center justify-center rounded text-xs text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+              className="mr-1 flex min-h-6 min-w-6 items-center justify-center rounded text-xs text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
             >
               ×
             </button>

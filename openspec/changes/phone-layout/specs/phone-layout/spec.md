@@ -212,6 +212,20 @@ control revealed on hover SHALL be visible where the device has no hover. Page z
 - **WHEN** the composer, a search field, a question's field or the sign-in field is shown on a phone-width screen
 - **THEN** its text is at least 16 px, and the page does not forbid zooming
 
+### Requirement: ThePhoneInterfaceIsAccessible
+
+Every surface, sheet and request of the phone layout SHALL meet WCAG 2.2 AA in the light and the dark
+theme, secondary text included. Animations SHALL stop where the system asks for reduced motion.
+
+#### Scenario: EveryPhoneSurfaceReads
+- **WHEN** each surface, sheet and question, and a message being edited, is checked in each theme
+- **THEN** no text is under a contrast of 4.5:1, and every control has a valid role and a name that contains its label
+
+#### Scenario: ReducedMotionStopsAnimations
+- **GIVEN** a system asking for reduced motion
+- **WHEN** something pulses, spins or pings
+- **THEN** it is drawn still
+
 ### Requirement: TouchComposer
 
 Where the main pointer is touch, Enter SHALL start a new line and the send button SHALL send; Control

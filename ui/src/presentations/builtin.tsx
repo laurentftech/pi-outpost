@@ -62,13 +62,13 @@ export const codemodePresentation = {
   Expanded: ({ item }: PresentationProps) => (
     <div className="flex flex-col gap-3">
       <section aria-label="Script">
-        <h4 className="mb-1 text-xs font-medium text-zinc-500">Script</h4>
+        <h4 className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Script</h4>
         {item.callHtml ? <RenderedHtml html={item.callHtml} className="max-h-64 text-zinc-700 dark:text-zinc-300" /> : (
           <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs">{typeof (item.args as { code?: unknown } | null)?.code === "string" ? (item.args as { code: string }).code : JSON.stringify(item.args)}</pre>
         )}
       </section>
       <section aria-label="Calls and result">
-        <h4 className="mb-1 text-xs font-medium text-zinc-500">Calls and result</h4>
+        <h4 className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Calls and result</h4>
         {item.outputHtml ? <RenderedHtml html={item.outputHtml} className="max-h-96 text-zinc-700 dark:text-zinc-300" /> : <RawBody item={item} />}
       </section>
     </div>

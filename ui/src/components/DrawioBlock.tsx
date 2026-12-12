@@ -349,7 +349,7 @@ export function DrawioBlock({
         <button type="button" className={DIAGRAM_ACTION} onClick={() => endTouchUp()} title="Leave touch-up (Escape); unsaved touch-ups are asked about first">
           done
         </button>
-        <span className="text-xs text-zinc-400" data-testid="drawio-touchup-status">
+        <span className="text-xs text-zinc-500 dark:text-zinc-400" data-testid="drawio-touchup-status">
           {state.dirty ? "● unsaved" : "touching up — drag boxes and wire ends, double-click a label"}
         </span>
       </>
@@ -377,7 +377,7 @@ export function DrawioBlock({
     );
   }
 
-  const frameFallback = fallback ?? <p className="px-3 py-2 text-xs text-zinc-500">The diagram <code>{path}</code> could not be drawn.</p>;
+  const frameFallback = fallback ?? <p className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">The diagram <code>{path}</code> could not be drawn.</p>;
   const controls = (
     <div className={`${DIAGRAM_ACTIONS} ${variant === "reply" ? "order-3" : "shrink-0 px-3 py-1.5"}`}>
       {touching !== "inline" && (

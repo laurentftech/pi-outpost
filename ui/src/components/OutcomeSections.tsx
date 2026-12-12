@@ -4,21 +4,21 @@ import { WORK_PLAN_STATUS } from "./workPlanStatus";
 
 const STATUS: Partial<Record<OutcomeStatus, { label: string; className: string }>> = {
   ...WORK_PLAN_STATUS,
-  passed: { label: "Passed", className: "text-emerald-600 dark:text-emerald-400" },
+  passed: { label: "Passed", className: "text-emerald-700 dark:text-emerald-400" },
   failed: { label: "Failed", className: "text-red-600 dark:text-red-400" },
-  inconclusive: { label: "Inconclusive", className: "text-amber-600 dark:text-amber-400" },
-  informational: { label: "Informational", className: "text-zinc-500" },
+  inconclusive: { label: "Inconclusive", className: "text-amber-700 dark:text-amber-400" },
+  informational: { label: "Informational", className: "text-zinc-500 dark:text-zinc-400" },
   modified: { label: "Modified", className: "text-blue-600 dark:text-blue-400" },
-  added: { label: "Added", className: "text-emerald-600 dark:text-emerald-400" },
+  added: { label: "Added", className: "text-emerald-700 dark:text-emerald-400" },
   deleted: { label: "Deleted", className: "text-red-600 dark:text-red-400" },
   untracked: { label: "Untracked", className: "text-zinc-600 dark:text-zinc-300" },
   conflicted: { label: "Conflicted", className: "text-red-600 dark:text-red-400" },
   unavailable: { label: "Unavailable", className: "text-red-600 dark:text-red-400" },
-  "not-recorded": { label: "Not recorded", className: "text-zinc-500" },
+  "not-recorded": { label: "Not recorded", className: "text-zinc-500 dark:text-zinc-400" },
 };
 
 function Entry({ section, entry, onTarget }: { section: string; entry: OutcomeEntry; onTarget(target: OutcomeTarget): void }) {
-  const status = STATUS[entry.status] ?? { label: entry.status, className: "text-zinc-500" };
+  const status = STATUS[entry.status] ?? { label: entry.status, className: "text-zinc-500 dark:text-zinc-400" };
   // A file's section says where it comes from, and its path usually names its repository.
   const group = entry.group && entry.group !== "." && !entry.title.startsWith(`${entry.group}/`) ? entry.group : undefined;
   // A check's detail is the short id it was recorded under, not a sentence.
@@ -31,9 +31,9 @@ function Entry({ section, entry, onTarget }: { section: string; entry: OutcomeEn
         <span className={`shrink-0 text-xs font-medium ${status.className}`}>{status.label}</span>
       </span>
       {entry.detail && !check && <span className="mt-0.5 block whitespace-pre-wrap text-xs text-zinc-600 dark:text-zinc-300">{entry.detail}</span>}
-      {entry.reference && <span className="mt-0.5 block truncate text-xs text-zinc-500">{entry.reference}</span>}
+      {entry.reference && <span className="mt-0.5 block truncate text-xs text-zinc-500 dark:text-zinc-400">{entry.reference}</span>}
       {about.length > 0 && (
-        <span className="mt-0.5 flex min-w-0 gap-2 text-xs text-zinc-500">
+        <span className="mt-0.5 flex min-w-0 gap-2 text-xs text-zinc-500 dark:text-zinc-400">
           {about.map((part, index) => (
             <span key={index} className="truncate">
               {part}
@@ -75,7 +75,7 @@ export function OutcomeSections({ state, onTarget }: { state: OutcomeState | nul
     );
   if (outcome === undefined)
     return (
-      <p role="status" className="border-t border-zinc-200 px-4 py-3 text-sm text-zinc-500 dark:border-zinc-800">
+      <p role="status" className="border-t border-zinc-200 px-4 py-3 text-sm text-zinc-500 dark:text-zinc-400 dark:border-zinc-800">
         Loading checks and changed files…
       </p>
     );

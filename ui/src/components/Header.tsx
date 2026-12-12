@@ -199,7 +199,7 @@ function RenameField({ initial, onCommit, onCancel }: { initial: string; onCommi
       }}
       placeholder="Session name (empty to clear)"
       aria-label="Session name"
-      className="w-full rounded-md border border-zinc-400 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 dark:border-zinc-600 dark:placeholder:text-zinc-600"
+      className="w-full rounded-md border border-zinc-400 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-500 dark:border-zinc-600 dark:placeholder:text-zinc-400"
     />
   );
 }
@@ -242,9 +242,9 @@ function SessionRow({
         </div>
         {/* Why this session matched: the excerpt is only sent for search results */}
         {session.snippet && (
-          <div className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-500">{session.snippet}</div>
+          <div className="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">{session.snippet}</div>
         )}
-        <div className="mt-0.5 text-xs text-zinc-400 dark:text-zinc-600">
+        <div className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
           {new Date(session.modified).toLocaleString()} · {session.messageCount} messages
           {isCurrent ? " · current" : ""}
           {/* Live in another session of this project: the server refuses to open it
@@ -257,7 +257,7 @@ function SessionRow({
         onClick={onStartRename}
         title="rename session"
         aria-label="Rename session"
-        className="mt-2 rounded px-1.5 py-0.5 text-xs text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-600 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+        className="mt-2 rounded px-1.5 py-0.5 text-xs text-zinc-500 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
       >
         ✎
       </button>
@@ -267,7 +267,7 @@ function SessionRow({
           onClick={onDelete}
           title="delete session"
           aria-label="Delete session"
-          className="mr-2 mt-2 rounded px-1.5 py-0.5 text-xs text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-red-100 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-600 dark:hover:bg-red-950/60 dark:hover:text-red-400"
+          className="mr-2 mt-2 rounded px-1.5 py-0.5 text-xs text-zinc-500 [@media(hover:hover)]:opacity-0 hover:bg-red-100 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-400 dark:hover:bg-red-950/60 dark:hover:text-red-400"
         >
           ✕
         </button>
@@ -347,16 +347,16 @@ export function SessionList({
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search sessions"
           aria-label="Search sessions"
-          className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-600 dark:focus:border-zinc-500"
+          className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-500 focus:border-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-400 dark:focus:border-zinc-500"
         />
-        <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+        <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
           Searches names and everything said in a session · ✎ to rename
         </p>
       </div>
       <div className="min-h-0 overflow-y-auto">
-        {rows === null && <div className="px-3 py-2 text-xs text-zinc-500">loading…</div>}
+        {rows === null && <div className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">loading…</div>}
         {rows?.length === 0 && (
-          <div className="px-3 py-2 text-xs text-zinc-500">{searching ? "no matches" : "no saved sessions"}</div>
+          <div className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">{searching ? "no matches" : "no saved sessions"}</div>
         )}
         {rows?.map((session) => (
           <SessionRow

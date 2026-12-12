@@ -320,7 +320,7 @@ export function Mermaid({ code }: { code: string }) {
           // drawn, not a warning about the diagram. A reader comparing it with the
           // source would otherwise find the two disagreeing and no way to tell which
           // of them is lying.
-          <div className="mt-1 text-center text-xs text-zinc-400 dark:text-zinc-600" data-testid="mermaid-turned">
+          <div className="mt-1 text-center text-xs text-zinc-500 dark:text-zinc-400" data-testid="mermaid-turned">
             drawn {drawn?.orientation} to fit — the source asks for {authoredOrientation}
           </div>
         )}

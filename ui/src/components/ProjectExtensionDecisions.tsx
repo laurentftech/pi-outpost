@@ -24,7 +24,7 @@ export function ProjectExtensionDecisions({
       <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">
         {decisions.length} of this project's {decisions.length === 1 ? "extension" : "extensions"} decided
       </summary>
-      <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
+      <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
         Allowed ones run outside the sandbox. A change to one asks again; withdrawing a decision asks at the next session.
       </p>
       <ul className="mt-1 space-y-1">

@@ -151,7 +151,7 @@ function WorkingIndicator({ label }: { label: string }) {
     <div className="flex justify-end px-4" role="status" aria-live="polite">
       <div className="flex items-center gap-2 py-1">
         <span className="inline-block h-4 w-4 animate-spin rounded-full border-[3px] border-zinc-300 border-t-blue-500 dark:border-zinc-600 dark:border-t-blue-400 motion-reduce:animate-pulse" />
-        <span className="text-xs text-zinc-400 dark:text-zinc-500">{label}</span>
+        <span className="text-xs text-zinc-500 dark:text-zinc-400">{label}</span>
       </div>
     </div>
   );
@@ -1675,6 +1675,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
           {viewerOpen && (
             <div
               ref={viewerPaneRef}
+              {...(phone ? { role: "region", "aria-label": "File" } : {})}
               className={
                 phone
                   ? "absolute inset-0 z-20 flex flex-col"
@@ -1844,7 +1845,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-6">
               {state.items.length === 0 && (
-                <div className="mt-24 text-center text-zinc-500 dark:text-zinc-600">
+                <div className="mt-24 text-center text-zinc-500 dark:text-zinc-400">
                   <div className="mb-2 text-4xl">{state.branding.title ?? "π"}</div>
                   {state.agentStarting ? (
                     // Files first: the tree and the files of this project work already;
@@ -1955,7 +1956,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                         type="button"
                         // Back into the composer, unless the user has typed another message since.
                         onClick={() => cancelPendingPrompt(!drafts.current[boundKey ?? ""])}
-                        className="text-xs text-zinc-500 underline hover:text-zinc-700 dark:hover:text-zinc-300">
+                        className="text-xs text-zinc-500 dark:text-zinc-400 underline hover:text-zinc-700 dark:hover:text-zinc-300">
                         cancel
                       </button>
                     </div>
@@ -2058,7 +2059,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
           </div>
 
           {terminalEnabled && (
-            <div className={phone && terminalShown ? "absolute inset-0 z-[5] flex flex-col" : "min-w-0"} style={{ gridColumn: viewerBeside ? 2 : 1, gridRow: 2 }} inert={covered}>
+            <div {...(phone ? { role: "region", "aria-label": "Terminal" } : {})} className={phone && terminalShown ? "absolute inset-0 z-[5] flex flex-col" : "min-w-0"} style={{ gridColumn: viewerBeside ? 2 : 1, gridRow: 2 }} inert={covered}>
             <TerminalPanel
               phone={phone}
               open={terminalShown}

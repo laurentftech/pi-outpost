@@ -19,7 +19,7 @@ test("a side session starts from the project's row, runs apart, and closes back 
   await expect(page.getByText("ok: main question")).toBeVisible();
 
   await project.click();
-  await page.getByRole("button", { name: `New side session on ${projectName}` }).click();
+  await page.getByRole("menuitem", { name: `New side session on ${projectName}` }).click();
   await expect(page).toHaveTitle(`${projectName} · side session 1 — pi`);
   await expect(page.getByText("ok: main question")).toHaveCount(0);
 
@@ -36,7 +36,7 @@ test("a side session starts from the project's row, runs apart, and closes back 
 
   // Back to the project: its own conversation, untouched by the side one.
   await project.click();
-  await page.getByTestId("project-row").getByRole("menuitem").click();
+  await page.getByTestId("project-row").getByRole("menuitem").first().click();
   await expect(page).toHaveTitle(`${projectName} — pi`);
   await expect(page.getByText("ok: main question")).toBeVisible();
   await expect(page.getByText("ok: side question")).toHaveCount(0);
@@ -46,7 +46,7 @@ test("a side session starts from the project's row, runs apart, and closes back 
   const sideRow = page.getByTestId("side-session-row");
   await expect(sideRow).toHaveCount(1);
   await sideRow.hover();
-  await sideRow.getByRole("button", { name: /^Close / }).click();
+  await sideRow.getByRole("menuitem", { name: /^Close / }).click();
   await expect(page.getByTestId("side-session-row")).toHaveCount(0);
   await expect(page).toHaveTitle(`${projectName} — pi`);
 });

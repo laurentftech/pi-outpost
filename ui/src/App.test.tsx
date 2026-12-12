@@ -2189,16 +2189,16 @@ describe("where a side session is offered", () => {
     mockUseAgent.mockImplementation(() => api);
     render(<App />);
     fireEvent.click(screen.getByTitle(/^Project:/));
-    fireEvent.click(screen.getByRole("button", { name: "New side session on alpha" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "New side session on alpha" }));
     expect(api.openSideSession).toHaveBeenCalledWith("/srv/alpha");
   });
 
   it("nowhere in a widget bound to one project", () => {
     // AWidgetBoundToOneProjectOffersNoSideSession
     embedded();
-    expect(screen.queryByRole("button", { name: /New side session/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /New side session/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(screen.queryByRole("button", { name: /New side session/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /New side session/ })).not.toBeInTheDocument();
   });
 });
 

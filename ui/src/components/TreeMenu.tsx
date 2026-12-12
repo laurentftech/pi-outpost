@@ -97,7 +97,7 @@ function Chip({ children, tone }: { children: React.ReactNode; tone: "current" |
 }
 
 const ACTION_CLASS =
-  "shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
+  "shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-500 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
 
 function GraphRowView({
   row,
@@ -163,10 +163,10 @@ function GraphRowView({
           onClose();
         }}
         title="rewind to just before this message (its text comes back in the composer)"
-        aria-label="Rewind to before this message"
+        aria-label="redo: rewind to before this message"
         className={ACTION_CLASS}
       >
-        ↺ redo
+        <span aria-hidden="true">↺</span> redo
       </button>
       <button
         type="button"
@@ -177,7 +177,7 @@ function GraphRowView({
         title="fork a new session from this point"
         className={ACTION_CLASS}
       >
-        ⑂ fork
+        <span aria-hidden="true">⑂</span> fork
       </button>
     </div>
   );
@@ -215,14 +215,14 @@ export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork, on
 
   return (
     <>
-      {tree === null && <div className="px-3 py-2 text-xs text-zinc-500">loading…</div>}
-      {tree?.length === 0 && <div className="px-3 py-2 text-xs text-zinc-500">no messages yet</div>}
+      {tree === null && <div className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">loading…</div>}
+      {tree?.length === 0 && <div className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">no messages yet</div>}
       {tree && tree.length > 0 && graph && (
         <>
           <div className="border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
             <div className="flex items-baseline gap-2">
               <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">Conversation tree</span>
-              <span className="text-xs text-zinc-400 dark:text-zinc-500">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {graph.rows.length} turn{graph.rows.length === 1 ? "" : "s"} · {graph.branchPoints} branch point
                 {graph.branchPoints === 1 ? "" : "s"}
               </span>
@@ -233,9 +233,9 @@ export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork, on
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search tree"
               aria-label="Search conversation tree"
-              className="mt-2 w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-600 dark:focus:border-zinc-500"
+              className="mt-2 w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-500 focus:border-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-400 dark:focus:border-zinc-500"
             />
-            <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+            <p className="mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
               Follow the colored lines — the current branch is highlighted. Click a turn to restore the
               conversation there · ↺ to send it again · ⑂ to fork a session
             </p>
@@ -243,7 +243,7 @@ export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork, on
           <div className="min-h-0 overflow-y-auto py-1">
             {matches !== null
               ? matches.length === 0
-                ? <div className="px-3 py-2 text-xs text-zinc-500">no matches</div>
+                ? <div className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">no matches</div>
                 : matches.map((node) => (
                     <div key={node.entryId} className="group flex items-center gap-1 pr-2 hover:bg-zinc-100 dark:hover:bg-zinc-800/70">
                       <button
@@ -256,7 +256,7 @@ export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork, on
                         title={node.tipId ? "restore the conversation at this point (reply included)" : "go back to this point"}
                         className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-sm disabled:opacity-50"
                       >
-                        <span aria-hidden className={node.onPath ? "text-emerald-500" : "text-zinc-300 dark:text-zinc-600"}>●</span>
+                        <span aria-hidden className={node.onPath ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-300 dark:text-zinc-400"}>●</span>
                         <span className="min-w-0 truncate text-zinc-700 dark:text-zinc-300">{node.text || "(empty)"}</span>
                         {node.onPath && <Chip tone="current">on current branch</Chip>}
                         {node.label && <Chip tone="label">{node.label}</Chip>}
@@ -269,10 +269,10 @@ export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork, on
                           onDone();
                         }}
                         title="rewind to just before this message (its text comes back in the composer)"
-                        aria-label="Rewind to before this message"
+                        aria-label="redo: rewind to before this message"
                         className={ACTION_CLASS}
                       >
-                        ↺ redo
+                        <span aria-hidden="true">↺</span> redo
                       </button>
                       <button
                         type="button"
@@ -283,7 +283,7 @@ export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork, on
                         title="fork a new session from this point"
                         className={ACTION_CLASS}
                       >
-                        ⑂ fork
+                        <span aria-hidden="true">⑂</span> fork
                       </button>
                     </div>
                   ))

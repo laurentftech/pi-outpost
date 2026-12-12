@@ -89,10 +89,10 @@ export function ToolCard({ item, dispatch = noopDispatch }: { item: ToolItem; di
             // No visible scrollbar: on a one-line header an overlay scrollbar covers the
             // text itself — it greys it out on macOS and swallows the click that should
             // fold the card. Trackpad, Shift+wheel and a selection drag still scroll it.
-            <span className="min-w-0 overflow-x-auto whitespace-nowrap font-mono text-xs text-zinc-500 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{summary}</span>
+            <span className="min-w-0 overflow-x-auto whitespace-nowrap font-mono text-xs text-zinc-600 dark:text-zinc-400 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{summary}</span>
           )
         )}
-        <span className="ml-auto text-xs text-zinc-400 dark:text-zinc-600">{open ? "▾" : "▸"}</span>
+        <span className="ml-auto text-xs text-zinc-500 dark:text-zinc-400">{open ? "▾" : "▸"}</span>
       </div>
       {/*
         A picture the tool returned is shown folded or not: it is what the call was for (an MCP
@@ -113,7 +113,7 @@ export function ToolCard({ item, dispatch = noopDispatch }: { item: ToolItem; di
             </div>
           )}
           {(item.imagesOmitted ?? 0) > 0 && (
-            <p className="mt-1 text-xs text-zinc-500">
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
               {item.imagesOmitted === 1 ? "1 more image" : `${item.imagesOmitted} more images`} not shown here: too large, or
               not a picture the browser draws. The agent received {item.imagesOmitted === 1 ? "it" : "them"}.
             </p>
@@ -143,7 +143,7 @@ export function ToolCard({ item, dispatch = noopDispatch }: { item: ToolItem; di
               <button
                 type="button"
                 onClick={() => setShowRaw(!showRaw)}
-                className="text-xs text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-400"
+                className="text-xs text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
               >
                 {showRaw ? "hide raw output" : "raw output"}
               </button>

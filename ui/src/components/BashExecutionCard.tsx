@@ -25,7 +25,7 @@ export function BashExecutionCard({ item, onStop }: { item: BashItem; onStop?: (
       className="rounded-lg border border-emerald-300 bg-emerald-50/40 text-sm dark:border-emerald-800 dark:bg-emerald-950/20"
     >
       <div className="flex items-center gap-2 px-3 py-2">
-        <span aria-hidden className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+        <span aria-hidden className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
           {item.excludeFromContext ? "!!" : "!"}
         </span>
         <code className="min-w-0 flex-1 overflow-x-auto whitespace-pre font-mono text-emerald-800 dark:text-emerald-300" data-testid="bash-command">
@@ -40,7 +40,7 @@ export function BashExecutionCard({ item, onStop }: { item: BashItem; onStop?: (
           data-testid="bash-status"
           className={`shrink-0 text-xs ${
             status.tone === "running"
-              ? "animate-pulse text-zinc-500"
+              ? "animate-pulse text-zinc-500 dark:text-zinc-400"
               : status.tone === "ok"
                 ? "text-emerald-700 dark:text-emerald-400"
                 : "text-red-600 dark:text-red-400"
@@ -70,7 +70,7 @@ export function BashExecutionCard({ item, onStop }: { item: BashItem; onStop?: (
         </pre>
       )}
       {item.truncated && !item.running && (
-        <div className="border-t border-emerald-200 px-3 py-1 text-xs text-zinc-500 dark:border-emerald-900">
+        <div className="border-t border-emerald-200 px-3 py-1 text-xs text-zinc-500 dark:text-zinc-400 dark:border-emerald-900">
           Only the end of the output is shown{item.fullOutputPath ? `; the whole is in ${item.fullOutputPath}` : ""}.
         </div>
       )}

@@ -1,5 +1,15 @@
 ## ADDED Requirements
 
+### Requirement: TheWideInterfaceIsAccessible
+
+Every panel, menu and request of the wide layout SHALL meet WCAG 2.2 AA in the light and the dark
+theme. A state said by a paler text, such as a file the agent may not write, SHALL stay distinct from
+its neighbours.
+
+#### Scenario: EveryWideSurfaceReads
+- **WHEN** each panel, menu and question, a message and a file being edited, is checked in each theme
+- **THEN** no text is under a contrast of 4.5:1, and every control has a valid role and a name that contains its label
+
 ### Requirement: HeaderGroupsItsControls
 
 `Header` SHALL group its controls by what they act on: where the agent works, the conversation, the

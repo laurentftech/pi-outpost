@@ -145,7 +145,7 @@ export function Sidebar({
         phone ? "absolute inset-0 z-[5]" : "relative shrink-0 border-r border-zinc-200 max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:shadow-xl dark:border-zinc-800"
       }`}
     >
-      <div className={`flex items-center border-b border-zinc-200 dark:border-zinc-800 ${phone ? "min-h-[52px] pl-4 pr-1 text-base font-semibold" : "px-3 py-2 text-xs font-semibold uppercase text-zinc-400 dark:text-zinc-600"}`}>
+      <div className={`flex items-center border-b border-zinc-200 dark:border-zinc-800 ${phone ? "min-h-[52px] pl-4 pr-1 text-base font-semibold" : "px-3 py-2 text-xs font-semibold uppercase text-zinc-500 dark:text-zinc-400"}`}>
         {phone ? <h2>Files</h2> : "Files"}
         {onSearchContent && (
           <button

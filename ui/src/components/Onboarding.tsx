@@ -31,7 +31,7 @@ interface OnboardingProps {
 }
 
 const field =
-  "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-400 focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-600";
+  "w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 placeholder:text-zinc-500 focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-400";
 const label = "mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400";
 
 export function Onboarding({ title, credentials, onSetCredential, onStartLogin, login, onAnswerLogin, onCancelLogin, onDismissLogin, onDeclareProvider, errors }: OnboardingProps) {
@@ -248,7 +248,7 @@ export function Onboarding({ title, credentials, onSetCredential, onStartLogin, 
           </p>
         ))}
 
-        <p className="mt-4 text-center text-xs text-zinc-400 dark:text-zinc-600">
+        <p className="mt-4 text-center text-xs text-zinc-500 dark:text-zinc-400">
           {credentials.agentDir ? `Stored in ${credentials.agentDir}. ` : ""}Provider environment variables work too, as
           does <code>pi-outpost login</code>.
         </p>

@@ -35,7 +35,6 @@ export function PlanButton({ plan, open, readyForReview, onToggle }: { plan: Wor
           onToggle();
         }}
         aria-pressed={open}
-        aria-label={plan ? `Plan, ${done} of ${total} done${review}` : `Plan${review}`}
         aria-describedby={shown ? previewId : undefined}
         title={shown ? undefined : "Plan, checks and changed files"}
         className={`${HEADER_CONTROL} ${
@@ -47,7 +46,8 @@ export function PlanButton({ plan, open, readyForReview, onToggle }: { plan: Wor
         }`}
       >
         <Icon name="plan" className="h-4 w-4" />
-        Plan{plan ? ` ${done}/${total}` : ""}
+        <span aria-hidden="true">Plan{plan ? ` ${done}/${total}` : ""}</span>
+        <span className="sr-only">{`Plan${plan ? `, ${done} of ${total} done` : ""}${review}`}</span>
         {readyForReview && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
       </button>
       {shown && (
@@ -63,7 +63,7 @@ export function PlanButton({ plan, open, readyForReview, onToggle }: { plan: Wor
                 </li>
               ))}
             </ul>
-            {tasks.length > PREVIEW_TASK_LIMIT && <div className="mt-1 text-[11px] text-zinc-500">+{tasks.length - PREVIEW_TASK_LIMIT} more</div>}
+            {tasks.length > PREVIEW_TASK_LIMIT && <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">+{tasks.length - PREVIEW_TASK_LIMIT} more</div>}
           </div>
         </div>
       )}

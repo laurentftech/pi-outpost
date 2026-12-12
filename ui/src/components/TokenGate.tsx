@@ -48,7 +48,7 @@ export function TokenGate({ title, message, onSubmit }: { title?: string; messag
         >
           Connect
         </button>
-        <p className="mt-3 text-center text-xs text-zinc-400 dark:text-zinc-600">
+        <p className="mt-3 text-center text-xs text-zinc-500 dark:text-zinc-400">
           Ask the operator for the token, or open the link containing <code>?token=…</code>. On a connected computer,
           Settings, then Connect a phone, shows a code.
         </p>

@@ -56,6 +56,12 @@ body,
   height: 100%;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  :is(.animate-pulse, .animate-ping, .animate-spin) {
+    animation: none;
+  }
+}
+
 /* The standalone shell. `dvh`, not `%`: on a phone the browser's own bars come and go, and what is
    at the bottom must stay above them. The page reaches under the notch and the home indicator
    (`viewport-fit=cover`), so the shell keeps its controls out of them. */
@@ -82,6 +88,10 @@ html:has(.app-shell.phone-shell) body {
 .phone-shell :is(button, select, summary, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not(:is(.prose-chat, p, pre) *) {
   min-width: 44px;
   min-height: 44px;
+}
+/* Two quick taps on a control are two taps, not a zoom. */
+.phone-shell :is(button, select, summary, label, input, [role="button"]) {
+  touch-action: manipulation;
 }
 /* WebKit's own select keeps its own height whatever it is told, so the arrow is drawn here. */
 .phone-shell select {

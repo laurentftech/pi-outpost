@@ -181,7 +181,7 @@ test("a question missed while away is told until dismissed; break it: drops, rel
     await projectMenu(page, path.basename(app.root)).click();
     const row = page.getByTestId("project-row").filter({ hasText: path.basename(app.beta) });
     await expect(row).toContainText("waiting for you");
-    await row.getByRole("menuitem").click();
+    await row.getByRole("menuitem").first().click();
     await expect(notices.getByRole("listitem")).toHaveCount(1);
 
     await notices.getByRole("button", { name: "Dismiss" }).dblclick({ noWaitAfter: true });

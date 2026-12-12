@@ -540,7 +540,7 @@ test("KeysReachTheShell and LeavingKeepsTheProcess: the bytes a program reads, a
   await page.keyboard.press("Enter");
   await expect(rows).toContainText("reading");
   const keys = page.getByRole("toolbar", { name: "Terminal keys" });
-  const control = keys.getByRole("button", { name: /^Control/ });
+  const control = keys.getByRole("button", { name: /^Ctrl/ });
   await control.click();
   await expect(control).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.type("c");
@@ -548,7 +548,7 @@ test("KeysReachTheShell and LeavingKeepsTheProcess: the bytes a program reads, a
   await expect(control).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.type("c");
   await expect(rows).toContainText("<63>");
-  for (const [name, bytes] of [["Escape", "1b"], ["Tab", "09"], ["Up", "1b5b41"], ["Down", "1b5b42"], ["Right", "1b5b43"], ["Left", "1b5b44"]] as const) {
+  for (const [name, bytes] of [["Esc", "1b"], ["Tab", "09"], ["Up", "1b5b41"], ["Down", "1b5b42"], ["Right", "1b5b43"], ["Left", "1b5b44"]] as const) {
     await keys.getByRole("button", { name, exact: true }).click();
     await expect(rows).toContainText(`<${bytes}>`);
   }

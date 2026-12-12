@@ -113,9 +113,9 @@ export function ServerPathPicker({ label, browse, onBrowse, onSelect, onCancel }
         </button>
       </div>
       <ul className="max-h-40 overflow-y-auto">
-        {loading && entries.length === 0 && <li className="px-2 py-1 text-xs text-zinc-400">Loading…</li>}
+        {loading && entries.length === 0 && <li className="px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400">Loading…</li>}
         {!loading && entries.length === 0 && browse?.status !== "error" && (
-          <li className="px-2 py-1 text-xs text-zinc-400 dark:text-zinc-500">No subdirectories</li>
+          <li className="px-2 py-1 text-xs text-zinc-500 dark:text-zinc-400">No subdirectories</li>
         )}
         {entries.map((entry) => (
           <li key={entry.path}>

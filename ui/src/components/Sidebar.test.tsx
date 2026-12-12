@@ -70,7 +70,7 @@ describe("Sidebar", () => {
 
   it("forwards the writable zone, so the tree can dim what is read-only", () => {
     setup({ writableRoot: null });
-    expect(screen.getByText("readme.md").className).toMatch(/(^|\s)text-zinc-400\b/);
+    expect(screen.getByText("readme.md").className).toMatch(/(^|\s)text-zinc-500\b/);
   });
 
   it("Resize with pointer input: follows the horizontal pointer and commits only when the drag ends", () => {

@@ -34,7 +34,7 @@ function ActionButton({ onClick, children }: { onClick: () => void; children: st
     <button
       type="button"
       onClick={onClick}
-      className="rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+      className="rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
     >
       {children}
     </button>
@@ -58,7 +58,7 @@ export function GitDiffView({ item, dispatch }: PresentationProps) {
           <div className="flex items-center gap-2">
             <span className="truncate font-mono text-xs text-zinc-600 dark:text-zinc-400">{file.path}</span>
             <span className="shrink-0 font-mono text-xs">
-              <span className="text-emerald-600 dark:text-emerald-400">+{file.added}</span>{" "}
+              <span className="text-emerald-700 dark:text-emerald-400">+{file.added}</span>{" "}
               <span className="text-red-600 dark:text-red-400">−{file.removed}</span>
             </span>
             <span className="ml-auto flex shrink-0 items-center">
@@ -73,7 +73,7 @@ export function GitDiffView({ item, dispatch }: PresentationProps) {
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="self-start text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+          className="self-start text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-300"
         >
           show {files.length - FILES_SHOWN} more file{files.length - FILES_SHOWN === 1 ? "" : "s"}
         </button>

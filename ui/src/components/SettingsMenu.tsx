@@ -465,7 +465,7 @@ export function SettingsMenu({
       className={page ? `${SHEET_ROW} justify-between !px-0` : "mt-3 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"}
     >
       Manage agent resources
-      {page && <Icon name="next" className="h-4 w-4 text-zinc-500" />}
+      {page && <Icon name="next" className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />}
     </button>
   </section>
   {/* Extensions section */}
@@ -477,11 +477,11 @@ export function SettingsMenu({
         inventory — an RPC child loads its own — and saying "none" there
         states a fact this server was never given. */}
     {extensionPaths === null ? (
-      <p className="text-xs text-zinc-400 dark:text-zinc-500" data-testid="extensions-unknown">
+      <p className="text-xs text-zinc-500 dark:text-zinc-400" data-testid="extensions-unknown">
         Not reported by this runtime
       </p>
     ) : extensionPaths.length === 0 ? (
-      <p className="text-xs text-zinc-400 dark:text-zinc-500">No extensions loaded</p>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">No extensions loaded</p>
     ) : (
       <details data-testid="extensions-loaded">
         <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">
@@ -505,7 +505,7 @@ export function SettingsMenu({
         <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">
           {configuredExtensionPaths.length} configured by this deployment
         </summary>
-        <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
+        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
           Declared in the configuration file. They load either way, and nothing here can remove them.
         </p>
         <ul className="mt-1 space-y-1">
@@ -519,7 +519,7 @@ export function SettingsMenu({
     )}
 
     {extensionLock ? (
-      <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500" data-testid="extensions-locked">
+      <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400" data-testid="extensions-locked">
         Extension paths and repository updates that contain extensions are locked by this deployment.
       </p>
     ) : null}
@@ -556,7 +556,7 @@ export function SettingsMenu({
           {rootEditable && <>
           <label className="block">
             <span className="text-xs text-zinc-600 dark:text-zinc-400">
-              Root {sandbox.locks?.root ? <span className="text-zinc-400">(locked)</span> : null}
+              Root {sandbox.locks?.root ? <span className="text-zinc-500 dark:text-zinc-400">(locked)</span> : null}
             </span>
             <div className="mt-1 flex gap-2">
               <input
@@ -580,7 +580,7 @@ export function SettingsMenu({
           {picking === "root" && picker}
           <label className="block">
             <span className="text-xs text-zinc-600 dark:text-zinc-400">
-              Writable root (optional) {sandbox.locks?.writableRoot ? <span className="text-zinc-400">(locked)</span> : null}
+              Writable root (optional) {sandbox.locks?.writableRoot ? <span className="text-zinc-500 dark:text-zinc-400">(locked)</span> : null}
             </span>
             <div className="mt-1 flex gap-2">
               <input
@@ -589,7 +589,7 @@ export function SettingsMenu({
                 onChange={(e) => setSandboxWritableRoot(e.target.value)}
                 disabled={sandbox.locks?.writableRoot}
                 placeholder="Same as root"
-                className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:placeholder:text-zinc-600 dark:focus:border-zinc-500"
+                className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-500 focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:placeholder:text-zinc-400 dark:focus:border-zinc-500"
               />
               <button
                 type="button"
@@ -613,7 +613,7 @@ export function SettingsMenu({
               className="rounded border-zinc-300 text-zinc-700 focus:ring-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
             />
             <span className="text-xs text-zinc-600 dark:text-zinc-400">
-              Allow write {sandbox.locks?.allowWrite ? <span className="text-zinc-400">(locked)</span> : null}
+              Allow write {sandbox.locks?.allowWrite ? <span className="text-zinc-500 dark:text-zinc-400">(locked)</span> : null}
             </span>
           </label>
           <label className="flex items-center gap-2">
@@ -625,14 +625,14 @@ export function SettingsMenu({
               className="rounded border-zinc-300 text-zinc-700 focus:ring-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
             />
             <span className="text-xs text-zinc-600 dark:text-zinc-400">
-              Allow bash {sandbox.locks?.allowBash ? <span className="text-zinc-400">(locked)</span> : null}
+              Allow bash {sandbox.locks?.allowBash ? <span className="text-zinc-500 dark:text-zinc-400">(locked)</span> : null}
             </span>
           </label>
       </div>
     </section>
   )}
   {!sandbox && (
-    <p className="text-xs text-zinc-400 dark:text-zinc-500">No sandbox configured</p>
+    <p className="text-xs text-zinc-500 dark:text-zinc-400">No sandbox configured</p>
   )}
 
   <div className="mt-4 space-y-2">
@@ -649,7 +649,7 @@ export function SettingsMenu({
     >
       {applying ? "Restarting…" : sandboxChanged ? "Apply & restart session" : "Restart session"}
     </button>
-    <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
       {sandboxChanged ? "Saved to the server's configuration file, then the session is rebuilt — the change survives a restart." : "Start a fresh session to reload extensions and MCP connections. Settings are kept."}
     </p>
   </div>
@@ -679,7 +679,7 @@ export function SettingsMenu({
       </div>
     </section>
   )}
-  <button type="button" onClick={() => setCreditsOpen(true)} className={page ? `${SHEET_ROW} mt-2 justify-between border-t border-zinc-200 !px-0 dark:border-zinc-700` : "mt-4 w-full border-t border-zinc-200 pt-3 text-left text-sm text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100"}>{page ? <>Credits <Icon name="next" className="h-4 w-4 text-zinc-500" /></> : "Credits →"}</button>
+  <button type="button" onClick={() => setCreditsOpen(true)} className={page ? `${SHEET_ROW} mt-2 justify-between border-t border-zinc-200 !px-0 dark:border-zinc-700` : "mt-4 w-full border-t border-zinc-200 pt-3 text-left text-sm text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100"}>{page ? <>Credits <Icon name="next" className="h-4 w-4 text-zinc-500 dark:text-zinc-400" /></> : "Credits →"}</button>
   </>;
 
   const resources = (

@@ -1,11 +1,11 @@
 import type { WorkPlan, WorkPlanStatus, WorkPlanTask } from "@pi-outpost/shared";
 
 export const WORK_PLAN_STATUS: Record<WorkPlanStatus, { icon: string; label: string; className: string }> = {
-  todo: { icon: "○", label: "To do", className: "text-zinc-500" },
+  todo: { icon: "○", label: "To do", className: "text-zinc-500 dark:text-zinc-400" },
   in_progress: { icon: "●", label: "In progress", className: "text-blue-600 dark:text-blue-400" },
-  done: { icon: "✓", label: "Done", className: "text-emerald-600 dark:text-emerald-400" },
+  done: { icon: "✓", label: "Done", className: "text-emerald-700 dark:text-emerald-400" },
   blocked: { icon: "!", label: "Blocked", className: "text-red-600 dark:text-red-400" },
-  needs_review: { icon: "?", label: "Needs review", className: "text-amber-600 dark:text-amber-400" },
+  needs_review: { icon: "?", label: "Needs review", className: "text-amber-700 dark:text-amber-400" },
 };
 
 /** Parents before their children, with how deep each one is. */

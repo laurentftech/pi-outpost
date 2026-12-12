@@ -493,7 +493,7 @@ export function Composer({
             </span>
           ))}
           {heldBack && (
-            <span role="status" className="flex items-center py-1 text-xs text-amber-600 dark:text-amber-400">
+            <span role="status" className="flex items-center py-1 text-xs text-amber-700 dark:text-amber-400">
               waiting for the attachment to finish uploading…
             </span>
           )}
@@ -519,7 +519,7 @@ export function Composer({
                 type="button"
                 onClick={() => onRemoveAttachment(i)}
                 title="remove attachment"
-                className="rounded px-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+                className="rounded px-1 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
               >
                 ✕
               </button>
@@ -546,12 +546,12 @@ export function Composer({
                 >
                   <span className="font-mono text-zinc-800 dark:text-zinc-200">/{command.name}</span>
                   {command.argumentHint && (
-                    <span className="font-mono text-xs text-zinc-500">{command.argumentHint}</span>
+                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{command.argumentHint}</span>
                   )}
                   {command.description && (
-                    <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{command.description}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs text-zinc-500 dark:text-zinc-400">{command.description}</span>
                   )}
-                  <span className="ml-auto shrink-0 rounded bg-zinc-200 px-1 text-[10px] uppercase text-zinc-500 dark:bg-zinc-800">
+                  <span className="ml-auto shrink-0 rounded bg-zinc-200 px-1 text-[10px] uppercase text-zinc-500 dark:text-zinc-400 dark:bg-zinc-800">
                     {SOURCE_BADGE[command.source]}
                   </span>
                 </button>
@@ -571,7 +571,7 @@ export function Composer({
                   >
                     <span className="font-mono text-zinc-800 dark:text-zinc-200">{item.label}</span>
                     {item.description && (
-                      <span className="min-w-0 flex-1 truncate text-xs text-zinc-500">{item.description}</span>
+                      <span className="min-w-0 flex-1 truncate text-xs text-zinc-500 dark:text-zinc-400">{item.description}</span>
                     )}
                   </button>
                 ))
@@ -631,7 +631,7 @@ export function Composer({
           disabled={!connected}
           rows={1}
           aria-description={shellMode ? (excludedShell ? "Shell command; its output is not sent to the model" : "Shell command") : undefined}
-          className={`max-h-[min(40vh,20rem)] flex-1 resize-none overflow-y-hidden bg-transparent ${phone ? "min-w-0 px-1 py-2.5 leading-6" : "px-2 py-1.5"} text-[15px] outline-none placeholder:text-zinc-400 disabled:opacity-50 dark:placeholder:text-zinc-600 ${
+          className={`max-h-[min(40vh,20rem)] flex-1 resize-none overflow-y-hidden bg-transparent ${phone ? "min-w-0 px-1 py-2.5 leading-6" : "px-2 py-1.5"} text-[15px] outline-none placeholder:text-zinc-500 disabled:opacity-50 dark:placeholder:text-zinc-400 ${
             shellMode ? "font-mono text-emerald-800 dark:text-emerald-300" : ""
           }`}
         />

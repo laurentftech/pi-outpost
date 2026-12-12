@@ -113,13 +113,13 @@ function ThinkingBlock({ text }: { text: string }) {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-zinc-500"
+        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-zinc-500 dark:text-zinc-400"
       >
         <span className="italic">thinking</span>
         <span className="ml-auto">{open ? "▾" : "▸"}</span>
       </button>
       {open && (
-        <div className="whitespace-pre-wrap border-t border-zinc-200 px-3 py-2 text-xs italic text-zinc-500 dark:border-zinc-800/80">
+        <div className="whitespace-pre-wrap border-t border-zinc-200 px-3 py-2 text-xs italic text-zinc-500 dark:text-zinc-400 dark:border-zinc-800/80">
           {text}
         </div>
       )}

@@ -139,7 +139,7 @@ function shortenPath(p: string): string {
 
 const PHONE_KEY = "min-w-0 flex-1 rounded-lg font-mono text-sm text-zinc-700 active:bg-zinc-200 dark:text-zinc-200 dark:active:bg-zinc-700";
 const PHONE_KEYS: { key: PhoneKey; name: string; face: string }[] = [
-  { key: "escape", name: "Escape", face: "Esc" },
+  { key: "escape", name: "Esc", face: "Esc" },
   { key: "tab", name: "Tab", face: "Tab" },
   { key: "up", name: "Up", face: "↑" },
   { key: "down", name: "Down", face: "↓" },
@@ -696,7 +696,7 @@ export function TerminalPanel({
           ))}
           <button
             type="button"
-            aria-label="Control, for the next key"
+            aria-label="Ctrl, for the next key"
             aria-pressed={control}
             onClick={() => holdControl(!control)}
             className={`${PHONE_KEY} ${control ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : ""}`}

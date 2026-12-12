@@ -101,11 +101,11 @@ export function RowMenu({ label, groups, anchor, disabled, onSelect, onClose }: 
                   action.danger ? "text-red-600 dark:text-red-400" : "text-zinc-700 dark:text-zinc-300"
                 }`}
               >
-                <span aria-hidden className="w-3 shrink-0 text-center font-mono text-zinc-400 dark:text-zinc-500">
+                <span aria-hidden className="w-3 shrink-0 text-center font-mono text-zinc-500 dark:text-zinc-400">
                   {ROW_ACTION_SYMBOL[action.id]}
                 </span>
                 <span className="flex-1 truncate">{action.label}</span>
-                {action.shortcut && <span aria-hidden className="text-[10px] text-zinc-400 dark:text-zinc-500">{action.shortcut}</span>}
+                {action.shortcut && <span aria-hidden className="text-[10px] text-zinc-500 dark:text-zinc-400">{action.shortcut}</span>}
               </button>
             );
           })}

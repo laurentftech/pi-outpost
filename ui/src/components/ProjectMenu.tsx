@@ -142,17 +142,17 @@ export function ProjectList(props: Omit<ProjectMenuProps, "workspace" | "locked"
                 </span>
                 {/* The path is what separates two projects with the same basename. A
                     side session sits under its project, whose path is already there. */}
-                {!side && <span className="truncate font-mono text-[11px] text-zinc-400 dark:text-zinc-500">{w.root}</span>}
+                {!side && <span className="truncate font-mono text-[11px] text-zinc-600 dark:text-zinc-400">{w.root}</span>}
               </span>
             </button>
             <span className="flex shrink-0 items-center gap-1.5">
               {w.needsAttention ? (
-                <span className={`flex items-center gap-1 text-[11px] font-medium ${w.activity === "ready-for-review" ? "text-violet-700 dark:text-violet-400" : "text-amber-600 dark:text-amber-500"}`}>
+                <span className={`flex items-center gap-1 text-[11px] font-medium ${w.activity === "ready-for-review" ? "text-violet-700 dark:text-violet-400" : "text-amber-700 dark:text-amber-500"}`}>
                   {w.activity === "ready-for-review" ? <ReviewGlyph className="h-3 w-3" /> : <AttentionGlyph className="h-3 w-3" />}
                   {LABELS[w.activity]}
                 </span>
               ) : (
-                <span className={`text-[11px] ${w.activity === "working" ? "text-blue-700 dark:text-blue-400" : "text-zinc-400 dark:text-zinc-500"}`}>
+                <span className={`text-[11px] ${w.activity === "working" ? "text-blue-700 dark:text-blue-400" : "text-zinc-600 dark:text-zinc-400"}`}>
                   {LABELS[w.activity]}
                 </span>
               )}
@@ -164,6 +164,7 @@ export function ProjectList(props: Omit<ProjectMenuProps, "workspace" | "locked"
               {!side && props.onOpenSide && (
                 <button
                   type="button"
+                  role="menuitem"
                   title={`New side session on ${w.name}`}
                   aria-label={`New side session on ${w.name}`}
                   onClick={(event) => {
@@ -182,6 +183,7 @@ export function ProjectList(props: Omit<ProjectMenuProps, "workspace" | "locked"
               {(side || projectCount > 1) && (
                 <button
                   type="button"
+                  role="menuitem"
                   title={`Close ${side ? w.label ?? w.name : w.name}`}
                   aria-label={`Close ${side ? w.label ?? w.name : w.name}`}
                   onClick={(event) => {
@@ -189,7 +191,7 @@ export function ProjectList(props: Omit<ProjectMenuProps, "workspace" | "locked"
                     if (side) props.onClose(w.root, w.id);
                     else props.onClose(w.root);
                   }}
-                  className="flex h-5 w-5 items-center justify-center rounded border border-transparent text-zinc-400 [@media(hover:hover)]:opacity-0 group-hover:border-zinc-300 group-hover:opacity-100 hover:text-zinc-700 dark:group-hover:border-zinc-600 dark:hover:text-zinc-200"
+                  className="flex h-5 w-5 items-center justify-center rounded border border-transparent text-zinc-500 dark:text-zinc-400 [@media(hover:hover)]:opacity-0 group-hover:border-zinc-300 group-hover:opacity-100 hover:text-zinc-700 dark:group-hover:border-zinc-600 dark:hover:text-zinc-200"
                 >
                   <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                     <path d="M18 6 6 18" />
@@ -213,7 +215,7 @@ export function ProjectList(props: Omit<ProjectMenuProps, "workspace" | "locked"
         }}
         className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/50"
       >
-        <svg className="h-3.5 w-3.5 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 5v14" />
           <path d="M5 12h14" />
         </svg>
@@ -278,7 +280,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
         <ActivityMark activity={workspace.activity} />
         <span className="truncate font-medium">{workspace.name}</span>
         {attention.length > 0 ? (
-          <span className="flex items-center gap-1 text-amber-600 dark:text-amber-500">
+          <span className="flex items-center gap-1 text-amber-700 dark:text-amber-500">
             <AttentionGlyph className="h-3 w-3" />
             <span className="font-semibold">{attention.length}</span>
           </span>
@@ -304,7 +306,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
             </>
           )
         )}
-        <svg className="h-3 w-3 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="h-3 w-3 text-zinc-500 dark:text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
