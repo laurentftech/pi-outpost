@@ -229,7 +229,8 @@ export interface GitStatusState {
 }
 
 export type OutcomeState =
-  | { status: "loading"; requestId: string; workspaceRoot: string | null; sessionId: string }
+  /** `previous`: the Outcome this request refreshes, still worth reading until the answer comes. */
+  | { status: "loading"; requestId: string; workspaceRoot: string | null; sessionId: string; previous?: WorkspaceOutcome }
   | { status: "loaded"; requestId: string; workspaceRoot: string | null; sessionId: string; outcome: WorkspaceOutcome }
   | { status: "error"; requestId: string; workspaceRoot: string | null; sessionId: string; message: string };
 
@@ -1370,7 +1371,21 @@ function reduce(state: AgentState, action: Action): AgentState {
     };
   }
   if (action.type === "outcome_started") {
-    return { ...state, outcome: { status: "loading", requestId: action.requestId, workspaceRoot: action.workspaceRoot, sessionId: action.sessionId } };
+    const shown = state.outcome;
+    const known = shown?.status === "loaded" ? shown.outcome : shown?.status === "loading" ? shown.previous : undefined;
+    // An agent at work changes files without pause, and each change asks again: dropping what
+    // is on screen every time left the drawer loading for as long as the run lasted.
+    const previous = known && shown?.sessionId === action.sessionId && shown.workspaceRoot === action.workspaceRoot ? known : undefined;
+    return {
+      ...state,
+      outcome: {
+        status: "loading",
+        requestId: action.requestId,
+        workspaceRoot: action.workspaceRoot,
+        sessionId: action.sessionId,
+        ...(previous ? { previous } : {}),
+      },
+    };
   }
   if (action.type === "outcome_failed") {
     const pending = state.outcome;
@@ -1649,7 +1664,8 @@ function reduce(state: AgentState, action: Action): AgentState {
       const pending = state.outcome;
       if (pending === null || pending.requestId !== message.requestId) return state;
       if (pending.sessionId !== state.sessionId || message.outcome.sessionId !== state.sessionId) return state;
-      if (pending.workspaceRoot !== null && message.outcome.workspaceRoot !== pending.workspaceRoot) return state;
+      // The server names the project's root; a side session's own key is not that root.
+      if (state.workspace && message.outcome.workspaceRoot !== state.workspace.root) return state;
       return { ...state, outcome: { ...pending, status: "loaded", outcome: message.outcome } };
     }
     case "workspace_outcome_error": {

@@ -305,6 +305,31 @@ describe("workspace Outcome", () => {
     await waitFor(() => expect(mockWs!.sent.filter((frame) => JSON.parse(frame).type === "get_outcome")).toHaveLength(before + 1));
   });
 
+  it("shows the Outcome of a side session, whose identity is not its project's root", async () => {
+    const result = await connected([], { workspace: { root: "/a", id: "/a#side-1", name: "a", activity: "idle" } });
+    act(() => result.current.setOutcomeActive(true));
+    act(() => mockWs!.receive({ type: "workspace_outcome", requestId: lastRequestId(), outcome: outcome() }));
+    expect(result.current.state.outcome?.status).toBe("loaded");
+  });
+
+  it("keeps the Outcome on screen while a refresh is pending, through a run that never stops changing files", async () => {
+    const result = await connected([], { workspace: { root: "/a", name: "a", activity: "idle" } });
+    act(() => result.current.setOutcomeActive(true));
+    act(() => mockWs!.receive({ type: "workspace_outcome", requestId: lastRequestId(), outcome: outcome() }));
+    for (let turn = 0; turn < 3; turn += 1) {
+      act(() => mockWs!.receive({ type: "directory_changed", path: "src" }));
+      const requestId = JSON.parse(mockWs!.sent.filter((frame) => JSON.parse(frame).type === "get_outcome").at(-1)!).requestId;
+      const pending = result.current.state.outcome;
+      expect(pending?.status === "loading" && pending.previous?.sections).toHaveLength(2);
+      act(() => mockWs!.receive({ type: "directory_changed", path: "src" }));
+      act(() => mockWs!.receive({ type: "workspace_outcome", requestId, outcome: outcome() }));
+      await waitFor(() => expect(result.current.state.outcome?.requestId).not.toBe(requestId));
+      const again = result.current.state.outcome;
+      expect(again?.status === "loading" && again.previous?.sections).toHaveLength(2);
+      act(() => mockWs!.receive({ type: "workspace_outcome", requestId: again!.requestId, outcome: outcome() }));
+    }
+  });
+
   it("settles queued refreshes across rapid drawer toggles and remains manually refreshable", async () => {
     const result = await connected([], { workspace: { root: "/a", name: "a", activity: "idle" } });
     act(() => result.current.setOutcomeActive(true));

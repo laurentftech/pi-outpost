@@ -48,7 +48,8 @@ export function OutcomePanel({ state, onClose, onRefresh, onTarget }: {
   onRefresh(): void;
   onTarget(target: OutcomeTarget): void;
 }) {
-  return <aside aria-label="Workspace Outcome" className="absolute inset-y-0 right-0 z-10 flex w-full max-w-full flex-col border-l border-zinc-200 bg-white/95 shadow-lg backdrop-blur md:w-[min(26rem,100%)] dark:border-zinc-800 dark:bg-zinc-950/95">
+  const outcome = state?.status === "loaded" ? state.outcome : state?.status === "loading" ? state.previous : undefined;
+  return <aside aria-label="Workspace Outcome" aria-busy={state === null || state.status === "loading"} className="absolute inset-y-0 right-0 z-10 flex w-full max-w-full flex-col border-l border-zinc-200 bg-white/95 shadow-lg backdrop-blur md:w-[min(26rem,100%)] dark:border-zinc-800 dark:bg-zinc-950/95">
     <header className="flex items-start justify-between gap-2 border-b border-zinc-200 px-3 py-3 dark:border-zinc-800">
       <div><div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Workspace review</div><h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Outcome</h2></div>
       <div className="flex gap-1">
@@ -57,8 +58,8 @@ export function OutcomePanel({ state, onClose, onRefresh, onTarget }: {
       </div>
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto p-3">
-      {state === null || state.status === "loading" ? <div role="status" className="text-sm text-zinc-500">Loading Outcome…</div> : state.status === "error" ? <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{state.message}</div> : <div className="space-y-4">
-        {state.outcome.sections.map((section) => <section key={section.id} aria-labelledby={`outcome-${section.id}`} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+      {state?.status === "error" ? <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">{state.message}</div> : outcome === undefined ? <div role="status" className="text-sm text-zinc-500">Loading Outcome…</div> : <div className="space-y-4">
+        {outcome.sections.map((section) => <section key={section.id} aria-labelledby={`outcome-${section.id}`} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
           <div className="flex items-center justify-between gap-2">
             <h3 id={`outcome-${section.id}`} className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{section.title}</h3>
             {section.availability === "partial" || section.availability === "unavailable" ? <span className="text-[11px] font-semibold uppercase text-red-600 dark:text-red-400">{section.availability}</span> : null}

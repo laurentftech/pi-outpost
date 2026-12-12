@@ -28,6 +28,12 @@ test("a side session starts from the project's row, runs apart, and closes back 
   await composer.press("Enter");
   await expect(page.getByText("ok: side question")).toBeVisible();
 
+  // Its Outcome arrives too: the answer names the project's root, not the side session.
+  await page.getByRole("button", { name: /^Outcome/ }).click();
+  const outcome = page.getByRole("complementary", { name: "Workspace Outcome" });
+  await expect(outcome.getByRole("heading", { name: "Changed files" })).toBeVisible();
+  await outcome.getByRole("button", { name: "Close Outcome" }).click();
+
   // Back to the project: its own conversation, untouched by the side one.
   await project.click();
   await page.getByTestId("project-row").getByRole("menuitem").click();
