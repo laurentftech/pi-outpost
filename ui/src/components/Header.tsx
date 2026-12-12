@@ -22,7 +22,7 @@ import { TreeMenu } from "./TreeMenu";
 import { HEADER_CONTROL } from "./headerControl";
 import { keepInViewport } from "../util/keepInViewport";
 
-interface HeaderProps {
+export interface HeaderProps {
   credentials?: AgentState["credentials"];
   login?: AgentState["login"];
   onStartLogin?: (provider: string, method: "oauth" | "api_key") => void;
@@ -263,22 +263,7 @@ function SessionRow({
   );
 }
 
-/**
- * Saved sessions: named (the agent titles a session after its first exchange, the
- * user renames with ✎) and searchable — the query is matched server-side against
- * the whole transcript, so a session is findable by anything ever said in it.
- */
-function SessionMenu({
-  sessions,
-  sessionSearch,
-  sessionId,
-  onSwitchSession,
-  onDeleteSession,
-  onListSessions,
-  onRenameSession,
-  onSearchSessions,
-  onClearSessionSearch,
-}: Pick<
+type SessionListProps = Pick<
   HeaderProps,
   | "sessions"
   | "sessionSearch"
@@ -289,11 +274,30 @@ function SessionMenu({
   | "onRenameSession"
   | "onSearchSessions"
   | "onClearSessionSearch"
->) {
-  const [open, setOpen] = useState(false);
+>;
+
+/**
+ * Saved sessions: named (the agent titles a session after its first exchange, the
+ * user renames with ✎) and searchable — the query is matched server-side against
+ * the whole transcript, so a session is findable by anything ever said in it.
+ *
+ * The content alone, for the header's dropdown and the phone's Sessions surface: mounted
+ * when shown, which is what asks for the list and starts the search afresh.
+ */
+export function SessionList({
+  sessions,
+  sessionSearch,
+  sessionId,
+  onSwitchSession,
+  onDeleteSession,
+  onListSessions,
+  onRenameSession,
+  onSearchSessions,
+  onClearSessionSearch,
+  onDone,
+}: SessionListProps & { onDone: () => void }) {
   const [query, setQuery] = useState("");
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
-  const ref = useClickOutside(() => setOpen(false));
 
   const trimmed = query.trim();
   // A single letter would scan every transcript for nothing useful — the server
@@ -302,7 +306,6 @@ function SessionMenu({
 
   // Debounced: every keystroke re-reads every session file on the server
   useEffect(() => {
-    if (!open) return;
     if (!searching) {
       onClearSessionSearch();
       return;
@@ -310,12 +313,11 @@ function SessionMenu({
     const timer = setTimeout(() => onSearchSessions(trimmed), SESSION_SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, trimmed, searching]);
-
-  function close() {
-    setOpen(false);
-    setRenamingPath(null);
-  }
+  }, [trimmed, searching]);
+  useEffect(() => {
+    onListSessions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when shown
+  }, []);
 
   // While an answer is in flight the results are empty but not *known* to be empty:
   // rendering "no matches" there would call every query a miss for a whole round trip.
@@ -324,74 +326,95 @@ function SessionMenu({
   const rows = searching ? (pending ? null : (sessionSearch?.results ?? null)) : sessions;
 
   return (
+    <>
+      <div className="border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search sessions"
+          aria-label="Search sessions"
+          className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-600 dark:focus:border-zinc-500"
+        />
+        <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+          Searches names and everything said in a session · ✎ to rename
+        </p>
+      </div>
+      <div className="min-h-0 overflow-y-auto">
+        {rows === null && <div className="px-3 py-2 text-xs text-zinc-500">loading…</div>}
+        {rows?.length === 0 && (
+          <div className="px-3 py-2 text-xs text-zinc-500">{searching ? "no matches" : "no saved sessions"}</div>
+        )}
+        {rows?.map((session) => (
+          <SessionRow
+            key={session.path}
+            session={session}
+            isCurrent={session.id === sessionId}
+            renaming={renamingPath === session.path}
+            onSwitch={() => {
+              // The conversation already open: opening it again would rebuild the
+              // session, every extension reloaded, to land where the user stands.
+              if (session.id !== sessionId) onSwitchSession(session.path, session.name || session.firstMessage || undefined);
+              onDone();
+            }}
+            onDelete={() => {
+              if (window.confirm("Delete this session?")) onDeleteSession(session.path);
+            }}
+            onStartRename={() => setRenamingPath(session.path)}
+            onRename={(name) => {
+              onRenameSession(session.path, name);
+              setRenamingPath(null);
+              // Search results are a server-side snapshot: the rename's `sessions`
+              // broadcast doesn't refresh them, so ask again
+              if (searching) onSearchSessions(query.trim());
+            }}
+            onCancelRename={() => setRenamingPath(null)}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function SessionMenu(props: SessionListProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useClickOutside(() => setOpen(false));
+  return (
     <div className="relative" ref={ref}>
       <button
         type="button"
-        onClick={() => {
-          if (open) {
-            close();
-            return;
-          }
-          setOpen(true);
-          setQuery("");
-          setRenamingPath(null);
-          onClearSessionSearch();
-          onListSessions();
-        }}
+        onClick={() => setOpen(!open)}
         className={`${HEADER_CONTROL} border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200`}
       >
         sessions
       </button>
       {open && (
         <div ref={keepInViewport} className="absolute right-0 top-full z-20 mt-1 flex max-h-96 w-[min(24rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] flex-col rounded-lg border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
-          <div className="border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search sessions"
-              aria-label="Search sessions"
-              className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-600 dark:focus:border-zinc-500"
-            />
-            <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
-              Searches names and everything said in a session · ✎ to rename
-            </p>
-          </div>
-          <div className="min-h-0 overflow-y-auto">
-            {rows === null && <div className="px-3 py-2 text-xs text-zinc-500">loading…</div>}
-            {rows?.length === 0 && (
-              <div className="px-3 py-2 text-xs text-zinc-500">{searching ? "no matches" : "no saved sessions"}</div>
-            )}
-            {rows?.map((session) => (
-              <SessionRow
-                key={session.path}
-                session={session}
-                isCurrent={session.id === sessionId}
-                renaming={renamingPath === session.path}
-                onSwitch={() => {
-                  // The conversation already open: opening it again would rebuild the
-                  // session, every extension reloaded, to land where the user stands.
-                  if (session.id !== sessionId) onSwitchSession(session.path, session.name || session.firstMessage || undefined);
-                  close();
-                }}
-                onDelete={() => {
-                  if (window.confirm("Delete this session?")) onDeleteSession(session.path);
-                }}
-                onStartRename={() => setRenamingPath(session.path)}
-                onRename={(name) => {
-                  onRenameSession(session.path, name);
-                  setRenamingPath(null);
-                  // Search results are a server-side snapshot: the rename's `sessions`
-                  // broadcast doesn't refresh them, so ask again
-                  if (searching) onSearchSessions(query.trim());
-                }}
-                onCancelRename={() => setRenamingPath(null)}
-              />
-            ))}
-          </div>
+          <SessionList {...props} onDone={() => setOpen(false)} />
         </div>
       )}
     </div>
+  );
+}
+
+/** One checkbox per kind of content, checked when it is shown. Inside an element with `role="menu"`. */
+export function FilterChoices({ filters, onFilterChange }: { filters: ConversationFilters; onFilterChange: (kind: ConversationFilterKind, shown: boolean) => void }) {
+  return (
+    <>
+      {CONVERSATION_FILTER_KINDS.map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          role="menuitemcheckbox"
+          aria-checked={filters[kind]}
+          onClick={() => onFilterChange(kind, !filters[kind])}
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+        >
+          <span aria-hidden className="w-3">{filters[kind] ? "✓" : ""}</span>
+          <span>{CONVERSATION_FILTER_LABELS[kind]}</span>
+        </button>
+      ))}
+    </>
   );
 }
 
@@ -450,19 +473,7 @@ function ConversationFilterMenu({
           ref={keepInViewport}
           className="absolute right-0 z-30 mt-1 w-[min(12rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
         >
-          {CONVERSATION_FILTER_KINDS.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              role="menuitemcheckbox"
-              aria-checked={filters[kind]}
-              onClick={() => onFilterChange(kind, !filters[kind])}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            >
-              <span aria-hidden className="w-3">{filters[kind] ? "✓" : ""}</span>
-              <span>{CONVERSATION_FILTER_LABELS[kind]}</span>
-            </button>
-          ))}
+          <FilterChoices filters={filters} onFilterChange={onFilterChange} />
         </div>
       )}
     </div>
@@ -592,6 +603,30 @@ function ExtensionStatuses({ statuses, bar }: { statuses: Record<string, string>
   );
 }
 
+/** Light, dark or the system's choice. Inside an element with `role="menu"`. */
+export function ThemeChoices({ theme, preference = theme, onToggle, onSetTheme, onDone }: { theme: "light" | "dark"; preference?: Theme; onToggle: () => void; onSetTheme?: (theme: Theme) => void; onDone: () => void }) {
+  return (
+    <>
+      {(["light", "dark", "system"] as const).map((value) => (
+        <button
+          key={value}
+          role="menuitemradio"
+          aria-checked={preference === value}
+          type="button"
+          className="block w-full rounded px-3 py-1.5 text-left text-xs text-zinc-700 hover:bg-zinc-100 focus:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus:bg-zinc-800"
+          onClick={() => {
+            if (onSetTheme) onSetTheme(value);
+            else if (value !== theme) onToggle();
+            onDone();
+          }}
+        >
+          {value === "light" ? "Light" : value === "dark" ? "Dark" : "System"}
+        </button>
+      ))}
+    </>
+  );
+}
+
 function ThemeToggle({ theme, preference = theme, onToggle, onSetTheme }: { theme: "light" | "dark"; preference?: Theme; onToggle: () => void; onSetTheme?: (theme: Theme) => void }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -624,11 +659,7 @@ function ThemeToggle({ theme, preference = theme, onToggle, onSetTheme }: { them
       {preference === "system" ? "◐" : theme === "dark" ? "☾" : "☀"}
     </button>
     {open && <div role="menu" aria-label="Theme" ref={keepInViewport} className="absolute right-0 top-full z-40 mt-2 min-w-32 max-w-[calc(100vw-1rem)] rounded-lg border border-zinc-300 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-      {(["light", "dark", "system"] as const).map(value => <button key={value} role="menuitemradio" aria-checked={preference === value} type="button" className="block w-full rounded px-3 py-1.5 text-left text-xs text-zinc-700 hover:bg-zinc-100 focus:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus:bg-zinc-800" onClick={() => {
-        if (onSetTheme) onSetTheme(value);
-        else if (value !== theme) onToggle();
-        setOpen(false); trigger.current?.focus();
-      }}>{value === "light" ? "Light" : value === "dark" ? "Dark" : "System"}</button>)}
+      <ThemeChoices theme={theme} preference={preference} onToggle={onToggle} onSetTheme={onSetTheme} onDone={() => { setOpen(false); trigger.current?.focus(); }} />
     </div>}
     </div>
   );

@@ -3,7 +3,7 @@
 ## 1. Shared pieces, no visible change
 
 - [ ] 1.1 Add `useViewport` and replace the private width checks in `App`; verify with unit tests for both queries and the existing narrow-window tests unchanged
-- [ ] 1.2 Split the sessions, tree, filter, theme, project, git and settings menus into a trigger and its content; verify that their existing tests and the header e2e tests pass without edits
+- [x] 1.2 Split the sessions, tree, filter, theme, project, git and settings menus into a trigger and its content; verify that their existing tests and the header e2e tests pass without edits
 - [ ] 1.3 Add the one-colour stroke icon set the shell and the sheet use; verify every icon is hidden from assistive technology and its control is named
 
 ## 2. The agent's requests, every screen size

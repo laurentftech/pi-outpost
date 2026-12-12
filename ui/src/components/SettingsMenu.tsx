@@ -16,6 +16,8 @@ import { LoginFlow } from "./LoginFlow";
 import type { LoginFlowState } from "../useAgent";
 import { HEADER_CONTROL } from "./headerControl";
 import { keepInViewport } from "../util/keepInViewport";
+import { usePhoneLayer } from "../phoneLayers";
+import { Sheet } from "./Sheet";
 
 interface SandboxConfig {
   root: string;
@@ -54,7 +56,12 @@ function credentialSourceLabel(source: string | undefined, label: string | undef
 /** Which path field the directory picker is currently open for. */
 type PickerField = "root" | "writableRoot";
 
-interface SettingsMenuProps {
+export interface SettingsMenuProps {
+  /**
+   * On a phone, Settings is a screen of its own opened from the actions sheet: no button here, and
+   * whether it is open is the caller's.
+   */
+  page?: { open: boolean; onClose: () => void };
   credentials?: CredentialStatus | null;
   login?: LoginFlowState | null;
   onStartLogin?: (provider: string, method: "oauth" | "api_key") => void;
@@ -158,6 +165,7 @@ interface SettingsMenuProps {
 }
 
 export function SettingsMenu({
+  page,
   credentials, login, onStartLogin, onAnswerLogin, onCancelLogin, onDismissLogin, onLogoutProvider,
   gitHostCredential, onSetGitHostCredential, onRemoveGitHostCredential,
   extensionPaths,
@@ -202,7 +210,12 @@ export function SettingsMenu({
   onRefreshAgentResourceRepositories = () => {},
   onUpdateAgentResourceRepository = () => {},
 }: SettingsMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const open = page ? page.open : menuOpen;
+  const setOpen = (next: boolean) => {
+    if (!page) setMenuOpen(next);
+    else if (!next) page.onClose();
+  };
   const [creditsOpen, setCreditsOpen] = useState(false);
   const providerPanelRefs = useRef(new Map<string, HTMLDetailsElement>());
   const [resourcesOpen, setResourcesOpen] = useState(false);
@@ -238,8 +251,11 @@ export function SettingsMenu({
   // listing — so an unconditional call took the listing out from under whichever
   // other control was walking it, on the first click inside that control.
   const ref = useClickOutside(() => {
-    if (open || picking !== null) close();
+    if (!page && (open || picking !== null)) close();
   });
+  usePhoneLayer(open && creditsOpen, () => setCreditsOpen(false));
+  usePhoneLayer(open && picking !== null, stopPicking);
+  usePhoneLayer(resourcesOpen, closeResources);
   const activeTools = tools.filter((tool) => tool.active);
   const inactiveTools = tools.filter((tool) => !tool.active);
   const skills = commands.filter((command) => command.source === "skill");
@@ -275,6 +291,17 @@ export function SettingsMenu({
     setOpen(false);
     setPicking(null);
     onCloseServerBrowser();
+  }
+
+  function stopPicking() {
+    setPicking(null);
+    onCloseServerBrowser();
+  }
+
+  function closeResources() {
+    setResourcesOpen(false);
+    onCloseServerBrowser();
+    settingsButtonRef.current?.focus();
   }
 
   /** Open the picker for one field, starting from whatever that field points at. */
@@ -333,12 +360,368 @@ export function SettingsMenu({
       browse={serverBrowse}
       onBrowse={onBrowseServerPath}
       onSelect={handlePicked}
-      onCancel={() => {
-        setPicking(null);
-        onCloseServerBrowser();
-      }}
+      onCancel={stopPicking}
     />
   );
+
+  const content = creditsOpen ? <Credits /> : <>
+  {connectPhone}
+  {/* Truthy, not `!== null`: a prop that never arrives must not take the whole
+      panel down with it — every other section here is unrelated to git. */}
+  {gitUnavailable && (
+    <section className="mb-4" data-testid="git-unavailable">
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Version control</h3>
+      {gitUnavailable.reason === "no-repository" ? (
+        // The ordinary state of a directory. Stated, not raised: there is
+        // nothing here for the user to fix, and dressing it as a fault would
+        // send them looking for one.
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">This project is not in a git repository.</p>
+      ) : (
+        <div className="rounded border border-amber-300 bg-amber-50 px-2 py-1.5 dark:border-amber-900 dark:bg-amber-950/40">
+          <p className="text-xs text-amber-800 dark:text-amber-300">
+            {gitUnavailable.reason === "no-executable"
+              ? "Git is unavailable: its executable could not be run."
+              : "Git is unavailable: it refused this repository."}
+          </p>
+          <p className="mt-1 break-all font-mono text-[11px] text-amber-700 dark:text-amber-400">{gitUnavailable.message}</p>
+          {gitUnavailable.reason === "no-executable" && (
+            <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+              Install git, add it to PATH, or name it with <span className="font-mono">gitPath</span> in the configuration.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  )}
+  {credentials && <details className="mb-4" data-testid="accounts-panel">
+    <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Accounts · <span className="text-emerald-700 dark:text-emerald-400">{credentials.providers.filter((provider) => provider.configured).length} providers configured</span></summary>
+    <div className="mt-2">
+    <ul className="space-y-2">
+      {credentials.providers.map((provider) => (
+        <li key={provider.id} className="rounded border border-zinc-200 p-2 dark:border-zinc-700">
+          <details
+            ref={(element) => {
+              if (element) providerPanelRefs.current.set(provider.id, element);
+              else providerPanelRefs.current.delete(provider.id);
+            }}
+            data-testid={`account-${provider.id}`}
+          >
+            <summary className="cursor-pointer">
+              <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">{provider.name}</span>
+              <span className={`ml-2 text-[11px] ${provider.configured ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"}`}>
+                {provider.configured ? `${provider.auth ?? "Authenticated"}${provider.source ? ` · ${credentialSourceLabel(provider.source, provider.label)}` : ""}` : "Not signed in"}
+              </span>
+            </summary>
+            <div className="mt-2">
+              {provider.configured && provider.auth === "api_key" && provider.source !== "stored" && (
+                <p className="mb-2 text-[11px] text-zinc-500 dark:text-zinc-400">{credentialSourceHint(provider.source, provider.label)}</p>
+              )}
+              {!credentials.locked && (
+                <div className="flex flex-wrap gap-1">
+                  {provider.methods?.includes("oauth") && <button type="button" className="rounded border px-2 py-1 text-[11px]" onClick={() => handleProviderLogin(provider.id, "oauth")}>Sign in</button>}
+                  {provider.methods?.includes("api_key") && <button type="button" className="rounded border px-2 py-1 text-[11px]" onClick={() => handleProviderLogin(provider.id, "api_key")}>API key</button>}
+                  {provider.configured && provider.source === "stored" && <button type="button" className="rounded border px-2 py-1 text-[11px]" onClick={() => onLogoutProvider?.(provider.id)}>{provider.auth === "api_key" ? "Remove API key" : "Sign out"}</button>}
+                </div>
+              )}
+              {login?.provider === provider.id && <div className="mt-2"><LoginFlow login={login} providerName={provider.name} onAnswer={(value) => onAnswerLogin?.(value)} onCancel={() => onCancelLogin?.()} onDismiss={() => onDismissLogin?.()} /></div>}
+            </div>
+          </details>
+        </li>
+      ))}
+    </ul>
+    <GitHostList
+      hosts={credentials.gitHosts ?? []}
+      locked={credentials.locked === true}
+      removing={gitHostCredential ?? null}
+      {...(onRemoveGitHostCredential ? { onRemove: onRemoveGitHostCredential } : {})}
+    />
+    {credentials.locked && <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Credentials are locked by this server.</p>}
+    </div>
+  </details>}
+  <section className="mb-4">
+    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Agent resources</h3>
+    {tools.length === 0 ? <p className="text-xs text-zinc-600 dark:text-zinc-400">Tool inventory unavailable for this runtime</p> : <details data-testid="tools-loaded">
+      <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">{activeTools.length} tools active{inactiveTools.length ? ` · ${inactiveTools.length} inactive` : ""}</summary>
+      <ul className="mt-2 space-y-1">
+        {sortedTools.map((tool) => <li key={tool.name} className="flex justify-between rounded bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"><span>{tool.name}</span><span>{tool.active ? "active" : "inactive"}</span></li>)}
+      </ul>
+    </details>}
+    {skills.length === 0 ? <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">No skills loaded</p> : <details className="mt-2" data-testid="skills-loaded">
+      <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">{skills.length} skills loaded</summary>
+      {/* Inventory, not settings: this lists what the session actually has,
+          built-in skills included, and offers no way to remove any of them.
+          What can be added and removed is the path list below. */}
+      <ul className="mt-2 space-y-1">{sorted(skills.map((skill) => skill.name)).map((name) => <li key={name} className="rounded bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">{name}</li>)}</ul>
+    </details>}
+
+    <button
+      type="button"
+      aria-label="Manage agent resources"
+      onClick={() => {
+        setOpen(false);
+        setResourcesOpen(true);
+      }}
+      className="mt-3 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+    >
+      Manage agent resources
+    </button>
+  </section>
+  {/* Extensions section */}
+  <section className="mb-4">
+    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+      Extensions
+    </h3>
+    {/* Three states, not two. `null` is a runtime that cannot report an
+        inventory — an RPC child loads its own — and saying "none" there
+        states a fact this server was never given. */}
+    {extensionPaths === null ? (
+      <p className="text-xs text-zinc-400 dark:text-zinc-500" data-testid="extensions-unknown">
+        Not reported by this runtime
+      </p>
+    ) : extensionPaths.length === 0 ? (
+      <p className="text-xs text-zinc-400 dark:text-zinc-500">No extensions loaded</p>
+    ) : (
+      <details data-testid="extensions-loaded">
+        <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">
+          {extensionPaths.length} {extensionPaths.length === 1 ? "extension" : "extensions"} loaded
+        </summary>
+        {/* Inventory, not settings: what the session actually loaded, the
+            deployment's and the user's together. What can be added and
+            removed is the path list below. */}
+        <ul className="mt-2 space-y-1">
+          {sorted(extensionPaths).map((p) => (
+            <li key={p} className="truncate rounded bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400" title={p}>
+              {p}
+            </li>
+          ))}
+        </ul>
+      </details>
+    )}
+
+    {configuredExtensionPaths.length > 0 && (
+      <details className="mt-2" data-testid="extensions-configured">
+        <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">
+          {configuredExtensionPaths.length} configured by this deployment
+        </summary>
+        <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
+          Declared in the configuration file. They load either way, and nothing here can remove them.
+        </p>
+        <ul className="mt-1 space-y-1">
+          {sorted(configuredExtensionPaths).map((p) => (
+            <li key={p} className="truncate rounded bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400" title={p}>
+              {p}
+            </li>
+          ))}
+        </ul>
+      </details>
+    )}
+
+    {extensionLock ? (
+      <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500" data-testid="extensions-locked">
+        Extension paths and repository updates that contain extensions are locked by this deployment.
+      </p>
+    ) : null}
+
+    <PiPackages
+      packages={piPackages}
+      update={piPackageUpdate}
+      locked={extensionLock}
+      onCheck={() => onCheckPiPackages?.()}
+      onUpdate={(source) => onUpdatePiPackage?.(source)}
+      {...(piPackageEdits ? { edits: piPackageEdits } : {})}
+    />
+    {onGetExtensionDecisions && onWithdrawExtensionDecision ? (
+      <ProjectExtensionDecisions decisions={extensionDecisions} onLoad={onGetExtensionDecisions} onWithdraw={onWithdrawExtensionDecision} />
+    ) : null}
+    <RestartNeeded reasons={restartNeeded} canRestart={canRestartServer} restarting={serverRestarting} onRestart={() => onRestartServer?.()} />
+  </section>
+
+  {/* Sandbox section */}
+  {sandbox && (
+    <section>
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+        {rootEditable ? "Sandbox" : "Agent permissions"}
+      </h3>
+        <div className="space-y-3">
+          {!rootEditable && (
+            <p data-testid="sandbox-project-root" className="text-xs text-zinc-600 dark:text-zinc-400">
+              This project is confined to its own folder,{" "}
+              <span className="break-all font-mono text-zinc-800 dark:text-zinc-200">{sandbox.projectRoot ?? sandbox.root}</span>
+              . Each open project is confined to its own. A change here applies to this project now, and to
+              projects opened after.
+            </p>
+          )}
+          {rootEditable && <>
+          <label className="block">
+            <span className="text-xs text-zinc-600 dark:text-zinc-400">
+              Root {sandbox.locks?.root ? <span className="text-zinc-400">(locked)</span> : null}
+            </span>
+            <div className="mt-1 flex gap-2">
+              <input
+                type="text"
+                value={sandboxRoot}
+                onChange={(e) => setSandboxRoot(e.target.value)}
+                disabled={sandbox.locks?.root}
+                className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:focus:border-zinc-500"
+              />
+              <button
+                type="button"
+                aria-label="Browse for sandbox root"
+                disabled={sandbox.locks?.root}
+                onClick={() => startPicking("root", sandboxRoot)}
+                className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-600 hover:border-zinc-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
+              >
+                Browse…
+              </button>
+            </div>
+          </label>
+          {picking === "root" && picker}
+          <label className="block">
+            <span className="text-xs text-zinc-600 dark:text-zinc-400">
+              Writable root (optional) {sandbox.locks?.writableRoot ? <span className="text-zinc-400">(locked)</span> : null}
+            </span>
+            <div className="mt-1 flex gap-2">
+              <input
+                type="text"
+                value={sandboxWritableRoot}
+                onChange={(e) => setSandboxWritableRoot(e.target.value)}
+                disabled={sandbox.locks?.writableRoot}
+                placeholder="Same as root"
+                className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:placeholder:text-zinc-600 dark:focus:border-zinc-500"
+              />
+              <button
+                type="button"
+                aria-label="Browse for writable root"
+                disabled={sandbox.locks?.writableRoot}
+                onClick={() => startPicking("writableRoot", sandboxWritableRoot || sandboxRoot)}
+                className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-600 hover:border-zinc-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
+              >
+                Browse…
+              </button>
+            </div>
+          </label>
+          {picking === "writableRoot" && picker}
+          </>}
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={sandboxAllowWrite}
+              onChange={(e) => setSandboxAllowWrite(e.target.checked)}
+              disabled={sandbox.locks?.allowWrite}
+              className="rounded border-zinc-300 text-zinc-700 focus:ring-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+            />
+            <span className="text-xs text-zinc-600 dark:text-zinc-400">
+              Allow write {sandbox.locks?.allowWrite ? <span className="text-zinc-400">(locked)</span> : null}
+            </span>
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={sandboxAllowBash}
+              onChange={(e) => setSandboxAllowBash(e.target.checked)}
+              disabled={sandbox.locks?.allowBash}
+              className="rounded border-zinc-300 text-zinc-700 focus:ring-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+            />
+            <span className="text-xs text-zinc-600 dark:text-zinc-400">
+              Allow bash {sandbox.locks?.allowBash ? <span className="text-zinc-400">(locked)</span> : null}
+            </span>
+          </label>
+      </div>
+    </section>
+  )}
+  {!sandbox && (
+    <p className="text-xs text-zinc-400 dark:text-zinc-500">No sandbox configured</p>
+  )}
+
+  <div className="mt-4 space-y-2">
+    {applyError && (
+      <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
+        {applyError}
+      </p>
+    )}
+    <button
+      type="button"
+      disabled={applying || (sandboxChanged && !sandboxRoot.trim())}
+      onClick={sandboxChanged ? handleApply : onRestartSession}
+      className="w-full rounded-md bg-zinc-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-200 dark:text-zinc-900 dark:hover:bg-zinc-300"
+    >
+      {applying ? "Restarting…" : sandboxChanged ? "Apply & restart session" : "Restart session"}
+    </button>
+    <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+      {sandboxChanged ? "Saved to the server's configuration file, then the session is rebuilt — the change survives a restart." : "Start a fresh session to reload extensions and MCP connections. Settings are kept."}
+    </p>
+  </div>
+
+  {/* Versions section */}
+  {versions && (
+    <section className="mt-4">
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+        Versions
+      </h3>
+      <div className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+        <p>
+          pi-outpost: <span className="font-mono text-zinc-800 dark:text-zinc-200">{versions.piOutpost}</span>
+        </p>
+        {/* Whichever of the two is answering prompts — never both, or the
+            one that is not doing the work reads as the one that is. */}
+        {versions.piSdk && (
+          <p>
+            pi SDK: <span className="font-mono text-zinc-800 dark:text-zinc-200">{versions.piSdk}</span>
+          </p>
+        )}
+        {versions.agent && (
+          <p>
+            agent: <span className="font-mono text-zinc-800 dark:text-zinc-200">{versions.agent}</span>
+          </p>
+        )}
+      </div>
+    </section>
+  )}
+  <button type="button" onClick={() => setCreditsOpen(true)} className="mt-4 w-full border-t border-zinc-200 pt-3 text-left text-sm text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100">Credits →</button>
+  </>;
+
+  const resources = (
+    <AgentResourceManager
+      open={resourcesOpen}
+      inventory={agentResources}
+      operations={agentResourceOperations}
+      extensionLock={extensionLock}
+      userSkillPaths={userSkillPaths}
+      userExtensionPaths={userExtensionPaths}
+      serverBrowse={serverBrowse}
+      applyState={applyState}
+      onClose={closeResources}
+      onBrowseServerPath={(path) => {
+        onPickerOpened?.();
+        onBrowseServerPath(path);
+      }}
+      onCloseServerBrowser={onCloseServerBrowser}
+      onUpdateConfig={onUpdateConfig}
+      onSuggestClonePath={onSuggestAgentResourceClonePath}
+      onCloneRepository={onCloneAgentResourceRepository}
+      onEnrollRepository={onEnrollAgentResourceRepository}
+      onSetSkills={onSetAgentResourceSkills}
+      onRemoveRepository={onRemoveAgentResourceRepository}
+      onRefresh={onRefreshAgentResourceRepositories}
+      onUpdate={onUpdateAgentResourceRepository}
+      credentialsLocked={credentials?.locked === true}
+      gitHostCredential={gitHostCredential ?? null}
+      {...(onSetGitHostCredential ? { onSetGitHostCredential } : {})}
+    />
+  );
+
+  if (page) {
+    return (
+      <>
+        {open && (
+          <Sheet full title={creditsOpen ? "Credits" : "Settings"} onClose={close} {...(creditsOpen ? { onBack: () => setCreditsOpen(false), backLabel: "Back to settings" } : {})}>
+            <div className="p-4">{content}</div>
+          </Sheet>
+        )}
+        {resources}
+      </>
+    );
+  }
 
   return (
     <div className="relative" ref={ref}>
@@ -360,355 +743,11 @@ export function SettingsMenu({
           </div>
 
           <div className="min-h-0 overflow-y-auto p-4">
-            {creditsOpen ? <Credits /> : <>
-            {connectPhone}
-            {/* Truthy, not `!== null`: a prop that never arrives must not take the whole
-                panel down with it — every other section here is unrelated to git. */}
-            {gitUnavailable && (
-              <section className="mb-4" data-testid="git-unavailable">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Version control</h3>
-                {gitUnavailable.reason === "no-repository" ? (
-                  // The ordinary state of a directory. Stated, not raised: there is
-                  // nothing here for the user to fix, and dressing it as a fault would
-                  // send them looking for one.
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">This project is not in a git repository.</p>
-                ) : (
-                  <div className="rounded border border-amber-300 bg-amber-50 px-2 py-1.5 dark:border-amber-900 dark:bg-amber-950/40">
-                    <p className="text-xs text-amber-800 dark:text-amber-300">
-                      {gitUnavailable.reason === "no-executable"
-                        ? "Git is unavailable: its executable could not be run."
-                        : "Git is unavailable: it refused this repository."}
-                    </p>
-                    <p className="mt-1 break-all font-mono text-[11px] text-amber-700 dark:text-amber-400">{gitUnavailable.message}</p>
-                    {gitUnavailable.reason === "no-executable" && (
-                      <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                        Install git, add it to PATH, or name it with <span className="font-mono">gitPath</span> in the configuration.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </section>
-            )}
-            {credentials && <details className="mb-4" data-testid="accounts-panel">
-              <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Accounts · <span className="text-emerald-700 dark:text-emerald-400">{credentials.providers.filter((provider) => provider.configured).length} providers configured</span></summary>
-              <div className="mt-2">
-              <ul className="space-y-2">
-                {credentials.providers.map((provider) => (
-                  <li key={provider.id} className="rounded border border-zinc-200 p-2 dark:border-zinc-700">
-                    <details
-                      ref={(element) => {
-                        if (element) providerPanelRefs.current.set(provider.id, element);
-                        else providerPanelRefs.current.delete(provider.id);
-                      }}
-                      data-testid={`account-${provider.id}`}
-                    >
-                      <summary className="cursor-pointer">
-                        <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200">{provider.name}</span>
-                        <span className={`ml-2 text-[11px] ${provider.configured ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-500 dark:text-zinc-400"}`}>
-                          {provider.configured ? `${provider.auth ?? "Authenticated"}${provider.source ? ` · ${credentialSourceLabel(provider.source, provider.label)}` : ""}` : "Not signed in"}
-                        </span>
-                      </summary>
-                      <div className="mt-2">
-                        {provider.configured && provider.auth === "api_key" && provider.source !== "stored" && (
-                          <p className="mb-2 text-[11px] text-zinc-500 dark:text-zinc-400">{credentialSourceHint(provider.source, provider.label)}</p>
-                        )}
-                        {!credentials.locked && (
-                          <div className="flex flex-wrap gap-1">
-                            {provider.methods?.includes("oauth") && <button type="button" className="rounded border px-2 py-1 text-[11px]" onClick={() => handleProviderLogin(provider.id, "oauth")}>Sign in</button>}
-                            {provider.methods?.includes("api_key") && <button type="button" className="rounded border px-2 py-1 text-[11px]" onClick={() => handleProviderLogin(provider.id, "api_key")}>API key</button>}
-                            {provider.configured && provider.source === "stored" && <button type="button" className="rounded border px-2 py-1 text-[11px]" onClick={() => onLogoutProvider?.(provider.id)}>{provider.auth === "api_key" ? "Remove API key" : "Sign out"}</button>}
-                          </div>
-                        )}
-                        {login?.provider === provider.id && <div className="mt-2"><LoginFlow login={login} providerName={provider.name} onAnswer={(value) => onAnswerLogin?.(value)} onCancel={() => onCancelLogin?.()} onDismiss={() => onDismissLogin?.()} /></div>}
-                      </div>
-                    </details>
-                  </li>
-                ))}
-              </ul>
-              <GitHostList
-                hosts={credentials.gitHosts ?? []}
-                locked={credentials.locked === true}
-                removing={gitHostCredential ?? null}
-                {...(onRemoveGitHostCredential ? { onRemove: onRemoveGitHostCredential } : {})}
-              />
-              {credentials.locked && <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">Credentials are locked by this server.</p>}
-              </div>
-            </details>}
-            <section className="mb-4">
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Agent resources</h3>
-              {tools.length === 0 ? <p className="text-xs text-zinc-600 dark:text-zinc-400">Tool inventory unavailable for this runtime</p> : <details data-testid="tools-loaded">
-                <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">{activeTools.length} tools active{inactiveTools.length ? ` · ${inactiveTools.length} inactive` : ""}</summary>
-                <ul className="mt-2 space-y-1">
-                  {sortedTools.map((tool) => <li key={tool.name} className="flex justify-between rounded bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"><span>{tool.name}</span><span>{tool.active ? "active" : "inactive"}</span></li>)}
-                </ul>
-              </details>}
-              {skills.length === 0 ? <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">No skills loaded</p> : <details className="mt-2" data-testid="skills-loaded">
-                <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">{skills.length} skills loaded</summary>
-                {/* Inventory, not settings: this lists what the session actually has,
-                    built-in skills included, and offers no way to remove any of them.
-                    What can be added and removed is the path list below. */}
-                <ul className="mt-2 space-y-1">{sorted(skills.map((skill) => skill.name)).map((name) => <li key={name} className="rounded bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">{name}</li>)}</ul>
-              </details>}
-
-              <button
-                type="button"
-                aria-label="Manage agent resources"
-                onClick={() => {
-                  setOpen(false);
-                  setResourcesOpen(true);
-                }}
-                className="mt-3 w-full rounded-md border border-zinc-300 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-              >
-                Manage agent resources
-              </button>
-            </section>
-            {/* Extensions section */}
-            <section className="mb-4">
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Extensions
-              </h3>
-              {/* Three states, not two. `null` is a runtime that cannot report an
-                  inventory — an RPC child loads its own — and saying "none" there
-                  states a fact this server was never given. */}
-              {extensionPaths === null ? (
-                <p className="text-xs text-zinc-400 dark:text-zinc-500" data-testid="extensions-unknown">
-                  Not reported by this runtime
-                </p>
-              ) : extensionPaths.length === 0 ? (
-                <p className="text-xs text-zinc-400 dark:text-zinc-500">No extensions loaded</p>
-              ) : (
-                <details data-testid="extensions-loaded">
-                  <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">
-                    {extensionPaths.length} {extensionPaths.length === 1 ? "extension" : "extensions"} loaded
-                  </summary>
-                  {/* Inventory, not settings: what the session actually loaded, the
-                      deployment's and the user's together. What can be added and
-                      removed is the path list below. */}
-                  <ul className="mt-2 space-y-1">
-                    {sorted(extensionPaths).map((p) => (
-                      <li key={p} className="truncate rounded bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400" title={p}>
-                        {p}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-
-              {configuredExtensionPaths.length > 0 && (
-                <details className="mt-2" data-testid="extensions-configured">
-                  <summary className="cursor-pointer text-xs text-zinc-600 dark:text-zinc-400">
-                    {configuredExtensionPaths.length} configured by this deployment
-                  </summary>
-                  <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
-                    Declared in the configuration file. They load either way, and nothing here can remove them.
-                  </p>
-                  <ul className="mt-1 space-y-1">
-                    {sorted(configuredExtensionPaths).map((p) => (
-                      <li key={p} className="truncate rounded bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400" title={p}>
-                        {p}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-
-              {extensionLock ? (
-                <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500" data-testid="extensions-locked">
-                  Extension paths and repository updates that contain extensions are locked by this deployment.
-                </p>
-              ) : null}
-
-              <PiPackages
-                packages={piPackages}
-                update={piPackageUpdate}
-                locked={extensionLock}
-                onCheck={() => onCheckPiPackages?.()}
-                onUpdate={(source) => onUpdatePiPackage?.(source)}
-                {...(piPackageEdits ? { edits: piPackageEdits } : {})}
-              />
-              {onGetExtensionDecisions && onWithdrawExtensionDecision ? (
-                <ProjectExtensionDecisions decisions={extensionDecisions} onLoad={onGetExtensionDecisions} onWithdraw={onWithdrawExtensionDecision} />
-              ) : null}
-              <RestartNeeded reasons={restartNeeded} canRestart={canRestartServer} restarting={serverRestarting} onRestart={() => onRestartServer?.()} />
-            </section>
-
-            {/* Sandbox section */}
-            {sandbox && (
-              <section>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  {rootEditable ? "Sandbox" : "Agent permissions"}
-                </h3>
-                  <div className="space-y-3">
-                    {!rootEditable && (
-                      <p data-testid="sandbox-project-root" className="text-xs text-zinc-600 dark:text-zinc-400">
-                        This project is confined to its own folder,{" "}
-                        <span className="break-all font-mono text-zinc-800 dark:text-zinc-200">{sandbox.projectRoot ?? sandbox.root}</span>
-                        . Each open project is confined to its own. A change here applies to this project now, and to
-                        projects opened after.
-                      </p>
-                    )}
-                    {rootEditable && <>
-                    <label className="block">
-                      <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                        Root {sandbox.locks?.root ? <span className="text-zinc-400">(locked)</span> : null}
-                      </span>
-                      <div className="mt-1 flex gap-2">
-                        <input
-                          type="text"
-                          value={sandboxRoot}
-                          onChange={(e) => setSandboxRoot(e.target.value)}
-                          disabled={sandbox.locks?.root}
-                          className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:focus:border-zinc-500"
-                        />
-                        <button
-                          type="button"
-                          aria-label="Browse for sandbox root"
-                          disabled={sandbox.locks?.root}
-                          onClick={() => startPicking("root", sandboxRoot)}
-                          className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-600 hover:border-zinc-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
-                        >
-                          Browse…
-                        </button>
-                      </div>
-                    </label>
-                    {picking === "root" && picker}
-                    <label className="block">
-                      <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                        Writable root (optional) {sandbox.locks?.writableRoot ? <span className="text-zinc-400">(locked)</span> : null}
-                      </span>
-                      <div className="mt-1 flex gap-2">
-                        <input
-                          type="text"
-                          value={sandboxWritableRoot}
-                          onChange={(e) => setSandboxWritableRoot(e.target.value)}
-                          disabled={sandbox.locks?.writableRoot}
-                          placeholder="Same as root"
-                          className="w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:placeholder:text-zinc-600 dark:focus:border-zinc-500"
-                        />
-                        <button
-                          type="button"
-                          aria-label="Browse for writable root"
-                          disabled={sandbox.locks?.writableRoot}
-                          onClick={() => startPicking("writableRoot", sandboxWritableRoot || sandboxRoot)}
-                          className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-600 hover:border-zinc-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300"
-                        >
-                          Browse…
-                        </button>
-                      </div>
-                    </label>
-                    {picking === "writableRoot" && picker}
-                    </>}
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={sandboxAllowWrite}
-                        onChange={(e) => setSandboxAllowWrite(e.target.checked)}
-                        disabled={sandbox.locks?.allowWrite}
-                        className="rounded border-zinc-300 text-zinc-700 focus:ring-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-                      />
-                      <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                        Allow write {sandbox.locks?.allowWrite ? <span className="text-zinc-400">(locked)</span> : null}
-                      </span>
-                    </label>
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={sandboxAllowBash}
-                        onChange={(e) => setSandboxAllowBash(e.target.checked)}
-                        disabled={sandbox.locks?.allowBash}
-                        className="rounded border-zinc-300 text-zinc-700 focus:ring-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-                      />
-                      <span className="text-xs text-zinc-600 dark:text-zinc-400">
-                        Allow bash {sandbox.locks?.allowBash ? <span className="text-zinc-400">(locked)</span> : null}
-                      </span>
-                    </label>
-                </div>
-              </section>
-            )}
-            {!sandbox && (
-              <p className="text-xs text-zinc-400 dark:text-zinc-500">No sandbox configured</p>
-            )}
-
-            <div className="mt-4 space-y-2">
-              {applyError && (
-                <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-2 py-1 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
-                  {applyError}
-                </p>
-              )}
-              <button
-                type="button"
-                disabled={applying || (sandboxChanged && !sandboxRoot.trim())}
-                onClick={sandboxChanged ? handleApply : onRestartSession}
-                className="w-full rounded-md bg-zinc-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-200 dark:text-zinc-900 dark:hover:bg-zinc-300"
-              >
-                {applying ? "Restarting…" : sandboxChanged ? "Apply & restart session" : "Restart session"}
-              </button>
-              <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                {sandboxChanged ? "Saved to the server's configuration file, then the session is rebuilt — the change survives a restart." : "Start a fresh session to reload extensions and MCP connections. Settings are kept."}
-              </p>
-            </div>
-
-            {/* Versions section */}
-            {versions && (
-              <section className="mt-4">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  Versions
-                </h3>
-                <div className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
-                  <p>
-                    pi-outpost: <span className="font-mono text-zinc-800 dark:text-zinc-200">{versions.piOutpost}</span>
-                  </p>
-                  {/* Whichever of the two is answering prompts — never both, or the
-                      one that is not doing the work reads as the one that is. */}
-                  {versions.piSdk && (
-                    <p>
-                      pi SDK: <span className="font-mono text-zinc-800 dark:text-zinc-200">{versions.piSdk}</span>
-                    </p>
-                  )}
-                  {versions.agent && (
-                    <p>
-                      agent: <span className="font-mono text-zinc-800 dark:text-zinc-200">{versions.agent}</span>
-                    </p>
-                  )}
-                </div>
-              </section>
-            )}
-            <button type="button" onClick={() => setCreditsOpen(true)} className="mt-4 w-full border-t border-zinc-200 pt-3 text-left text-sm text-zinc-600 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100">Credits →</button>
-            </>}
+            {content}
           </div>
         </div>
       )}
-      <AgentResourceManager
-        open={resourcesOpen}
-        inventory={agentResources}
-        operations={agentResourceOperations}
-        extensionLock={extensionLock}
-        userSkillPaths={userSkillPaths}
-        userExtensionPaths={userExtensionPaths}
-        serverBrowse={serverBrowse}
-        applyState={applyState}
-        onClose={() => {
-          setResourcesOpen(false);
-          onCloseServerBrowser();
-          settingsButtonRef.current?.focus();
-        }}
-        onBrowseServerPath={(path) => {
-          onPickerOpened?.();
-          onBrowseServerPath(path);
-        }}
-        onCloseServerBrowser={onCloseServerBrowser}
-        onUpdateConfig={onUpdateConfig}
-        onSuggestClonePath={onSuggestAgentResourceClonePath}
-        onCloneRepository={onCloneAgentResourceRepository}
-        onEnrollRepository={onEnrollAgentResourceRepository}
-        onSetSkills={onSetAgentResourceSkills}
-        onRemoveRepository={onRemoveAgentResourceRepository}
-        onRefresh={onRefreshAgentResourceRepositories}
-        onUpdate={onUpdateAgentResourceRepository}
-        credentialsLocked={credentials?.locked === true}
-        gitHostCredential={gitHostCredential ?? null}
-        {...(onSetGitHostCredential ? { onSetGitHostCredential } : {})}
-      />
+      {resources}
     </div>
   );
 }
