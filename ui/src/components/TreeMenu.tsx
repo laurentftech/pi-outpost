@@ -3,9 +3,6 @@ import type { TreeNode } from "@pi-outpost/shared";
 import { Rail } from "./graph/Rail";
 import { branchColor, type RailRow } from "./graph/lanes";
 import { useRowHeight } from "./graph/rowHeight";
-import { useClickOutside } from "../util/clickOutside";
-import { HEADER_CONTROL } from "./headerControl";
-import { keepInViewport } from "../util/keepInViewport";
 
 interface TreeMenuProps {
   tree: TreeNode[] | null;
@@ -194,7 +191,7 @@ function GraphRowView({
  *
  * The content alone: the header puts it in a dropdown, the phone in a sheet.
  */
-export function TreeList({ tree, isStreaming, onListTree, onNavigate, onFork, onDone }: TreeMenuProps & { onDone: () => void }) {
+export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork, onDone }: TreeMenuProps & { onDone: () => void }) {
   const [query, setQuery] = useState("");
 
   // When shown, and again when a snapshot resets the tree to null (session switched, branch
@@ -305,28 +302,5 @@ export function TreeList({ tree, isStreaming, onListTree, onNavigate, onFork, on
         </>
       )}
     </>
-  );
-}
-
-export function TreeMenu(props: TreeMenuProps) {
-  const [open, setOpen] = useState(false);
-  const ref = useClickOutside(() => setOpen(false));
-
-  return (
-    <div data-header-action="tree" className="relative" ref={ref}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        title="conversation tree: go back to an earlier point or fork"
-        className={`${HEADER_CONTROL} border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200`}
-      >
-        tree
-      </button>
-      {open && (
-        <div ref={keepInViewport} className="absolute right-0 top-full z-20 mt-1 flex max-h-[70vh] w-[32rem] max-w-[calc(100vw-1rem)] flex-col rounded-lg border border-zinc-200 bg-white shadow-xl [--tree-off:#e4e4e7] dark:border-zinc-700 dark:bg-zinc-900 dark:[--tree-off:#3f3f46]">
-          <TreeList {...props} onDone={() => setOpen(false)} />
-        </div>
-      )}
-    </div>
   );
 }

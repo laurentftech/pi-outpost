@@ -112,8 +112,7 @@ test("WiderLayoutsAreUnchanged: at 768 px, the usual header and no bottom naviga
   const page = await open(browser, { ...DESKTOP, viewport: { width: 768, height: 900 } });
   await expect(page.getByTitle("connected", { exact: true })).toBeVisible();
   await expect(nav(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
-  for (const name of ["sessions", "files", "Settings"]) await expect(page.getByRole("banner").getByRole("button", { name })).toBeVisible();
+  for (const name of ["Sessions", "Files", "Plan", "More actions", "Settings"]) await expect(page.getByRole("banner").getByRole("button", { name })).toBeVisible();
 });
 
 // openlore: scenario=TheWidgetKeepsItsLayout spec=phone-layout
@@ -121,9 +120,8 @@ test("TheWidgetKeepsItsLayout: a widget on a narrow page has its usual header an
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(process.env.PI_E2E_HOST_URL!);
   await page.locator("#widget").evaluate((host) => (host.style.width = "390px"));
-  await expect(page.getByRole("button", { name: "More controls" })).toBeVisible();
+  for (const name of ["Sessions", "Plan", "More actions", "Settings"]) await expect(page.getByRole("banner").getByRole("button", { name })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
 });
 
 // openlore: scenario=RotatingKeepsTheWork spec=phone-layout
@@ -253,7 +251,7 @@ test("OpenAndReturn: each surface replaces the last, and the conversation is whe
 test("PlanShowsProgress: none, then two of four", async ({ browser }) => {
   const page = await phone(browser);
   await entry(page, "Plan").click();
-  await expect(page.getByText("This session has no plan.")).toBeVisible();
+  await expect(page.getByText(/No Work Plan is recorded/)).toBeVisible();
   await entry(page, "Chat").click();
   await send(page, "PLAN");
   await expect(nav(page).getByRole("button", { name: "Plan, 2 of 4 done" })).toContainText("2/4");
@@ -382,7 +380,7 @@ test("QuickTapsLeaveNoStaleSurface: the surface shown is the one marked current"
     await expect(nav(page).locator("[aria-current]")).toHaveText(last);
     await page.waitForTimeout(700);
     await expect(nav(page).locator("[aria-current]")).toHaveText(last);
-    const shown = { Files: page.getByRole("heading", { name: "Files" }), Sessions: page.getByRole("heading", { name: "Sessions" }), Plan: page.getByText("This session has no plan."), Terminal: page.getByRole("toolbar", { name: "Terminal keys" }) };
+    const shown = { Files: page.getByRole("heading", { name: "Files" }), Sessions: page.getByRole("heading", { name: "Sessions" }), Plan: page.getByText(/No Work Plan is recorded/), Terminal: page.getByRole("toolbar", { name: "Terminal keys" }) };
     for (const [name, what] of Object.entries(shown)) await expect(what, `${name} with ${last} current`).toBeVisible({ visible: name === last });
     await expect(composer(page)).toBeVisible();
     expect(await composer(page).evaluate((element) => element.closest("[inert]") !== null)).toBe(last !== "Chat");
@@ -458,7 +456,7 @@ test("ADeletedFileSaysSo: and back returns to Files", async ({ browser }) => {
   await expect(page.getByRole("heading", { name: "Files" })).toBeVisible();
 });
 
-test("commits, a file's history, the outcome and the analysis open full screen and go back one at a time", async ({ browser }) => {
+test("commits, a file's history and the analysis open full screen and go back one at a time", async ({ browser }) => {
   const page = await phone(browser);
   await send(page, "hello");
   await expect(agent(page)).toHaveText("Ready");
@@ -473,9 +471,6 @@ test("commits, a file's history, the outcome and the analysis open full screen a
     await expect(box).toHaveCount(0);
     await expect(actions).toBeVisible();
   };
-  await actions.click();
-  await page.getByRole("button", { name: "Review the outcome" }).click();
-  await full(page.getByRole("complementary", { name: "Workspace Outcome" }));
   await actions.click();
   await page.getByRole("button", { name: "Analyse the session" }).click();
   await full(page.getByRole("complementary", { name: "Session analysis" }));
@@ -497,7 +492,9 @@ test("commits, a file's history, the outcome and the analysis open full screen a
 test("EveryHeaderActionHasAPlace: what the wide header carries, the phone offers", async ({ browser }) => {
   const actions = (page: Page) => page.evaluate(() => [...new Set([...document.querySelectorAll<HTMLElement>("[data-header-action]")].map((element) => element.dataset.headerAction!))].sort());
   const wide = await open(browser, { ...DESKTOP, viewport: { width: 1600, height: 900 } });
-  await expect(wide.getByRole("banner").getByRole("button", { name: /terminal/ })).toBeVisible();
+  await expect(wide.getByRole("banner").getByRole("button", { name: "Terminal" })).toBeVisible();
+  await wide.getByRole("button", { name: "More actions" }).click();
+  await expect(wide.getByRole("menu")).toBeVisible();
   // The header's own controls, not a list kept here: one that names no action fails.
   const unnamed = await wide.getByRole("banner").evaluate((header) => [...header.querySelectorAll("button, select")].filter((control) => !control.closest("[data-header-action]")).map((control) => control.textContent));
   expect(unnamed).toEqual([]);
@@ -700,6 +697,8 @@ test("ControlsFitAThumb: every surface, sheet and question", async ({ browser })
   }
   await page.getByRole("banner").getByRole("button", { name: /Ready/ }).click();
   await fits("Projects");
+  // The entry of the dialog closed just before is taken away when the browser gets to it.
+  await depth(page, 1);
   await page.goBack();
   await send(page, "ASK");
   await expect(page.getByRole("button", { name: /Keep the file/ })).toBeVisible();

@@ -132,7 +132,7 @@ test("Reuse the tool after four exchanges and a session reload extracts the pres
     await send("Reuse the tool");
     expect((await records()).at(-1).results[0]).toContain("Third in the file");
     seen = client.received.length;
-    await page.getByTitle("new session", { exact: true }).click();
+    await page.getByRole("button", { name: "New session", exact: true }).click();
     await client.waitFor(
       (m) =>
         client.received.indexOf(m) >= seen && m.type === "session_replaced",

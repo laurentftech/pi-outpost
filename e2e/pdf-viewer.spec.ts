@@ -35,7 +35,7 @@ for (const [encoding, file] of Object.entries(SCANS)) {
     const server = await startServer(root, MODEL);
     try {
       await page.goto(`${server.base}/?token=${encodeURIComponent(server.token)}`);
-      await page.getByRole("button", { name: /files/ }).first().click();
+      await page.getByRole("button", { name: "Files" }).first().click();
       await page.getByText(file, { exact: true }).first().dblclick();
       await expect(page.getByText("Page 1 / 1")).toBeVisible();
       await expect.poll(() => ink(page)).toBeGreaterThan(500);
@@ -55,7 +55,7 @@ test("AScanIsDrawn: the widget, on a page of another origin, draws scans too", a
     for (const file of Object.values(SCANS)) {
       host.searchParams.set("server", server.base);
       await page.goto(host.toString());
-      await page.getByRole("button", { name: /files/ }).first().click();
+      await page.getByRole("button", { name: "Files" }).first().click();
       await page.getByText(file, { exact: true }).first().dblclick();
       await expect(page.getByText("Page 1 / 1")).toBeVisible();
       await expect.poll(() => ink(page), { message: file }).toBeGreaterThan(500);

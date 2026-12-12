@@ -29,7 +29,8 @@ test("ReasoningFoldsWithoutScript: the exported reasoning is folded, names its l
     await expect(page.getByText("Take the first option.")).toBeVisible();
 
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export the conversation as HTML" }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Export as HTML" }).click();
     // Saved under its own name: a file without .html is shown as text, not as a page.
     const done = await download;
     expect(done.suggestedFilename()).toMatch(/\.html$/);

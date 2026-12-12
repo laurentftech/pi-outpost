@@ -148,10 +148,10 @@ test("brief choices use two columns only when the panel has room, including afte
   const order = Array.from({ length: 30 }, (_, i) => `Option ${i + 1}`);
   await expect(choices.getByRole("button")).toHaveText(order);
   // The viewport stays wide: the open files panel reduces the question's available width.
-  await page.getByRole("banner").getByRole("button", { name: /files/ }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Files" }).click();
   await assertChoiceColumns(page, "Choose using the evidence", 1);
   await expect(choices.getByRole("button")).toHaveText(order);
-  await page.getByRole("banner").getByRole("button", { name: /files/ }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Files" }).click();
   await assertChoiceColumns(page, "Choose using the evidence", 2);
   await page.setViewportSize({ width: 390, height: 740 });
   await assertChoiceColumns(page, "Choose using the evidence", 1);

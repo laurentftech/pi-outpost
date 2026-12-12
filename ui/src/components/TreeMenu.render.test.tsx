@@ -3,6 +3,7 @@
  * layoutGraph directly; this covers what the component does around it — fetching,
  * searching, and the three ways a turn can be acted on.
  */
+import { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import type { TreeNode } from "@pi-outpost/shared";
@@ -23,13 +24,26 @@ const TREE: TreeNode[] = [
   ]),
 ];
 
-type Props = React.ComponentProps<typeof TreeMenu>;
+type Props = Omit<React.ComponentProps<typeof TreeMenu>, "onDone">;
+
+/** What opens and closes it: the header's ⋯ menu, or a phone's sheet. */
+function Opener(props: Props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(!open)}>
+        tree
+      </button>
+      {open && <TreeMenu {...props} onDone={() => setOpen(false)} />}
+    </>
+  );
+}
 
 function setup(overrides: Partial<Props> = {}) {
   const handlers = { onListTree: vi.fn(), onNavigate: vi.fn(), onFork: vi.fn() };
   const props: Props = { tree: TREE, isStreaming: false, ...handlers, ...overrides };
-  const view = render(<TreeMenu {...props} />);
-  const rerenderWith = (next: Partial<Props>) => view.rerender(<TreeMenu {...props} {...next} />);
+  const view = render(<Opener {...props} />);
+  const rerenderWith = (next: Partial<Props>) => view.rerender(<Opener {...props} {...next} />);
   return { ...handlers, ...view, rerenderWith };
 }
 
@@ -68,16 +82,6 @@ describe("TreeMenu", () => {
       setup({ tree: [] });
       openMenu();
       expect(screen.getByText("no messages yet")).toBeInTheDocument();
-    });
-
-    it("closes on a second click, and on a click outside", () => {
-      setup();
-      openMenu();
-      fireEvent.click(toggle());
-      expect(screen.queryByText("Conversation tree")).not.toBeInTheDocument();
-      openMenu();
-      fireEvent.mouseDown(document.body);
-      expect(screen.queryByText("Conversation tree")).not.toBeInTheDocument();
     });
   });
 

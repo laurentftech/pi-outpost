@@ -1,5 +1,5 @@
 /**
- * The Outcome view in the real application, against a workspace holding two git
+ * The Work Plan panel's checks and changed files in the real application, against a workspace holding two git
  * repositories and a Work Plan whose evidence covers every result the panel can
  * draw. Unit tests can prove the composer; only this can prove that what a
  * reviewer sees is the recorded state, and that it never quietly claims success.
@@ -15,8 +15,9 @@ async function openOutcome(page: import("@playwright/test").Page, { navigate = t
     await page.goto(process.env.PI_E2E_OUTCOME_URL!);
     await expect(page.getByTitle("connected")).toBeVisible();
   }
-  await page.getByRole("button", { name: /^Outcome/ }).click();
-  const panel = page.getByRole("complementary", { name: "Workspace Outcome" });
+  const panel = page.getByRole("complementary", { name: "Work Plan" });
+  // Open by itself when the session has a plan, on demand when it has none.
+  if (!navigate) await page.getByRole("button", { name: /^Plan/ }).click();
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("status")).toHaveCount(0);
   return panel;
@@ -26,11 +27,8 @@ test("Outcome reports recorded plan, verification and changed files without clai
   const panel = await openOutcome(page);
 
   // Plan progress comes from statuses alone, and every one of them survives.
-  const plan = panel.locator("section", { has: page.getByRole("heading", { name: "Work Plan" }) });
-  await expect(plan).toContainText("1 done");
-  await expect(plan).toContainText("1 needs review");
-  await expect(plan).toContainText("1 in progress");
-  await expect(plan).toContainText("1 blocked");
+  await expect(panel).toContainText(/1 of \d+ done, 1 in progress, 1 blocked, 1 to review/);
+  const plan = panel.getByRole("tree", { name: "Work Plan tasks" });
   await expect(plan.getByText("Ship the release")).toBeVisible();
   await expect(plan.getByText("Await signing key")).toBeVisible();
   // A blocked task keeps its reason where a reviewer reads it, not in a tooltip.
@@ -63,17 +61,12 @@ test("Outcome reports recorded plan, verification and changed files without clai
 test("Outcome entries open the source they name", async ({ page }) => {
   const panel = await openOutcome(page);
 
-  // A task entry hands the reviewer to the Work Plan, on that task.
-  await panel.getByRole("button", { name: /Await signing key/ }).click();
-  const workPlan = page.getByRole("complementary", { name: "Work Plan" });
-  await expect(workPlan).toBeVisible();
-  await expect(workPlan.getByText("The signing key has not been issued")).toBeVisible();
+  // A task opens its details in the same panel, beside the checks.
+  await panel.getByRole("treeitem", { name: /Await signing key/ }).click();
+  await expect(panel.getByRole("region", { name: "Task details" })).toContainText("The signing key has not been issued");
+  await expect(panel.getByRole("heading", { name: "Verification" })).toBeAttached();
 
-  // The drawers are mutually exclusive: opening the plan closed the Outcome.
-  await expect(page.getByRole("complementary", { name: "Workspace Outcome" })).toHaveCount(0);
-
-  const reopened = await openOutcome(page);
-  await reopened.getByRole("button", { name: /alpha\/committed\.md/ }).click();
+  await panel.getByRole("button", { name: /alpha\/committed\.md/ }).click();
   // The existing confined viewer opens the path — the Outcome does not render
   // file content of its own.
   await expect(page.getByText("# alpha, edited")).toBeVisible();
@@ -111,10 +104,10 @@ test("Outcome survives bursts, deletions and drawer thrashing without going stal
   // Thrash the drawers. Each toggle closes the others; none may leave a panel
   // stuck on its loading state or two drawers open at once.
   for (let index = 0; index < 5; index += 1) {
-    await page.getByRole("button", { name: /^Outcome/ }).click();
-    await page.getByRole("button", { name: /^Outcome/ }).click();
+    await page.getByRole("button", { name: /^Plan/ }).click();
+    await page.getByRole("button", { name: /^Plan/ }).click();
   }
-  const settled = page.getByRole("complementary", { name: "Workspace Outcome" });
+  const settled = page.getByRole("complementary", { name: "Work Plan" });
   await expect(settled).toBeVisible();
   await expect(settled.getByRole("status")).toHaveCount(0, { timeout: 15_000 });
   await expect(settled.getByText("alpha/committed.md")).toBeVisible();
@@ -127,8 +120,7 @@ test("Outcome survives bursts, deletions and drawer thrashing without going stal
 test("switching project drops the previous Outcome rather than carrying it over", async ({ page }) => {
   const panel = await openOutcome(page);
   // Scoped: the task title also appears as the group label on its evidence.
-  const planSection = panel.locator("section", { has: page.getByRole("heading", { name: "Work Plan" }) });
-  await expect(planSection.getByText("Ship the release")).toBeVisible();
+  await expect(panel.getByRole("treeitem", { name: /Ship the release/ })).toBeVisible();
 
   // Switch underneath the open drawer. The other project has no plan and no
   // repository, so the first workspace's tasks and files would be unmistakable
@@ -138,7 +130,7 @@ test("switching project drops the previous Outcome rather than carrying it over"
 
   // A view is not carried across a switch — the drawer closes with the project
   // it described instead of hanging over a workspace it no longer describes.
-  await expect(page.getByRole("complementary", { name: "Workspace Outcome" })).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByRole("complementary", { name: "Work Plan" })).toHaveCount(0, { timeout: 15_000 });
 
   // Reopening asks the workspace now bound. What comes back is that workspace's
   // state, and the previous one is gone from the panel rather than sitting under
@@ -177,7 +169,7 @@ test("an Outcome left open across a dropped connection is asked for again", asyn
 
   // The reconnect snapshot clears the result it carried, so something has to ask
   // again — otherwise the panel sits on its loading state for as long as it is open.
-  const reconnected = page.getByRole("complementary", { name: "Workspace Outcome" });
+  const reconnected = page.getByRole("complementary", { name: "Work Plan" });
   await expect(reconnected.getByText("alpha/committed.md")).toBeVisible({ timeout: 20_000 });
   await expect(reconnected.getByRole("status")).toHaveCount(0);
 });
@@ -196,6 +188,10 @@ test("Outcome stays readable while files keep changing under it", async ({ page 
       if (element.getAttribute("aria-busy") === "true") seen.outcomeRefreshes += 1;
     }).observe(element, { childList: true, subtree: true, attributes: true });
   });
+  // Listed, so that the server watches it, whichever tests ran before this one.
+  await page.getByTitle("Show files").click();
+  await page.getByTitle("alpha", { exact: true }).click();
+  await expect(page.getByTitle("committed.md", { exact: true })).toBeVisible();
   const churn = path.join(WORKSPACE(), "alpha", "churn.md");
   try {
     for (let turn = 0; turn < 12; turn += 1) {

@@ -117,12 +117,12 @@ used for the idle period is closed rather than retired, its conversation kept. S
 applied from any session reach every session of the project, and wait while another of
 them is running a turn.
 
-Use **Outcome** in the header to review the selected project's recorded result without
+Use **Plan** in the header to review the selected project's recorded result without
 reconstructing it from the conversation. It shows Work Plan progress, explicit evidence, and
 changed files for that project only. A partial repository read or missing verification stays
 visible as partial, unavailable, or not recorded; it is never upgraded to success. Task and file
-entries open their existing detail views. Switching projects closes the drawer and discards the
-old project's response; reopening Outcome asks the project now selected.
+entries open their existing detail views. Switching projects discards the old project's
+response; the panel asks the project now selected.
 
 Two knobs, if the defaults do not suit:
 
@@ -896,8 +896,8 @@ Two things address that:
   model's context — the ✎ and the fork are offered again if you navigate back to them through the
   conversation tree.
 
-To keep a conversation or send it to someone who does not run pi-outpost, use **↓ html** in the
-header. It saves the whole exchange — everything above the compaction point included, whatever the
+To keep a conversation or send it to someone who does not run pi-outpost, open **⋯** in the
+header and choose **Export as HTML**. It saves the whole exchange — everything above the compaction point included, whatever the
 transcript happens to have loaded and whatever the conversation filters hide — as one file:
 
 - It opens from a disk, with no network, no application and no JavaScript. Workspace images travel

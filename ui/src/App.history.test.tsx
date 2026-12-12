@@ -309,7 +309,8 @@ describe("recovered messages are read-only", () => {
     expect(screen.getByText(/read/)).toBeInTheDocument();
 
     // Hiding tools must hide a recovered card exactly as it hides a live one.
-    fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^More actions/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Choose what is shown" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Tool calls/ }));
     expect(screen.queryByText(/recovered tool output/)).toBeNull();
   });
@@ -362,12 +363,14 @@ describe("taking the conversation away", () => {
   it("offers the export only once there is a conversation", () => {
     mockUseAgent.mockReturnValue(agentApi(agentState({ items: [] })));
     const empty = render(<App />);
-    expect(screen.queryByRole("button", { name: "Export the conversation as HTML" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Export as HTML" })).toBeNull();
     empty.unmount();
 
     mockUseAgent.mockReturnValue(agentApi(agentState({ items: compacted })));
     render(<App />);
-    expect(screen.getByRole("button", { name: "Export the conversation as HTML" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getByRole("menuitem", { name: "Export as HTML" })).toBeInTheDocument();
   });
 
   it("reports a refused export and leaves the conversation alone", async () => {
@@ -386,8 +389,9 @@ describe("taking the conversation away", () => {
       ),
     );
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Export the conversation as HTML" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Export as HTML" }));
     });
     await screen.findByText(/could not be read back/);
     expect(screen.getByText("kept prompt")).toBeInTheDocument();

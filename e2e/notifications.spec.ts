@@ -47,7 +47,7 @@ test("an extension toast leaves the Work Plan alone again", async ({ page }) => 
   await composer.press("Enter");
   await expect(toast).toBeVisible();
 
-  const sessions = page.getByRole("button", { name: "sessions" });
+  const sessions = page.getByRole("button", { name: "Sessions" });
   const deadline = Date.now() + 8000;
   while (Date.now() < deadline && (await toast.count()) > 0) {
     await sessions.click();

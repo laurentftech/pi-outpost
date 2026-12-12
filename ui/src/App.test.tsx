@@ -196,22 +196,40 @@ describe("Workspace Outcome", () => {
     },
   };
 
-  it("opens the always-available drawer and switches from it to the requested Work Plan task", () => {
+  const panel = () => screen.queryByRole("complementary", { name: "Work Plan" });
+
+  // openlore: scenario="One panel for the plan and what came of it" spec=workspace-outcome
+  it("One panel for the plan and what came of it: open with the plan, asking for its outcome only while shown", () => {
     const api = agentApi(agentState({ workPlan, outcome }));
     mockUseAgent.mockReturnValue(api);
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Outcome" }));
-    expect(screen.getByRole("complementary", { name: "Workspace Outcome" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Review task/ }));
-    expect(screen.queryByRole("complementary", { name: "Workspace Outcome" })).toBeNull();
-    expect(screen.getByRole("treeitem", { name: /Review task/ })).toHaveAttribute("aria-selected", "true");
+    expect(within(panel()!).getByRole("treeitem", { name: /Review task/ })).toBeInTheDocument();
+    expect(within(panel()!).getByText("Verification not recorded.")).toBeInTheDocument();
+    expect(within(panel()!).getByText("src/app.ts")).toBeInTheDocument();
+    expect(api.setOutcomeActive).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Plan,/ }));
+    expect(panel()).toBeNull();
+    expect(api.setOutcomeActive).toHaveBeenLastCalledWith(false);
+  });
+
+  it("Review without a plan: closed until asked, then opened by itself when the agent makes a plan", () => {
+    const api = agentApi(agentState({ workPlan: null, outcome }));
+    mockUseAgent.mockReturnValue(api);
+    const { rerender } = render(<App />);
+    expect(panel()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+    expect(within(panel()!).getByText("src/app.ts")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close Work Plan" }));
+    expect(panel()).toBeNull();
+    mockUseAgent.mockReturnValue(agentApi(agentState({ workPlan, outcome })));
+    rerender(<App />);
+    expect(within(panel()!).getByRole("treeitem", { name: /Review task/ })).toBeInTheDocument();
   });
 
   it("routes changed files through the existing diff-opening path", () => {
     const api = agentApi(agentState({ workPlan, outcome }));
     mockUseAgent.mockReturnValue(api);
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Outcome" }));
     fireEvent.click(screen.getByRole("button", { name: /src\/app.ts/ }));
     expect(api.readFile).toHaveBeenCalledWith("src/app.ts");
   });
@@ -411,7 +429,7 @@ describe("App — session analysis", () => {
 // between them rather than any single component's behaviour.
 // ---------------------------------------------------------------------------
 /** The sidebar toggle, told apart from the composer's "Attach files" by its glyph. */
-const sidebarToggle = () => screen.getByRole("button", { name: /[◨◧]\s*files/ });
+const sidebarToggle = () => screen.getByRole("button", { name: "Files" });
 
 describe("App — panes and handovers", () => {
   beforeEach(() => localStorage.removeItem("pi-outpost.files-sidebar-width.v1"));
@@ -474,7 +492,7 @@ describe("App — panes and handovers", () => {
         files: {},
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: /[◨◧]\s*files/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
 
     const chip = () => screen.getByRole("button", { name: /⎇/ });
     expect(chip()).toHaveTextContent("—");
@@ -565,7 +583,10 @@ describe("App — conversation filters", () => {
   // The menu stays open across a selection — both kinds can be set in one visit —
   // so opening it again would close it.
   const openFilters = () => {
-    if (!screen.queryByRole("menu")) fireEvent.click(screen.getByRole("button", { name: /^Filter/ }));
+    if (!screen.queryByRole("menu")) {
+      fireEvent.click(screen.getByRole("button", { name: /^More actions/ }));
+      fireEvent.click(screen.getByRole("menuitem", { name: /^Choose what is shown/ }));
+    }
   };
   const toggleFilter = (name: RegExp) => {
     openFilters();
@@ -1023,7 +1044,8 @@ describe("App — model bar and tree", () => {
 
   it("asks for the tree when the menu opens, and navigates from it", () => {
     const api = mount({ tree: [{ entryId: "e1", text: "first turn", onPath: true, children: [] }] });
-    fireEvent.click(screen.getByRole("button", { name: "tree" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Go back to an earlier point" }));
     expect(api.listTree).toHaveBeenCalled();
 
     fireEvent.click(screen.getByText("first turn"));
@@ -1032,7 +1054,8 @@ describe("App — model bar and tree", () => {
 
   it("forks a session from the tree", () => {
     const api = mount({ tree: [{ entryId: "e1", text: "first turn", onPath: true, children: [] }] });
-    fireEvent.click(screen.getByRole("button", { name: "tree" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Go back to an earlier point" }));
     fireEvent.click(screen.getByRole("button", { name: /fork/ }));
     expect(api.forkSession).toHaveBeenCalledWith("e1");
   });
@@ -1043,7 +1066,7 @@ describe("App — model bar and tree", () => {
       gitStatus: { repos: [{ repo: "", branch: "main", ahead: 0, behind: 0 }], files: { "readme.md": "modified" } },
       gitAvailable: true,
     });
-    fireEvent.click(screen.getByRole("button", { name: /[◨◧]\s*files/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Files" }));
     fireEvent.click(screen.getByRole("button", { name: "Show diff of readme.md" }));
     expect(api.readFile).toHaveBeenCalledWith("readme.md");
   });
@@ -2029,7 +2052,7 @@ describe("Terminal integration in App", () => {
 
     render(<App />);
 
-    const terminalButton = screen.getByRole("button", { name: />_ terminal/i });
+    const terminalButton = screen.getByRole("button", { name: "Terminal" });
     expect(terminalButton).toBeInTheDocument();
 
     // Open terminal
@@ -2058,7 +2081,7 @@ describe("Terminal integration in App", () => {
 
     render(<App token="test-token" />);
 
-    const terminalButton = screen.getByRole("button", { name: />_ terminal/i });
+    const terminalButton = screen.getByRole("button", { name: "Terminal" });
     fireEvent.click(terminalButton);
 
     const syncButton = screen.getByTitle(/as the workspace project/i);
@@ -2090,7 +2113,7 @@ describe("Terminal integration in App", () => {
 
     render(<App token="test-token" />);
 
-    const terminalButton = screen.getByRole("button", { name: />_ terminal/i });
+    const terminalButton = screen.getByRole("button", { name: "Terminal" });
     fireEvent.click(terminalButton);
 
     const syncButton = screen.getByTitle(/as the workspace project/i);
@@ -2490,7 +2513,7 @@ describe("App — file viewer beside the conversation", () => {
     expect(screen.getByText("notes")).toBeVisible();
   });
 
-  it("Work Plan, Analysis and Outcome open and close inside the conversation pane", () => {
+  it("Work Plan and Analysis open and close inside the conversation pane", () => {
     mount({
       workPlan: {
         version: 1,
@@ -2512,7 +2535,7 @@ describe("App — file viewer beside the conversation", () => {
     expect(workPlan.parentElement).toBe(conversation);
     fireEvent.click(screen.getByRole("button", { name: "Close Work Plan" }));
     expect(screen.queryByRole("complementary", { name: "Work Plan" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Open Work Plan" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Plan,/ }));
     expect(screen.getByRole("complementary", { name: "Work Plan" }).parentElement).toBe(conversation);
 
     fireEvent.click(screen.getByTitle(/turns? ·/));
@@ -2521,11 +2544,6 @@ describe("App — file viewer beside the conversation", () => {
     fireEvent.click(screen.getByLabelText("Close session analysis"));
     expect(screen.queryByRole("complementary", { name: "Session analysis" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Outcome" }));
-    const outcome = screen.getByRole("complementary", { name: "Workspace Outcome" });
-    expect(outcome.parentElement).toBe(conversation);
-    fireEvent.click(screen.getByLabelText("Close Outcome"));
-    expect(screen.queryByRole("complementary", { name: "Workspace Outcome" })).toBeNull();
     expect(overChat()).toBeInTheDocument();
   });
 
@@ -2933,6 +2951,26 @@ describe("App — phone layout", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("keeps the changed files on screen when a phone showing them becomes a wide window, plan or not", () => {
+    let narrow = true;
+    const listeners = new Set<() => void>();
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return narrow && query.includes("max-width: 767px");
+      },
+      media: query,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    })) as unknown as typeof window.matchMedia;
+    phone({ workPlan: null });
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("button", { name: "Plan" }));
+    expect(screen.getByRole("complementary", { name: "Work Plan" })).toBeInTheDocument();
+    narrow = false;
+    act(() => listeners.forEach((listener) => listener()));
+    expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Work Plan" })).toBeInTheDocument();
+  });
+
   it("offers the projects from the header where the deployment allows it", () => {
     const { api } = phone();
     fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: /alpha/ }));
@@ -3012,14 +3050,8 @@ describe("App — phone layout", () => {
   });
 
   it("closes the actions once one is taken", () => {
-    const { api } = phone({ workspace: { ...workspace("/srv/alpha"), activity: "ready-for-review" } });
-    let sheet = actions();
-    expect(sheet.getByRole("button", { name: /Review the outcome/ })).toHaveTextContent("Ready for review");
-    fireEvent.click(sheet.getByRole("button", { name: /Review the outcome/ }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("complementary", { name: "Workspace Outcome" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close Outcome" }));
-    sheet = actions();
+    const { api } = phone();
+    const sheet = actions();
     fireEvent.click(sheet.getByRole("button", { name: /Start a new session/ }));
     expect(api.newSession).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -3028,10 +3060,11 @@ describe("App — phone layout", () => {
   it("shows the plan's progress and how many other projects need the user", () => {
     const task = (id: string, status: string) => ({ id, title: id, status, acceptanceCriteria: [], evidence: [], resources: [], dependencies: [] });
     phone({
+      workspace: { ...workspace("/srv/alpha"), activity: "ready-for-review" },
       workspaces: [workspace("/srv/alpha"), { ...workspace("/srv/beta"), needsAttention: true }],
       workPlan: { id: "p", objective: "Ship", tasks: [task("a", "done"), task("b", "todo")] },
     });
-    expect(screen.getByRole("button", { name: "Plan, 1 of 2 done" })).toHaveTextContent("1/2");
+    expect(screen.getByRole("button", { name: "Plan, 1 of 2 done, ready for review" })).toHaveTextContent("1/2");
     expect(screen.getByRole("banner")).toHaveTextContent("1 other project needs you");
   });
 

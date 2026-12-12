@@ -97,7 +97,7 @@ test("SideQuestionsAreCounted: /btw questions add to the session's usage, surviv
     await page.reload();
     await expect(page.getByTitle(/\/btw question/)).toHaveAttribute("title", new RegExp(`\\b${counted} /btw questions`), { timeout: 60_000 });
 
-    await page.getByTitle("new session", { exact: true }).click();
+    await page.getByRole("button", { name: "New session", exact: true }).click();
     await expect(page.getByTitle(/\/btw question/)).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {

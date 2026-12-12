@@ -22,7 +22,7 @@ test("agent-owned Work Plan survives reload, switches with sessions, and isolate
   await expect(panel.getByLabel("In progress")).toBeVisible();
 
   await panel.getByRole("button", { name: "Close Work Plan" }).click();
-  const collapsedPlan = page.getByRole("button", { name: "Open Work Plan" });
+  const collapsedPlan = page.getByRole("button", { name: /^Plan,/ });
   await collapsedPlan.hover();
   const preview = page.getByRole("tooltip");
   await expect(preview).toBeVisible();
@@ -46,17 +46,18 @@ test("agent-owned Work Plan survives reload, switches with sessions, and isolate
   await page.reload();
   await expect(page.getByRole("complementary", { name: "Work Plan" }).getByLabel("Done")).toBeVisible();
 
-  await page.getByRole("button", { name: "sessions" }).click();
+  await page.getByRole("button", { name: "Sessions" }).click();
   await page.getByRole("button", { name: /Other work/ }).click();
   await expect(page.getByRole("heading", { name: "Other plan" })).toBeVisible();
   await expect(page.getByRole("treeitem", { name: "Wait" })).toBeVisible();
 
-  await page.getByRole("button", { name: "sessions" }).click();
+  await page.getByRole("button", { name: "Sessions" }).click();
   await page.getByRole("button", { name: /Release source/ }).click();
   await expect(page.getByRole("heading", { name: "Release plan" })).toBeVisible();
   await expect(page.getByRole("complementary", { name: "Work Plan" }).getByLabel("Done")).toBeVisible();
 
-  await page.getByRole("button", { name: "tree" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Go back to an earlier point" }).click();
   await page.getByRole("button", { name: /fork/i }).last().click();
   // The fork has landed once its message is back in the composer. The plan's heading says
   // nothing: the source session shows the same one, so a prompt sent on it alone can reach
@@ -100,69 +101,38 @@ test("a phone-width screen keeps the Work Plan off the conversation, and a wider
   await expect(panel).toBeVisible();
 });
 
-test("TheFoldedPlanCoversNoBarControl: the bar over a look at the conversation is dismissed with its files, and the Work Plan lies below the bars", async ({ page }) => {
+// openlore: scenario="Reach the plan behind an open file" spec=work-plan
+test("Reach the plan behind an open file: the header's button brings the conversation and its panel forward", async ({ page }) => {
   await page.goto(process.env.PI_E2E_PLANS_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
   await prompt(page, "Create a plan for this release");
   const panel = page.getByRole("complementary", { name: "Work Plan" });
+  const button = page.getByRole("button", { name: /^Plan,/ });
   await expect(panel).toBeVisible();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
   await panel.getByRole("treeitem", { name: /Publish release/ }).click();
   await panel.getByRole("button", { name: "Release notes" }).click();
-  await expect(page.getByRole("button", { name: "Close file viewer" })).toBeVisible();
+  const edit = page.getByRole("button", { name: "✎ edit" });
+  await expect(edit).toBeVisible();
+  // Covered by the file, the panel is not what the button says is open.
+  await expect(button).toHaveAttribute("aria-pressed", "false");
 
-  // Folded while the file covers the conversation: the chip sits below the file's toolbar,
-  // never over its edit or close, at any width.
-  const above = async (bar: import("@playwright/test").Locator, chip: import("@playwright/test").Locator) => {
-    const [b, c] = [(await bar.boundingBox())!, (await chip.boundingBox())!];
-    return c.y >= b.y + b.height || c.x >= b.x + b.width || c.x + c.width <= b.x;
-  };
-  // Folded from a look at the conversation (the file covers the open panel), then back.
-  await page.getByRole("button", { name: "conversation ↗" }).click();
-  await panel.getByRole("button", { name: "Close Work Plan" }).click();
-  await page.getByRole("button", { name: /^← back to / }).click();
-  const chipOverFile = page.getByRole("button", { name: "Open Work Plan" });
-  await expect(chipOverFile).toBeVisible();
-  for (const width of [1280, 900, 768]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const control of [page.getByRole("button", { name: "✎ edit" }), page.getByRole("button", { name: "Close file viewer" })]) {
-      await expect(control).toBeVisible();
-      expect(await above(control, chipOverFile), `chip over a file control at ${width}px`).toBe(true);
-    }
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole("button", { name: "conversation ↗" }).click();
-  await chipOverFile.click();
-
+  await button.click();
+  await expect(edit).toBeHidden();
   const back = page.getByRole("button", { name: /^← back to / });
   const forget = page.getByRole("button", { name: "Close the file and stay in the conversation" });
   await expect(back).toBeVisible();
-  await expect(forget).toBeVisible();
-
-  // The plan's panel, and its chip once folded, lie over the conversation — below the
-  // strip, at every width, whichever way the strip's controls wrap.
-  const strip = forget.locator("xpath=..");
-  const below = async (over: import("@playwright/test").Locator) => {
-    const [top, bottom] = [(await over.boundingBox())!, (await strip.boundingBox())!];
-    return top.y >= bottom.y + bottom.height - 1;
-  };
   await expect(panel).toBeVisible();
-  expect(await below(panel)).toBe(true);
-  await panel.getByRole("button", { name: "Close Work Plan" }).click();
-  const chip = page.getByRole("button", { name: "Open Work Plan" });
-  await expect(chip).toBeVisible();
-  for (const width of [1280, 900, 768]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expect(forget).toBeVisible();
-    await expect(chip).toBeVisible();
-    expect(await below(chip), `chip over the strip at ${width}px`).toBe(true);
-  }
+  await expect(button).toHaveAttribute("aria-pressed", "true");
 
-  // A real double click, which lands on whatever is on top at that point: the second
-  // click must not open the plan whose chip may now stand where the ✕ was.
+  // The panel lies over the conversation, below the strip that leads back to the file.
+  const strip = (await forget.locator("xpath=..").boundingBox())!;
+  expect((await panel.boundingBox())!.y).toBeGreaterThanOrEqual(strip.y + strip.height - 1);
+
+  await button.click();
+  await expect(panel).toHaveCount(0);
   await forget.dblclick();
   await expect(back).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Close file viewer" })).toHaveCount(0);
-  await expect(chip).toBeVisible();
   await expect(panel).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: /message pi/i })).toBeVisible();
 });
