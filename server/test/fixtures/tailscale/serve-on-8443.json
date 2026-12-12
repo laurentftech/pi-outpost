@@ -1,0 +1,13 @@
+{
+  "args": [
+    "serve",
+    "--bg",
+    "--yes",
+    "--https=8443",
+    "http://127.0.0.1:3141"
+  ],
+  "code": 0,
+  "ms": 552,
+  "stdout": "Available within your tailnet:\n\nhttps://machine.example-tailnet.ts.net:8443/\n|-- proxy http://127.0.0.1:3141\n\nServe started and running in the background.\nTo disable the proxy, run: tailscale serve --https=8443 off\n",
+  "stderr": ""
+}

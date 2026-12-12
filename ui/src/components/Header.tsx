@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { PiPackageInfo, ProjectExtensionDecision, Theme } from "@pi-outpost/shared";
 import type { AgentState } from "../useAgent";
 import { MIN_SESSION_QUERY_LENGTH, type AgentResourceInventory, type GitUnavailable, type SessionSummary, type TreeNode, type WorkspaceInfo } from "@pi-outpost/shared";
@@ -73,6 +73,8 @@ interface HeaderProps {
   piPackageEdits?: PiPackageEdits;
   /** The standalone interface may restart the server; a widget may not. */
   canRestartServer?: boolean;
+  /** The Settings section that pairs a phone; absent from an embedded widget. */
+  connectPhone?: ReactNode;
   serverRestarting?: boolean;
   onCheckPiPackages?: () => void;
   onUpdatePiPackage?: (source: string) => void;
@@ -822,6 +824,7 @@ export function Header(props: HeaderProps) {
           piPackageUpdate={props.piPackageUpdate ?? null}
           {...(props.piPackageEdits ? { piPackageEdits: props.piPackageEdits } : {})}
           canRestartServer={props.canRestartServer ?? false}
+          connectPhone={props.connectPhone}
           serverRestarting={props.serverRestarting ?? false}
           {...(props.onCheckPiPackages ? { onCheckPiPackages: props.onCheckPiPackages } : {})}
           {...(props.onGetExtensionDecisions ? { onGetExtensionDecisions: props.onGetExtensionDecisions } : {})}

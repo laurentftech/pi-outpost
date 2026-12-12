@@ -1,0 +1,11 @@
+{
+  "args": [
+    "serve",
+    "status",
+    "--json"
+  ],
+  "code": 0,
+  "ms": 293,
+  "stdout": "{\n  \"TCP\": {\n    \"10000\": {\n      \"HTTPS\": true\n    },\n    \"8443\": {\n      \"HTTPS\": true\n    }\n  },\n  \"Web\": {\n    \"machine.example-tailnet.ts.net:10000\": {\n      \"Handlers\": {\n        \"/\": {\n          \"Proxy\": \"http://127.0.0.1:3141\"\n        }\n      }\n    },\n    \"machine.example-tailnet.ts.net:8443\": {\n      \"Handlers\": {\n        \"/\": {\n          \"Proxy\": \"http://127.0.0.1:3141\"\n        }\n      }\n    }\n  }\n}\n",
+  "stderr": ""
+}

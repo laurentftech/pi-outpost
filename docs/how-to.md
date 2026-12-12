@@ -202,6 +202,37 @@ Locally declared models are unaffected.
 
 ## Reach it from your phone or another machine
 
+### Connect a phone
+
+1. Install [Tailscale](https://tailscale.com/download) on this computer and on the phone, signed
+   in to the same account, and turn on **MagicDNS** and **HTTPS Certificates** on the
+   [DNS page](https://login.tailscale.com/admin/dns) of its console. Certificates publish the
+   computer's name in public logs: rename it first if the name says too much.
+2. In pi-outpost, open **Settings**, then **Connect a phone**, and choose **Share with
+   Tailscale…**. Only the devices of your Tailscale network can reach the address.
+3. Choose **Show a QR code** and scan it with the phone's camera. The interface opens, signed in.
+
+The code works once, for two minutes. It can also be typed on the phone's sign-in screen, which is
+how to connect the app you added to the home screen if it asks for a token. On a server with no
+browser, once it is shared, `pi-outpost pair` prints the same QR code in the terminal.
+
+If you already open pi-outpost at an HTTPS address, the QR code uses that address and Tailscale is
+not needed.
+
+**Remove a lost phone** in the same place: it is disconnected at once, and the others are not. The
+phone never holds the server's shared token, only an access of its own, dropped after 90 days without
+use. It has the same powers as you otherwise, the terminal included. So if someone may have *used* the
+phone, remove it and also change the shared token: the terminal could have shown it. Change
+`server.token` or `PI_OUTPOST_TOKEN`, or delete `outpost-token` in the agent directory if you
+configured none, then restart.
+
+**Turn it off for a deployment** with `"server": { "connectPhone": false }` in the configuration,
+then restart. The section leaves Settings and the server refuses every pairing, the devices paired
+before and the shared address. If the server was shared, choose **Stop sharing** first: otherwise
+Tailscale goes on forwarding to it, and the server says at startup how to stop that.
+
+### Serve it at an address of your own
+
 Configure a certificate trusted by your clients for the hostname you use, a token and the
 exact browser origin. Remote listeners refuse plaintext HTTP by default:
 

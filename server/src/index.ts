@@ -176,6 +176,7 @@ import {
 import { attachmentDisposition, prepareDownload } from "./download.ts";
 import { Trash } from "./trash.ts";
 import { generatedToken } from "./serverToken.ts";
+import { PhoneAccess, type Credential } from "./phoneAccess.ts";
 import { writeZipStream } from "@pi-outpost/office/zipStream.ts";
 import { PassThrough } from "node:stream";
 import { resolveGitExecutable, useGitExecutable } from "./git.ts";
@@ -320,7 +321,7 @@ const cli = await (async () => {
 
 // Print mode keeps stdout for the answer alone, and `sandbox doctor` for its snapshot alone
 // (parseable with --json): every line the server writes goes to stderr.
-if (cli.command === "print" || cli.command === "sandbox") {
+if (cli.command === "print" || cli.command === "sandbox" || cli.command === "pair") {
   const toStderr = (...args: unknown[]) => console.error(...args);
   console.log = toStderr;
   console.info = toStderr;
@@ -699,6 +700,14 @@ if (config.token === undefined) {
     process.exit(1);
   }
 }
+
+// `pi-outpost pair`: ask the running server for a code, show it, and out. Before anything below
+// touches what a running server keeps in the agent directory.
+if (cli.command === "pair") {
+  const { runPair } = await import("./pairCommand.ts");
+  process.exit(await runPair({ url: browsableUrl({ address: HOST, port: PORT }, config.tls ? "https" : "http"), token: config.token, out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) }));
+}
+
 /**
  * Where deletions from the Files tree wait to be undone — see trash.ts. Emptied now:
  * what an earlier run deleted is not this run's to restore.
@@ -993,6 +1002,20 @@ const workspaces = new WorkspaceRegistry();
 // (WS connections are closed immediately, so the client's reconnect loop just
 // retries) until the runtime is ready and wires up the real handlers below.
 
+/** WS close code for a bad/missing token (app-reserved range): tells the client to show the token screen instead of retrying. */
+const WS_CLOSE_UNAUTHORIZED = 4401;
+
+/** Paired devices and sharing on the tailnet. */
+const phoneAccess = new PhoneAccess({
+  agentDir: AGENT_DIR,
+  port: listeningPort,
+  // Tailscale reaches the server over plain HTTP on the loopback: not one that speaks TLS itself,
+  // nor one bound to another address alone.
+  canShare: config.tls === undefined && ["127.0.0.1", "localhost", "0.0.0.0", "::"].includes(HOST),
+  closeCode: WS_CLOSE_UNAUTHORIZED,
+  enabled: config.connectPhone !== false,
+});
+
 /**
  * WebSocket connections are exempt from the same-origin policy: any webpage
  * could otherwise connect to this localhost server and drive an agent that
@@ -1003,9 +1026,18 @@ const workspaces = new WorkspaceRegistry();
  */
 const ORIGIN_ALLOWLIST = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-/** Local dev origins always pass; config.allowedOrigins adds exact origins for embedding. */
+/**
+ * Local dev origins always pass; config.allowedOrigins adds exact origins for embedding, and
+ * "Connect a phone" the address this server is shared at on the tailnet (see phoneAccess.ts).
+ */
 function originAllowed(origin: string): boolean {
-  return ORIGIN_ALLOWLIST.test(origin) || config.allowedOrigins.includes(origin);
+  return ORIGIN_ALLOWLIST.test(origin) || config.allowedOrigins.includes(origin) || phoneAccess.sharesOrigin(origin);
+}
+
+/** The port the server answers on: the one bound, once it is. */
+function listeningPort(): number {
+  const bound = app.server.address();
+  return typeof bound === "object" && bound !== null ? bound.port : PORT;
 }
 
 /**
@@ -1013,18 +1045,39 @@ function originAllowed(origin: string): boolean {
  * timingSafeEqual's equal-length requirement without an early return that
  * would leak the token's length.
  */
-const expectedTokenDigest =
-  config.token !== undefined ? createHash("sha256").update(config.token).digest() : undefined;
+const expectedTokenDigest = createHash("sha256").update(config.token).digest();
 
-function tokenValid(candidate: unknown): boolean {
-  if (expectedTokenDigest === undefined) return true;
-  if (typeof candidate !== "string") return false;
-  const actual = createHash("sha256").update(candidate).digest();
-  return timingSafeEqual(expectedTokenDigest, actual);
+/**
+ * Who a token speaks for: the holder of the shared one, a paired device, or nobody. The one
+ * check every authenticated surface goes through.
+ */
+function authenticate(candidate: unknown): Credential | undefined {
+  if (typeof candidate !== "string" || candidate === "") return undefined;
+  if (timingSafeEqual(expectedTokenDigest, createHash("sha256").update(candidate).digest())) return { kind: "shared" };
+  const device = phoneAccess.deviceOf(candidate);
+  return device && { kind: "device", device };
 }
 
-/** WS close code for a bad/missing token (app-reserved range): tells the client to show the token screen instead of retrying. */
-const WS_CLOSE_UNAUTHORIZED = 4401;
+/** The token of an `Authorization: Bearer` header. */
+function bearerOf(req: FastifyRequest): string | undefined {
+  const authorization = req.headers.authorization;
+  return authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : undefined;
+}
+
+/**
+ * Whether a request comes from the standalone interface - the server's own address, or a
+ * development origin - rather than from a page embedding the widget. A declared embedding page
+ * is a widget even on localhost, as the bench's is.
+ */
+function fromOwnInterface(req: FastifyRequest): boolean {
+  const origin = req.headers.origin;
+  if (origin === undefined || (ORIGIN_ALLOWLIST.test(origin) && !config.allowedOrigins.includes(origin))) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
 
 let handleWsConnection: (socket: WebSocket, workspaceRoot?: string, resume?: string) => void = (socket) => {
   socket.close(1013, "starting up");
@@ -1143,9 +1196,9 @@ app.addHook("onRequest", async (req, reply) => {
   }
   await reply.code(allowed ? 204 : 403).send();
 });
+phoneAccess.register(app, { authenticate: (req) => authenticate(bearerOf(req)), hostAllowed, originAllowed, fromOwnInterface });
 app.get("/branding", (req, reply) => {
-  const auth = req.headers.authorization;
-  if (!tokenValid(auth?.startsWith("Bearer ") ? auth.slice("Bearer ".length) : undefined)) {
+  if (!authenticate(bearerOf(req))) {
     console.warn(`[server] rejected /branding request with bad or missing token from ${String(req.ip).replace(/[\r\n]/g, " ")}`);
     return reply.code(401).send({ error: "unauthorized" });
   }
@@ -1162,25 +1215,15 @@ app.get("/ws", { websocket: true }, (socket, req) => {
   // parameter. Native clients may use the usual Bearer header. Close AFTER the
   // handshake with an app code — a pre-handshake rejection reads as an opaque 1006.
   const url = new URL(req.url ?? "/ws", "http://localhost");
-  const authorization = req.headers.authorization;
-  const bearer = authorization?.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : undefined;
-  const token = bearer ?? url.searchParams.get("token");
-  if (!tokenValid(token ?? undefined)) {
+  const credential = authenticate(bearerOf(req) ?? url.searchParams.get("token"));
+  if (!credential) {
     console.warn(`[server] rejected ws connection with bad or missing token from ${String(req.ip).replace(/[\r\n]/g, " ")}`);
     socket.close(WS_CLOSE_UNAUTHORIZED, "unauthorized");
     return;
   }
-  // The standalone interface — the server's own address, or a development origin — may
-  // restart the server; a page embedding the widget may not.
-  // A declared embedding page is a widget even on localhost, as the bench's is.
-  const ownOrigin = origin === undefined || (ORIGIN_ALLOWLIST.test(origin) && !config.allowedOrigins.includes(origin)) || (() => {
-    try {
-      return new URL(origin).host === req.headers.host;
-    } catch {
-      return false;
-    }
-  })();
-  if (ownOrigin) mayRestart.add(socket);
+  // The standalone interface may restart the server; a page embedding the widget may not.
+  if (fromOwnInterface(req)) mayRestart.add(socket);
+  phoneAccess.track(socket, credential, origin);
   // Which project this connection watches. An unknown or absent name lands on the
   // default rather than failing: a client from before this existed names nothing,
   // and an embed host pinned to a project that has since closed should still get a
@@ -1228,7 +1271,7 @@ function hostAllowed(hostHeader: string | undefined): boolean {
     return false;
   }
   if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]") return true;
-  if (hostname === HOST) return true;
+  if (hostname === HOST || phoneAccess.sharesHost(hostname)) return true;
   return config.allowedOrigins.some((origin) => {
     try {
       return new URL(origin).hostname === hostname;
@@ -1256,8 +1299,7 @@ app.post("/files/docx-template", { config: { rateLimit: { max: DOCX_TEMPLATE_EXP
     console.warn("[server] rejected /files/docx-template request with foreign host");
     return reply.code(403).send({ error: "forbidden" });
   }
-  const auth = req.headers.authorization;
-  if (!tokenValid(auth?.startsWith("Bearer ") ? auth.slice("Bearer ".length) : undefined)) {
+  if (!authenticate(bearerOf(req))) {
     console.warn("[server] rejected /files/docx-template request with bad or missing token");
     return reply.code(401).send({ error: "unauthorized" });
   }
@@ -1312,10 +1354,7 @@ app.get("/files/raw", async (req, reply) => {
     console.warn("[server] rejected /files/raw request with foreign host");
     return reply.code(403).send({ error: "forbidden" });
   }
-  const auth = req.headers.authorization;
-  const bearer = auth?.startsWith("Bearer ") ? auth.slice("Bearer ".length) : undefined;
-  const queryToken = typeof query.token === "string" ? query.token : undefined;
-  if (!tokenValid(bearer) && !tokenValid(queryToken)) {
+  if (!authenticate(bearerOf(req)) && !authenticate(query.token)) {
     console.warn("[server] rejected /files/raw request with bad or missing token");
     return reply.code(401).send({ error: "unauthorized" });
   }
@@ -1366,10 +1405,7 @@ app.get("/files/download", async (req, reply) => {
     console.warn("[server] rejected /files/download request with foreign host");
     return reply.code(403).send({ error: "forbidden" });
   }
-  const auth = req.headers.authorization;
-  const bearer = auth?.startsWith("Bearer ") ? auth.slice("Bearer ".length) : undefined;
-  const queryToken = typeof query.token === "string" ? query.token : undefined;
-  if (!tokenValid(bearer) && !tokenValid(queryToken)) {
+  if (!authenticate(bearerOf(req)) && !authenticate(query.token)) {
     console.warn("[server] rejected /files/download request with bad or missing token");
     return reply.code(401).send({ error: "unauthorized" });
   }
@@ -1432,8 +1468,7 @@ app.post("/files/upload", async (req, reply) => {
   }
   // The header only: a token in the URL ends up in logs and history, and `fetch` can
   // send headers where `<img>` cannot.
-  const auth = req.headers.authorization;
-  if (!tokenValid(auth?.startsWith("Bearer ") ? auth.slice("Bearer ".length) : undefined)) {
+  if (!authenticate(bearerOf(req))) {
     console.warn("[server] rejected /files/upload request with bad or missing token");
     return reply.code(401).send({ error: "unauthorized" });
   }
@@ -3082,6 +3117,7 @@ function projectFields(workspace: Workspace) {
           rootEditable: rootEditableFrom(workspace),
         }
       : undefined,
+    connectPhone: config.connectPhone !== false,
     terminal: {
       enabled: config.terminal?.enabled ?? false,
       ...(config.terminal?.enabled ? { shells: terminalManager.getShells({ ...config.terminal, gitPath: config.gitPath, confined: !!config.terminal.sandbox }).map(({ id, label }) => ({ id, label })) } : {}),
@@ -7483,7 +7519,10 @@ handleWsConnection = (socket, workspaceRoot, resume) => {
         send(socket, { type: "workspace_error", message: `Could not start ${path.basename(bound.root)}: ${error instanceof Error ? error.message : String(error)}` });
       });
   });
-  socket.on("message", (data: Buffer) => handleClientMessage(socket, data.toString()));
+  socket.on("message", (data: Buffer) => {
+    // Being closed by the server - a device just removed - is final: nothing it sends after counts.
+    if (socket.readyState === socket.OPEN) handleClientMessage(socket, data.toString());
+  });
   socket.on("close", () => {
     terminalManager.closeAllForSocket(socket);
     fileMessages.abortContentSearch(socket);

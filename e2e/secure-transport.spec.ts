@@ -81,8 +81,8 @@ test("HttpsBrowserAndReconnect", async ({ browser }) => {
     // Wrong-token and recovery use the actual auth screen, not a direct tool call.
     await page.goto(`${base}/?token=wrong`);
     await expect(page.getByTitle("connected", { exact: true })).not.toBeVisible();
-    await expect(page.getByLabel("Access token", { exact: true })).toBeVisible();
-    await page.getByLabel("Access token", { exact: true }).fill(token);
+    await expect(page.getByLabel("Access token or pairing code", { exact: true })).toBeVisible();
+    await page.getByLabel("Access token or pairing code", { exact: true }).fill(token);
     await page.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(page.getByTitle("connected", { exact: true })).toBeVisible();
     await page.reload();

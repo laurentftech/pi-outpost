@@ -743,6 +743,8 @@ export interface AppConfig {
   allowInsecureHttp?: boolean;
   /** Extra exact Origins allowed on the WebSocket (for embedding in another app). */
   allowedOrigins: string[];
+  /** "Connect a phone": pairing devices and sharing on the tailnet. Default true; false refuses both. */
+  connectPhone?: boolean;
   /**
    * Shared secret required on the WebSocket and HTTP API when set. The
    * PI_OUTPOST_TOKEN env variable overrides it (keeps secrets out of config
@@ -1518,6 +1520,7 @@ export function loadConfig(
       }
     }
     config.allowedOrigins = origins;
+    config.connectPhone = optionalBoolean(server, "connectPhone", true);
     config.token = optionalString(server, "token");
     config.allowInsecureHttp = optionalBoolean(server, "allowInsecureHttp", false);
     if (server.tls !== undefined) {
