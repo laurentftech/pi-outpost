@@ -1998,7 +1998,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                   drafts.current[boundKey ?? ""] = text;
                 }}
                 isStreaming={state.isStreaming}
-                connected={state.connected}
+                connected={state.connected && state.conversationReady}
                 commands={state.commands}
                 fileSearch={state.fileSearch}
                 argumentCompletions={state.argumentCompletions}

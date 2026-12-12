@@ -34,6 +34,7 @@ function agentState(overrides: Record<string, unknown> = {}) {
     openTabs: shown ? [shown.path] : [],
     tabFiles: {},
     connected: true,
+    conversationReady: true,
     workspace: null,
     workspaces: [],
     workspaceLocked: false,

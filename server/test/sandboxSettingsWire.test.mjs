@@ -9,19 +9,9 @@ import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { connect, makeWorkspace, startServer } from "./harness.mjs";
+import { connect, makeWorkspace, startServer, waitForJsonFile } from "./harness.mjs";
 
 const PROVIDER = fileURLToPath(new URL("./fixtures/sandbox-settings-provider.mjs", import.meta.url));
-
-async function waitForFile(file, timeoutMs = 30_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await readFile(file, "utf8").catch(() => undefined);
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error("the agent never returned its ls result");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
 
 // openlore: scenario=NewSandboxGovernsTheReplacementSession spec=persistent-runtime-settings
 test("moving the sandbox in Settings moves the file browser and the agent's real ls tool", async (t) => {
@@ -64,7 +54,7 @@ test("moving the sandbox in Settings moves the file browser and the agent's real
   client.send({ type: "set_model", provider: "sandbox-settings-test", id: "sandbox-settings-test" });
   await client.waitFor("model_changed");
   client.send({ type: "prompt", text: "List the files in your sandbox." });
-  const toolResult = await waitForFile(log);
+  const toolResult = await waitForJsonFile(log, 30_000);
 
   assert.match(toolResult, /moved\.txt/, "the agent's ls tool uses the moved sandbox");
   assert.doesNotMatch(toolResult, /original\.txt/, "the old sandbox is no longer visible to the agent");
@@ -115,7 +105,7 @@ test("an extension veto rolls back the sandbox instead of acknowledging a split 
   client.send({ type: "set_model", provider: "sandbox-settings-test", id: "sandbox-settings-test" });
   await client.waitFor("model_changed");
   client.send({ type: "prompt", text: "List the files in your sandbox." });
-  const toolResult = await waitForFile(log);
+  const toolResult = await waitForJsonFile(log, 30_000);
   assert.match(toolResult, /original\.txt/, "the retained agent stays paired with the rolled-back browser");
   assert.doesNotMatch(toolResult, /moved\.txt/);
 });
@@ -159,7 +149,7 @@ test("ReadConfiguredResourceOutsideRoot: a skill added in Settings is readable b
   client.send({ type: "set_model", provider: "sandbox-settings-test", id: "sandbox-settings-test" });
   await client.waitFor("model_changed");
   client.send({ type: "prompt", text: "Read the matching skill before answering." });
-  const toolResult = await waitForFile(log);
+  const toolResult = await waitForJsonFile(log, 30_000);
   assert.match(toolResult, /OUTSIDE_SKILL_BODY/, "the replacement agent can read the external skill body");
   assert.doesNotMatch(toolResult, /Access denied/);
 });
@@ -203,7 +193,7 @@ test("ReadConfiguredResourceOutsideRoot: an extension added in Settings is reada
   client.send({ type: "set_model", provider: "sandbox-settings-test", id: "sandbox-settings-test" });
   await client.waitFor("model_changed");
   client.send({ type: "prompt", text: "Read the matching extension source before answering." });
-  const toolResult = await waitForFile(log);
+  const toolResult = await waitForJsonFile(log, 30_000);
   assert.match(toolResult, /OUTSIDE_EXTENSION_BODY/, "the replacement agent can read the external extension source");
   assert.doesNotMatch(toolResult, /Access denied/);
 });
@@ -246,7 +236,7 @@ test("a relative path the sandbox admits is not served from the session's workin
   client.send({ type: "set_model", provider: "sandbox-settings-test", id: "sandbox-settings-test" });
   await client.waitFor("model_changed");
   client.send({ type: "prompt", text: "Read the skill file." });
-  const toolResult = await waitForFile(log);
+  const toolResult = await waitForJsonFile(log, 30_000);
 
   assert.doesNotMatch(toolResult, /OUTSIDE_SANDBOX_BODY/, "the agent read a file outside its sandbox root");
 });

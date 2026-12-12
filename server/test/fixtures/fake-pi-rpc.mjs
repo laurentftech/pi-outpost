@@ -274,6 +274,8 @@ function emitProgressDemo({ steps = 4, intervalMs = 400, toolName = "crawl", err
     });
     emit({ type: "agent_end" });
     state.isStreaming = false;
+    // As pi does: without it the server holds the session as running for good.
+    emit({ type: "agent_settled" });
   }, intervalMs * (steps + 1));
 }
 

@@ -12,11 +12,11 @@
  * are set.
  */
 import assert from "node:assert/strict";
-import { readFile, realpath, writeFile, mkdir } from "node:fs/promises";
+import { realpath, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { connect, makeWorkspace, startServer } from "./harness.mjs";
+import { connect, makeWorkspace, startServer, waitForJsonFile } from "./harness.mjs";
 
 const PROVIDER = fileURLToPath(new URL("./fixtures/bash-call-provider.mjs", import.meta.url));
 const MODEL = { provider: "bash-call-test", id: "bash-call-test" };
@@ -29,27 +29,6 @@ const [shell, script] = args.slice(args.indexOf("--") + 1);
 process.stdout.write("via-the-runner\\n");
 spawn(shell, [script], { stdio: "inherit", env: process.env }).on("exit", (code) => process.exit(code ?? 1));
 `;
-
-function isJson(text) {
-  try {
-    JSON.parse(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function waitForFile(file, timeoutMs = 60_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await readFile(file, "utf8").catch(() => undefined);
-    // The provider writes it with writeFileSync, which creates the file before filling it: a read in
-    // between finds it empty (seen on CI's Linux). Only a whole JSON document is the result.
-    if (value !== undefined && isJson(value)) return value;
-    if (Date.now() > deadline) throw new Error(`${path.basename(file)} never written whole: ${JSON.stringify(value)}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
 
 /** Starts a server, has the agent call `bash` once with `command`, and returns the tool result. */
 async function runBash(t, { project, sandbox, command, commands, afterHello, fake = true, tool }) {
@@ -79,7 +58,7 @@ async function runBash(t, { project, sandbox, command, commands, afterHello, fak
   await client.waitFor("model_changed");
   client.send({ type: "prompt", text: "Run the shell." });
   try {
-    return { hello, server, result: await waitForFile(log) };
+    return { hello, server, result: await waitForJsonFile(log) };
   } catch (error) {
     // What the server said instead, for whoever reads the failure.
     const said = client.received.filter((m) => /error|refus|agent_end|turn_end/.test(m.type)).map((m) => `${m.type}: ${m.message ?? ""}`);

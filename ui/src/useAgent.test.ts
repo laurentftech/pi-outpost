@@ -343,6 +343,23 @@ describe("connect lifecycle", () => {
     await waitFor(() => expect(result.current.state.connected).toBe(true));
   });
 
+  it("has no conversation to write to until the server has sent one, on every connection", async () => {
+    const result = await connected();
+    expect(result.current.state.conversationReady).toBe(true);
+
+    const first = mockWs!;
+    act(() => first.disconnect(1006));
+    expect(result.current.state.conversationReady).toBe(false);
+
+    await waitFor(() => expect(mockWs).not.toBe(first), { timeout: 5_000 });
+    act(() => mockWs!.open());
+    expect(result.current.state.connected).toBe(true);
+    expect(result.current.state.conversationReady).toBe(false);
+
+    act(() => mockWs!.receive({ type: "hello", sessionId: "sess_1", branding: {}, model: "", models: [], commands: [], items: [] }));
+    expect(result.current.state.conversationReady).toBe(true);
+  });
+
   it("transitions to disconnected when the socket closes", async () => {
     const { result } = renderHook(() => useAgent());
 
