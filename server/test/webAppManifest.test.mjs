@@ -61,6 +61,21 @@ test("the page links a manifest, and the manifest is served as one", async (t) =
   assert.ok(body.name && body.short_name, "an installed app needs a name to be shown under");
 });
 
+test("the page names its own icon, for a tab or a window opened without installing", async (t) => {
+  if (!(await builtManifest())) return t.skip("web/dist not built here");
+  const server = await serve(t);
+
+  const html = await (await fetch(server.base + "/")).text();
+  const declared = [...html.matchAll(/<link[^>]+rel="icon"[^>]+href="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(declared.sort(), ["/favicon.svg", "/icon-192.png"]);
+  for (const [iconPath, type] of [["/favicon.svg", "image/svg+xml"], ["/icon-192.png", "image/png"]]) {
+    const response = await fetch(new URL(iconPath, server.base));
+    assert.equal(response.status, 200, `${iconPath} is declared and not served`);
+    assert.ok((response.headers.get("content-type") ?? "").startsWith(type), `${iconPath} is not served as ${type}`);
+    assert.ok((await response.arrayBuffer()).byteLength > 0, `${iconPath} is empty`);
+  }
+});
+
 test("every icon the manifest names is actually served", async (t) => {
   const manifest = await builtManifest();
   if (!manifest) return t.skip("web/dist not built here");
