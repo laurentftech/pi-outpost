@@ -52,8 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # 26 and not the version the rest of the pipeline uses: --build-sea is
-          # what produces an executable, and it landed in 26.
+          # --build-sea is what produces an executable, and it landed in 26.
           node-version: 26
           cache: npm
       - name: Use the pinned npm
@@ -112,11 +111,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       
-      # Node 24 for the tests and the lint — the same version CI runs, so a suite
+      # The same Node CI runs, so a suite
       # that passed on a pull request is the suite this job runs.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           registry-url: https://registry.npmjs.org
 
@@ -160,7 +159,6 @@ jobs:
       - name: The changelog must describe this release
         run: node scripts/changelog-section.mjs "${GITHUB_REF_NAME#v}" > /dev/null
 
-      # Tests and lint on Node 24
       - run: npm run typecheck
       - run: npm run build --workspace @pi-outpost/embed
       - run: npm run lint
@@ -183,16 +181,7 @@ jobs:
         env:
           CI: true
 
-      # BASCULE vers Node 26 pour le build du blob SEA (--build-sea + mainFormat:module)
-      - name: Setup Node 26 for SEA build
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: npm
-
-      - name: Use the pinned npm
-        uses: ./.github/actions/setup-npm
-      # Build the SEA blob (Node 26, --experimental-sea-config pour le blob cross-platform)
+      # The SEA blob needs Node 26 or later, which this job runs.
       - run: npm run build:sea --workspace server
 
       # Copy the SEA blob into the npm package so it ships with cli/dist/
@@ -204,7 +193,7 @@ jobs:
       # entry that stopped covering dist/, both land here and nowhere earlier.
       - run: npm run check:cli
 
-      # Reassert the pinned npm version after the Node switch; publish uses OIDC.
+      # What publishes, in the log; publish uses OIDC.
       - name: Prepare npm for trusted publishing
         run: |
           node --version
@@ -247,7 +236,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
@@ -362,7 +351,7 @@ jobs:
         run: sudo apparmor_parser -r deploy/docker/profiles/pi-outpost-landstrip.apparmor
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
@@ -419,7 +408,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
       # image.sh runs node on the runner, not only in the container: it draws its test

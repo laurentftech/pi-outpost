@@ -110,6 +110,17 @@ test("ShardsCoverTheSuite", async () => {
   for (const part of parts) assert.ok(part.length > 0, "every shard has tests");
 });
 
+test("every job runs Node 26, and node-24 the oldest Node the packages accept", () => {
+  const engines = ["package.json", "server/package.json", "cli/package.json"].map((file) => JSON.parse(readFileSync(path.join(REPO, file), "utf8")).engines.node);
+  const floor = /^\^(24\.\d+\.\d+) /.exec(engines[0])?.[1];
+  assert.ok(floor, `engines accepts a Node 24: ${engines[0]}`);
+  assert.deepEqual(new Set(engines), new Set([engines[0]]), "the packages accept the same versions");
+  for (const [name, job] of ALL) {
+    for (const [, version] of job.matchAll(/node-version: (\S+)/g)) assert.equal(version, name === "node-24" ? floor : "26", name);
+  }
+  assert.match(ALL.get("node-24"), /npm test --workspace server/);
+});
+
 test("CiOkWaitsForEveryShard", () => {
   const ciOk = ALL.get("ci-ok");
   const needs = /^ {4}needs: \[([^\]]+)\]$/m.exec(ciOk)[1].split(",").map((n) => n.trim());
