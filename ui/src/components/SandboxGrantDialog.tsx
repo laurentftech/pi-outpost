@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { projectAutomationIn, type SandboxGrantDecision, type SandboxGrantRequest } from "@pi-outpost/shared";
-import { DANGER_SURFACE, REQUEST_SURFACE, requestButton, requestPrimaryButton } from "./requestStyles";
+import { DANGER_SURFACE, REQUEST_ANSWERS, REQUEST_HEIGHT, REQUEST_SURFACE, REQUEST_WHOLE_LINE, requestButton, requestPrimaryButton } from "./requestStyles";
 
 interface SandboxGrantDialogProps {
   request: SandboxGrantRequest;
@@ -13,7 +13,7 @@ interface SandboxGrantDialogProps {
 /** When it is refused; or, the connection lost, why it cannot be answered now. */
 function Deadline({ request, connected }: { request: SandboxGrantRequest; connected: boolean }) {
   return (
-    <span data-testid="sandbox-grant-deadline" className="mr-auto text-xs text-zinc-600 dark:text-zinc-400">
+    <span data-testid="sandbox-grant-deadline" className={`mr-auto text-xs text-zinc-600 dark:text-zinc-400 ${REQUEST_WHOLE_LINE}`}>
       {connected ? `Refused if unanswered by ${until(request.expiresAt)}` : "Reconnecting: you can answer once the connection is back"}
     </span>
   );
@@ -58,7 +58,7 @@ export function SandboxGrantDialog({ request, onRespond, connected = true }: San
       aria-labelledby={headingId}
       data-testid="sandbox-grant-dialog"
       data-request-id={request.id}
-      className={`flex max-h-[40dvh] flex-col overflow-hidden rounded-xl border ${REQUEST_SURFACE}`}
+      className={`flex ${REQUEST_HEIGHT} flex-col overflow-hidden rounded-xl border ${REQUEST_SURFACE}`}
     >
       <div data-testid="sandbox-grant-details" className="min-h-0 overflow-y-auto overscroll-contain break-words p-4">
         <h2 id={headingId} className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -120,7 +120,7 @@ export function SandboxGrantDialog({ request, onRespond, connected = true }: San
           </>
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-900/10 p-3 dark:border-white/10">
+      <div className={REQUEST_ANSWERS}>
         <Deadline request={request} connected={connected} />
         {request.offersRules && (
           // A rule outlasts the session and the server: set apart, never the default, and saying so.
@@ -151,7 +151,7 @@ export function SandboxGrantDialog({ request, onRespond, connected = true }: San
         <button type="button" className={requestButton} disabled={locked} onClick={() => answer("session")}>
           Allow for this session
         </button>
-        <button type="button" className={requestPrimaryButton} disabled={locked} onClick={() => answer("once")}>
+        <button type="button" className={`${requestPrimaryButton} ${REQUEST_WHOLE_LINE}`} disabled={locked} onClick={() => answer("once")}>
           {connection ? "Allow for this command" : "Allow once"}
         </button>
       </div>
@@ -186,7 +186,7 @@ function OutsideDialog({
       data-testid="sandbox-grant-dialog"
       data-request-id={request.id}
       data-kind="outside"
-      className={`flex max-h-[40dvh] flex-col overflow-hidden rounded-xl border ${DANGER_SURFACE}`}
+      className={`flex ${REQUEST_HEIGHT} flex-col overflow-hidden rounded-xl border ${DANGER_SURFACE}`}
     >
       <div data-testid="sandbox-grant-details" className="min-h-0 overflow-y-auto overscroll-contain break-words p-4">
         <h2 id={headingId} className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
@@ -208,7 +208,7 @@ function OutsideDialog({
           {request.reason}
         </blockquote>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-900/10 p-3 dark:border-white/10">
+      <div className={REQUEST_ANSWERS}>
         <Deadline request={request} connected={connected} />
         <button type="button" className={requestButton} disabled={locked} onClick={() => answer("refuse")}>
           Refuse
@@ -224,7 +224,7 @@ function OutsideDialog({
             Always for <code className="font-mono">{request.prefix}</code>
           </button>
         )}
-        <button type="button" className={requestPrimaryButton} disabled={locked} onClick={() => answer("once")}>
+        <button type="button" className={`${requestPrimaryButton} ${request.offersRules && request.prefix ? REQUEST_WHOLE_LINE : ""}`} disabled={locked} onClick={() => answer("once")}>
           Run once
         </button>
       </div>

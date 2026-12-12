@@ -71,7 +71,15 @@ for (const decision of ["Refuse", "Allow once"] as const) {
       await page.setViewportSize({ width: 390, height: 740 });
       const bounds = await panel.boundingBox();
       const timeline = await main.boundingBox();
-      expect(bounds!.height).toBeLessThanOrEqual(740 * 0.4 + 1);
+      expect(bounds!.height).toBeLessThanOrEqual(740 * 0.55 + 1);
+      // openlore: scenario=AnswersLineUpOnAPhone spec=responsive-question-choices
+      const answers = await Promise.all(["Always refuse", "Refuse", "Always allow", "Allow for this session", "Allow once"].map(async (name) => (await panel.getByRole("button", { name, exact: true }).boundingBox())!));
+      const [left, right, lowerLeft, lowerRight, whole] = answers.map(({ x, width }) => [Math.round(x), Math.round(width)]);
+      expect([lowerLeft, lowerRight]).toEqual([left, right]);
+      expect(left![1]).toBe(right![1]);
+      expect(whole).toEqual([left![0], right![0]! + right![1]! - left![0]!]);
+      expect(answers[4]!.y).toBeGreaterThan(answers[3]!.y);
+      expect((await panel.getByTestId("sandbox-grant-details").boundingBox())!.height).toBeGreaterThanOrEqual(120);
       expect(timeline!.height).toBeGreaterThan(150);
       expect(timeline!.y + timeline!.height).toBeLessThanOrEqual(bounds!.y);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

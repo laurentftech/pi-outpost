@@ -64,3 +64,10 @@ server, a real terminal and a scripted agent (`e2e/fixtures/phone-world.ts`).
 | Scenario | Status | Evidence |
 | --- | --- | --- |
 | TheForkIsAcknowledged | covered | `ui/src/components/SettingsMenu.test.tsx` (named in a comment of the Credits test: role and link) |
+
+## responsive-question-choices
+
+| Scenario | Status | Evidence |
+| --- | --- | --- |
+| LongSandboxRequestsKeepContextAndDecisionsVisible | covered | `e2e/sandbox-question-context.spec.ts`: both decisions, read and resized to 390 px |
+| AnswersLineUpOnAPhone | covered | `e2e/sandbox-question-context.spec.ts`: measured boxes of the five answers and of the details |
