@@ -71,11 +71,12 @@ export function usePageStill(enabled: boolean) {
   }, [enabled]);
 }
 
-/** Once the shell has made room for the keyboard, the field inside a list may be below its edge. */
+/** Once the shell has made room for the keyboard, the field inside a list may be below its edge. A message
+ *  being edited comes with its buttons. */
 export function useFieldInView(height: number | undefined) {
   useEffect(() => {
     if (height === undefined) return;
     const field = document.activeElement;
-    if (field instanceof HTMLElement && field.matches(TYPED)) field.scrollIntoView?.({ block: "nearest" });
+    if (field instanceof HTMLElement && field.matches(TYPED)) (field.closest("[data-prompt-editor]") ?? field).scrollIntoView?.({ block: "nearest" });
   }, [height]);
 }

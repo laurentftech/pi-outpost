@@ -76,4 +76,14 @@ describe("useFieldInView", () => {
     rerender({ height: 300 });
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
+
+  it("brings a message being edited into view with its buttons", () => {
+    document.body.innerHTML = "<div data-prompt-editor><textarea></textarea><button>send</button></div>";
+    const editor = document.querySelector<HTMLElement>("[data-prompt-editor]")!;
+    const scrollIntoView = vi.fn();
+    editor.scrollIntoView = scrollIntoView;
+    document.querySelector("textarea")!.focus();
+    renderHook(() => useFieldInView(300));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  });
 });

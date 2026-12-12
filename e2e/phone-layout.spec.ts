@@ -802,6 +802,58 @@ test("EnterStartsALineOnTouch: one message, two lines; Control with Enter sends"
   await expect(page.getByText('heard: "three"')).toBeVisible();
 });
 
+// openlore: scenario=EditingASentMessageFits spec=phone-layout
+test("EditingASentMessageFits: the editor and its buttons stay whole on screen, with a keyboard too, and Enter starts a line", async ({ browser }) => {
+  const page = await phone(browser);
+  await send(page, "LINES");
+  await expect(page.getByText("Paragraph 60")).toBeInViewport();
+  await send(page, "Hi");
+  await expect(page.getByText('"Hi"')).toBeInViewport();
+  await expect(agent(page)).toHaveText("Ready");
+  const editor = page.locator("[data-prompt-editor]");
+  /** The editor inside the part of the conversation that shows, and every label inside its button. */
+  const whole = () =>
+    expect
+      .poll(() =>
+        editor.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const main = element.closest("main")!.getBoundingClientRect();
+          const cut = [...element.querySelectorAll("button")].filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.textContent);
+          const covered = [...element.querySelectorAll("button")].filter((button) => {
+            const { left, right, top, bottom } = button.getBoundingClientRect();
+            return [left + 8, (left + right) / 2, right - 8].some((x) => !button.contains(document.elementFromPoint(x, (top + bottom) / 2)));
+          }).map((button) => button.textContent);
+          return { above: box.top < main.top - 1, below: box.bottom > main.bottom + 1, wide: box.right > main.right || box.left < main.left, cut, covered };
+        }),
+      )
+      .toEqual({ above: false, below: false, wide: false, cut: [], covered: [] });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 664 });
+    const pencil = page.getByRole("button", { name: "Edit this prompt" }).last();
+    expect(await pencil.locator("svg").evaluate((icon) => icon.getBoundingClientRect().width)).toBeGreaterThanOrEqual(20);
+    await pencil.tap();
+    await whole();
+    expect(await smallControls(page)).toEqual([]);
+    // A keyboard that takes the bottom of the page.
+    await page.setViewportSize({ width, height: 400 });
+    await whole();
+    await page.setViewportSize({ width, height: 664 });
+    await editor.getByRole("button", { name: "cancel" }).tap();
+    await expect(editor).toHaveCount(0);
+    await noOverflow(page);
+  }
+  await page.getByRole("button", { name: "Edit this prompt" }).last().tap();
+  const field = page.getByRole("textbox", { name: "Edit prompt" });
+  await field.fill("one");
+  await field.press("End");
+  await field.press("Enter");
+  await field.pressSequentially("two");
+  await expect(field).toHaveValue("one\ntwo");
+  await editor.getByRole("button", { name: "send" }).tap();
+  await expect(page.getByText('"one\\ntwo"')).toBeInViewport();
+  await expect(page.getByText('"Hi"')).toHaveCount(0);
+});
+
 // openlore: scenario=ANarrowWindowWithAMouseStillSends spec=phone-layout
 test("ANarrowWindowWithAMouseStillSends", async ({ browser }) => {
   const page = await phone(browser, { ...DESKTOP, viewport: { width: 390, height: 664 } });

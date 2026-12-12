@@ -39,6 +39,7 @@ server, a real terminal and a scripted agent (`e2e/fixtures/phone-world.ts`).
 | ControlsFitAThumb | covered | `e2e/phone-layout.spec.ts`: every visible control measured on each surface, sheet and question |
 | FocusingAFieldDoesNotZoom | covered | `e2e/phone-layout.spec.ts`: computed sizes, sign-in included; the viewport allows zooming |
 | EnterStartsALineOnTouch | covered | `e2e/phone-layout.spec.ts`: the agent echoes the message it received |
+| EditingASentMessageFits | covered | `e2e/phone-layout.spec.ts`: measured at 390 and 320 px, then with the page shortened as by a keyboard; unit: `ui/src/components/UserMessage.test.tsx`, `ui/src/usePageStill.test.ts` |
 | ANarrowWindowWithAMouseStillSends | covered | `e2e/phone-layout.spec.ts`: 390 px with a fine pointer |
 | CompletionsStillTakeEnter | covered | `e2e/phone-layout.spec.ts`: a command list on a touch screen |
 | TypingKeepsTheComposerVisible | covered | `e2e/phone-layout.spec.ts`: a page resized by the keyboard, and a visual viewport shrunk over it; unit: `ui/src/useKeyboardFrame.test.ts` |
