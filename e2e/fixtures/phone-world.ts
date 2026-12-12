@@ -34,7 +34,7 @@ export interface PhoneWorld {
 }
 
 /** A standalone server with everything the phone layout has a place for. */
-export async function startPhoneWorld(config: Record<string, unknown> = {}): Promise<PhoneWorld> {
+export async function startPhoneWorld(config: Record<string, unknown> = {}, env: Record<string, string> = {}): Promise<PhoneWorld> {
   const root = await realpath(
     await makeWorkspace({
       "readme.md": "# A project with a fairly long name\n",
@@ -62,7 +62,7 @@ export async function startPhoneWorld(config: Record<string, unknown> = {}): Pro
       changelogNotice: false,
       ...config,
     },
-    { env: { ANTHROPIC_API_KEY: "sk-ant-not-a-real-key", PHONE_WORLD_RELEASE: release } },
+    { env: { ANTHROPIC_API_KEY: "sk-ant-not-a-real-key", PHONE_WORLD_RELEASE: release, ...env } },
   );
   return {
     server,

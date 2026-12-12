@@ -77,6 +77,11 @@ async function phone(): Promise<{ context: BrowserContext; page: Page }> {
   return { context, page: watch(await context.newPage()) };
 }
 
+async function openPhoneSettings(page: Page) {
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("button", { name: "Open settings" }).click();
+}
+
 async function showCode(panel: ReturnType<Page["getByTestId"]>): Promise<string> {
   await panel.getByRole("button", { name: /QR code|another device|new code/ }).click();
   return (await panel.getByTestId("pairing-code").innerText()).trim();
@@ -106,7 +111,7 @@ test("a phone is connected by the code on screen, uses the server, and is cut of
   await expect(mobile.page.getByTitle("connected", { exact: true })).toBeVisible();
 
   // On the phone, the same section only lets it leave.
-  await mobile.page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openPhoneSettings(mobile.page);
   await mobile.page.getByRole("button", { name: "Connect a phone" }).click();
   await expect(mobile.page.getByRole("button", { name: "Disconnect this device" })).toBeVisible();
   await expect(mobile.page.getByRole("button", { name: /QR code/ })).toHaveCount(0);
@@ -129,7 +134,7 @@ test("a phone is connected by the code on screen, uses the server, and is cut of
   await expect(mobile.page.getByLabel("Access token or pairing code", { exact: true })).toBeVisible();
 
   // The second leaves by itself.
-  await second.page.getByRole("button", { name: "Settings", exact: true }).click();
+  await openPhoneSettings(second.page);
   await second.page.getByRole("button", { name: "Connect a phone" }).click();
   await second.page.getByRole("button", { name: "Disconnect this device" }).click();
   await expect(second.page.getByLabel("Access token or pairing code", { exact: true })).toBeVisible();

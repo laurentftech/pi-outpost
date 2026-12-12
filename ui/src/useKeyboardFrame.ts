@@ -31,11 +31,13 @@ export function useKeyboardFrame(enabled: boolean): KeyboardFrame | null {
       setFrame(null);
       return;
     }
-    const update = () =>
-      setFrame((current) => {
-        const next = keyboardFrame(window);
-        return next?.top === current?.top && next?.height === current?.height ? current : next;
-      });
+    const update = () => {
+      const next = keyboardFrame(window);
+      // iOS pans the page to bring the field into view, which takes the header away. The shell has
+      // shrunk to what is visible, so the field is in view without it: put the page back.
+      if (next && next.top > 0) window.scrollTo(0, 0);
+      setFrame((current) => (next?.top === current?.top && next?.height === current?.height ? current : next));
+    };
     update();
     visual.addEventListener("resize", update);
     visual.addEventListener("scroll", update);

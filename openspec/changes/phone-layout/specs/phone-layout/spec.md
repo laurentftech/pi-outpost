@@ -36,7 +36,7 @@ their unsaved edits.
 
 ### Requirement: PhoneHeaderSaysWhereAndWhat
 
-The phone header SHALL show the session's name, the project and the agent's state in words. The state
+The phone header SHALL show the session's name (its first message when it has none), the project and the agent's state in words. The state
 SHALL tell apart working, waiting for an answer, ready, and not connected. Selecting the header SHALL
 offer the projects where the deployment allows it. Long names SHALL be cut, the state never.
 
@@ -161,6 +161,17 @@ verbs. An action SHALL appear only where the larger layouts offer it, and SHALL 
 - **WHEN** the sheet is opened
 - **THEN** it lists them in full, and updates them while open
 
+### Requirement: PhoneShellLock
+
+On a phone-width screen, selecting the shell's lock SHALL open a sheet that says what the confinement
+check found and lists the project's sandbox rules and refusals, within the screen's width.
+
+#### Scenario: TheShellLockOpensASheet
+- **GIVEN** a confined shell, at 320 px wide
+- **WHEN** the user selects its lock
+- **THEN** the sheet shows the check's result, the rules and the refusals, with nothing outside the screen
+- **AND** back returns to the conversation
+
 ### Requirement: PhoneTerminalFullScreen
 
 On a phone-width screen the terminal SHALL open full screen, above the on-screen keyboard, with keys
@@ -214,10 +225,15 @@ keyboard shortcut that does not apply.
 
 On a phone-width screen the composer, a question's field and the terminal's keys SHALL stay above the
 on-screen keyboard, and no control SHALL sit under the notch, the rounded corners or the home indicator.
+The header SHALL stay at the top of the visible area, and no drag SHALL move the page itself.
 
 #### Scenario: TypingKeepsTheComposerVisible
 - **WHEN** the on-screen keyboard covers the bottom of the page, with or without resizing it
 - **THEN** the composer is entirely visible above the keyboard, and returns to the bottom once it closes
+
+#### Scenario: TheHeaderHoldsStill
+- **WHEN** a finger drags the header or the composer up or down, the keyboard open or not
+- **THEN** the header does not move, and a drag in the conversation still scrolls it
 
 #### Scenario: SafeAreasAreRespected
 - **GIVEN** a device reporting safe-area insets

@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { access, mkdir, readFile, realpath, rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { expectDistinctInBothThemes } from "./fixtures/contrast";
 import { connect, makeWorkspace, startServer } from "../server/test/harness.mjs";
 
 const provider = fileURLToPath(new URL("../server/test/fixtures/bash-call-provider.mjs", import.meta.url));
@@ -58,6 +59,8 @@ for (const decision of ["Refuse", "Allow once"] as const) {
       expect(await panel.getByTestId("sandbox-grant-reason").textContent()).toBe(reason);
       for (const dir of directories) await expect(panel.getByTestId("sandbox-grant-targets")).toContainText(dir.path);
       await expect(panel.getByTestId("sandbox-grant-overrides")).toContainText("Writing is off");
+      // openlore: scenario=ARequestIsDistinctInBothThemes spec=extension-question-context
+      await expectDistinctInBothThemes(page, panel);
       // No approval by appearance, focus, reading or resizing.
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BUTTON");
       const main = page.getByRole("main");

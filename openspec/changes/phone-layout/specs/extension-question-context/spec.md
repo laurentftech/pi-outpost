@@ -15,7 +15,8 @@ with text contrast of at least 4.5:1 in the light and dark themes.
 ### Requirement: ChoicesAreShownOnce
 
 When the text of a question repeats, line for line, the choices offered as controls, the panel SHALL
-show the controls only. Any other line of that text SHALL stay shown.
+show the controls only. An instruction to type the numbers of those choices SHALL go with them when the
+choices are checkboxes. Any other line of that text SHALL stay shown.
 
 #### Scenario: ARepeatedListIsDropped
 - **GIVEN** a question whose text lists the same numbered choices it offers

@@ -278,6 +278,24 @@
 - [Workspace Outcome](#workspace-outcome): review plan progress, recorded verification, and
   changed files from one deterministic workspace view
 
+### On a phone
+
+Below 768 px wide, the standalone interface shows one thing at a time:
+
+- The header names the session and the project, and says what the agent is doing: **Working…**,
+  **Waiting for you**, **Ready** or **Not connected**. Tap it to switch projects
+- The bar at the bottom opens **Chat**, **Files**, **Sessions**, **Plan** and, when the server enables
+  it, **Terminal**. A mark on Chat says the agent waits for an answer while you read something else
+- Files, commits, the outcome and the session analysis open full screen. The phone's back gesture
+  closes what is on top, one at a time; a file with unsaved edits keeps them
+- **⋯** holds the rest: new session, commits, conversation tree, what is shown, export, theme, settings
+- The shell's lock opens what its confinement check found, and the project's sandbox rules
+- On a touch screen, Enter starts a new line and the send button sends
+- The terminal adds the keys a phone keyboard lacks: Escape, Tab, Control and the arrows
+
+The [embedded widget](integrations.md) and wider screens keep their layout. To open the interface
+there, see [Connect a phone](how-to.md#connect-a-phone).
+
 ### Setting it up and shipping it
 
 - First run in the browser asks for credentials instead of failing cryptically: sign in when

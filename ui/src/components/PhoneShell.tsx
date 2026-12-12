@@ -18,7 +18,7 @@ import { formatTokens, type SessionUsage } from "../util/sessionUsage";
 import { workspaceKey } from "../util/workspaceKey";
 
 export type PhoneSurface = "chat" | "files" | "sessions" | "plan" | "terminal";
-export type PhoneSheet = "actions" | "projects" | "tree" | "commits" | "filter" | "theme" | "settings";
+export type PhoneSheet = "actions" | "projects" | "tree" | "commits" | "filter" | "theme" | "settings" | "sandbox";
 export type PhoneAgentState = "offline" | "waiting" | "working" | "ready";
 
 /** What the header says and what marks Chat, from one function so the two cannot disagree. */

@@ -94,7 +94,8 @@ export function grantsDescription(grants: SandboxGrantSet): string[] {
   return lines.length ? ["Granted by you for this session:", ...lines] : [];
 }
 
-export function ConfinementLock({ verdict, surface, root, grants }: { verdict: ConfinementVerdict; surface: "shell" | "terminal"; root?: string; grants?: SandboxGrantSet }) {
+/** `compact`: the icon and its colour alone, the words kept for assistive technology. */
+export function ConfinementLock({ verdict, surface, root, grants, compact = false }: { verdict: ConfinementVerdict; surface: "shell" | "terminal"; root?: string; grants?: SandboxGrantSet; compact?: boolean }) {
   const where = root ? ` to ${root}` : "";
   // The verdict is the canary's, of the base policy: grants are said beside it, never folded into it.
   const granted = grants ? grants.hosts.length + grants.directories.length : 0;
@@ -130,8 +131,11 @@ export function ConfinementLock({ verdict, surface, root, grants }: { verdict: C
       title={[confinementDescription(verdict, surface), ...(grants ? grantsDescription(grants) : [])].join("\n")}
       className={`shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 font-sans text-[11px] ${look.tone}`}
     >
-      {look.icon} {surface === "shell" ? `shell ${look.text}` : look.text}
-      {withGrants}
+      {look.icon}{" "}
+      <span className={compact ? "sr-only" : undefined}>
+        {surface === "shell" ? `shell ${look.text}` : look.text}
+        {withGrants}
+      </span>
     </span>
   );
 }

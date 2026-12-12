@@ -33,6 +33,8 @@ interface ModelBarProps {
   onGetSandboxRules?: () => void;
   onSetSandboxRule?: (refusalKey: string, decision: "allow" | "refuse") => void;
   onRevokeSandboxRule?: (id: string) => void;
+  /** On a phone, where the panel does not fit above the lock: opens the rules in a sheet instead. */
+  onOpenSandboxRules?: () => void;
   /** Billed totals for the session so far; absent turns simply do not count. */
   sessionUsage: SessionUsage;
   /**
@@ -308,10 +310,14 @@ function SandboxRulesControl(props: ModelBarProps & { shellConfinement: Confinem
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={props.shellConfinement.state === "unavailable" && props.onShellUnavailable ? "Why the agent has no shell" : "Sandbox rules and refusals"}
-        onClick={() => (props.shellConfinement.state === "unavailable" && props.onShellUnavailable ? props.onShellUnavailable() : setOpen((was) => !was))}
+        onClick={() => {
+          if (props.shellConfinement.state === "unavailable" && props.onShellUnavailable) props.onShellUnavailable();
+          else if (props.onOpenSandboxRules) props.onOpenSandboxRules();
+          else setOpen((was) => !was);
+        }}
         className="rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
       >
-        <ConfinementLock verdict={props.shellConfinement} surface="shell" grants={props.shellGrants} />
+        <ConfinementLock verdict={props.shellConfinement} surface="shell" grants={props.shellGrants} compact={props.compact} />
       </button>
       {open && (
         <div className="absolute bottom-full right-0 z-20 mb-1 rounded-lg border border-zinc-200 bg-white shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
@@ -342,14 +348,27 @@ export function ModelBar(props: ModelBarProps) {
           if (choice) props.onSetModel(choice.provider, choice.id);
         }}
         disabled={isStreaming}
-        className={`min-w-0 rounded-md border ${compact ? "flex-1 border-transparent bg-transparent" : "max-w-64 border-zinc-300 bg-white dark:border-zinc-800 dark:bg-zinc-900"} px-2 py-1 font-mono text-xs text-zinc-700 outline-none hover:border-zinc-400 disabled:opacity-50 dark:text-zinc-300 dark:hover:border-zinc-600`}
+        className={`min-w-0 rounded-md border ${compact ? "flex-1 border-transparent bg-transparent" : "max-w-64 border-zinc-300 bg-white dark:border-zinc-800 dark:bg-zinc-900"} px-2 py-1 ${compact ? "truncate font-sans" : "font-mono text-xs"} text-zinc-700 outline-none hover:border-zinc-400 disabled:opacity-50 dark:text-zinc-300 dark:hover:border-zinc-600`}
       >
         {!models.some((m) => `${m.provider}/${m.id}` === model) && <option value={model}>{model}</option>}
-        {models.map((m) => (
-          <option key={`${m.provider}/${m.id}`} value={`${m.provider}/${m.id}`}>
-            {m.provider}/{m.id}
-          </option>
-        ))}
+        {compact
+          ? // The provider as a heading: before the name, it takes the width the name needs.
+            [...new Set(models.map((m) => m.provider))].map((provider) => (
+              <optgroup key={provider} label={provider}>
+                {models
+                  .filter((m) => m.provider === provider)
+                  .map((m) => (
+                    <option key={m.id} value={`${provider}/${m.id}`}>
+                      {m.id}
+                    </option>
+                  ))}
+              </optgroup>
+            ))
+          : models.map((m) => (
+              <option key={`${m.provider}/${m.id}`} value={`${m.provider}/${m.id}`}>
+                {m.provider}/{m.id}
+              </option>
+            ))}
       </select>
 
       {modelSupportsReasoning && (
@@ -366,11 +385,11 @@ export function ModelBar(props: ModelBarProps) {
       {props.shellConfinement && !props.onGetSandboxRules && (
         props.shellConfinement.state === "unavailable" && props.onShellUnavailable ? (
           <button type="button" aria-label="Why the agent has no shell" onClick={props.onShellUnavailable} className="ml-auto rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400">
-            <ConfinementLock verdict={props.shellConfinement} surface="shell" grants={props.shellGrants} />
+            <ConfinementLock verdict={props.shellConfinement} surface="shell" grants={props.shellGrants} compact={props.compact} />
           </button>
         ) : (
           <span className="ml-auto">
-            <ConfinementLock verdict={props.shellConfinement} surface="shell" grants={props.shellGrants} />
+            <ConfinementLock verdict={props.shellConfinement} surface="shell" grants={props.shellGrants} compact={props.compact} />
           </span>
         )
       )}

@@ -63,8 +63,10 @@ import { OutcomePanel } from "./components/OutcomePanel";
 import { useAgent } from "./useAgent";
 import { useViewport } from "./useViewport";
 import { useKeyboardFrame } from "./useKeyboardFrame";
+import { useFieldInView, usePageStill } from "./usePageStill";
 import { createLayerStack, PhoneLayersContext, useLayerOf } from "./phoneLayers";
 import { phoneAgentState, PhoneHeader, PhoneNav, PhoneSheets, PhoneStateAnnouncer, type PhoneSheet, type PhoneSurface } from "./components/PhoneShell";
+import { SandboxRulesSheet } from "./components/SandboxRulesSheet";
 import { Sheet } from "./components/Sheet";
 import { Icon } from "./components/Icon";
 import { EditorView } from "@codemirror/view";
@@ -306,6 +308,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   // page was designed around, however narrow.
   const phone = !embedded && viewport.phone;
   const keyboard = useKeyboardFrame(phone);
+  usePageStill(phone);
+  useFieldInView(keyboard?.height);
   const [surface, setSurface] = useState<PhoneSurface>("chat");
   const [phoneSheet, setPhoneSheet] = useState<PhoneSheet | null>(null);
   // Whether the open file covers the screen: on a phone a file stays open, edits included, without
@@ -1458,7 +1462,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   };
   const waiting = Boolean(question || grant || extensionQuestion);
   const agentState = phoneAgentState({ connected: state.connected, waiting, working: state.isStreaming });
-  const sessionTitle = sessionLabel === state.sessionId ? "New session" : sessionLabel;
+  // The session list is loaded only once opened: until then its first message, when it is here.
+  const firstPrompt = phone && !state.olderHistory ? state.items.find((item) => item.kind === "user") : undefined;
+  const sessionTitle = sessionLabel !== state.sessionId ? sessionLabel : firstPrompt?.text.trim() || (state.olderHistory ? "Conversation" : "New session");
   // Something over the surface with a bar of its own.
   const covered = phone && (phoneFileOpen || outcomeOpen || analysisOpen || state.gitShow !== null || state.gitFileHistory !== null);
   const conversationHidden = phone && (covered || surface !== "chat");
@@ -1538,7 +1544,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
       <div
         className={phone ? "app-shell phone-shell relative flex flex-col" : `relative flex h-full flex-col ${embedded ? "" : "app-shell"}`}
         // iOS lays the keyboard over the page: the shell takes the part that is left.
-        style={keyboard ? { position: "fixed", insetInline: 0, top: keyboard.top, height: keyboard.height } : undefined}
+        style={keyboard ? { position: "fixed", insetInline: 0, top: keyboard.top, height: keyboard.height, paddingBottom: 0 } : undefined}
         onDragEnter={(e) => {
           if (e.dataTransfer.types.includes("Files")) setDragDepth((d) => d + 1);
         }}
@@ -2193,6 +2199,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                       onGetSandboxRules: getSandboxRules,
                       onSetSandboxRule: setSandboxRule,
                       onRevokeSandboxRule: revokeSandboxRule,
+                      ...(phone ? { onOpenSandboxRules: () => setPhoneSheet("sandbox") } : {}),
                     }
                   : {})}
                 sessionUsage={usage}
@@ -2217,6 +2224,18 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
           />
         )}
         {phone && <PhoneSheets header={phoneHeaderProps} usage={usage} onAnalyse={() => setAnalysisOpen(true)} sheet={phoneSheet} onOpen={setPhoneSheet} onClose={() => setPhoneSheet(null)} />}
+        {phone && phoneSheet === "sandbox" && state.confinement?.bash && (
+          <SandboxRulesSheet
+            verdict={state.confinement.bash}
+            grants={state.sandboxGrants?.active}
+            state={state.sandboxRules ?? null}
+            error={state.sandboxRuleError ?? null}
+            onGetRules={getSandboxRules}
+            onSet={setSandboxRule}
+            onRevoke={revokeSandboxRule}
+            onClose={() => setPhoneSheet(null)}
+          />
+        )}
         {phone && projectPicker && (
           <Sheet title="Open a project" onClose={closeProjectPicker}>
             <div className="p-3">{projectDirectoryPicker}</div>

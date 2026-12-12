@@ -64,11 +64,44 @@ body,
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
+/* iOS drags the whole page when a finger pulls where nothing scrolls, header included, and a list
+   pulled past its end hands the drag over to the page. Neither may move the shell. */
+html:has(.app-shell.phone-shell),
+html:has(.app-shell.phone-shell) body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.app-shell.phone-shell :is(main, .overflow-auto, .overflow-y-auto) {
+  overscroll-behavior-y: contain;
+}
+
 /* The phone layout, where a thumb replaces the pointer. A control inside a sentence keeps the
    sentence's line. */
 .phone-shell :is(button, select, summary, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not(:is(.prose-chat, p, pre) *) {
   min-width: 44px;
   min-height: 44px;
+}
+/* Its row already has the height: the larger target must not make every card taller. */
+.phone-shell [data-card-toggle] {
+  margin-block: -8px;
+}
+.phone-shell .code-block button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.phone-shell .prose-chat .code-block > pre {
+  padding-right: 48px;
+}
+/* A long word, an address or a wide table belongs to its paragraph, not to the page's width. */
+.phone-shell .prose-chat {
+  overflow-wrap: anywhere;
+}
+.phone-shell .prose-chat table {
+  display: block;
+  overflow-x: auto;
+  overflow-wrap: normal;
 }
 /* Below 16 px, iOS zooms the page on a field that takes the focus, and stays zoomed. */
 .phone-shell :is(input, textarea, select, .cm-content) {

@@ -24,7 +24,7 @@ const PLAN = {
     { id: "one", title: "Draw the shell", status: "done" },
     { id: "two", title: "Split the menus", status: "done" },
     { id: "three", title: "Wire the surfaces", status: "in_progress" },
-    { id: "four", title: "Try it on a phone", status: "pending" },
+    { id: "four", title: "Try it on a phone", status: "todo" },
   ],
 };
 

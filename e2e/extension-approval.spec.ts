@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { expectDistinctInBothThemes } from "./fixtures/contrast";
 import { makeWorkspace, startServer } from "../server/test/harness.mjs";
 
 /**
@@ -39,6 +40,8 @@ test("the dialog names each extension, shows its code, and allowing loads it whi
     await expect(dialog).toContainText("1 more after this one.");
     const first = (await page.getByTestId("extension-approval-label").textContent())!.trim();
     expect([".pi/extensions/x.ts", ".pi/extensions/y.ts"]).toContain(first);
+    // openlore: scenario=ARequestIsDistinctInBothThemes spec=extension-question-context
+    await expectDistinctInBothThemes(page, dialog);
 
     // Its code, in the viewer.
     await page.getByTestId("extension-approval-view").click();
