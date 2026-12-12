@@ -20,8 +20,9 @@ publishing vulnerability details.
 
 ## Development setup
 
-Use Node.js 24 (the main CI runtime), Git and **npm 12.2.3**. Native terminal dependencies may
-require Python and a C/C++ toolchain. Node 26 is used separately for release executable builds.
+Use Node.js 26 (the main CI runtime), Git and **npm 12.2.3**. Native terminal dependencies may
+require Python and a C/C++ toolchain. Node 24.21 and later 24.x
+are still supported: one CI job runs the suites on 24.21.0, the oldest accepted version.
 
 ```sh
 npm install -g npm@12.2.3

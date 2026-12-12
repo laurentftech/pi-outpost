@@ -17,7 +17,7 @@ services:
     build: { context: ., dockerfile: proxy.Dockerfile }
     networks: [corp, out]
   intra:
-    image: node:24-bookworm-slim
+    image: node:26-bookworm-slim
     command: [node, -e, "require('http').createServer((q,s)=>{console.log(q.method,q.url,q.headers['proxy-authorization']??'no-proxy-auth');s.end('intranet-ok 1.2.3\\n')}).listen(8080)"]
     networks: { corp: { aliases: [intra.corp.example] } }
 networks:

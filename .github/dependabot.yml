@@ -12,7 +12,7 @@ updates:
         patterns: ["*"]
 
   # Base images are pinned by digest (tag kept for readability); this refreshes
-  # the digests. Majors stay put: moving Node 24 or Rocky 9 is a decision, not
+  # the digests. Majors stay put: moving Node 26 or Rocky 9 is a decision, not
   # a weekly bump.
   - package-ecosystem: docker
     directories:

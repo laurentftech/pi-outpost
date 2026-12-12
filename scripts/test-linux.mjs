@@ -19,7 +19,7 @@
  *   `package-lock.json` has actually changed. Without that this takes six minutes and
  *   nobody runs it.
  *
- * What this is not: `ubuntu-latest`. It is `node:24-bookworm` — the same major Node
+ * What this is not: `ubuntu-latest`. It is `node:26-bookworm` — the same major Node
  * and the same kernel interfaces, which is what the failing class depends on, but not
  * a byte-for-byte runner image.
  *
@@ -42,7 +42,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const IMAGE = "node:24-bookworm";
+const IMAGE = "node:26-bookworm";
 const VOLUME = "pi-outpost-linux-deps";
 
 const argv = process.argv.slice(2);
@@ -69,7 +69,8 @@ if (spawnSync("docker", ["info"], { stdio: "ignore" }).status !== 0) {
 
 // The lock file decides whether the cached dependencies are still the right ones.
 // Anything else — a source edit, a new test — costs nothing and reuses them.
-const lockHash = createHash("sha256").update(readFileSync(path.join(ROOT, "package-lock.json"))).digest("hex");
+// The image counts too: native modules are compiled for the Node that installed them.
+const lockHash = createHash("sha256").update(IMAGE).update(readFileSync(path.join(ROOT, "package-lock.json"))).digest("hex");
 
 /**
  * Everything below runs inside the container.
@@ -93,7 +94,7 @@ export PATH=/w/tools/npm/node_modules/.bin:$PATH
 
 STAMP=/w/node_modules/.pi-outpost-lock-hash
 if [ "${fresh ? "1" : "0"}" = "1" ] || [ ! -f "$STAMP" ] || [ "$(cat "$STAMP" 2>/dev/null)" != "${lockHash}" ]; then
-  echo "[test-linux] package-lock.json changed (or --fresh) — installing dependencies …"
+  echo "[test-linux] package-lock.json or the image changed (or --fresh) — installing dependencies …"
   npm ci --no-audit --no-fund
   echo "${lockHash}" > "$STAMP"
 else

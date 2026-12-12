@@ -1,6 +1,6 @@
 # The tests of MXC's Linux executor (lxc-exec, Bubblewrap backend), in the Docker deployment's shape.
 # Built and run by scripts/mxc-linux/test.sh, from the working tree.
-FROM node:24-bookworm@sha256:9d266751ca3d7fdbe651c878ffd5ad0a42fed49a18c283509267c97f025b7496
+FROM node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255
 # The pinned npm, verified against its lockfile hash (docs/development.md#the-pinned-npm).
 COPY tools/npm/package.json tools/npm/package-lock.json tools/npm/.npmrc /opt/npm/
 RUN npm ci --prefix /opt/npm --no-audit --no-fund

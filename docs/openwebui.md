@@ -325,7 +325,7 @@ Plain mode is only as safe as the bearer key and the network between the two con
 
 ## Without Docker
 
-From a clone of the repository, with Node 24:
+From a clone of the repository, with Node 26:
 
 ```bash
 npm ci
