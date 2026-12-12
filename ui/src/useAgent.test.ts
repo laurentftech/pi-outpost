@@ -2582,6 +2582,23 @@ describe("extension UI", () => {
     await waitFor(() => expect("lint" in result.current.state.statuses).toBe(false));
   });
 
+  it("takes what the extensions show from the snapshot, and drops it with the next one", async () => {
+    const extensionDisplay = {
+      statuses: [{ key: "lint", text: "running" }],
+      widgets: [{ key: "jobs", lines: ["one", "two"], placement: "belowEditor" }],
+      title: "Busy",
+    };
+    const result = await connected([], { extensionDisplay });
+    expect(result.current.state.statuses).toEqual({ lint: "running" });
+    expect(result.current.state.widgets).toEqual({ jobs: { lines: ["one", "two"], placement: "belowEditor" } });
+    expect(result.current.state.extensionTitle).toBe("Busy");
+
+    act(() => mockWs!.receive({ type: "session_replaced", sessionId: "sess_2", branding: {}, model: "", thinkingLevel: "off", models: [], commands: [], items: [], isStreaming: false, contextUsage: null, gitAvailable: false }));
+    expect(result.current.state.statuses).toEqual({});
+    expect(result.current.state.widgets).toEqual({});
+    expect(result.current.state.extensionTitle).toBeUndefined();
+  });
+
   it("defaults a widget to the editor's top placement and removes it when cleared", async () => {
     const result = await connected();
 

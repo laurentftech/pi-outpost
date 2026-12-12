@@ -149,6 +149,11 @@ export type RuntimeEvent =
    */
   | { type: "dialogs_cancelled" }
   /**
+   * A replacement is about to be asked for, and may be refused. Only a runtime that learns of
+   * the replacement after its new session has spoken needs it (a child process).
+   */
+  | { type: "session_replacing" }
+  /**
    * Extensions finished binding after startup had stopped waiting for them.
    *
    * Only emitted on that late path: a `session_start` handler can contribute

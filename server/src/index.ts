@@ -57,6 +57,7 @@ import {
   type WorkPlan,
   type ProjectExtensionDecision,
   type ArgumentCompletion,
+  type ExtensionDisplay,
 } from "@pi-outpost/shared";
 import { rewriteMentionedPaths } from "@pi-outpost/shared/mentions";
 import { isWorkPlanReadyForReview, validateWorkPlan } from "@pi-outpost/shared/work-plan";
@@ -3232,6 +3233,10 @@ function snapshot(workspace: Workspace): SessionSnapshot {
     ...(state.extensionPaths ? { extensionPaths: state.extensionPaths } : {}),
     tools: state.tools,
     recordedUsage: recordedUsage(workspace),
+    ...((): { extensionDisplay?: ExtensionDisplay } => {
+      const extensionDisplay = workspace.extensionDisplay.view();
+      return extensionDisplay ? { extensionDisplay } : {};
+    })(),
     // One line for what answers prompts: the SDK in this process, or the child.
     versions: {
       piOutpost: VERSION,
@@ -3749,7 +3754,11 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       if (usage) broadcast(workspace, { type: "context_usage", usage });
       break;
     }
+    case "session_replacing":
+      workspace.extensionDisplay.replacementStarted();
+      break;
     case "session_replaced":
+      workspace.extensionDisplay.replacementDone();
       // A new session has a new, empty queue: nothing sent to the old one is coming.
       workspace.queuedPrompts.reset();
       // What pi found building it: an extension that no longer loads, a models.json gone wrong.
@@ -3775,6 +3784,8 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
     case "dialogs_cancelled":
       // The replaced session's questions were cancelled; only the new session's remain.
       workspace.pendingDialogs.clear();
+      // What its extensions showed goes with it; the new session's say theirs as they bind.
+      workspace.extensionDisplay.clear();
       // Its grants were the user's answer to that session: the new one starts without any.
       workspace.grants.endSession();
       announceWorkspaceActivity();
@@ -3821,6 +3832,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
         workspace.pendingDialogs.set(event.request.id, event.request);
         announceWorkspaceActivity();
       }
+      workspace.extensionDisplay.record(event.request);
       broadcast(workspace, event.request);
       break;
     case "error":
