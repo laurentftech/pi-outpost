@@ -700,6 +700,8 @@ test("ControlsFitAThumb: every surface, sheet and question", async ({ browser })
   }
   await page.getByRole("banner").getByRole("button", { name: /Ready/ }).click();
   await fits("Projects");
+  // The entry of the dialog closed just before is taken away when the browser gets to it.
+  await depth(page, 1);
   await page.goBack();
   await send(page, "ASK");
   await expect(page.getByRole("button", { name: /Keep the file/ })).toBeVisible();
