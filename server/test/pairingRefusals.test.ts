@@ -13,7 +13,7 @@ test("RefusalsAreAlike: an expired, a used and an unknown code get one and the s
   t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1) });
   const app = Fastify();
   t.after(() => app.close());
-  const access = new PhoneAccess({ agentDir, port: () => 1, canShare: false, closeCode: 4401 });
+  const access = new PhoneAccess({ enabled: true, agentDir, port: () => 1, canShare: false, closeCode: 4401 });
   access.register(app, { authenticate: () => ({ kind: "shared" }), hostAllowed: () => true, originAllowed: () => true, fromOwnInterface: () => true });
   const issue = async () => (await app.inject({ method: "POST", url: "/devices/code", payload: {} })).json<{ code: string }>().code;
   const present = async (code: string) => {
