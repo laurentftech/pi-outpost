@@ -454,6 +454,17 @@ capability, and changes in flight live under `openspec/changes/`. A feature is n
 until every applicable `#### Scenario:` is covered by a test that would fail if the
 behaviour broke.
 
+## The demo on the README and the web page
+
+`npm run demo:record` records both again, in the light and dark themes, into `docs/demo/`. Run it after
+a visible change of the interface, then look at the result before committing it.
+
+It drives the real interface over a small project in `/tmp/sam`, which it creates and removes: the
+commands, the sandbox, the permission requests and the refusal are real. Only the model's words and its
+choice of tools are written in advance, in `scripts/demo/agent.mjs`. It needs a machine whose sandbox
+runner works, ffmpeg, network access (one scene asks a public sea forecast) and a current build:
+`npm run build --workspace web`.
+
 ## Releasing
 
 A release is a version tag. Pushing `vX.Y.Z` runs

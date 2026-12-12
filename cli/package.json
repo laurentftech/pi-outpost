@@ -34,7 +34,7 @@
     "sandbox"
   ],
   "pi": {
-    "image": "https://raw.githubusercontent.com/laurentftech/pi-outpost/main/docs/screenshots/chat-light.png"
+    "image": "https://raw.githubusercontent.com/laurentftech/pi-outpost/main/docs/demo/demo-light.jpg"
   },
   "bin": {
     "pi-outpost": "dist/pi-outpost.mjs"

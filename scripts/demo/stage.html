@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Demo stage</title>
+<style>
+  @font-face { font-family: Overpass; src: url("/demo-font"); font-weight: 100 900; }
+  /* Drawn twice as large: the recorder receives one image pixel per CSS pixel. */
+  html { overflow: hidden; }
+  body { margin: 0; transform: scale(2); transform-origin: 0 0; width: 1280px; height: 880px; overflow: hidden; position: relative; background: #e4e4e7; font: 700 26px/80px Overpass, "Avenir Next", "Segoe UI", sans-serif; color: #18181b; }
+  body.dark { background: #27272a; color: #fafafa; }
+  iframe { display: block; border: 0; }
+  #desktop { width: 1280px; height: 800px; transform-origin: 0 50%; transition: transform .9s cubic-bezier(.3, 0, .1, 1), border-radius .9s; overflow: hidden; }
+  #desktop iframe { width: 1280px; height: 800px; }
+  #phone { position: absolute; left: 904px; top: 22px; width: 390px; height: 844px; transform: scale(.895) translateX(500px); transform-origin: 0 0; border-radius: 44px; overflow: hidden; box-shadow: 0 0 0 9px #09090b, 0 0 0 11px #71717a, 0 24px 50px rgb(0 0 0 / .35); transition: transform .9s cubic-bezier(.3, 0, .1, 1); background: #fff; }
+  #phone iframe { width: 390px; height: 844px; }
+  .together #desktop { transform: translate(24px, 0) scale(.665); border-radius: 14px; }
+  .together #phone { transform: scale(.895); }
+  #caption { position: absolute; left: 32px; right: 32px; bottom: 0; height: 80px; }
+  .together #caption { right: 380px; }
+  #cursor { position: absolute; left: 0; top: 0; z-index: 9; width: 26px; pointer-events: none; transform: translate(700px, 900px); }
+  #cursor.finger { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgb(37 99 235 / .35); border: 2px solid rgb(37 99 235 / .8); box-sizing: border-box; }
+  #cursor.finger svg { display: none; }
+  #cursor.press { scale: .8; }
+</style>
+<div id="desktop"><iframe title="Computer" name="desktop"></iframe></div>
+<div id="phone"><iframe title="Phone" name="phone"></iframe></div>
+<div id="caption"></div>
+<div id="cursor"><svg viewBox="0 0 24 24"><path d="M4 2l15 12-7 1 4 7-3 1.500-4-7-5 5z" fill="#111" stroke="#fff" stroke-width="1.500"/></svg></div>

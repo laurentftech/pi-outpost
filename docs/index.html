@@ -4,299 +4,102 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Pi Outpost is a self-hosted web interface for the Pi Coding Agent. Run Pi from your browser on your own machine or server, with streaming responses, tools, files, Git, multiple projects, and sandboxed agents.">
-  <meta name="theme-color" content="#0b0d10">
+  <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#18181b" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="Pi Outpost — Self-hosted Web UI for Pi Coding Agent">
   <meta property="og:description" content="Run Pi Coding Agent from your browser on your own machine or server.">
+  <meta property="og:image" content="https://laurentftech.github.io/pi-outpost/demo/demo-light.jpg">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://laurentftech.github.io/pi-outpost/">
   <title>Pi Outpost — Self-hosted Web UI for Pi Coding Agent</title>
 
   <style>
+    @font-face { font-family: Overpass; src: url("fonts/Overpass.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
     :root {
       color-scheme: light dark;
-      --bg: #ffffff;
-      --panel: #f6f7f9;
-      --panel-2: #eef0f3;
-      --text: #111318;
-      --muted: #59616d;
-      --border: #d9dde3;
-      --accent: #2457c5;
-      --accent-hover: #17439f;
-      --code: #f3f4f6;
-      --max: 1080px;
+      --ground: #fafafa;
+      --stage: #e4e4e7;
+      --ink: #18181b;
+      --quiet: #52525b;
+      --line: #d4d4d8;
+      --pi: #1d4ed8;
+      --ask: #b45309;
+      --ask-ground: #fffbeb;
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0b0d10;
-        --panel: #12161b;
-        --panel-2: #171c22;
-        --text: #f2f4f7;
-        --muted: #a7afb9;
-        --border: #28303a;
-        --accent: #8ab4ff;
-        --accent-hover: #a9c8ff;
-        --code: #0a0c0f;
+        --ground: #18181b;
+        --stage: #27272a;
+        --ink: #fafafa;
+        --quiet: #b4b4bd;
+        --line: #3f3f46;
+        --pi: #93b4ff;
+        --ask: #fbbf24;
+        --ask-ground: #261c0e;
       }
     }
 
     * { box-sizing: border-box; }
+    body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.125rem/1.55 Overpass, "Segoe UI", system-ui, sans-serif; }
+    a { color: var(--pi); text-underline-offset: .2em; }
+    :focus-visible { outline: 3px solid var(--pi); outline-offset: 3px; border-radius: 4px; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-    html {
-      scroll-behavior: smooth;
-    }
+    .page { width: min(100% - 2.5rem, 76rem); margin-inline: auto; }
+    .site { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 2rem; padding-block: 1.5rem; }
+    .name { color: inherit; font-size: 1.25rem; font-weight: 800; text-decoration: none; }
+    .site ul { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+    .site li a { color: inherit; }
 
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family:
-        Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-        "Segoe UI", sans-serif;
-      line-height: 1.65;
-    }
+    .opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 2rem 4rem; align-items: end; padding-block: clamp(2rem, 6vw, 4.5rem) 2.5rem; }
+    h1 { margin: 0; font-size: clamp(2.5rem, 6vw, 4.5rem); font-weight: 800; line-height: 1; letter-spacing: -.03em; text-wrap: balance; }
+    .opening p { margin: 0 0 1.25rem; color: var(--quiet); }
 
-    a {
-      color: var(--accent);
-      text-decoration: none;
-    }
+    .install { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .install pre { flex: 1; min-width: 0; margin: 0; padding: .9rem 1rem; overflow-x: auto; font-size: .875rem; line-height: 1.4; }
+    .install button { border: 0; border-left: 1px solid var(--line); padding: 0 1.1rem; background: var(--ink); color: var(--ground); font: 700 1rem/1 Overpass, system-ui, sans-serif; cursor: pointer; }
+    .install button:focus-visible { outline-offset: -5px; outline-color: var(--ground); }
 
-    a:hover {
-      color: var(--accent-hover);
-      text-decoration: underline;
-    }
+    .demo { background: var(--stage); border-radius: 18px; padding: clamp(.5rem, 1.5vw, 1.25rem); }
+    .screen { position: relative; }
+    .demo video { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 10px; background: var(--ground); }
+    .demo .pause { position: absolute; right: .75rem; bottom: .75rem; min-width: 5.5rem; min-height: 2.75rem; border: 0; border-radius: 8px; background: #18181b; color: #fff; font: 700 1rem/1 Overpass, system-ui, sans-serif; cursor: pointer; opacity: 0; }
+    .screen:hover .pause, .pause:focus-visible, .paused .pause { opacity: 1; }
+    @media (hover: none) { .demo .pause { opacity: 1; } }
+    .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
+    .steps button { display: flex; align-items: flex-start; width: 100%; height: 100%; padding: .8rem .25rem .5rem; border: 0; border-top: 4px solid var(--line); background: none; color: var(--quiet); font: 600 1.05rem/1.3 Overpass, system-ui, sans-serif; text-align: left; cursor: pointer; }
+    .steps button:hover { color: var(--ink); }
+    .steps button[aria-current] { border-color: var(--ink); color: var(--ink); }
+    .steps .asks[aria-current] { border-color: #f59e0b; }
+    .truth { margin: .9rem 0 0; color: var(--quiet); font-size: 1rem; }
 
-    .wrap {
-      width: min(calc(100% - 40px), var(--max));
-      margin: 0 auto;
-    }
+    h2 { margin: 0; font-size: clamp(1.9rem, 3.6vw, 2.9rem); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; }
+    .shown { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem 4rem; align-items: center; padding-block: clamp(3.5rem, 8vw, 6.5rem) 0; }
+    .shown p { max-width: 34rem; margin: 1.1rem 0 0; color: var(--quiet); }
+    .shown img { display: block; width: 100%; height: auto; border-radius: 14px; }
+    .shown.swap { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+    .shown.swap > div { order: 2; }
 
-    header {
-      padding: 22px 0;
-      border-bottom: 1px solid var(--border);
-    }
+    .rest { padding-block: clamp(3.5rem, 8vw, 6.5rem) 0; }
+    .rest dl { margin: 1.75rem 0 0; }
+    .rest dl > div { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: .25rem 2rem; padding-block: 1.1rem; border-top: 1px solid var(--line); }
+    .rest dt { font-size: 1.25rem; font-weight: 700; line-height: 1.35; }
+    .rest dd { max-width: 42rem; margin: 0; color: var(--quiet); }
 
-    nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-    }
+    details { max-width: 52rem; border-top: 1px solid var(--line); }
+    summary { padding-block: 1rem; font-size: 1.15rem; font-weight: 700; cursor: pointer; }
+    details p { margin: 0 0 1.25rem; color: var(--quiet); }
+    .faq { margin-top: 1.75rem; }
+    footer { margin-top: 5rem; padding-block: 2rem 3rem; color: var(--quiet); }
 
-    .brand {
-      color: var(--text);
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-
-    .nav-links {
-      display: flex;
-      gap: 20px;
-      flex-wrap: wrap;
-      font-size: 0.95rem;
-    }
-
-    main {
-      padding: 80px 0 100px;
-    }
-
-    .hero {
-      max-width: 850px;
-      padding: 20px 0 70px;
-    }
-
-    .eyebrow {
-      display: inline-block;
-      margin-bottom: 18px;
-      color: var(--muted);
-      font-size: 0.9rem;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    h1 {
-      margin: 0;
-      max-width: 900px;
-      font-size: clamp(2.4rem, 5vw, 4.1rem);
-      line-height: 0.98;
-      letter-spacing: -0.055em;
-    }
-
-    .hero p {
-      max-width: 760px;
-      margin: 28px 0 0;
-      color: var(--muted);
-      font-size: clamp(1.1rem, 2vw, 1.35rem);
-    }
-
-    .actions {
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-top: 32px;
-    }
-
-    .button {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 44px;
-      padding: 0 18px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--panel);
-      color: var(--text);
-      font-weight: 650;
-    }
-
-    .button:hover {
-      background: var(--panel-2);
-      text-decoration: none;
-    }
-
-    .button.primary {
-      background: var(--text);
-      border-color: var(--text);
-      color: var(--bg);
-    }
-
-    .button.primary:hover {
-      background: #fff;
-    }
-
-    section {
-      padding: 70px 0;
-      border-top: 1px solid var(--border);
-    }
-
-    h2 {
-      margin: 0 0 14px;
-      font-size: clamp(1.8rem, 4vw, 2.5rem);
-      line-height: 1.1;
-      letter-spacing: -0.035em;
-    }
-
-    .lead {
-      max-width: 760px;
-      color: var(--muted);
-      margin: 0 0 34px;
-    }
-
-    .features {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
-    }
-
-    .feature {
-      padding: 22px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--panel);
-    }
-
-    .feature h3 {
-      margin: 0 0 8px;
-      font-size: 1rem;
-    }
-
-    .feature p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.95rem;
-    }
-
-    .code {
-      max-width: 680px;
-      padding: 20px 22px;
-      overflow-x: auto;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--code);
-      color: var(--text);
-      font: 0.95rem/1.7 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    }
-
-    .code .prompt {
-      color: var(--muted);
-      user-select: none;
-    }
-
-    .architecture {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-    }
-
-    .card {
-      padding: 26px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--panel);
-    }
-
-    .card h3 {
-      margin-top: 0;
-    }
-
-    .card p {
-      margin-bottom: 0;
-      color: var(--muted);
-    }
-
-    .faq {
-      max-width: 800px;
-    }
-
-    details {
-      padding: 18px 0;
-      border-top: 1px solid var(--border);
-    }
-
-    details:last-child {
-      border-bottom: 1px solid var(--border);
-    }
-
-    summary {
-      cursor: pointer;
-      font-weight: 650;
-    }
-
-    details p {
-      margin: 12px 0 0;
-      color: var(--muted);
-    }
-
-    footer {
-      padding: 40px 0 60px;
-      border-top: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-
-    @media (max-width: 760px) {
-      .wrap {
-        width: min(calc(100% - 28px), var(--max));
-      }
-
-      main {
-        padding-top: 50px;
-      }
-
-      .features,
-      .architecture {
-        grid-template-columns: 1fr;
-      }
-
-      nav {
-        align-items: flex-start;
-      }
-
-      .nav-links {
-        gap: 12px;
-        justify-content: flex-end;
-      }
+    @media (max-width: 800px) {
+      .opening, .shown, .shown.swap { grid-template-columns: minmax(0, 1fr); }
+      .shown.swap > div { order: 0; }
+      .steps { grid-template-columns: 1fr 1fr; }
+      .rest dl > div { grid-template-columns: 1fr; }
+      .demo { margin-inline: -1rem; border-radius: 12px; }
     }
   </style>
 
@@ -315,252 +118,143 @@
 </head>
 
 <body>
-  <header>
-    <div class="wrap">
-      <nav aria-label="Main navigation">
-        <a class="brand" href="#top">Pi Outpost</a>
-        <div class="nav-links">
-          <a href="#features">Features</a>
-          <a href="#install">Install</a>
-          <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/features.md">Documentation</a>
-          <a href="#faq">FAQ</a>
-          <a href="https://github.com/laurentftech/pi-outpost">GitHub</a>
-        </div>
-      </nav>
-    </div>
+  <header class="page site">
+    <a class="name" href="#top">Pi Outpost</a>
+    <nav aria-label="Main navigation">
+      <ul>
+        <li><a href="#features">Features</a></li>
+        <li><a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/getting-started.md">Getting started</a></li>
+        <li><a href="https://github.com/laurentftech/pi-outpost/tree/main/docs">Documentation</a></li>
+        <li><a href="https://github.com/laurentftech/pi-outpost">GitHub</a></li>
+      </ul>
+    </nav>
   </header>
 
-  <main id="top">
-    <div class="wrap">
-      <div class="hero">
-        <span class="eyebrow">Pi Outpost</span>
-        <h1>Self-hosted Web UI for Pi Coding Agent, sandboxed by default</h1>
-        <p>
-          A self-hosted web interface for the Pi Coding Agent, with project-scoped file access
-          and an operating-system sandbox for its shell from the first run. If confinement
-          cannot be verified, commands are refused — never silently run outside the sandbox.
-        </p>
-
-        <div class="actions">
-          <a class="button primary" href="#install">Get started</a>
-          <a class="button" href="https://github.com/laurentftech/pi-outpost/blob/main/docs/sandboxing.md">How sandboxing works</a>
-          <a class="button" href="https://github.com/laurentftech/pi-outpost">View on GitHub</a>
+  <main class="page" id="top">
+    <div class="opening">
+      <h1>The coding agent that asks before it leaves your project</h1>
+      <div>
+        <p>Pi Outpost is a self-hosted web interface for the <a href="https://github.com/earendil-works/pi">Pi Coding Agent</a>. Its shell runs inside your operating system's sandbox from the first start.</p>
+        <div class="install">
+          <pre tabindex="0" aria-label="Start command"><code id="command">npx --allow-scripts=node-pty,koffi pi-outpost</code></pre>
+          <button type="button" id="copy">Copy</button>
         </div>
       </div>
-
-      <section id="features">
-        <h2>Everything you need to work with Pi</h2>
-        <p class="lead">
-          Pi Outpost keeps the Pi Coding Agent close to its native workflow while
-          making it accessible from a browser, a desktop app, or another web application.
-        </p>
-
-        <div class="features">
-          <article class="feature">
-            <h3>Streaming responses</h3>
-            <p>See agent responses as they are generated, with live tool activity.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Tool cards</h3>
-            <p>Follow tool calls and their results directly in the conversation.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Files &amp; editor</h3>
-            <p>Browse, search, compare, and edit workspace files; preview Markdown, HTML, and documents in place.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Git integration</h3>
-            <p>Work with repositories and inspect Git changes alongside your agent.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Multiple projects</h3>
-            <p>Keep several projects open, each with its own history, sandbox, and agent.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Sandboxed by default</h3>
-            <p>Project-scoped file access and a confined agent shell from the start. If the sandbox cannot be verified, commands are refused instead of running unconfined.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Documents</h3>
-            <p>Read PDF and Office files, review Word changes, and create or update Word and PowerPoint documents from templates.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Rich diagrams</h3>
-            <p>Render and edit Mermaid, draw.io, and structured diagrams in conversations and workspace files.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Desktop app</h3>
-            <p>Install Pi Outpost as a desktop application when you want a dedicated window.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Embeddable</h3>
-            <p>Embed the interface as a Shadow-DOM-isolated widget inside another web app.</p>
-          </article>
-
-          <article class="feature">
-            <h3>Self-hosted</h3>
-            <p>Keep the agent and files on your machine. Extensions and MCP servers are outside this sandbox, so review what you install.</p>
-          </article>
-          
-          <article class="feature">
-            <h3>Remote development</h3>
-            <p>Work against a remote machine over HTTPS or an SSH tunnel, with the agent and workspace staying there.</p>
-          </article>
-        </div>
-      </section>
-
-      <section id="install">
-        <h2>Install</h2>
-        <p class="lead">
-          With Node.js 24 or later, start it with npx. Prefer a download with no Node.js setup?
-          Releases also include a standalone executable for each supported platform.
-        </p>
-
-        <pre class="code"><span class="prompt">$ </span>npx --allow-scripts=node-pty,koffi pi-outpost</pre>
-
-        <div class="actions">
-          <a class="button primary" href="https://github.com/laurentftech/pi-outpost/blob/main/docs/getting-started.md">Get started in 5 minutes</a>
-          <a class="button" href="https://github.com/laurentftech/pi-outpost/releases">Download a standalone app</a>
-          <a class="button" href="https://www.npmjs.com/package/pi-outpost">View on npm</a>
-        </div>
-      </section>
-
-      <section>
-        <h2>One process, multiple ways to use it</h2>
-        <p class="lead">
-          Pi Outpost runs the agent and serves its interface from a single Node process.
-          Use the same setup locally, on a server, or as part of another application.
-        </p>
-
-        <div class="architecture">
-          <div class="card">
-            <h3>Run it directly</h3>
-            <p>
-              Start Pi Outpost on your workstation or server and access Pi Coding Agent
-              from any supported browser.
-            </p>
-          </div>
-
-          <div class="card">
-            <h3>Embed it</h3>
-            <p>
-              Use the isolated widget when you want Pi's interface inside another web
-              application without coupling its styles to the host page.
-            </p>
-          </div>
-          
-          <div class="card">
-            <h3>Run it remotely</h3>
-            <p>
-              Keep Pi, your files, tools, and sandbox on a remote VM or server while
-              accessing the interface from your local workstation over HTTPS or SSH.
-              <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/deployment.md#remote-transport-https-or-ssh">See remote setup</a>.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section id="faq">
-        <h2>FAQ</h2>
-
-        <div class="faq">
-          <details>
-            <summary>What is Pi Outpost?</summary>
-            <p>
-              Pi Outpost is a self-hosted web interface for the
-              <a href="https://github.com/earendil-works/pi">Pi Coding Agent</a>.
-              It lets you run Pi through a browser while keeping the agent and workspace
-              under your control.
-            </p>
-          </details>
-
-          <details>
-            <summary>Where does Pi Outpost run?</summary>
-            <p>
-              It can run on your own machine or server. The Node process runs the agent
-              and serves the web interface.
-            </p>
-          </details>
-
-          <details>
-            <summary>Can I use Pi Outpost as a desktop app?</summary>
-            <p>
-              Yes. Pi Outpost can be installed as a desktop application in addition to
-              being used directly from a browser.
-            </p>
-          </details>
-
-          <details>
-            <summary>Can I run Pi Outpost on a remote VM?</summary>
-            <p>
-              Yes. Run Pi Outpost on a remote VM or server and access its web interface
-              from your local workstation over HTTPS or an SSH tunnel. The agent and
-              workspace stay on the remote environment. A network-facing listener also
-              requires a token; see the
-              <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/deployment.md#remote-transport-https-or-ssh">deployment guide</a>.
-            </p>
-          </details>
-
-          <details>
-            <summary>Can Pi Outpost be embedded?</summary>
-            <p>
-              Yes. The interface can be embedded as a Shadow-DOM-isolated widget inside
-              another web application.
-            </p>
-          </details>
-
-          <details>
-            <summary>Does Pi Outpost support rich diagrams?</summary>
-            <p>
-              Yes. Pi Outpost can render rich diagrams in conversations, making it useful
-              for architecture, flows, and other technical visualizations.
-            </p>
-          </details>
-
-          <details>
-            <summary>Where can I find the source code?</summary>
-            <p>
-              Pi Outpost is open source. Visit the
-              <a href="https://github.com/laurentftech/pi-outpost">GitHub repository</a>
-              for the source code, documentation, issues, and releases.
-            </p>
-          </details>
-
-          <details>
-            <summary>Where is the full feature and setup documentation?</summary>
-            <p>
-              Browse the <a href="https://github.com/laurentftech/pi-outpost/tree/main/docs">documentation</a>,
-              including the <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/features.md">feature guide</a>
-              and <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/getting-started.md">getting started</a>.
-            </p>
-          </details>
-        </div>
-      </section>
     </div>
+
+    <section class="demo" aria-label="Demo">
+      <div class="screen" id="screen">
+        <video id="video" muted loop playsinline preload="metadata" width="1600" height="1000" poster="demo/demo-light.jpg" aria-label="A 45-second recording of Pi Outpost, without sound. The steps below say what happens.">
+          <source src="demo/demo-light.mp4" type="video/mp4">
+        </video>
+        <button type="button" class="pause" id="pause">Play</button>
+      </div>
+      <ol class="steps" id="steps">
+        <li><button type="button" data-at="0">Ask for a diagram of your code</button></li>
+        <li><button type="button" class="asks" data-at="7.8">It needs a folder outside the project: it asks</button></li>
+        <li><button type="button" data-at="20.1">No permission, no access: the system refuses</button></li>
+        <li><button type="button" class="asks" data-at="28.4">Same session on your phone, where you can approve too</button></li>
+      </ol>
+      <p class="truth">The interface, the commands, the requests and the refusal are real. Only the model's replies are scripted, so the recording can be repeated. The last request appears because this project lists the hosts it may reach.</p>
+    </section>
+
+    <section class="shown">
+      <div>
+        <h2>You see what would run, then you decide</h2>
+        <p>The exact command, the folder it wants, and why. Allow it once, for the session, or always; or refuse. Nothing is approved by default, and a request nobody answers is refused.</p>
+        <p>If the sandbox cannot be verified on your machine, commands are refused instead of running without it. <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/sandboxing.md">How sandboxing works</a></p>
+      </div>
+      <picture><source srcset="demo/request-dark.png" media="(prefers-color-scheme: dark)"><img src="demo/request-light.png" width="1536" height="640" loading="lazy" alt="A permission request: the command, the folder it would read, the reason the agent gives, and five answers from Always refuse to Allow once."></picture>
+    </section>
+
+    <section class="shown swap">
+      <div>
+        <h2>Diagrams you can read, edit and keep</h2>
+        <p>Mermaid diagrams are drawn in the conversation as the agent writes them. Enlarge one, turn it, copy it or download it as SVG.</p>
+        <p>For architectures, requirements and schedules, the agent can send data instead: you filter it by point of view, move things around, and review a proposed change before it is applied. You can touch up draw.io files in place too.</p>
+      </div>
+      <picture><source srcset="demo/diagram-dark.png" media="(prefers-color-scheme: dark)"><img src="demo/diagram-light.png" width="1420" height="724" loading="lazy" alt="A flowchart of the demo project: passenger, ticket kiosk, fares, sales, timetable and boarding gate, with the new tide tables in green."></picture>
+    </section>
+
+    <section class="rest" id="features">
+      <h2>The rest of the workshop</h2>
+      <dl>
+        <div><dt>Files and Git</dt><dd>Browse, search and edit the project. Read diffs, history and commits beside the conversation that made them.</dd></div>
+        <div><dt>Word, PowerPoint, PDF</dt><dd>Read office documents, email and PDFs. Write Word files and decks from your templates, and review tracked changes.</dd></div>
+        <div><dt>A plan you can check</dt><dd>The agent keeps its task list and the result of its checks in a panel, next to the files it changed.</dd></div>
+        <div><dt>Several projects at once</dt><dd>Each has its own agent, history and sandbox. Start a side session when a second question cannot wait.</dd></div>
+        <div><dt>On your desk, on a server, on your phone</dt><dd>One Node process serves the interface. Install it as an app, <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/deployment.md#remote-transport-https-or-ssh">reach it over HTTPS or SSH</a>, or <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/integrations.md">embed it in your own web application</a>.</dd></div>
+      </dl>
+    </section>
+
+    <section class="rest" id="faq">
+      <h2>Before you start</h2>
+      <div class="faq">
+        <details>
+          <summary>What do I need?</summary>
+          <p>Node.js 26.8 or later (or 24.21 and later in version 24), and a model: a provider account, an API key, or a local or OpenAI-compatible server. Without Node.js, <a href="https://github.com/laurentftech/pi-outpost/releases">download the standalone executable</a>. The <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/getting-started.md">getting started guide</a> takes about five minutes.</p>
+        </details>
+        <details>
+          <summary>What does the sandbox not cover?</summary>
+          <p>Extensions and MCP servers run outside it, so review what you install. By default the shell can reach the network; list the hosts you allow and it asks for any other. Platforms differ: read the <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/sandboxing.md">sandboxing guide</a>.</p>
+        </details>
+        <details>
+          <summary>Can several people share one server?</summary>
+          <p>Everyone connected shares the same projects and conversations: it is made for one person or one trusted team. A server open to the network requires a token and encrypted transport. See the <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/deployment.md">deployment guide</a>.</p>
+        </details>
+      </div>
+    </section>
   </main>
 
-  <footer>
-    <div class="wrap">
-      <div>
-        Pi Outpost — a self-hosted web interface for the Pi Coding Agent.
-      </div>
-      <div style="margin-top: 8px;">
-        <a href="https://github.com/laurentftech/pi-outpost">GitHub</a>
-        ·
-        <a href="https://www.npmjs.com/package/pi-outpost">npm</a>
-        ·
-        <a href="https://github.com/earendil-works/pi">Pi Coding Agent</a>
-      </div>
-    </div>
+  <footer class="page">
+    Open source under the MIT license. Source and issues on <a href="https://github.com/laurentftech/pi-outpost">GitHub</a>, package on <a href="https://www.npmjs.com/package/pi-outpost">npm</a>.
   </footer>
+
+  <script>
+    const video = document.getElementById("video");
+    const pause = document.getElementById("pause");
+    const screen_ = document.getElementById("screen");
+    const steps = [...document.querySelectorAll("#steps button")];
+    const starts = () => steps.map((step) => Number(step.dataset.at));
+
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    const load = () => {
+      const theme = dark.matches ? "dark" : "light";
+      video.poster = `demo/demo-${theme}.jpg`;
+      video.src = `demo/demo-${theme}.mp4`;
+      // Each recording has its own timing, written beside it by scripts/demo/record.mts.
+      fetch(`demo/demo-${theme}.json`).then((answer) => answer.json()).then((chapters) => chapters.forEach(({ at }, index) => (steps[index].dataset.at = at))).catch(() => {});
+      if (!still.matches) video.play().catch(() => {});
+    };
+    dark.addEventListener("change", load);
+
+    const mark = () => {
+      const now = starts().findLastIndex((at) => video.currentTime >= at - 0.05);
+      steps.forEach((step, index) => (index === now ? step.setAttribute("aria-current", "step") : step.removeAttribute("aria-current")));
+    };
+    video.addEventListener("timeupdate", mark);
+    video.addEventListener("seeked", mark);
+    for (const step of steps) step.addEventListener("click", () => {
+      video.currentTime = Number(step.dataset.at);
+      video.play().catch(() => {});
+    });
+    const said = () => {
+      pause.textContent = video.paused ? "Play" : "Pause";
+      screen_.classList.toggle("paused", video.paused);
+    };
+    video.addEventListener("play", said);
+    video.addEventListener("pause", said);
+    pause.addEventListener("click", () => (video.paused ? video.play() : video.pause()));
+    said();
+    load();
+
+    document.getElementById("copy").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      await navigator.clipboard.writeText(document.getElementById("command").textContent);
+      button.textContent = "Copied";
+      setTimeout(() => (button.textContent = "Copy"), 2000);
+    });
+  </script>
 </body>
 </html>

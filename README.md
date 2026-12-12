@@ -15,8 +15,10 @@ One Node process runs the agent and serves the interface. Work across projects w
 **System-level sandboxing by default:** the agent’s shell runs in the OS sandbox: MXC on Windows and Linux, Seatbelt on macOS. The default sandbox confines file access to the project and checks shell confinement before running commands; if the checks fail, commands are refused. See [sandboxing](docs/sandboxing.md) for platform requirements and explicit configuration options.
 
 <p align="center">
-  <img src="docs/screenshots/chat-light.png" alt="pi-outpost, light theme" width="49%">
-  <img src="docs/screenshots/chat-dark.png" alt="pi-outpost, dark theme" width="49%">
+  <a href="https://laurentftech.github.io/pi-outpost/"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/demo/demo-dark.gif">
+    <img src="docs/demo/demo-light.gif" width="960" alt="Pi Outpost draws a diagram, asks before reading a folder outside the project, is refused another, and continues on a phone">
+  </picture></a>
 </p>
 
 ## Start in 5 minutes
