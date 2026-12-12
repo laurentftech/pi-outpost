@@ -190,7 +190,8 @@
   a per-file history graph (renames followed) that diffs any two revisions, working tree
   included. A directory of independently versioned projects works too — each child
   repository answers for its own files. See [Git](configuration.md#git)
-- PDF in the viewer (pages, zoom, keyboard paging, Ctrl+F search across the whole document);
+- PDF in the viewer (pages, zoom, keyboard paging, Ctrl+F search across the whole document), scans
+  in JBIG2, fax and JPEG 2000 encodings included;
   the agent reads its text and tables through `pdf_extract` — no shell, no external binary. A page
   with no text layer is not a dead end: the images it draws are named and can be returned at the
   resolution the file holds, so a scan is readable by looking at it, and `pdf_render` draws a page

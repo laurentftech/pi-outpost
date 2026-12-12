@@ -32,6 +32,7 @@ export const MIME = {
   ".ico": "image/x-icon",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
+  ".wasm": "application/wasm",
   ".ttf": "font/ttf",
   ".eot": "application/vnd.ms-fontobject",
   ".map": "application/json; charset=utf-8",
