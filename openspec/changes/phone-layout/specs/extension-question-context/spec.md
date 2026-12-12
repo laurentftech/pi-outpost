@@ -1,0 +1,33 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: AgentRequestsStandOut
+
+At every screen size, a panel through which the agent waits for the user (a question, a permission, an
+approval) SHALL be visually distinct from the conversation and the composer by more than its border,
+with text contrast of at least 4.5:1 in the light and dark themes.
+
+#### Scenario: ARequestIsDistinctInBothThemes
+- **WHEN** each kind of request is shown in the light and then the dark theme
+- **THEN** its background differs from the conversation's and its text meets the contrast
+
+### Requirement: ChoicesAreShownOnce
+
+When the text of a question repeats, line for line, the choices offered as controls, the panel SHALL
+show the controls only. Any other line of that text SHALL stay shown.
+
+#### Scenario: ARepeatedListIsDropped
+- **GIVEN** a question whose text lists the same numbered choices it offers
+- **WHEN** it is shown
+- **THEN** each choice appears once, as a control, and answering sends its original value
+
+#### Scenario: OtherContextStays
+- **GIVEN** a question whose text holds the choices and a preview or an instruction
+- **WHEN** it is shown
+- **THEN** the preview or the instruction is shown in full, without the repeated choices
+
+#### Scenario: APartialMatchIsKept
+- **GIVEN** a question whose text lists choices that are not all offered as controls
+- **WHEN** it is shown
+- **THEN** its text is shown unchanged
