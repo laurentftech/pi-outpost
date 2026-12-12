@@ -21,6 +21,19 @@ One Node process runs the agent and serves the interface. Work across projects w
   </picture></a>
 </p>
 
+<table>
+  <tr>
+    <td width="50%"><picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/demo/drawio-dark.png">
+      <img src="docs/demo/drawio-light.png" alt="A draw.io diagram being touched up in the file viewer">
+    </picture><br>draw.io diagrams, touched up in place</td>
+    <td width="50%"><picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/demo/poster-dark.png">
+      <img src="docs/demo/poster-light.png" alt="A ferry departures poster in the poster editor">
+    </picture><br>HTML posters, exported to Word or PowerPoint</td>
+  </tr>
+</table>
+
 ## Start in 5 minutes
 
 You need **Node.js 26.8+ (or 24.21+) and npm 12.2.3** and a model provider account or API key. The pi SDK is bundled; no separate pi installation is needed.

@@ -14,8 +14,6 @@
   <title>Pi Outpost — Self-hosted Web UI for Pi Coding Agent</title>
 
   <style>
-    @font-face { font-family: Overpass; src: url("fonts/Overpass.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-
     :root {
       color-scheme: light dark;
       --ground: #fafafa;
@@ -42,7 +40,7 @@
     }
 
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.125rem/1.55 Overpass, "Segoe UI", system-ui, sans-serif; }
+    body { margin: 0; background: var(--ground); color: var(--ink); font: 400 1.0625rem/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
     a { color: var(--pi); text-underline-offset: .2em; }
     :focus-visible { outline: 3px solid var(--pi); outline-offset: 3px; border-radius: 4px; }
     code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -54,33 +52,39 @@
     .site li a { color: inherit; }
 
     .opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 2rem 4rem; align-items: end; padding-block: clamp(2rem, 6vw, 4.5rem) 2.5rem; }
-    h1 { margin: 0; font-size: clamp(2.5rem, 6vw, 4.5rem); font-weight: 800; line-height: 1; letter-spacing: -.03em; text-wrap: balance; }
+    h1 { margin: 0; font-size: clamp(2.5rem, 6vw, 4.5rem); font-weight: 700; line-height: 1.05; letter-spacing: -.025em; text-wrap: balance; }
     .opening p { margin: 0 0 1.25rem; color: var(--quiet); }
 
     .install { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     .install pre { flex: 1; min-width: 0; margin: 0; padding: .9rem 1rem; overflow-x: auto; font-size: .875rem; line-height: 1.4; }
-    .install button { border: 0; border-left: 1px solid var(--line); padding: 0 1.1rem; background: var(--ink); color: var(--ground); font: 700 1rem/1 Overpass, system-ui, sans-serif; cursor: pointer; }
+    .install button { border: 0; border-left: 1px solid var(--line); padding: 0 1.1rem; background: var(--ink); color: var(--ground); font: 700 1rem/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
     .install button:focus-visible { outline-offset: -5px; outline-color: var(--ground); }
 
     .demo { background: var(--stage); border-radius: 18px; padding: clamp(.5rem, 1.5vw, 1.25rem); }
     .screen { position: relative; }
     .demo video { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 10px; background: var(--ground); }
-    .demo .pause { position: absolute; right: .75rem; bottom: .75rem; min-width: 5.5rem; min-height: 2.75rem; border: 0; border-radius: 8px; background: #18181b; color: #fff; font: 700 1rem/1 Overpass, system-ui, sans-serif; cursor: pointer; opacity: 0; }
+    .demo .pause { position: absolute; right: .75rem; bottom: .75rem; min-width: 5.5rem; min-height: 2.75rem; border: 0; border-radius: 8px; background: #18181b; color: #fff; font: 700 1rem/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; opacity: 0; }
     .screen:hover .pause, .pause:focus-visible, .paused .pause { opacity: 1; }
     @media (hover: none) { .demo .pause { opacity: 1; } }
     .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
-    .steps button { display: flex; align-items: flex-start; width: 100%; height: 100%; padding: .8rem .25rem .5rem; border: 0; border-top: 4px solid var(--line); background: none; color: var(--quiet); font: 600 1.05rem/1.3 Overpass, system-ui, sans-serif; text-align: left; cursor: pointer; }
+    .steps button { display: flex; align-items: flex-start; width: 100%; height: 100%; padding: .8rem .25rem .5rem; border: 0; border-top: 4px solid var(--line); background: none; color: var(--quiet); font: 600 1.05rem/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: left; cursor: pointer; }
     .steps button:hover { color: var(--ink); }
     .steps button[aria-current] { border-color: var(--ink); color: var(--ink); }
     .steps .asks[aria-current] { border-color: #f59e0b; }
     .truth { margin: .9rem 0 0; color: var(--quiet); font-size: 1rem; }
 
-    h2 { margin: 0; font-size: clamp(1.9rem, 3.6vw, 2.9rem); font-weight: 800; line-height: 1.05; letter-spacing: -.02em; text-wrap: balance; }
+    h2 { margin: 0; font-size: clamp(1.9rem, 3.6vw, 2.9rem); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
     .shown { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem 4rem; align-items: center; padding-block: clamp(3.5rem, 8vw, 6.5rem) 0; }
     .shown p { max-width: 34rem; margin: 1.1rem 0 0; color: var(--quiet); }
     .shown img { display: block; width: 100%; height: auto; border-radius: 14px; }
     .shown.swap { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
     .shown.swap > div { order: 2; }
+
+    .hands { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem 2rem; padding-block: clamp(2.5rem, 5vw, 4rem) 0; }
+    .hands figure { margin: 0; }
+    .hands img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+    .hands h3 { margin: 1.1rem 0 .3rem; font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
+    .hands p { max-width: 34rem; margin: 0; color: var(--quiet); }
 
     .rest { padding-block: clamp(3.5rem, 8vw, 6.5rem) 0; }
     .rest dl { margin: 1.75rem 0 0; }
@@ -97,6 +101,7 @@
     @media (max-width: 800px) {
       .opening, .shown, .shown.swap { grid-template-columns: minmax(0, 1fr); }
       .shown.swap > div { order: 0; }
+      .hands { grid-template-columns: minmax(0, 1fr); }
       .steps { grid-template-columns: 1fr 1fr; }
       .rest dl > div { grid-template-columns: 1fr; }
       .demo { margin-inline: -1rem; border-radius: 12px; }
@@ -171,9 +176,26 @@
       <div>
         <h2>Diagrams you can read, edit and keep</h2>
         <p>Mermaid diagrams are drawn in the conversation as the agent writes them. Enlarge one, turn it, copy it or download it as SVG.</p>
-        <p>For architectures, requirements and schedules, the agent can send data instead: you filter it by point of view, move things around, and review a proposed change before it is applied. You can touch up draw.io files in place too.</p>
+        <p>For architectures, requirements and schedules, the agent can send data instead: you filter it by point of view, move things around, and review a proposed change before it is applied.</p>
       </div>
       <picture><source srcset="demo/diagram-dark.png" media="(prefers-color-scheme: dark)"><img src="demo/diagram-light.png" width="1420" height="724" loading="lazy" alt="A flowchart of the demo project: passenger, ticket kiosk, fares, sales, timetable and boarding gate, with the new tide tables in green."></picture>
+    </section>
+
+    <section class="hands" aria-label="Files you finish by hand">
+      <figure>
+        <picture><source srcset="demo/drawio-dark.png" media="(prefers-color-scheme: dark)"><img src="demo/drawio-light.png" width="1824" height="1204" loading="lazy" alt="A draw.io diagram of the quay and the harbour office being touched up, with the ticket server selected."></picture>
+        <figcaption>
+          <h3>draw.io diagrams</h3>
+          <p>The agent writes the file and checks its layout. You drag boxes, re-attach wires and fix labels without leaving the page, or open it in draw.io.</p>
+        </figcaption>
+      </figure>
+      <figure>
+        <picture><source srcset="demo/poster-dark.png" media="(prefers-color-scheme: dark)"><img src="demo/poster-light.png" width="1824" height="1204" loading="lazy" alt="A ferry departures poster open in the poster editor, with buttons to insert elements and export to Word, PowerPoint or HTML."></picture>
+        <figcaption>
+          <h3>Posters in HTML</h3>
+          <p>Ask for a poster, a worksheet or a slide. Correct a text, move an element, add your pictures, then export it to Word or PowerPoint.</p>
+        </figcaption>
+      </figure>
     </section>
 
     <section class="rest" id="features">

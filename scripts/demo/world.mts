@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { startServer } from "../../server/test/harness.mjs";
 
@@ -23,6 +23,7 @@ export async function startDemoWorld() {
     await mkdir(path.dirname(path.join(root, name)), { recursive: true });
     await writeFile(path.join(root, name), text);
   }
+  await cp(path.join(import.meta.dirname, "project"), root, { recursive: true });
   await mkdir(path.join(home, ".ssh"), { recursive: true });
   await writeFile(path.join(home, ".ssh/id_ed25519"), "not a key\n");
   await mkdir(path.join(home, "tides"));

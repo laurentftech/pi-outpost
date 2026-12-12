@@ -456,7 +456,8 @@ behaviour broke.
 
 ## The demo on the README and the web page
 
-`npm run demo:record` records both again, in the light and dark themes, into `docs/demo/`. Run it after
+`npm run demo:record` records the demo again and `npm run demo:pictures` takes the draw.io and poster
+pictures, in the light and dark themes, into `docs/demo/`. Run them after
 a visible change of the interface, then look at the result before committing it.
 
 It drives the real interface over a small project in `/tmp/sam`, which it creates and removes: the

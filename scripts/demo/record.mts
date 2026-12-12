@@ -45,9 +45,7 @@ async function record(theme: "light" | "dark") {
     await page.locator("[data-composer-area] textarea").first().waitFor();
     const html = await readFile(path.join(import.meta.dirname, "stage.html"), "utf8");
     await page.route(`${base}/demo-stage`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-    await page.route(`${base}/demo-font`, (route) => route.fulfill({ contentType: "font/woff2", path: path.join(OUT, "../fonts/Overpass.woff2") }));
     await page.goto(`${base}/demo-stage`);
-    await page.evaluate(() => document.fonts.load("700 26px Overpass"));
     await page.evaluate((dark) => document.body.classList.toggle("dark", dark), theme === "dark");
     const open = async (name: string): Promise<Frame> => {
       await page.evaluate((frame) => ((document.querySelector(`iframe[name=${frame}]`) as HTMLIFrameElement).src = "/"), name);
