@@ -96,7 +96,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
@@ -208,6 +208,35 @@ jobs:
           git fetch --no-tags --depth=1 origin ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
           node scripts/check-scenario-coverage.mjs --base FETCH_HEAD
 
+  # Every other job runs Node 26. Node 24 is still supported, so this one runs the oldest
+  # version `engines` accepts, exactly: an API that only a newer Node has fails here. The
+  # suites alone, on Linux alone: what differs by platform is judged by `check`.
+  node-24:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.21.0
+          cache: npm
+      - name: Use the pinned npm
+        uses: ./.github/actions/setup-npm
+      - run: npm ci
+      - run: npm run build --workspace @pi-outpost/embed
+      - run: npm test --workspace server
+        env:
+          CI: true
+      - run: npm test --workspace @pi-outpost/openwebui
+      - run: npm test --workspace @pi-outpost/office
+      - run: npm test --workspace @pi-outpost/posters
+      - run: npm test --workspace @pi-outpost/mcp
+      # The package as a person on Node 24 installs it, started.
+      - run: npm run build --workspace cli
+      - run: npm run test:npm-install
+
   npm-install:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -222,7 +251,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
       - run: npm ci --foreground-scripts
@@ -256,7 +285,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
@@ -318,7 +347,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
@@ -413,7 +442,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
@@ -429,7 +458,7 @@ jobs:
   ci-ok:
     name: CI ok
     if: always()
-    needs: [changes, check, npm-install, e2e, macos, mxc-linux]
+    needs: [changes, check, node-24, npm-install, e2e, macos, mxc-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

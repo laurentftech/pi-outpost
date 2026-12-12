@@ -44,7 +44,7 @@ body:
     attributes:
       label: Environment details
       description: OS version, browser, Node.js version and sandbox runner/runtime where relevant. Redact any diagnostic output.
-      placeholder: "For example, Windows 11, Edge, Node 24, embedded runtime with MXC."
+      placeholder: "For example, Windows 11, Edge, Node 26, embedded runtime with MXC."
   - type: textarea
     id: reproduction
     attributes:

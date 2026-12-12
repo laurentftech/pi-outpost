@@ -236,7 +236,7 @@ Malformed input is refused with the reason (400, 413, 422); nothing is partially
 
 ## Supply chain
 
-- **Image:** `ghcr.io/laurentftech/pi-outpost-openwebui:<version>` contains `node:24-slim`, the
+- **Image:** `ghcr.io/laurentftech/pi-outpost-openwebui:<version>` contains `node:26-bookworm-slim`, the
   Liberation Sans fonts (`fonts-liberation2`, metric-compatible with Arial) and these artefacts. It is built by the project's release
   workflow from the release tag, after the full test suite, and checked by `openwebui/test/image.sh`
   before it is pushed. It runs as the unprivileged `node` user.

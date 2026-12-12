@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -49,7 +49,8 @@ async function suite(name, calls) {
 
 let inputs;
 before(async () => {
-  base = await mkdtemp(path.join(tmpdir(), "pi-outpost-coverage-report-"));
+  // The real path, which is what V8 reports: macOS keeps its temporary folder behind a link.
+  base = await realpath(await mkdtemp(path.join(tmpdir(), "pi-outpost-coverage-report-")));
   await mkdir(path.join(base, "shared", "src"), { recursive: true });
   await writeFile(path.join(base, "shared", "src", "both.mjs"), SHARED);
   await writeFile(path.join(base, "shared", "src", "never.mjs"), "export function unused() {\n  return 4;\n}\n");
