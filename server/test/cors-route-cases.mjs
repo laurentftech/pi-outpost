@@ -4,6 +4,8 @@ export const HTTP_ROUTE_CASES = [
   { registration: "/health", path: "/health", label: "health" },
   { registration: "/files/raw", path: "/files/raw?path=readme.md", label: "files/raw" },
   { registration: "/files/download", path: "/files/download?path=readme.md", label: "files/download" },
+  { registration: "/devices", path: "/devices", label: "devices" },
+  { registration: "/devices/sharing", path: "/devices/sharing", label: "devices/sharing" },
   { registration: "/*", path: "/", label: "the static app" },
 ];
 

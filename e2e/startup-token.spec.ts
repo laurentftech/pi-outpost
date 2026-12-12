@@ -22,7 +22,7 @@ test("OpenedBrowserIsAuthenticated: the printed startup address connects a fresh
 
     await page.goto(url.href);
     await expect(page.getByTitle("connected")).toBeVisible();
-    await expect(page.getByPlaceholder("paste the token…")).toHaveCount(0);
+    await expect(page.getByPlaceholder("token, or XXXXX-XXXXX")).toHaveCount(0);
     expect(new URL(page.url()).searchParams.has("token")).toBe(false);
 
     // The browser kept it: a later visit to the bare address connects too.
@@ -38,7 +38,7 @@ test("a fresh browser at the bare address meets the token screen, and the token 
   const server = await startServer(await makeWorkspace({ "README.md": "# startup token\n" }), {}, { env: { PI_OUTPOST_TOKEN: undefined, ANTHROPIC_API_KEY: "e2e-not-a-real-key" } });
   try {
     await page.goto(server.base);
-    const input = page.getByPlaceholder("paste the token…");
+    const input = page.getByPlaceholder("token, or XXXXX-XXXXX");
     await expect(input).toBeVisible();
     await input.fill(server.token);
     await input.press("Enter");

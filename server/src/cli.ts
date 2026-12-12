@@ -71,6 +71,8 @@ Usage
                                  sign in to a provider, or store an API key
   pi-outpost logout --provider <name>
                                  remove this server's stored provider credential
+  pi-outpost pair [options]      connect a phone: a QR code from the running server, once it is shared
+                                 (Settings > Connect a phone)
   pi-outpost bench <command>     rank local models on office and code tasks: list, check, run, report,
                                  compare — see "pi-outpost bench --help"
   pi-outpost build-exe [options] build a standalone executable from this installation
@@ -189,7 +191,7 @@ Agent runtime
 export class CliError extends Error {}
 
 export interface ParsedCli {
-  command: "serve" | "print" | "init" | "config" | "doctor" | "sandbox" | "login" | "logout" | "build-exe" | "update" | "help" | "version";
+  command: "serve" | "print" | "init" | "config" | "doctor" | "sandbox" | "login" | "logout" | "build-exe" | "update" | "pair" | "help" | "version";
   /** `pi-outpost sandbox doctor`: the word after the command. */
   subcommand?: string;
   flags: CliOptions;
@@ -210,8 +212,8 @@ export interface ParsedCli {
 export type PrintGrants = "refuse" | "once" | "session";
 const PRINT_GRANTS: readonly string[] = ["refuse", "once", "session"] satisfies PrintGrants[];
 
-type Command = "init" | "config" | "doctor" | "sandbox" | "login" | "logout" | "build-exe" | "update";
-const COMMANDS: readonly string[] = ["init", "config", "doctor", "sandbox", "login", "logout", "build-exe", "update"] satisfies Command[];
+type Command = "init" | "config" | "doctor" | "sandbox" | "login" | "logout" | "build-exe" | "update" | "pair";
+const COMMANDS: readonly string[] = ["init", "config", "doctor", "sandbox", "login", "logout", "build-exe", "update", "pair"] satisfies Command[];
 
 function integerFlag(value: string | undefined, name: string): number | undefined {
   if (value === undefined) return undefined;

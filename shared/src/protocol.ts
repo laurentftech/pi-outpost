@@ -1106,6 +1106,8 @@ export interface SessionSnapshot {
      */
     rootEditable?: boolean;
   };
+  /** Whether this server lets a phone be connected (`server.connectPhone`). Absent from an older server. */
+  connectPhone?: boolean;
   /** Terminal configuration — whether the integrated web terminal is enabled and whether it is locked. */
   terminal?: {
     enabled: boolean;

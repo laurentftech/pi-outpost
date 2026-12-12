@@ -56,6 +56,7 @@ import { ModelBar } from "./components/ModelBar";
 import { Onboarding } from "./components/Onboarding";
 import { Sidebar } from "./components/Sidebar";
 import { TokenGate } from "./components/TokenGate";
+import { ConnectPhone } from "./components/ConnectPhone";
 import { WorkPlanPanel } from "./components/WorkPlanPanel";
 import { TerminalPanel } from "./components/TerminalPanel";
 import { OutcomePanel } from "./components/OutcomePanel";
@@ -1136,7 +1137,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   if (state.authRequired) {
     return (
       <ThemeContext.Provider value={theme}>
-        <TokenGate title={state.branding.title} onSubmit={submitToken} />
+        <TokenGate title={state.branding.title} message={state.authMessage} onSubmit={submitToken} />
       </ThemeContext.Provider>
     );
   }
@@ -1360,6 +1361,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
             onRestore: restorePiPackage,
           }}
           canRestartServer={!embedded}
+          {...(embedded || !state.connectPhone ? {} : { connectPhone: <ConnectPhone serverUrl={serverUrl} token={authToken} /> })}
           serverRestarting={state.serverRestarting}
           onCheckPiPackages={checkPiPackages}
           extensionDecisions={state.extensionDecisions}

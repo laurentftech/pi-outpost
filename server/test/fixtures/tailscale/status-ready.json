@@ -1,0 +1,9 @@
+{
+  "args": [
+    "status",
+    "--json"
+  ],
+  "code": 0,
+  "stdout": "{\"BackendState\":\"Running\",\"AuthURL\":\"\",\"CertDomains\":[\"machine.example-tailnet.ts.net\"],\"Self\":{\"DNSName\":\"machine.example-tailnet.ts.net.\",\"Online\":true},\"CurrentTailnet\":{\"MagicDNSEnabled\":true},\"Health\":[]}",
+  "stderr": ""
+}

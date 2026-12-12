@@ -11,7 +11,7 @@ function renderGate(props?: Record<string, unknown>) {
 describe("TokenGate", () => {
   it("renders form, input, and submit button", () => {
     renderGate();
-    expect(screen.getByLabelText("Access token")).toBeInTheDocument();
+    expect(screen.getByLabelText("Access token or pairing code")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
   });
 
@@ -32,28 +32,33 @@ describe("TokenGate", () => {
 
   it("submit button is enabled when input has value", () => {
     renderGate();
-    fireEvent.change(screen.getByLabelText("Access token"), { target: { value: "t" } });
+    fireEvent.change(screen.getByLabelText("Access token or pairing code"), { target: { value: "t" } });
     expect(screen.getByRole("button", { name: "Connect" })).toBeEnabled();
   });
 
   it("typing in input updates the field", () => {
     renderGate();
-    const input = screen.getByLabelText("Access token") as HTMLInputElement;
+    const input = screen.getByLabelText("Access token or pairing code") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "test-token" } });
     expect(input.value).toBe("test-token");
   });
 
   it("form submission calls onSubmit with trimmed token value", () => {
     const { mockOnSubmit } = renderGate();
-    fireEvent.change(screen.getByLabelText("Access token"), { target: { value: " test-token " } });
+    fireEvent.change(screen.getByLabelText("Access token or pairing code"), { target: { value: " test-token " } });
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     expect(mockOnSubmit).toHaveBeenCalledWith("test-token");
   });
 
   it("input has type password and autocomplete off", () => {
     renderGate();
-    const input = screen.getByLabelText("Access token") as HTMLInputElement;
+    const input = screen.getByLabelText("Access token or pairing code") as HTMLInputElement;
     expect(input.type).toBe("password");
     expect(input.autocomplete).toBe("off");
+  });
+
+  it("says why a pairing code was refused", () => {
+    renderGate({ message: "This pairing code has expired." });
+    expect(screen.getByRole("alert")).toHaveTextContent("This pairing code has expired.");
   });
 });

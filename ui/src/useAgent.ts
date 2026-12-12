@@ -5,6 +5,7 @@ type PiPackageScope = PiPackageInfo["scope"];
 import type { ProjectAppearance, StructuredConformance } from "@pi-outpost/shared/structured-exchange/profile";
 import { workspaceKey } from "./util/workspaceKey";
 import { bootstrapToken, storedToken, storeToken } from "./authToken";
+import { capturePairingLink, exchangeCode, forgetPairingLink, looksLikeCode, settlePairingLink, tokenAccepted } from "./phoneAccess";
 import { repoForPath } from "./util/gitRepos";
 import type {
   AgentResourceInventory,
@@ -387,6 +388,8 @@ export interface AgentState {
   agentStarting: boolean;
   /** The server refused our token (WS close 4401): show the token screen, stop reconnecting. */
   authRequired: boolean;
+  /** Why pairing with a code failed, for the token screen. */
+  authMessage: string | null;
   /** The independent branding request has settled, so an embed may paint without a default-brand flash. */
   brandingReady: boolean;
   branding: Branding;
@@ -543,6 +546,8 @@ export interface AgentState {
   /** Usage recorded outside the conversation's messages, such as /btw's. */
   recordedUsage: RecordedUsage[];
   sandbox: { root: string; allowWrite: boolean; allowBash: boolean; writableRoot?: string; projectRoot?: string; rootEditable?: boolean } | null;
+  /** Whether the server lets a phone be connected. */
+  connectPhone: boolean;
   /** Terminal configuration — whether the terminal is enabled and locked. */
   terminal?: { enabled: boolean; locked?: boolean; confined?: boolean; unavailable?: string; shells?: Array<{ id: string; label: string }> } | null;
   /** Whether confinement was seen holding (the canary's verdicts), per surface. */
@@ -628,6 +633,7 @@ const initialState: AgentState = {
   sessionChange: null,
   agentStarting: false,
   authRequired: false,
+  authMessage: null,
   brandingReady: false,
   branding: {},
   sessionId: "",
@@ -693,6 +699,7 @@ const initialState: AgentState = {
   tools: [],
   recordedUsage: [],
   sandbox: null,
+  connectPhone: true,
   terminal: null,
   userSkillPaths: [],
   serverBrowse: null,
@@ -724,6 +731,7 @@ type Action =
   | { type: "pi_package_change_started"; requestId: string; key: string; action: "install" | "remove" | "restore" }
   | { type: "disconnected" }
   | { type: "auth_required" }
+  | { type: "pairing_failed"; message: string }
   | { type: "auth_retrying" }
   | { type: "server"; message: ServerMessage }
   | { type: "login_started"; flowId: string; provider: string; method: "oauth" | "api_key" }
@@ -969,6 +977,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     tools: message.tools ?? [],
     recordedUsage: message.recordedUsage ?? [],
     sandbox: message.sandbox ?? null,
+    connectPhone: message.connectPhone ?? true,
     terminal: message.terminal ?? null,
     confinement: message.confinement ?? null,
     // The server's word on what is still waiting: a request answered while this client was away is gone.
@@ -1082,7 +1091,7 @@ function reduceWithTabs(state: AgentState, action: Action): AgentState {
 function reduce(state: AgentState, action: Action): AgentState {
   // Handled by reduceWithTabs, which owns the tab list.
   if (action.type === "close_tab") return state;
-  if (action.type === "connected") return { ...state, connected: true, conversationReady: false, authRequired: false };
+  if (action.type === "connected") return { ...state, connected: true, conversationReady: false, authRequired: false, authMessage: null };
   if (action.type === "workspace_switching") return { ...state, switching: true };
   if (action.type === "session_changing") return { ...state, sessionChange: { path: action.path, title: action.title } };
   if (action.type === "pi_package_update_started") {
@@ -1098,7 +1107,8 @@ function reduce(state: AgentState, action: Action): AgentState {
     return { ...state, piPackageChange: { ...change, status: "pending" } };
   }
   if (action.type === "auth_required") return { ...state, connected: false, conversationReady: false, authRequired: true };
-  if (action.type === "auth_retrying") return { ...state, authRequired: false };
+  if (action.type === "pairing_failed") return { ...state, connected: false, conversationReady: false, authRequired: true, authMessage: action.message };
+  if (action.type === "auth_retrying") return { ...state, authRequired: false, authMessage: null };
   if (action.type === "login_started") {
     return { ...state, login: { flowId: action.flowId, provider: action.provider, method: action.method, events: [], prompt: null, done: null } };
   }
@@ -2301,6 +2311,24 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
   // Bumped when the user submits a token on the TokenGate — re-runs the connect effect
   const [authNonce, setAuthNonce] = useState(0);
   const tokenRef = useRef<string | null>(null);
+  /** A typed pairing code is being exchanged: pressing Connect again must not spend another attempt. */
+  const pairingRef = useRef(false);
+  /** Keep a token and connect with it. */
+  const adoptToken = useCallback((token: string) => {
+    storeToken(token);
+    tokenRef.current = token;
+    dispatch({ type: "auth_retrying" });
+    setAuthNonce((n) => n + 1);
+  }, []);
+  // A code scanned into a tab already open changes the fragment without loading the page again.
+  useEffect(() => {
+    if (embedded) return;
+    const onHash = () => {
+      if (capturePairingLink()) setAuthNonce((n) => n + 1);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [embedded]);
   /**
    * The last reveal asked for, and when. A double-click on the control is one intention,
    * but the round trip is fast enough that the second press lands after the first has
@@ -2968,6 +2996,19 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
       };
     }
 
+    // Opened by scanning a pairing code: settle it first, then connect with what it gave.
+    if (!embedded && capturePairingLink()) {
+      void settlePairingLink(serverUrl, tokenRef.current).then((outcome) => {
+        if (disposed) return;
+        forgetPairingLink();
+        if ("failed" in outcome) return dispatch({ type: "pairing_failed", message: outcome.failed });
+        adoptToken(outcome.token);
+      });
+      return () => {
+        disposed = true;
+      };
+    }
+
     connect();
     return () => {
       disposed = true;
@@ -3224,11 +3265,20 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
       sendMessage({ type: "open_side_session", root });
     },
     /** TokenGate submission: persist the token and reconnect with it. */
-    submitToken: (token: string) => {
-      storeToken(token);
-      tokenRef.current = token;
-      dispatch({ type: "auth_retrying" });
-      setAuthNonce((n) => n + 1);
+    submitToken: (typed: string) => {
+      if (!looksLikeCode(typed)) return adoptToken(typed);
+      if (pairingRef.current) return;
+      pairingRef.current = true;
+      void exchangeCode(serverUrl, typed)
+        .then(async (outcome) => {
+          if ("token" in outcome) return adoptToken(outcome.token);
+          // An operator may have configured a token of that very shape.
+          if (await tokenAccepted(serverUrl, typed)) return adoptToken(typed);
+          dispatch({ type: "pairing_failed", message: outcome.failed });
+        })
+        .finally(() => {
+          pairingRef.current = false;
+        });
     },
     prompt: (text: string, images?: WireImage[]) => {
       // Shown immediately, before the server has accepted anything: the round
