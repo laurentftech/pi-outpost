@@ -7,6 +7,8 @@ import { FileTree } from "./FileTree";
 import { PanelResizeHandle, useResizablePanelWidth } from "./PanelResizeHandle";
 
 interface SidebarProps {
+  /** The phone layout: the whole page between the header and the bottom bar. */
+  phone?: boolean;
   hidden?: boolean;
   tree: Record<string, DirState>;
   openFile: OpenFile | null;
@@ -60,6 +62,7 @@ interface SidebarProps {
 
 /** Collapsible file-browser sidebar: lazy tree; selecting a file opens the FileViewer overlay. */
 export function Sidebar({
+  phone = false,
   hidden,
   tree,
   openFile,
@@ -135,13 +138,15 @@ export function Sidebar({
         event.preventDefault();
         event.stopPropagation();
       }}
-      style={{ width: resize.width, maxWidth: "85vw", display: hidden ? "none" : undefined }}
-      // Below md a drawer over the content: in the flow it would squeeze the file and
-      // the conversation into the width a phone has left.
-      className="relative flex shrink-0 flex-col border-r border-zinc-200 bg-white max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:shadow-xl dark:border-zinc-800 dark:bg-zinc-950"
+      style={{ ...(phone ? {} : { width: resize.width, maxWidth: "85vw" }), display: hidden ? "none" : undefined }}
+      // A widget narrower than md has it as a drawer over the content: in the flow it would
+      // squeeze the file and the conversation into the width that is left.
+      className={`flex flex-col bg-white dark:bg-zinc-950 ${
+        phone ? "absolute inset-0 z-[5]" : "relative shrink-0 border-r border-zinc-200 max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:shadow-xl dark:border-zinc-800"
+      }`}
     >
-      <div className="flex items-center border-b border-zinc-200 px-3 py-2 text-xs font-semibold uppercase text-zinc-400 dark:border-zinc-800 dark:text-zinc-600">
-        Files
+      <div className={`flex items-center border-b border-zinc-200 dark:border-zinc-800 ${phone ? "min-h-[52px] pl-4 pr-1 text-base font-semibold" : "px-3 py-2 text-xs font-semibold uppercase text-zinc-400 dark:text-zinc-600"}`}>
+        {phone ? <h2>Files</h2> : "Files"}
         {onSearchContent && (
           <button
             type="button"
@@ -149,7 +154,7 @@ export function Sidebar({
             aria-pressed={searching}
             title="Search in files"
             aria-label="Search in files"
-            className={`ml-auto rounded p-0.5 normal-case hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-400 ${
+            className={`${phone ? "flex items-center justify-center [&_svg]:h-5 [&_svg]:w-5 " : ""}ml-auto rounded p-0.5 normal-case hover:bg-zinc-100 hover:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-400 ${
               searching ? "text-zinc-700 dark:text-zinc-300" : ""
             }`}
           >
@@ -205,12 +210,14 @@ export function Sidebar({
           created={created}
         />
       </div>
-      <PanelResizeHandle
-        label="Resize Files sidebar"
-        width={resize.width}
-        config={FILES_SIDEBAR_WIDTH}
-        separatorProps={resize.separatorProps}
-      />
+      {!phone && (
+        <PanelResizeHandle
+          label="Resize Files sidebar"
+          width={resize.width}
+          config={FILES_SIDEBAR_WIDTH}
+          separatorProps={resize.separatorProps}
+        />
+      )}
     </aside>
   );
 }

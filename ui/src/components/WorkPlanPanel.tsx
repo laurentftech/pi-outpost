@@ -63,7 +63,9 @@ export function WorkPlanPanel({ plan, open, onToggle, onOpenWorkspace, requested
   useEffect(() => {
     if (!previewVisible) return;
     const dismiss = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPreviewVisible(false);
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setPreviewVisible(false);
     };
     document.addEventListener("keydown", dismiss);
     return () => document.removeEventListener("keydown", dismiss);

@@ -56,6 +56,28 @@ body,
   height: 100%;
 }
 
+/* The standalone shell. `dvh`, not `%`: on a phone the browser's own bars come and go, and what is
+   at the bottom must stay above them. The page reaches under the notch and the home indicator
+   (`viewport-fit=cover`), so the shell keeps its controls out of them. */
+.app-shell {
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* The phone layout, where a thumb replaces the pointer. A control inside a sentence keeps the
+   sentence's line. */
+.phone-shell :is(button, select, summary, [role="button"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not(:is(.prose-chat, p, pre) *) {
+  min-width: 44px;
+  min-height: 44px;
+}
+/* Below 16 px, iOS zooms the page on a field that takes the focus, and stays zoomed. */
+.phone-shell :is(input, textarea, select, .cm-content) {
+  font-size: 16px !important;
+}
+.phone-shell :is(input:not([type="checkbox"], [type="radio"], [type="range"]), label:has(> :is([type="checkbox"], [type="radio"]))) {
+  min-height: 44px;
+}
+
 /* #root is body's equivalent inside the widget's shadow tree (no <body> there) —
    same id as the standalone app's mount point, see embed/src/mount.tsx. */
 body,

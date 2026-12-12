@@ -12,6 +12,7 @@
  * unconfined. Nothing here loosens the sandbox: that stays a command the user runs on this machine
  * (`pi-outpost config --unconfine`), and the dialog names it and what it costs, it does not run it.
  */
+import { usePhoneLayer } from "../phoneLayers";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ConfinementVerdict } from "@pi-outpost/shared";
 
@@ -70,10 +71,13 @@ export function ShellUnavailableDialog({
     onClose();
   };
 
+  usePhoneLayer(true, close);
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

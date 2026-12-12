@@ -297,7 +297,7 @@ export function AgentResourceManager(props: AgentResourceManagerProps) {
     if (!props.open) return;
     // Through the ref, so a new `onClose` identity does not re-register this and
     // does not drag the focus effect along with it.
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") closeHandler.current(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key !== "Escape") return; event.preventDefault(); closeHandler.current(); };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [props.open]);

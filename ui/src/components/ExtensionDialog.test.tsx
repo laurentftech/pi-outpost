@@ -366,6 +366,34 @@ describe("ExtensionDialog", () => {
     });
   });
 
+  describe("a question that repeats its choices (ChoicesAreShownOnce)", () => {
+    const options = ["1. Postgres — Relational", "2. SQLite — Zero setup", "3. Type something."];
+    const ask = (title: string) => render(<ExtensionDialog request={{ type: "extension_ui_request", id: "once", method: "select", title, options }} onRespond={mockOnRespond} />);
+
+    it("ARepeatedListIsDropped: each choice is there once, and answers with its original value", () => {
+      const { container } = ask("Which database?\n\n1. Postgres — Relational\n2. SQLite");
+      expect(container.querySelector("pre")).toBeNull();
+      expect(screen.getAllByText("SQLite")).toHaveLength(1);
+      fireEvent.click(screen.getByText("SQLite"));
+      expect(mockOnRespond).toHaveBeenCalledWith({ id: "once", value: "2. SQLite — Zero setup" });
+    });
+
+    it("OtherContextStays: the rest of the text is kept in full", () => {
+      const { container } = ask("Which database?\nIt holds the orders.\n\n1. Postgres — Relational\n2. SQLite — Zero setup\n\n--- 1. Postgres preview ---\nCREATE TABLE t (id int);");
+      expect(container.querySelector("pre")?.textContent).toBe("It holds the orders.\n\n--- 1. Postgres preview ---\nCREATE TABLE t (id int);");
+    });
+
+    it.each([
+      ["a choice that is not offered", "1. Postgres — Relational\n2. Oracle — Costly"],
+      ["more choices than are offered", "1. Postgres\n2. SQLite\n3. Type something.\n4. MySQL"],
+      ["a reason the button does not give", "1. Postgres — Already in production\n2. SQLite — Zero setup"],
+      ["another order", "1. SQLite — Zero setup\n2. Postgres — Relational"],
+    ])("APartialMatchIsKept: %s", (_, list) => {
+      const { container } = ask(`Which database?\n\n${list}`);
+      expect(container.querySelector("pre")?.textContent).toBe(list);
+    });
+  });
+
   describe("multi-select input", () => {
     const request: DialogRequest = {
       type: "extension_ui_request",
@@ -383,7 +411,16 @@ describe("ExtensionDialog", () => {
           { index: 2, label: "Search", description: "Full text" },
           { index: 3, label: "Export", description: "CSV dumps" },
         ],
+        context: "",
       });
+    });
+
+    it("shows what the question says before its list, and not the list again", () => {
+      const { container } = render(
+        <ExtensionDialog request={{ ...request, title: "Which features?\nThe first release ships two.\n\n1. Auth — Login\n2. Search — Full text\n\nEnter the numbers." } as DialogRequest} onRespond={mockOnRespond} />,
+      );
+      expect(container.querySelector("pre")).toHaveTextContent(/^The first release ships two\.$/);
+      expect(screen.getAllByText("Auth")).toHaveLength(1);
     });
 
     it("ignores a dialog whose body is not a 1..n option list", () => {

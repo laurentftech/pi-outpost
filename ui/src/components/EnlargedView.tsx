@@ -1,3 +1,4 @@
+import { usePhoneLayer } from "../phoneLayers";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
@@ -76,6 +77,7 @@ export function EnlargedView({
   anchorRef?: RefObject<HTMLElement | null>;
   testId?: string;
 }) {
+  usePhoneLayer(open, onClose);
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {

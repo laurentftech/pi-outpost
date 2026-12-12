@@ -2502,7 +2502,8 @@ describe("App — file viewer beside the conversation", () => {
       ],
     });
     fireEvent.click(besideChat()!);
-    const conversation = document.querySelector("main")!.parentElement!;
+    // `main` and what is placed over the transcript alone share a box inside the pane.
+    const conversation = document.querySelector("main")!.parentElement!.parentElement!;
 
     const workPlan = screen.getByRole("complementary", { name: "Work Plan" });
     expect(workPlan.parentElement).toBe(conversation);

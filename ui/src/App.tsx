@@ -49,7 +49,7 @@ import { ExtensionWidgets } from "./components/ExtensionWidgets";
 import { FileViewer } from "./components/FileViewer";
 import { GitCommitView } from "./components/GitCommitView";
 import { GitFileHistory } from "./components/GitFileHistory";
-import { Header } from "./components/Header";
+import { Header, SessionList, type HeaderProps } from "./components/Header";
 import { useWorkspaceNotifications } from "./useWorkspaceNotifications";
 import { ServerPathPicker } from "./components/ServerPathPicker";
 import { ModelBar } from "./components/ModelBar";
@@ -61,6 +61,12 @@ import { WorkPlanPanel } from "./components/WorkPlanPanel";
 import { TerminalPanel } from "./components/TerminalPanel";
 import { OutcomePanel } from "./components/OutcomePanel";
 import { useAgent } from "./useAgent";
+import { useViewport } from "./useViewport";
+import { useKeyboardFrame } from "./useKeyboardFrame";
+import { createLayerStack, PhoneLayersContext, useLayerOf } from "./phoneLayers";
+import { phoneAgentState, PhoneHeader, PhoneNav, PhoneSheets, PhoneStateAnnouncer, type PhoneSheet, type PhoneSurface } from "./components/PhoneShell";
+import { Sheet } from "./components/Sheet";
+import { Icon } from "./components/Icon";
 import { EditorView } from "@codemirror/view";
 import { agentStatus } from "./agentStatus";
 import { ViewerTabs } from "./components/ViewerTabs";
@@ -295,6 +301,19 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     if (shellNotice !== undefined && !shellNoticeSeen(shellNotice)) setShellNoticeOpen(true);
     if (shellNotice === undefined) setShellNoticeOpen(false);
   }, [shellNotice]);
+  const viewport = useViewport();
+  // One surface at a time, for the standalone interface only: a widget keeps the layout its host
+  // page was designed around, however narrow.
+  const phone = !embedded && viewport.phone;
+  const keyboard = useKeyboardFrame(phone);
+  const [surface, setSurface] = useState<PhoneSurface>("chat");
+  const [phoneSheet, setPhoneSheet] = useState<PhoneSheet | null>(null);
+  // Whether the open file covers the screen: on a phone a file stays open, edits included, without
+  // being shown.
+  const [phoneFileShown, setPhoneFileShown] = useState(false);
+  const [layers] = useState(() => createLayerStack());
+  useEffect(() => (phone ? layers.attach() : undefined), [phone, layers]);
+  const phoneLayers = phone ? layers : null;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarMounted, setSidebarMounted] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -387,7 +406,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     closeTabInAgent(path);
   };
   const viewerOpen = tabs.length > 0;
-  const viewerBeside = viewerOpen && viewerLayout === "beside" && viewerCanBeside;
+  const viewerBeside = !phone && viewerOpen && viewerLayout === "beside" && viewerCanBeside;
   // While the tab is in the background, its title says when the agent needs the user
   // or has finished — the one place a user working in another window still sees.
   const [tabHidden, setTabHidden] = useState(() => typeof document !== "undefined" && document.visibilityState === "hidden");
@@ -431,6 +450,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
    */
   const openInViewer: typeof readFile = (...args) => {
     setConversationPeek(false);
+    setPhoneFileShown(true);
     readFile(...args);
   };
   // The editor focus came from when the user went straight from it to the composer.
@@ -542,14 +562,14 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   // A diagram drawn in a reply reads, writes and opens its file through these. Through a
   // ref: the actions are new functions every render, and every drawn diagram would
   // re-render with them
-  const drawioActions = useRef({ readFile, openNative });
-  drawioActions.current = { readFile, openNative };
+  const drawioActions = useRef({ openInViewer, openNative });
+  drawioActions.current = { openInViewer, openNative };
   const drawioFiles = useMemo<DrawioFiles>(() => ({
     serverUrl,
     fileIo,
     onOpenFile: (path) => {
       setDiffOnOpen(false);
-      drawioActions.current.readFile(path);
+      drawioActions.current.openInViewer(path);
     },
     onOpenNative: (path) => drawioActions.current.openNative(path),
   }), [serverUrl, fileIo]);
@@ -565,39 +585,30 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   // Session analysis drawer: closed until asked for, from the model bar's usage indicator.
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [workPlanOpen, setWorkPlanOpen] = useState(true);
-  const [isNarrowViewport, setIsNarrowViewport] = useState(() => typeof window !== "undefined" && window.innerWidth < 768);
+  const isNarrowViewport = viewport.phone;
   const [narrowWorkPlanOpen, setNarrowWorkPlanOpen] = useState(false);
-  const workPlanDisplayedOpen = isNarrowViewport ? narrowWorkPlanOpen : workPlanOpen;
+  const workPlanDisplayedOpen = phone ? surface === "plan" : isNarrowViewport ? narrowWorkPlanOpen : workPlanOpen;
   const [terminalOpen, setTerminalOpen] = useState(false);
   const terminalEnabled = state.terminal?.enabled ?? false;
+  const terminalShown = phone ? surface === "terminal" : terminalOpen;
 
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 767px)");
-    const updateViewport = () => {
-      const nextIsNarrow = media.matches;
-      if (nextIsNarrow) setNarrowWorkPlanOpen(false);
-      setIsNarrowViewport(nextIsNarrow);
-    };
-    updateViewport();
-    media.addEventListener("change", updateViewport);
-    window.addEventListener("resize", updateViewport);
-    return () => {
-      media.removeEventListener("change", updateViewport);
-      window.removeEventListener("resize", updateViewport);
-    };
-  }, []);
+    if (isNarrowViewport) setNarrowWorkPlanOpen(false);
+  }, [isNarrowViewport]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (!terminalEnabled) return;
       if ((event.ctrlKey || event.metaKey) && event.key === "`") {
         event.preventDefault();
-        setTerminalOpen((prev) => !prev);
+        if (phone) selectSurface(surface === "terminal" ? "chat" : "terminal");
+        else setTerminalOpen((prev) => !prev);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [terminalEnabled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectSurface only sets state
+  }, [terminalEnabled, phone, surface]);
 
   const [outcomeOpen, setOutcomeOpen] = useState(false);
   const [requestedTaskId, setRequestedTaskId] = useState<string | null>(null);
@@ -631,6 +642,74 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     setOutcomeOpen(false);
     setRequestedTaskId(null);
   }, [boundKey]);
+  /** Back to the surface itself: everything opened over it goes, unsaved edits staying in their file. */
+  function closeOverlays() {
+    setPhoneSheet(null);
+    setPhoneFileShown(false);
+    setOutcomeOpen(false);
+    setAnalysisOpen(false);
+    if (state.gitShow) clearGitShow();
+    if (state.gitFileHistory) closeGitFileHistory();
+  }
+  function selectSurface(next: PhoneSurface) {
+    closeOverlays();
+    if (next === "files") setSidebarMounted(true);
+    setSurface(next);
+  }
+  /** Leaving a file on a phone: closed when there is nothing to lose, kept with its edits otherwise. */
+  function leavePhoneFile() {
+    setPhoneFileShown(false);
+    if (activeTab && !dirtyTabs[activeTab]) closeTab(activeTab, true);
+  }
+  const phoneFileOpen = phone && viewerOpen && phoneFileShown;
+  useLayerOf(phoneLayers, surface !== "chat", () => setSurface("chat"));
+  useLayerOf(phoneLayers, outcomeOpen, () => setOutcomeOpen(false));
+  useLayerOf(phoneLayers, analysisOpen, () => setAnalysisOpen(false));
+  useLayerOf(phoneLayers, phoneFileOpen, leavePhoneFile);
+  useLayerOf(phoneLayers, state.gitFileHistory !== null, closeGitFileHistory);
+  useLayerOf(phoneLayers, state.gitShow !== null, clearGitShow);
+  // Another project, or a terminal the server no longer offers: the conversation is what is left.
+  useEffect(() => {
+    setSurface("chat");
+    setPhoneSheet(null);
+    setPhoneFileShown(false);
+  }, [boundKey]);
+  useEffect(() => {
+    if (!terminalEnabled) setSurface((current) => (current === "terminal" ? "chat" : current));
+  }, [terminalEnabled]);
+  // A file just created is opened by the server's answer, not by a selection.
+  useEffect(() => {
+    if (state.created !== null && state.created === openFilePath) setPhoneFileShown(true);
+  }, [state.created, openFilePath]);
+  // Crossing the width, in either direction, keeps what is on screen on screen.
+  const wasPhone = useRef(phone);
+  useEffect(() => {
+    if (wasPhone.current === phone) return;
+    wasPhone.current = phone;
+    if (phone) {
+      setPhoneFileShown(viewerOpen && !conversationPeek);
+      setSurface("chat");
+    } else {
+      setConversationPeek(viewerOpen && !phoneFileShown);
+      if (surface === "terminal") setTerminalOpen(true);
+      if (surface === "files") setSidebarOpen(true);
+      setPhoneSheet(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per crossing
+  }, [phone]);
+  useEffect(() => {
+    if (!phone) return;
+    // On the window: after every component's own Escape, which marks the event when it took it.
+    const onEscape = (event: KeyboardEvent) => {
+      const target = event.composedPath()[0];
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (target instanceof Element && target.closest(".xterm")) return;
+      layers.closeTop();
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [phone, layers]);
+
   const [attachmentErrors, setAttachmentErrors] = useState<string[]>([]);
   // Files being copied into the workspace right now — the composer shows one chip
   // each and refuses to send while any of them is outstanding.
@@ -1137,7 +1216,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   if (state.authRequired) {
     return (
       <ThemeContext.Provider value={theme}>
-        <TokenGate title={state.branding.title} message={state.authMessage} onSubmit={submitToken} />
+        <div className={phone ? "phone-shell contents" : "contents"}>
+          <TokenGate title={state.branding.title} message={state.authMessage} onSubmit={submitToken} />
+        </div>
       </ThemeContext.Provider>
     );
   }
@@ -1147,18 +1228,20 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   if (state.credentials && !state.credentials.usableModel) {
     return (
       <ThemeContext.Provider value={theme}>
-        <Onboarding
-          title={state.branding.title}
-          credentials={state.credentials}
-          onSetCredential={setCredential}
-          onStartLogin={startLogin}
-          login={state.login}
-          onAnswerLogin={answerLogin}
-          onCancelLogin={cancelLogin}
-          onDismissLogin={dismissLogin}
-          onDeclareProvider={declareProvider}
-          errors={state.errors}
-        />
+        <div className={phone ? "phone-shell contents" : "contents"}>
+          <Onboarding
+            title={state.branding.title}
+            credentials={state.credentials}
+            onSetCredential={setCredential}
+            onStartLogin={startLogin}
+            login={state.login}
+            onAnswerLogin={answerLogin}
+            onCancelLogin={cancelLogin}
+            onDismissLogin={dismissLogin}
+            onDeclareProvider={declareProvider}
+            errors={state.errors}
+          />
+        </div>
       </ThemeContext.Provider>
     );
   }
@@ -1212,8 +1295,192 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
 
   /** Below md the Files sidebar covers the content: opening something from it closes it. */
   function closeSidebarIfDrawer() {
-    if (window.matchMedia?.("(max-width: 767px)").matches) setSidebarOpen(false);
+    if (isNarrowViewport) setSidebarOpen(false);
   }
+
+  const headerProps: HeaderProps = {
+    workspace: state.workspace,
+    workspaces: state.workspaces,
+    // The server lock alone. An embed that offers no project affordance
+    // says so through `workspaceControl` below, so the two reasons stay
+    // apart: one is what the server forbids, the other is what this
+    // deployment chose to present.
+    workspaceLocked: state.workspaceLocked,
+    // Standalone is unchanged whatever the policy says: it applies to
+    // mounted widgets only. Inside one, `settings` — the default, and
+    // what every server said before the setting existed — offers nothing.
+    workspaceControl: !embedded ? "projects" : embedControl,
+    rootControl: {
+      sandbox: state.sandbox,
+      browse: state.serverBrowse,
+      applyState: state.settingsApply,
+      blocked: headerPicker !== null && headerPicker !== "root",
+      onBrowse: browseServerDirectory,
+      onCloseBrowser: () => {
+        setHeaderPicker(null);
+        closeServerBrowser();
+      },
+      onOpened: () => setHeaderPicker("root"),
+      // The whole current sandbox with only the root replaced: the other
+      // permissions and the writable root are the user's, not this
+      // control's, and the server refuses the pair rather than quietly
+      // relocating a writable root that would fall outside the new one.
+      onSelect: (root) =>
+        updateConfig({
+          sandbox: {
+            root,
+            allowWrite: state.sandbox?.allowWrite ?? false,
+            allowBash: state.sandbox?.allowBash ?? false,
+            ...(state.sandbox?.writableRoot ? { writableRoot: state.sandbox.writableRoot } : {}),
+          },
+        }),
+    },
+    onSwitchWorkspace: switchWorkspace,
+    onOpenProject: () => { setProjectPicker(true); browseServerDirectory(""); },
+    onCloseProject: closeProject,
+    onOpenSideSession: openSideSession,
+    piPackages: state.piPackages,
+    piPackageUpdate: state.piPackageUpdate,
+    piPackageEdits: {
+      lookup: state.piPackageLookup,
+      change: state.piPackageChange,
+      projectName: state.workspace?.name ?? "this",
+      onLookup: lookupPiPackage,
+      onCloseLookup: closePiPackageLookup,
+      onInstall: installPiPackage,
+      onRemove: removePiPackage,
+      onRestore: restorePiPackage,
+    },
+    canRestartServer: !embedded,
+    ...(embedded || !state.connectPhone ? {} : { connectPhone: <ConnectPhone serverUrl={serverUrl} token={authToken} /> }),
+    serverRestarting: state.serverRestarting,
+    onCheckPiPackages: checkPiPackages,
+    extensionDecisions: state.extensionDecisions,
+    onGetExtensionDecisions: getExtensionDecisions,
+    onWithdrawExtensionDecision: withdrawExtensionDecision,
+    onUpdatePiPackage: updatePiPackage,
+    onRestartServer: restartServer,
+    restartNeeded: state.restartNeeded,
+    title: state.branding.title,
+    credentials: state.credentials,
+    login: state.login,
+    onStartLogin: startLogin,
+    onAnswerLogin: answerLogin,
+    onCancelLogin: cancelLogin,
+    onDismissLogin: dismissLogin,
+    onLogoutProvider: logoutProvider,
+    gitHostCredential: state.gitHostCredential,
+    onSetGitHostCredential: setGitHostCredential,
+    onRemoveGitHostCredential: removeGitHostCredential,
+    sessions: state.sessions,
+    sessionSearch: state.sessionSearch,
+    sessionId: state.sessionId,
+    tree: state.tree,
+    isStreaming: state.isStreaming,
+    connected: state.connected,
+    theme: theme,
+    showThemeToggle: state.branding.allowThemeToggle !== false,
+    statuses: state.statuses,
+    sidebarOpen: sidebarOpen,
+    outcomeOpen: outcomeOpen,
+    filters: filters,
+    onToggleSidebar: () => {
+      setSidebarMounted(true);
+      setSidebarOpen((open) => !open);
+    },
+    onToggleOutcome: toggleOutcome,
+    onFilterChange: setFilter,
+    ...(state.items.length > 0 ? { onExportConversation: () => void exportConversationToFile() } : {}),
+    exportProgress: exportProgress,
+    onToggleTheme: toggleTheme,
+    themePreference: themePreference,
+    onSetTheme: setTheme,
+    onNewSession: newSession,
+    onSwitchSession: switchSession,
+    onDeleteSession: deleteSession,
+    onListSessions: listSessions,
+    onRenameSession: renameSession,
+    onSearchSessions: searchSessions,
+    onClearSessionSearch: clearSessionSearch,
+    onListTree: listTree,
+    onNavigateTree: navigateTree,
+    onForkSession: forkSession,
+    gitAvailable: state.gitAvailable,
+    gitStatus: state.gitStatus,
+    gitSelectedPath: treeSelection,
+    gitLog: state.gitLog,
+    extensionPaths: state.extensionPaths,
+    configuredExtensionPaths: state.configuredExtensionPaths,
+    userExtensionPaths: state.userExtensionPaths,
+    extensionLock: state.extensionLock,
+    tools: state.tools,
+    commands: state.commands,
+    sandbox: state.sandbox,
+    gitUnavailable: state.gitUnavailable,
+    userSkillPaths: state.userSkillPaths,
+    serverBrowse: state.serverBrowse,
+    settingsApply: state.settingsApply,
+    agentResources: state.agentResources,
+    agentResourceOperations: state.agentResourceOperations,
+    versions: state.versions,
+    onBrowseServerPath: browseServerDirectory,
+    onCloseServerBrowser: closeServerBrowser,
+    settingsPickerBlocked: headerPicker !== null && headerPicker !== "settings",
+    onSettingsPickerOpened: () => setHeaderPicker("settings"),
+    onRestartSession: restartSession,
+    onUpdateConfig: updateConfig,
+    onSuggestAgentResourceClonePath: suggestAgentResourceClonePath,
+    onCloneAgentResourceRepository: cloneAgentResourceRepository,
+    onEnrollAgentResourceRepository: enrollAgentResourceRepository,
+    onSetAgentResourceSkills: setAgentResourceSkills,
+    onRemoveAgentResourceRepository: removeAgentResourceRepository,
+    onRefreshAgentResourceRepositories: refreshAgentResourceRepositories,
+    onUpdateAgentResourceRepository: updateAgentResourceRepository,
+    onFetchGitLog: fetchGitLog,
+    onCloseGitLog: closeGitLog,
+    onShowCommit: fetchGitShow,
+    terminalOpen: terminalOpen,
+    onToggleTerminal: terminalEnabled ? () => setTerminalOpen((prev) => !prev) : undefined,
+  };
+  // On a phone the same actions, each ending on what it shows.
+  const thenChat =
+    <Args extends unknown[]>(act: (...args: Args) => void) =>
+    (...args: Args) => {
+      selectSurface("chat");
+      act(...args);
+    };
+  const phoneHeaderProps: HeaderProps = {
+    ...headerProps,
+    onNewSession: thenChat(newSession),
+    onSwitchSession: thenChat(switchSession),
+    onNavigateTree: thenChat(navigateTree),
+    onForkSession: thenChat(forkSession),
+  };
+  const waiting = Boolean(question || grant || extensionQuestion);
+  const agentState = phoneAgentState({ connected: state.connected, waiting, working: state.isStreaming });
+  const sessionTitle = sessionLabel === state.sessionId ? "New session" : sessionLabel;
+  // Something over the surface with a bar of its own.
+  const covered = phone && (phoneFileOpen || outcomeOpen || analysisOpen || state.gitShow !== null || state.gitFileHistory !== null);
+  const conversationHidden = phone && (covered || surface !== "chat");
+  const planProgress = state.workPlan ? { done: state.workPlan.tasks.filter((task) => task.status === "done").length, total: state.workPlan.tasks.length } : null;
+
+  function closeProjectPicker() {
+    setProjectPicker(false);
+    closeServerBrowser();
+  }
+  const projectDirectoryPicker = (
+    <ServerPathPicker
+      label="Choose a project directory"
+      browse={state.serverBrowse}
+      onBrowse={browseServerDirectory}
+      onSelect={(root) => {
+        setProjectPicker(false);
+        closeServerBrowser();
+        openProject(root);
+      }}
+      onCancel={closeProjectPicker}
+    />
+  );
 
   const fileViewer = viewerOpen ? (
     <>
@@ -1236,7 +1503,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
             layout={viewerBeside ? "beside" : "overlay"}
             canBeside={viewerCanBeside}
             onLayoutChange={setViewerLayout}
-            onRevealConversation={revealConversation}
+            {...(phone ? { phone, onBack: leavePhoneFile } : { onRevealConversation: revealConversation })}
             gitState={state.gitStatus?.files[tab.path]}
             initialShowGitDiff={tab.path === activeTab && diffOnOpen}
             gitDiff={state.gitDiff}
@@ -1267,8 +1534,11 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     <ReplyConformanceContext.Provider value={state.replyConformance}>
     <StructuredAppearanceContext.Provider value={state.structuredAppearance}>
     <DrawioFilesContext.Provider value={drawioFiles}>
+    <PhoneLayersContext.Provider value={phoneLayers}>
       <div
-        className="relative flex h-full flex-col"
+        className={phone ? "app-shell phone-shell relative flex flex-col" : `relative flex h-full flex-col ${embedded ? "" : "app-shell"}`}
+        // iOS lays the keyboard over the page: the shell takes the part that is left.
+        style={keyboard ? { position: "fixed", insetInline: 0, top: keyboard.top, height: keyboard.height } : undefined}
         onDragEnter={(e) => {
           if (e.dataTransfer.types.includes("Files")) setDragDepth((d) => d + 1);
         }}
@@ -1288,174 +1558,25 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
         {/* Choosing a project root reuses the picker the sandbox root already
             uses — the same walk of the server's filesystem, for the same kind of
             answer. */}
-        {projectPicker && (
-          <ServerPathPicker
-            label="Choose a project directory"
-            browse={state.serverBrowse}
-            onBrowse={browseServerDirectory}
-            onSelect={(root) => {
-              setProjectPicker(false);
-              closeServerBrowser();
-              openProject(root);
-            }}
-            onCancel={() => {
-              setProjectPicker(false);
-              closeServerBrowser();
-            }}
-          />
-        )}
+        {projectPicker && !phone && projectDirectoryPicker}
         {/* The standalone app's reader runs the server; a widget's reader does not. */}
         {!embedded && state.outpostUpdate && <UpdateNotice notice={state.outpostUpdate} />}
         {!embedded && state.outpostChanges && <ChangesNotice changes={state.outpostChanges} />}
-        <Header
-          workspace={state.workspace}
-          workspaces={state.workspaces}
-          // The server lock alone. An embed that offers no project affordance
-          // says so through `workspaceControl` below, so the two reasons stay
-          // apart: one is what the server forbids, the other is what this
-          // deployment chose to present.
-          workspaceLocked={state.workspaceLocked}
-          // Standalone is unchanged whatever the policy says: it applies to
-          // mounted widgets only. Inside one, `settings` — the default, and
-          // what every server said before the setting existed — offers nothing.
-          workspaceControl={!embedded ? "projects" : embedControl}
-          rootControl={{
-            sandbox: state.sandbox,
-            browse: state.serverBrowse,
-            applyState: state.settingsApply,
-            blocked: headerPicker !== null && headerPicker !== "root",
-            onBrowse: browseServerDirectory,
-            onCloseBrowser: () => {
-              setHeaderPicker(null);
-              closeServerBrowser();
-            },
-            onOpened: () => setHeaderPicker("root"),
-            // The whole current sandbox with only the root replaced: the other
-            // permissions and the writable root are the user's, not this
-            // control's, and the server refuses the pair rather than quietly
-            // relocating a writable root that would fall outside the new one.
-            onSelect: (root) =>
-              updateConfig({
-                sandbox: {
-                  root,
-                  allowWrite: state.sandbox?.allowWrite ?? false,
-                  allowBash: state.sandbox?.allowBash ?? false,
-                  ...(state.sandbox?.writableRoot ? { writableRoot: state.sandbox.writableRoot } : {}),
-                },
-              }),
-          }}
-          onSwitchWorkspace={switchWorkspace}
-          onOpenProject={() => { setProjectPicker(true); browseServerDirectory(""); }}
-          onCloseProject={closeProject}
-          onOpenSideSession={openSideSession}
-          piPackages={state.piPackages}
-          piPackageUpdate={state.piPackageUpdate}
-          piPackageEdits={{
-            lookup: state.piPackageLookup,
-            change: state.piPackageChange,
-            projectName: state.workspace?.name ?? "this",
-            onLookup: lookupPiPackage,
-            onCloseLookup: closePiPackageLookup,
-            onInstall: installPiPackage,
-            onRemove: removePiPackage,
-            onRestore: restorePiPackage,
-          }}
-          canRestartServer={!embedded}
-          {...(embedded || !state.connectPhone ? {} : { connectPhone: <ConnectPhone serverUrl={serverUrl} token={authToken} /> })}
-          serverRestarting={state.serverRestarting}
-          onCheckPiPackages={checkPiPackages}
-          extensionDecisions={state.extensionDecisions}
-          onGetExtensionDecisions={getExtensionDecisions}
-          onWithdrawExtensionDecision={withdrawExtensionDecision}
-          onUpdatePiPackage={updatePiPackage}
-          onRestartServer={restartServer}
-          restartNeeded={state.restartNeeded}
-          title={state.branding.title}
-          credentials={state.credentials}
-          login={state.login}
-          onStartLogin={startLogin}
-          onAnswerLogin={answerLogin}
-          onCancelLogin={cancelLogin}
-          onDismissLogin={dismissLogin}
-          onLogoutProvider={logoutProvider}
-          gitHostCredential={state.gitHostCredential}
-          onSetGitHostCredential={setGitHostCredential}
-          onRemoveGitHostCredential={removeGitHostCredential}
-          sessions={state.sessions}
-          sessionSearch={state.sessionSearch}
-          sessionId={state.sessionId}
-          tree={state.tree}
-          isStreaming={state.isStreaming}
-          connected={state.connected}
-          theme={theme}
-          showThemeToggle={state.branding.allowThemeToggle !== false}
-          statuses={state.statuses}
-          sidebarOpen={sidebarOpen}
-          outcomeOpen={outcomeOpen}
-          filters={filters}
-          onToggleSidebar={() => {
-            setSidebarMounted(true);
-            setSidebarOpen((open) => !open);
-          }}
-          onToggleOutcome={toggleOutcome}
-          onFilterChange={setFilter}
-          {...(state.items.length > 0 ? { onExportConversation: () => void exportConversationToFile() } : {})}
-          exportProgress={exportProgress}
-          onToggleTheme={toggleTheme}
-          themePreference={themePreference}
-          onSetTheme={setTheme}
-          onNewSession={newSession}
-          onSwitchSession={switchSession}
-          onDeleteSession={deleteSession}
-          onListSessions={listSessions}
-          onRenameSession={renameSession}
-          onSearchSessions={searchSessions}
-          onClearSessionSearch={clearSessionSearch}
-          onListTree={listTree}
-          onNavigateTree={navigateTree}
-          onForkSession={forkSession}
-          gitAvailable={state.gitAvailable}
-          gitStatus={state.gitStatus}
-          gitSelectedPath={treeSelection}
-          gitLog={state.gitLog}
-          extensionPaths={state.extensionPaths}
-          configuredExtensionPaths={state.configuredExtensionPaths}
-          userExtensionPaths={state.userExtensionPaths}
-          extensionLock={state.extensionLock}
-          tools={state.tools}
-          commands={state.commands}
-          sandbox={state.sandbox}
-          gitUnavailable={state.gitUnavailable}
-          userSkillPaths={state.userSkillPaths}
-          serverBrowse={state.serverBrowse}
-          settingsApply={state.settingsApply}
-          agentResources={state.agentResources}
-          agentResourceOperations={state.agentResourceOperations}
-          versions={state.versions}
-          onBrowseServerPath={browseServerDirectory}
-          onCloseServerBrowser={closeServerBrowser}
-          settingsPickerBlocked={headerPicker !== null && headerPicker !== "settings"}
-          onSettingsPickerOpened={() => setHeaderPicker("settings")}
-          onRestartSession={restartSession}
-          onUpdateConfig={updateConfig}
-          onSuggestAgentResourceClonePath={suggestAgentResourceClonePath}
-          onCloneAgentResourceRepository={cloneAgentResourceRepository}
-          onEnrollAgentResourceRepository={enrollAgentResourceRepository}
-          onSetAgentResourceSkills={setAgentResourceSkills}
-          onRemoveAgentResourceRepository={removeAgentResourceRepository}
-          onRefreshAgentResourceRepositories={refreshAgentResourceRepositories}
-          onUpdateAgentResourceRepository={updateAgentResourceRepository}
-          onFetchGitLog={fetchGitLog}
-          onCloseGitLog={closeGitLog}
-          onShowCommit={fetchGitShow}
-          terminalOpen={terminalOpen}
-          onToggleTerminal={terminalEnabled ? () => setTerminalOpen((prev) => !prev) : undefined}
-        />
-        {/* `relative`: below md the Files sidebar is a drawer positioned against this row. */}
-        <div className="relative flex min-h-0 flex-1">
+        {!phone ? (
+          <Header {...headerProps} />
+        ) : (
+          // A file, a commit, the outcome: each has a bar of its own, and the height is theirs.
+          !covered && <PhoneHeader header={phoneHeaderProps} session={sessionTitle} state={agentState} onOpen={setPhoneSheet} />
+        )}
+        {phone && <PhoneStateAnnouncer state={agentState} />}
+        {/* `relative`: below md the Files sidebar is a drawer positioned against this row. On a
+            phone everything that opens is, which is why what it holds is not positioned: each
+            surface then covers the row, composer included, from the place it always had. */}
+        <div className={`relative flex min-h-0 flex-1 ${phone ? "z-0" : ""}`}>
         {(sidebarOpen || sidebarMounted) && (
           <Sidebar
-            hidden={!sidebarOpen}
+            phone={phone}
+            hidden={phone ? surface !== "files" : !sidebarOpen}
             key={JSON.stringify([boundKey, state.sandbox?.projectRoot ?? state.sandbox?.root])}
             onUploadFile={uploadFile}
             onExternalDragEnter={() => setDragDepth(0)}
@@ -1516,7 +1637,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
         <div
           ref={setWorkArea}
           data-work-area
-          className="relative z-0 grid h-full min-h-0 min-w-0 flex-1"
+          className={`${phone ? "" : "relative z-0 "}grid h-full min-h-0 min-w-0 flex-1`}
           style={{
             gridTemplateColumns: viewerBeside
               ? // A width saved on a wider screen must not squeeze the conversation below its minimum.
@@ -1528,11 +1649,17 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
           {viewerOpen && (
             <div
               ref={viewerPaneRef}
-              className={viewerBeside ? "relative flex min-h-0 min-w-0 flex-col border-r border-zinc-200 dark:border-zinc-800" : "relative z-20 flex min-h-0 min-w-0 flex-col"}
+              className={
+                phone
+                  ? "absolute inset-0 z-20 flex flex-col"
+                  : viewerBeside
+                    ? "relative flex min-h-0 min-w-0 flex-col border-r border-zinc-200 dark:border-zinc-800"
+                    : "relative z-20 flex min-h-0 min-w-0 flex-col"
+              }
               style={{
                 gridColumn: 1,
                 gridRow: viewerBeside ? "1 / -1" : "1",
-                display: conversationPeek && !viewerBeside ? "none" : undefined,
+                display: (phone ? !phoneFileShown : conversationPeek && !viewerBeside) ? "none" : undefined,
               }}
             >
               {fileViewer}
@@ -1550,8 +1677,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
           {/* The conversation's cell. No stacking context of its own: the work area is
               one, so its panels and commit views layer with the viewer as they always
               have, and all of it stays below the header's menus. */}
-          <div className="relative flex min-h-0 min-w-0 flex-col" style={{ gridColumn: viewerBeside ? 2 : 1, gridRow: 1 }}>
-          {viewerOpen && activeTab && conversationPeek && !viewerBeside && (
+          <div className={`${phone ? "" : "relative "}flex min-h-0 min-w-0 flex-col`} style={{ gridColumn: viewerBeside ? 2 : 1, gridRow: 1 }}>
+          {viewerOpen && activeTab && conversationPeek && !viewerBeside && !phone && (
             // In the flow, above the transcript: a floating pill would cover what the
             // user came to read.
             <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-1.5 dark:border-zinc-800 dark:bg-zinc-900">
@@ -1595,12 +1722,30 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               drawers, the commit views — is placed against this, below the strip, so
               none of it covers the strip's controls. Positioned without a z-index: no
               stacking context of its own, as the cell has none. */}
-          <div className="relative flex min-h-0 flex-1 flex-col">
-          {state.workPlan && (
+          <div className={`${phone ? "" : "relative "}flex min-h-0 flex-1 flex-col`}>
+          {phone && surface === "sessions" && (
+            <section aria-label="Sessions" className="absolute inset-0 z-[5] flex flex-col bg-white dark:bg-zinc-950">
+              <div className="flex min-h-[52px] shrink-0 items-center border-b border-zinc-200 pl-4 pr-1 dark:border-zinc-800">
+                <h2 className="flex-1 text-base font-semibold">Sessions</h2>
+                <button type="button" onClick={phoneHeaderProps.onNewSession} className="flex items-center gap-1.5 rounded-full px-3 text-sm font-medium text-emerald-700 hover:bg-zinc-100 dark:text-emerald-400 dark:hover:bg-zinc-800">
+                  <Icon name="add" className="h-4 w-4" />
+                  New session
+                </button>
+              </div>
+              <SessionList {...phoneHeaderProps} onDone={() => setSurface("chat")} />
+            </section>
+          )}
+          {phone && surface === "plan" && !state.workPlan && (
+            <section aria-label="Work Plan" className="absolute inset-0 z-[5] flex flex-col bg-white dark:bg-zinc-950">
+              <h2 className="flex min-h-[52px] items-center border-b border-zinc-200 px-4 text-base font-semibold dark:border-zinc-800">Plan</h2>
+              <p className="p-4 text-sm text-zinc-600 dark:text-zinc-400">This session has no plan. One appears here when the agent makes it.</p>
+            </section>
+          )}
+          {state.workPlan && (!phone || surface === "plan") && (
             <WorkPlanPanel
               plan={state.workPlan}
               open={workPlanDisplayedOpen}
-              onToggle={toggleWorkPlan}
+              onToggle={phone ? () => setSurface("chat") : toggleWorkPlan}
               onOpenWorkspace={(path) => {
                 setDiffOnOpen(false);
                 openInViewer(path);
@@ -1624,7 +1769,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                   setRequestedTaskId(target.taskId);
                   setOutcomeOpen(false);
                   setAnalysisOpen(false);
-                  setWorkPlanOpen(true);
+                  if (phone) setSurface("plan");
+                  else setWorkPlanOpen(true);
                 } else if (target.kind === "workspace-file") {
                   setDiffOnOpen(false);
                   openInViewer(target.path);
@@ -1653,6 +1799,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               onClose={() => setAnalysisOpen(false)}
             />
           )}
+          {/* The transcript and what is placed over it alone: on a phone, where nothing above is
+              positioned, this is what they are placed against. */}
+          <div className="relative flex min-h-0 flex-1 flex-col" inert={conversationHidden}>
           {state.sessionChange && (
             // A session change rebuilds the session on the server, every extension of the
             // project reloaded: seconds where nothing else moves. Said here, above the
@@ -1906,12 +2055,14 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
           </div>
           </div>
           </div>
+          </div>
 
           {terminalEnabled && (
-            <div className="min-w-0" style={{ gridColumn: viewerBeside ? 2 : 1, gridRow: 2 }}>
+            <div className={phone && terminalShown ? "absolute inset-0 z-[5] flex flex-col" : "min-w-0"} style={{ gridColumn: viewerBeside ? 2 : 1, gridRow: 2 }} inert={covered}>
             <TerminalPanel
-              open={terminalOpen}
-              onClose={() => setTerminalOpen(false)}
+              phone={phone}
+              open={terminalShown}
+              onClose={() => (phone ? setSurface("chat") : setTerminalOpen(false))}
               cwd={state.workspace?.root}
               confinedRoot={state.terminal?.confined ? (state.sandbox?.root ?? state.workspace?.root) : undefined}
               confinement={state.confinement?.terminal}
@@ -1952,7 +2103,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
 
           <footer
             data-composer-area
-            className="min-w-0 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800"
+            className={`min-w-0 border-t border-zinc-200 dark:border-zinc-800 ${phone ? "px-3 pb-1 pt-2" : "px-4 py-3"}`}
+            inert={conversationHidden}
             style={{ gridColumn: viewerBeside ? 2 : 1, gridRow: 3 }}
           >
             <SandboxGrantNotices notices={state.sandboxGrants?.notices ?? []} onDismiss={dismissGrantNotice} connected={state.connected} />
@@ -1966,7 +2118,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                     question={extensionQuestion}
                     remaining={(state.extensionQuestions?.length ?? 1) - 1}
                     onAnswer={answerExtensionQuestion}
-                    onView={(path) => readFile(path)}
+                    onView={(path) => openInViewer(path)}
                   />
                 )}
               </div>
@@ -2018,9 +2170,12 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                 onAbort={abort}
                 onSearchFiles={searchFiles}
                 onClearFileSearch={clearFileSearch}
+                phone={phone}
+                enterSends={embedded || !viewport.coarse}
               />
               <ExtensionWidgets widgets={state.widgets} placement="belowEditor" />
               <ModelBar
+                compact={phone}
                 model={state.model}
                 models={state.models}
                 thinkingLevel={state.thinkingLevel}
@@ -2052,9 +2207,25 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
           </footer>
         </div>
         </div>
+        {phone && !keyboard && (
+          <PhoneNav
+            surface={surface}
+            onSelect={selectSurface}
+            waitingElsewhere={waiting && conversationHidden}
+            plan={planProgress}
+            terminal={terminalEnabled}
+          />
+        )}
+        {phone && <PhoneSheets header={phoneHeaderProps} usage={usage} onAnalyse={() => setAnalysisOpen(true)} sheet={phoneSheet} onOpen={setPhoneSheet} onClose={() => setPhoneSheet(null)} />}
+        {phone && projectPicker && (
+          <Sheet title="Open a project" onClose={closeProjectPicker}>
+            <div className="p-3">{projectDirectoryPicker}</div>
+          </Sheet>
+        )}
       </div>
 
       <ExtensionNotifications notifications={state.notifications} onDismiss={dismissNotification} />
+    </PhoneLayersContext.Provider>
     </DrawioFilesContext.Provider>
     </StructuredAppearanceContext.Provider>
     </ReplyConformanceContext.Provider>

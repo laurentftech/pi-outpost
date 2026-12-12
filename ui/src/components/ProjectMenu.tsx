@@ -189,7 +189,7 @@ export function ProjectList(props: Omit<ProjectMenuProps, "workspace" | "locked"
                     if (side) props.onClose(w.root, w.id);
                     else props.onClose(w.root);
                   }}
-                  className="flex h-5 w-5 items-center justify-center rounded border border-transparent text-zinc-400 opacity-0 group-hover:border-zinc-300 group-hover:opacity-100 hover:text-zinc-700 dark:group-hover:border-zinc-600 dark:hover:text-zinc-200"
+                  className="flex h-5 w-5 items-center justify-center rounded border border-transparent text-zinc-400 [@media(hover:hover)]:opacity-0 group-hover:border-zinc-300 group-hover:opacity-100 hover:text-zinc-700 dark:group-hover:border-zinc-600 dark:hover:text-zinc-200"
                 >
                   <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                     <path d="M18 6 6 18" />
@@ -262,7 +262,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
   const attention = workspaces.filter((w) => w.needsAttention);
 
   return (
-    <div ref={rootRef} className="relative min-w-[4rem] max-w-[16rem]">
+    <div ref={rootRef} data-header-action="project" className="relative min-w-[4rem] max-w-[16rem]">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

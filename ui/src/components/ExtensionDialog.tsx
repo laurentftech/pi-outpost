@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import type { DialogKind } from "@pi-outpost/shared";
 import type { DialogRequest } from "../useAgent";
+import { REQUEST_SURFACE, requestButton, requestPrimaryButton } from "./requestStyles";
 
 type DialogResponse = { id: string; value: string } | { id: string; confirmed: boolean } | { id: string; cancelled: true };
 
@@ -9,10 +10,6 @@ interface ExtensionDialogProps {
   onRespond: (response: DialogResponse) => void;
 }
 
-const buttonBase =
-  "rounded-md border px-3 py-1.5 text-sm border-zinc-200 hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800";
-const primaryButton =
-  "rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white";
 const fieldBase =
   "w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:focus:border-zinc-500";
 const fieldClass = `mb-4 ${fieldBase}`;
@@ -64,17 +61,38 @@ export function parseOptionLine(line: string): ParsedOption | null {
  * Bails out unless the body really holds a 1..n option list, so an unrelated
  * extension that happens to prefill "1,3" still gets a plain text field.
  */
-export function parseMultiSelect(request: DialogRequest): { heading: string; options: ParsedOption[] } | null {
+export function parseMultiSelect(request: DialogRequest): { heading: string; options: ParsedOption[]; context: string } | null {
   if (request.method !== "input" || request.placeholder !== MULTI_SELECT_PLACEHOLDER) return null;
   const { heading, body } = splitTitle(request.title);
-  const options: ParsedOption[] = [];
-  for (const line of body.split("\n")) {
-    const option = parseOptionLine(line);
-    if (option) options.push(option);
-  }
+  const lines = body.split("\n");
+  const options = lines.map(parseOptionLine).filter((option) => option !== null);
   if (options.length < 2) return null;
   if (options.some((option, i) => option.index !== i + 1)) return null;
-  return { heading, options };
+  // What follows the list is the walker telling a plain text field to type the numbers, which the
+  // checkboxes replace; what comes before is the question's own.
+  const list = lines.findIndex((line) => parseOptionLine(line));
+  return { heading, options, context: lines.slice(0, list).join("\n").trim() };
+}
+
+/**
+ * A question's text without the numbered list of the choices it offers as buttons. Only when each
+ * line of that list says no more than the button of the same number: showing a choice twice is a
+ * nuisance, hiding something the agent said is a fault.
+ */
+export function withoutRepeatedChoices(body: string, offered: string[]): string {
+  const lines = body.split("\n");
+  const listed = lines.map(parseOptionLine);
+  const choices = listed.filter((choice) => choice !== null);
+  const repeated = choices.every((choice, i) => {
+    const button = offered[i] === undefined ? null : (parseOptionLine(offered[i]) ?? { index: i + 1, label: offered[i], description: "" });
+    return choice.index === i + 1 && button?.index === choice.index && button.label === choice.label && (choice.description === "" || choice.description === button.description);
+  });
+  if (choices.length === 0 || !repeated) return body;
+  return lines
+    .filter((_, i) => listed[i] === null)
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** Brief choices can share a row once the panel offers roughly 320 px each. */
@@ -83,7 +101,6 @@ function choiceLayout(options: string[]): string {
   return `grid grid-cols-1 gap-2${brief ? " @min-[41rem]:grid-cols-2" : ""}`;
 }
 
-/** In-flow question panel: the conversation stays readable while the agent waits. */
 /** The words for what a dialog waits for (`blockedKind`, pi's program status kinds). */
 export const DIALOG_KIND_LABELS: Record<DialogKind, string> = {
   permission: "Permission requested",
@@ -91,6 +108,7 @@ export const DIALOG_KIND_LABELS: Record<DialogKind, string> = {
   auth: "Sign-in needed",
 };
 
+/** In-flow question panel: the conversation stays readable while the agent waits. */
 export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
   const headingId = useId();
   const [text, setText] = useState(request.method === "editor" ? (request.prefill ?? "") : "");
@@ -100,6 +118,7 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
 
   const multiSelect = parseMultiSelect(request);
   const { heading, body } = splitTitle(request.title);
+  const context = multiSelect ? multiSelect.context : request.method === "select" ? withoutRepeatedChoices(body, request.options) : body;
 
   function cancel() {
     onRespond({ id: request.id, cancelled: true });
@@ -129,13 +148,13 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
     <section
       role="region"
       aria-labelledby={headingId}
-      className="@container max-h-[40dvh] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900"
+      className={`@container max-h-[40dvh] overflow-y-auto overscroll-contain rounded-xl border p-4 ${REQUEST_SURFACE}`}
     >
       {/* The one deliberate refusal: none of the options fit, and the extension
           hears "cancelled" rather than an answer nobody meant to give. */}
       {/* What the extension says it waits for, when it says: a permission reads differently from a question. */}
       {"blockedKind" in request && request.blockedKind && (
-        <p data-testid="dialog-kind" className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+        <p data-testid="dialog-kind" className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-600 dark:text-zinc-400">
           {DIALOG_KIND_LABELS[request.blockedKind]}
         </p>
       )}
@@ -146,16 +165,16 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
           onClick={cancel}
           aria-label="Refuse to answer"
           title="Refuse to answer"
-          className="-mr-1 -mt-1 shrink-0 rounded-md px-1.5 py-0.5 text-sm leading-none text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          className="-mr-1 -mt-1 shrink-0 rounded-md px-1.5 py-0.5 text-sm leading-none text-zinc-600 hover:bg-amber-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-amber-900/50 dark:hover:text-zinc-100"
         >
           ✕
         </button>
       </div>
 
       {/* Option lists and previews the walker folded into the title: the host lays them out. */}
-      {body && !multiSelect && (
-        <pre className="mb-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-zinc-50 p-2 font-mono text-xs text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">
-          {body}
+      {context && (
+        <pre className="mb-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-white p-2 font-mono text-xs text-zinc-600 dark:bg-zinc-950 dark:text-zinc-400">
+          {context}
         </pre>
       )}
 
@@ -169,13 +188,13 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
                 type="button"
                 autoFocus={index === 0}
                 onClick={() => onRespond({ id: request.id, value: option })}
-                className={`min-w-0 break-words text-left ${buttonBase}`}
+                className={`min-w-0 break-words text-left ${requestButton}`}
               >
                 {parsed ? (
                   <>
                     <span className="font-medium text-zinc-900 dark:text-zinc-100">{parsed.label}</span>
                     {parsed.description && (
-                      <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">{parsed.description}</span>
+                      <span className="mt-0.5 block text-xs text-zinc-600 dark:text-zinc-400">{parsed.description}</span>
                     )}
                   </>
                 ) : (
@@ -191,10 +210,10 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
         <>
           <p className="mb-4 text-sm text-zinc-600 dark:text-zinc-400">{request.message}</p>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => onRespond({ id: request.id, confirmed: false })} className={buttonBase}>
+            <button type="button" onClick={() => onRespond({ id: request.id, confirmed: false })} className={requestButton}>
               No
             </button>
-            <button type="button" onClick={() => onRespond({ id: request.id, confirmed: true })} className={primaryButton}>
+            <button type="button" onClick={() => onRespond({ id: request.id, confirmed: true })} className={requestPrimaryButton}>
               Yes
             </button>
           </div>
@@ -207,7 +226,7 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
             {multiSelect.options.map((option) => (
               <label
                 key={option.index}
-                className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className="flex min-w-0 cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-amber-100 dark:hover:bg-amber-900/50"
               >
                 <input
                   type="checkbox"
@@ -218,7 +237,7 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
                 <span className="min-w-0 break-words">
                   <span className="font-medium text-zinc-900 dark:text-zinc-100">{option.label}</span>
                   {option.description && (
-                    <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">{option.description}</span>
+                    <span className="mt-0.5 block text-xs text-zinc-600 dark:text-zinc-400">{option.description}</span>
                   )}
                 </span>
               </label>
@@ -231,16 +250,18 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
             placeholder="…or type your own answer"
             onKeyDown={(e) => {
               if (e.key === "Enter") submitMultiSelect();
-              if (e.key === "Escape") cancel();
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              cancel();
             }}
             className={`mb-1 ${fieldBase}`}
           />
-          <p className="mb-4 text-xs text-zinc-400 dark:text-zinc-600">A typed answer replaces the selection above.</p>
+          <p className="mb-4 text-xs text-zinc-600 dark:text-zinc-400">A typed answer replaces the selection above.</p>
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={cancel} className={buttonBase}>
+            <button type="button" onClick={cancel} className={requestButton}>
               Cancel
             </button>
-            <button type="button" onClick={submitMultiSelect} className={primaryButton}>
+            <button type="button" onClick={submitMultiSelect} className={requestPrimaryButton}>
               OK
             </button>
           </div>
@@ -256,15 +277,17 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
             placeholder={request.placeholder}
             onKeyDown={(e) => {
               if (e.key === "Enter") onRespond({ id: request.id, value: text });
-              if (e.key === "Escape") cancel();
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              cancel();
             }}
             className={fieldClass}
           />
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={cancel} className={buttonBase}>
+            <button type="button" onClick={cancel} className={requestButton}>
               Cancel
             </button>
-            <button type="button" onClick={() => onRespond({ id: request.id, value: text })} className={primaryButton}>
+            <button type="button" onClick={() => onRespond({ id: request.id, value: text })} className={requestPrimaryButton}>
               OK
             </button>
           </div>
@@ -279,15 +302,17 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
             onChange={(e) => setText(e.target.value)}
             rows={8}
             onKeyDown={(e) => {
-              if (e.key === "Escape") cancel();
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              cancel();
             }}
             className={`resize-none font-mono ${fieldClass}`}
           />
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={cancel} className={buttonBase}>
+            <button type="button" onClick={cancel} className={requestButton}>
               Cancel
             </button>
-            <button type="button" onClick={() => onRespond({ id: request.id, value: text })} className={primaryButton}>
+            <button type="button" onClick={() => onRespond({ id: request.id, value: text })} className={requestPrimaryButton}>
               OK
             </button>
           </div>
@@ -295,7 +320,7 @@ export function ExtensionDialog({ request, onRespond }: ExtensionDialogProps) {
       )}
 
       {remaining !== null && (
-        <p className="mt-3 text-right text-xs text-zinc-400 dark:text-zinc-600">auto-dismiss in {remaining}s</p>
+        <p className="mt-3 text-right text-xs text-zinc-600 dark:text-zinc-400">auto-dismiss in {remaining}s</p>
       )}
     </section>
   );

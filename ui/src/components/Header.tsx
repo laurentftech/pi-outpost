@@ -182,7 +182,10 @@ function RenameField({ initial, onCommit, onCancel }: { initial: string; onCommi
       onBlur={onCancel}
       onKeyDown={(event) => {
         if (event.key === "Enter") onCommit(value);
-        else if (event.key === "Escape") onCancel();
+        else if (event.key === "Escape") {
+          event.stopPropagation();
+          onCancel();
+        }
       }}
       placeholder="Session name (empty to clear)"
       aria-label="Session name"
@@ -244,7 +247,7 @@ function SessionRow({
         onClick={onStartRename}
         title="rename session"
         aria-label="Rename session"
-        className="mt-2 rounded px-1.5 py-0.5 text-xs text-zinc-400 opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-600 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
+        className="mt-2 rounded px-1.5 py-0.5 text-xs text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-600 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
       >
         ✎
       </button>
@@ -254,7 +257,7 @@ function SessionRow({
           onClick={onDelete}
           title="delete session"
           aria-label="Delete session"
-          className="mr-2 mt-2 rounded px-1.5 py-0.5 text-xs text-zinc-400 opacity-0 hover:bg-red-100 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-600 dark:hover:bg-red-950/60 dark:hover:text-red-400"
+          className="mr-2 mt-2 rounded px-1.5 py-0.5 text-xs text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-red-100 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-600 dark:hover:bg-red-950/60 dark:hover:text-red-400"
         >
           ✕
         </button>
@@ -380,7 +383,7 @@ function SessionMenu(props: SessionListProps) {
   const [open, setOpen] = useState(false);
   const ref = useClickOutside(() => setOpen(false));
   return (
-    <div className="relative" ref={ref}>
+    <div data-header-action="sessions" className="relative" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -444,6 +447,7 @@ function ConversationFilterMenu({
 
   return (
     <div
+      data-header-action="filter"
       className="relative"
       ref={ref}
       onKeyDown={(event) => {
@@ -491,10 +495,11 @@ function ConversationFilterMenu({
  * the bar has grown well past the width they folded at, so a bar on the edge does not
  * flicker between the two.
  */
+/** Extension statuses that say something. Terminal styling is kept for display; emptiness is judged on plain text. */
+export const shownStatuses = (statuses: Record<string, string>) => Object.entries(statuses).filter(([, text]) => stripAnsi(text).trim() !== "");
+
 function ExtensionStatuses({ statuses, bar }: { statuses: Record<string, string>; bar: HTMLElement | null }) {
-  // Keep terminal styling for display; titles and emptiness checks use plain text.
-  const entries = Object.entries(statuses)
-    .filter(([, text]) => stripAnsi(text).trim() !== "");
+  const entries = shownStatuses(statuses);
   const signature = entries.map(([key, text]) => `${key}\u0000${text}`).join("\u0001");
   const keys = entries.map(([key]) => key).join("\u0001");
   const [folded, setFolded] = useState(false);
@@ -550,7 +555,7 @@ function ExtensionStatuses({ statuses, bar }: { statuses: Record<string, string>
   if (!folded) {
     return (
       // They never shrink: a status cut short is what folds them, so each keeps its width.
-      <div ref={inline} className="flex shrink-0 items-center gap-1.5">
+      <div ref={inline} data-header-action="statuses" className="flex shrink-0 items-center gap-1.5">
         {entries.map(([key, text]) => (
           <span
             key={key}
@@ -569,6 +574,7 @@ function ExtensionStatuses({ statuses, bar }: { statuses: Record<string, string>
   return (
     <div
       ref={menu}
+      data-header-action="statuses"
       className="relative shrink-0"
       onKeyDown={(event) => {
         if (event.key === "Escape" && open) {
@@ -636,7 +642,7 @@ function ThemeToggle({ theme, preference = theme, onToggle, onSetTheme }: { them
   }, [open]);
   const label = { light: "Light", dark: "Dark", system: "System" }[preference];
   return (
-    <div ref={ref} className="relative" onKeyDown={event => {
+    <div ref={ref} data-header-action="theme" className="relative" onKeyDown={event => {
       if (event.key === "Escape") { event.stopPropagation(); setOpen(false); trigger.current?.focus(); }
       if (open && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
         event.preventDefault();
@@ -665,6 +671,73 @@ function ThemeToggle({ theme, preference = theme, onToggle, onSetTheme }: { them
   );
 }
 
+/** Settings, given what the header knows: behind its button, or as a phone's page. */
+export function HeaderSettings({ page, ...props }: HeaderProps & { page?: { open: boolean; onClose: () => void } }) {
+  return (
+    <SettingsMenu
+      {...(page ? { page } : {})}
+      credentials={props.credentials}
+      login={props.login}
+      onStartLogin={props.onStartLogin}
+      onAnswerLogin={props.onAnswerLogin}
+      onCancelLogin={props.onCancelLogin}
+      onDismissLogin={props.onDismissLogin}
+      onLogoutProvider={props.onLogoutProvider}
+      gitHostCredential={props.gitHostCredential ?? null}
+      {...(props.onSetGitHostCredential ? { onSetGitHostCredential: props.onSetGitHostCredential } : {})}
+      {...(props.onRemoveGitHostCredential ? { onRemoveGitHostCredential: props.onRemoveGitHostCredential } : {})}
+      extensionPaths={props.extensionPaths}
+      configuredExtensionPaths={props.configuredExtensionPaths}
+      userExtensionPaths={props.userExtensionPaths}
+      extensionLock={props.extensionLock}
+      piPackages={props.piPackages ?? null}
+      piPackageUpdate={props.piPackageUpdate ?? null}
+      {...(props.piPackageEdits ? { piPackageEdits: props.piPackageEdits } : {})}
+      canRestartServer={props.canRestartServer ?? false}
+      connectPhone={props.connectPhone}
+      serverRestarting={props.serverRestarting ?? false}
+      {...(props.onCheckPiPackages ? { onCheckPiPackages: props.onCheckPiPackages } : {})}
+      {...(props.onGetExtensionDecisions ? { onGetExtensionDecisions: props.onGetExtensionDecisions } : {})}
+      {...(props.onWithdrawExtensionDecision ? { onWithdrawExtensionDecision: props.onWithdrawExtensionDecision } : {})}
+      {...(props.extensionDecisions !== undefined ? { extensionDecisions: props.extensionDecisions } : {})}
+      {...(props.onUpdatePiPackage ? { onUpdatePiPackage: props.onUpdatePiPackage } : {})}
+      {...(props.onRestartServer ? { onRestartServer: props.onRestartServer } : {})}
+      restartNeeded={props.restartNeeded ?? []}
+      tools={props.tools ?? []}
+      commands={props.commands ?? []}
+      sandbox={props.sandbox}
+      // The roots are shown where the interface is about one project; with several
+      // offered and open, Settings is about the agent's permissions.
+      showRoots={!(props.workspaceControl === "projects" && props.workspaces.filter((w) => !w.sideOf).length > 1)}
+      gitUnavailable={props.gitUnavailable}
+      userSkillPaths={props.userSkillPaths}
+      serverBrowse={props.serverBrowse}
+      applyState={props.settingsApply}
+      agentResources={props.agentResources}
+      agentResourceOperations={props.agentResourceOperations}
+      versions={props.versions}
+      onBrowseServerPath={props.onBrowseServerPath}
+      onCloseServerBrowser={props.onCloseServerBrowser}
+      pickerBlocked={props.settingsPickerBlocked}
+      onPickerOpened={props.onSettingsPickerOpened}
+      onRestartSession={props.onRestartSession}
+      onUpdateConfig={props.onUpdateConfig}
+      onSuggestAgentResourceClonePath={props.onSuggestAgentResourceClonePath}
+      onCloneAgentResourceRepository={props.onCloneAgentResourceRepository}
+      onEnrollAgentResourceRepository={props.onEnrollAgentResourceRepository}
+      onSetAgentResourceSkills={props.onSetAgentResourceSkills}
+      onRemoveAgentResourceRepository={props.onRemoveAgentResourceRepository}
+      onRefreshAgentResourceRepositories={props.onRefreshAgentResourceRepositories}
+      onUpdateAgentResourceRepository={props.onUpdateAgentResourceRepository}
+    />
+  );
+}
+
+/**
+ * Each control says which action it carries (`data-header-action`). The phone layout offers the same
+ * ones elsewhere, and a test holds the two against each other: a control added here needs its place
+ * there.
+ */
 export function Header(props: HeaderProps) {
   // Below lg the secondary controls wait behind ⋯, so the bar keeps to one row; opened,
   // they take the rows after it, as themselves — their menus are never clipped.
@@ -711,6 +784,7 @@ export function Header(props: HeaderProps) {
       {/* File/repo controls live on the left, the side their panel opens on */}
       <button
         type="button"
+        data-header-action="files"
         onClick={props.onToggleSidebar}
         title={props.sidebarOpen ? "Hide files (panel opens on the left)" : "Show files"}
         aria-pressed={props.sidebarOpen}
@@ -725,6 +799,7 @@ export function Header(props: HeaderProps) {
       <span className={tray}>
       <button
         type="button"
+        data-header-action="outcome"
         onClick={props.onToggleOutcome}
         aria-pressed={props.outcomeOpen}
         title="Review structured workspace Outcome"
@@ -768,6 +843,7 @@ export function Header(props: HeaderProps) {
         {props.onExportConversation && (
           <button
             type="button"
+            data-header-action="export"
             onClick={props.onExportConversation}
             disabled={Boolean(props.exportProgress)}
             aria-busy={Boolean(props.exportProgress)}
@@ -781,6 +857,7 @@ export function Header(props: HeaderProps) {
         {props.onToggleTerminal && (
           <button
             type="button"
+            data-header-action="terminal"
             onClick={props.onToggleTerminal}
             title={props.terminalOpen ? "Close Terminal (Ctrl+`)" : "Open Terminal (Ctrl+`)"}
             aria-pressed={props.terminalOpen}
@@ -797,6 +874,7 @@ export function Header(props: HeaderProps) {
         </span>
         <button
           type="button"
+          data-header-action="new-session"
           onClick={props.onNewSession}
           title="new session"
           className={`${HEADER_CONTROL} border-emerald-300 text-emerald-700 hover:border-emerald-500 hover:text-emerald-600 dark:border-emerald-900 dark:text-emerald-400 dark:hover:border-emerald-600 dark:hover:text-emerald-300`}
@@ -814,6 +892,7 @@ export function Header(props: HeaderProps) {
         </span>
         <button
           type="button"
+          data-header-action="more"
           onClick={() => setMoreOpen((open) => !open)}
           aria-expanded={moreOpen}
           aria-label={moreOpen ? "Fewer controls" : "More controls"}
@@ -836,61 +915,9 @@ export function Header(props: HeaderProps) {
           onClearSessionSearch={props.onClearSessionSearch}
         />
         </span>
-        <SettingsMenu
-          credentials={props.credentials}
-          login={props.login}
-          onStartLogin={props.onStartLogin}
-          onAnswerLogin={props.onAnswerLogin}
-          onCancelLogin={props.onCancelLogin}
-          onDismissLogin={props.onDismissLogin}
-          onLogoutProvider={props.onLogoutProvider}
-          gitHostCredential={props.gitHostCredential ?? null}
-          {...(props.onSetGitHostCredential ? { onSetGitHostCredential: props.onSetGitHostCredential } : {})}
-          {...(props.onRemoveGitHostCredential ? { onRemoveGitHostCredential: props.onRemoveGitHostCredential } : {})}
-          extensionPaths={props.extensionPaths}
-          configuredExtensionPaths={props.configuredExtensionPaths}
-          userExtensionPaths={props.userExtensionPaths}
-          extensionLock={props.extensionLock}
-          piPackages={props.piPackages ?? null}
-          piPackageUpdate={props.piPackageUpdate ?? null}
-          {...(props.piPackageEdits ? { piPackageEdits: props.piPackageEdits } : {})}
-          canRestartServer={props.canRestartServer ?? false}
-          connectPhone={props.connectPhone}
-          serverRestarting={props.serverRestarting ?? false}
-          {...(props.onCheckPiPackages ? { onCheckPiPackages: props.onCheckPiPackages } : {})}
-          {...(props.onGetExtensionDecisions ? { onGetExtensionDecisions: props.onGetExtensionDecisions } : {})}
-          {...(props.onWithdrawExtensionDecision ? { onWithdrawExtensionDecision: props.onWithdrawExtensionDecision } : {})}
-          {...(props.extensionDecisions !== undefined ? { extensionDecisions: props.extensionDecisions } : {})}
-          {...(props.onUpdatePiPackage ? { onUpdatePiPackage: props.onUpdatePiPackage } : {})}
-          {...(props.onRestartServer ? { onRestartServer: props.onRestartServer } : {})}
-          restartNeeded={props.restartNeeded ?? []}
-          tools={props.tools ?? []}
-          commands={props.commands ?? []}
-          sandbox={props.sandbox}
-          // The roots are shown where the interface is about one project; with several
-          // offered and open, Settings is about the agent's permissions.
-          showRoots={!(props.workspaceControl === "projects" && props.workspaces.filter((w) => !w.sideOf).length > 1)}
-          gitUnavailable={props.gitUnavailable}
-          userSkillPaths={props.userSkillPaths}
-          serverBrowse={props.serverBrowse}
-          applyState={props.settingsApply}
-          agentResources={props.agentResources}
-          agentResourceOperations={props.agentResourceOperations}
-          versions={props.versions}
-          onBrowseServerPath={props.onBrowseServerPath}
-          onCloseServerBrowser={props.onCloseServerBrowser}
-          pickerBlocked={props.settingsPickerBlocked}
-          onPickerOpened={props.onSettingsPickerOpened}
-          onRestartSession={props.onRestartSession}
-          onUpdateConfig={props.onUpdateConfig}
-          onSuggestAgentResourceClonePath={props.onSuggestAgentResourceClonePath}
-          onCloneAgentResourceRepository={props.onCloneAgentResourceRepository}
-          onEnrollAgentResourceRepository={props.onEnrollAgentResourceRepository}
-          onSetAgentResourceSkills={props.onSetAgentResourceSkills}
-          onRemoveAgentResourceRepository={props.onRemoveAgentResourceRepository}
-          onRefreshAgentResourceRepositories={props.onRefreshAgentResourceRepositories}
-          onUpdateAgentResourceRepository={props.onUpdateAgentResourceRepository}
-        />
+        <span className="contents" data-header-action="settings">
+          <HeaderSettings {...props} />
+        </span>
         <span
           className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "bg-red-500"}`}
           title={connected ? "connected" : "disconnected"}

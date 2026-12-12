@@ -1,3 +1,4 @@
+import { usePhoneLayer } from "../phoneLayers";
 import { useEffect, useRef, useState } from "react";
 import type { ConfinementVerdict, ContextUsage, ModelChoice, SandboxGrantSet, SandboxRulesState, ThinkingLevel } from "@pi-outpost/shared";
 import { ConfinementLock } from "./ConfinementLock";
@@ -7,6 +8,8 @@ import { formatCost, formatTokens, recordedCount, type SessionUsage } from "../u
 import { eventHitsNode } from "../util/clickOutside";
 
 interface ModelBarProps {
+  /** The phone layout: one row, without borders; the session's usage is in the actions sheet. */
+  compact?: boolean;
   /** A shell that cannot be confined here: the padlock opens the notice saying why, rather than the rules. */
   onShellUnavailable?: () => void;
   model: string;
@@ -179,7 +182,8 @@ function ThinkingControl({
   thinkingLevels,
   isStreaming,
   onSetThinking,
-}: Pick<ModelBarProps, "thinkingLevel" | "thinkingLevels" | "isStreaming" | "onSetThinking">) {
+  compact,
+}: Pick<ModelBarProps, "compact" | "thinkingLevel" | "thinkingLevels" | "isStreaming" | "onSetThinking">) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const active = thinkingLevel !== "off";
@@ -187,13 +191,16 @@ function ThinkingControl({
   const stop = levels.indexOf(thinkingLevel as ThinkingLevel);
   const adjustable = levels.length > 1;
 
+  usePhoneLayer(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     function onMouseDown(event: MouseEvent) {
       if (ref.current && !eventHitsNode(event, ref.current)) setOpen(false);
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setOpen(false);
     }
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);
@@ -222,7 +229,7 @@ function ThinkingControl({
         {thinkingLevel}
       </button>
       {open && (
-        <div className="absolute bottom-full left-0 z-20 mb-1 w-48 rounded-lg border border-zinc-200 bg-white p-3 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">
+        <div className={`absolute bottom-full ${compact ? "right-0" : "left-0"} z-20 mb-1 w-48 rounded-lg border border-zinc-200 bg-white p-3 shadow-xl dark:border-zinc-700 dark:bg-zinc-900`}>
           <div className="mb-1 flex items-baseline justify-between text-xs">
             <span className="text-zinc-500 dark:text-zinc-400">thinking</span>
             <span className="font-mono text-zinc-700 dark:text-zinc-200">{thinkingLevel}</span>
@@ -274,13 +281,16 @@ function SandboxRulesControl(props: ModelBarProps & { shellConfinement: Confinem
     if (open && missing) getRules.current?.();
   }, [open, missing]);
 
+  usePhoneLayer(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     function onMouseDown(event: MouseEvent) {
       if (ref.current && !eventHitsNode(event, ref.current)) setOpen(false);
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setOpen(false);
     }
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);
@@ -318,12 +328,12 @@ function SandboxRulesControl(props: ModelBarProps & { shellConfinement: Confinem
 }
 
 export function ModelBar(props: ModelBarProps) {
-  const { model, models, thinkingLevel, modelSupportsReasoning, isStreaming, contextUsage, sessionUsage, isCompacting } =
+  const { model, models, thinkingLevel, modelSupportsReasoning, isStreaming, contextUsage, sessionUsage, isCompacting, compact = false } =
     props;
 
   return (
     // Wraps rather than overflows: beside a file, the conversation column is narrow.
-    <div className="mt-2 flex flex-wrap items-center gap-2">
+    <div className={compact ? "flex items-center gap-0.5 [&_button]:border-transparent" : "mt-2 flex flex-wrap items-center gap-2"}>
       <select
         value={model}
         aria-label="Model"
@@ -332,7 +342,7 @@ export function ModelBar(props: ModelBarProps) {
           if (choice) props.onSetModel(choice.provider, choice.id);
         }}
         disabled={isStreaming}
-        className="min-w-0 max-w-64 rounded-md border border-zinc-300 bg-white px-2 py-1 font-mono text-xs text-zinc-700 outline-none hover:border-zinc-400 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-600"
+        className={`min-w-0 rounded-md border ${compact ? "flex-1 border-transparent bg-transparent" : "max-w-64 border-zinc-300 bg-white dark:border-zinc-800 dark:bg-zinc-900"} px-2 py-1 font-mono text-xs text-zinc-700 outline-none hover:border-zinc-400 disabled:opacity-50 dark:text-zinc-300 dark:hover:border-zinc-600`}
       >
         {!models.some((m) => `${m.provider}/${m.id}` === model) && <option value={model}>{model}</option>}
         {models.map((m) => (
@@ -348,6 +358,7 @@ export function ModelBar(props: ModelBarProps) {
           thinkingLevels={props.thinkingLevels}
           isStreaming={isStreaming}
           onSetThinking={props.onSetThinking}
+          compact={compact}
         />
       )}
 
@@ -378,11 +389,7 @@ export function ModelBar(props: ModelBarProps) {
         <ContextRing usage={contextUsage} />
         {isCompacting ? "compacting…" : contextUsage?.percent != null ? `${Math.round(contextUsage.percent)}%` : "context"}
       </button>
-      <UsageIndicator
-        usage={sessionUsage}
-        analysisOpen={props.analysisOpen}
-        onToggleAnalysis={props.onToggleAnalysis}
-      />
+      {!compact && <UsageIndicator usage={sessionUsage} analysisOpen={props.analysisOpen} onToggleAnalysis={props.onToggleAnalysis} />}
     </div>
   );
 }

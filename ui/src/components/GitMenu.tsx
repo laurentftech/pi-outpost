@@ -179,7 +179,7 @@ export function GitMenu({ status, selected, log, onFetchLog, onCloseLog, onShowC
   const { current, counts, prefix, label } = currentRepository(status, selected);
 
   return (
-    <div className="relative min-w-[4rem] max-w-[14rem] shrink-[2]" ref={ref}>
+    <div data-header-action="commits" className="relative min-w-[4rem] max-w-[14rem] shrink-[2]" ref={ref}>
       <button
         type="button"
         disabled={current === null}

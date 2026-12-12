@@ -93,7 +93,7 @@ export function WorkspaceRootControl(props: WorkspaceRootControlProps) {
   const label = basename(sandbox.root);
 
   return (
-    <div className="relative min-w-[4rem] max-w-[14rem]">
+    <div data-header-action="root" className="relative min-w-[4rem] max-w-[14rem]">
       <button
         type="button"
         disabled={locked}

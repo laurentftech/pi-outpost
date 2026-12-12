@@ -19,6 +19,7 @@ const PATHS = {
   filter: "M4 6h16M7 12h10M10 18h4",
   theme: "M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18",
   commits: "M12 3v5M12 16v5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8",
+  analysis: "M4 20h16M7 16v-5M12 16V5M17 16V9",
   settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
 } as const;
 
