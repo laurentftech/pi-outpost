@@ -34,6 +34,10 @@
 - [ ] 6.2 End to end on the user's Mac and phone over the tailnet. Verify: the user scans, sends a prompt, opens a file, and is disconnected on removal.
 - [x] 6.3 Scenario matrix in `scenario-coverage.md`. Verify: `npm run check:scenarios` and strict validation pass.
 
+## 7. Turning it off
+
+- [x] 7.1 `server.connectPhone: false` refuses pairing, sharing, paired devices and the shared address, and hides the section; documented in `docs/configuration.md` and `docs/how-to.md`. Verify: wire tests on a server that had a phone and a shared address, and an interface test.
+
 ## Workflow follow-up
 
 - Archive from `main` after the pull request is merged.

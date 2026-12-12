@@ -546,6 +546,8 @@ export interface AgentState {
   /** Usage recorded outside the conversation's messages, such as /btw's. */
   recordedUsage: RecordedUsage[];
   sandbox: { root: string; allowWrite: boolean; allowBash: boolean; writableRoot?: string; projectRoot?: string; rootEditable?: boolean } | null;
+  /** Whether the server lets a phone be connected. */
+  connectPhone: boolean;
   /** Terminal configuration — whether the terminal is enabled and locked. */
   terminal?: { enabled: boolean; locked?: boolean; confined?: boolean; unavailable?: string; shells?: Array<{ id: string; label: string }> } | null;
   /** Whether confinement was seen holding (the canary's verdicts), per surface. */
@@ -697,6 +699,7 @@ const initialState: AgentState = {
   tools: [],
   recordedUsage: [],
   sandbox: null,
+  connectPhone: true,
   terminal: null,
   userSkillPaths: [],
   serverBrowse: null,
@@ -974,6 +977,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     tools: message.tools ?? [],
     recordedUsage: message.recordedUsage ?? [],
     sandbox: message.sandbox ?? null,
+    connectPhone: message.connectPhone ?? true,
     terminal: message.terminal ?? null,
     confinement: message.confinement ?? null,
     // The server's word on what is still waiting: a request answered while this client was away is gone.

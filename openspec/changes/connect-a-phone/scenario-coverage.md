@@ -45,6 +45,7 @@ name, as Tailscale Serve does.
 | FunnelIsRefused | covered | `server/test/tailscale.test.ts` |
 | SharingTurnedOff | covered | Wire: `server/test/phoneAccessWire.test.mjs`; browser: `e2e/connect-phone.spec.ts` |
 | PortChangedSince | covered | Wire: `server/test/phoneAccessWire.test.mjs`; `ui/src/components/ConnectPhone.test.tsx` |
+| TurnedOffByTheOperator | covered | Wire: `server/test/phoneAccessWire.test.mjs`, four tests on a server paired and shared, then restarted turned off; the routes are read from the source, so one added later is held to it. Settings: `ui/src/App.test.tsx` |
 
 ## auth
 

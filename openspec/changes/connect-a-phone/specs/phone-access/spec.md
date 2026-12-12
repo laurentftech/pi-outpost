@@ -212,3 +212,15 @@ The system SHALL let the user stop sharing, removing only the address it shares.
 - **GIVEN** sharing turned on, then the server restarted on another port
 - **WHEN** the panel is opened
 - **THEN** it says the address no longer reaches this server and offers to repair it
+
+### Requirement: TurnedOffByConfiguration
+Connecting a phone SHALL be available by default, and `server.connectPhone: false` SHALL turn it off for
+the whole server: the interface offers nothing about it, and the server refuses pairing, managing
+devices, sharing, the devices paired before and the address shared before. The shared token SHALL go on
+working at the server's other addresses.
+
+#### Scenario: TurnedOffByTheOperator
+- **GIVEN** a server with a paired phone and a shared address, restarted with `server.connectPhone: false`
+- **WHEN** the phone, the owner and `pi-outpost pair` come back
+- **THEN** the phone is refused, the shared address is refused even with the shared token, and no code is given, with the reason said
+- **AND** the owner connects locally as before, and Settings has no Connect a phone

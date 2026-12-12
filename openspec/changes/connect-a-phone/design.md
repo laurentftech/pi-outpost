@@ -115,6 +115,14 @@ must decide whether a device belongs to an account.
 `qrcode-generator` (MIT, no dependencies), drawn as SVG in the interface and as half-blocks in the
 terminal. The code is made locally: it is a credential and never goes to an online service.
 
+### D9. An operator can turn it off
+
+Some deployments will not want it, a professional one first. `server.connectPhone: false`, on by default,
+is enforced in the server: the one gate every route passes, the device check and the shared address all
+answer no. Hiding the section alone would leave the routes usable by anyone holding the shared token.
+The device file is kept, so turning it back on restores the list. Tailscale is not touched at startup:
+a server does not change another program's configuration unasked; it says which command does.
+
 ## Risks / Trade-offs
 
 - [A paired phone can open the terminal, so it can read the shared token and outlive its removal]

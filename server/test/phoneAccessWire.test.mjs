@@ -384,6 +384,75 @@ describe("sharing on the tailnet", () => {
   });
 });
 
+describe("turned off by the operator (server.connectPhone: false)", () => {
+  let server;
+  let agentDir;
+  let tailscale;
+  let phoneToken;
+  before(async () => {
+    // Paired and shared while it was on: both are what turning it off has to undo.
+    agentDir = await makeWorkspace();
+    tailscale = await fakeTailscale(agentDir);
+    const port = await freePort();
+    const on = await startServer(await makeWorkspace(), { agentDir, server: { port } }, { env: tailscale.env });
+    try {
+      phoneToken = (await pair(on)).token;
+      const shared = await ask(on, "/devices/sharing", { method: "POST", token: on.token, body: { on: true } });
+      assert.equal(shared.json.sharedAt, SHARED);
+      (await hello(on.wsUrl(phoneToken), { headers: { host: HOST }, origin: SHARED })).close();
+    } finally {
+      await on.stop();
+    }
+    server = await startServer(await makeWorkspace(), { agentDir, server: { port, connectPhone: false } }, { env: tailscale.env });
+  });
+  after(async () => {
+    await server?.stop();
+    await rm(agentDir, { recursive: true, force: true });
+  });
+
+  test("TurnedOffByTheOperator: every route refuses, the shared token included, and says why", async () => {
+    const routes = [
+      ["POST", "/pair", { code: "AAAAA-AAAAA" }],
+      ["GET", "/devices"],
+      ["POST", "/devices/code", {}],
+      ["POST", "/devices/remove", { id: "x" }],
+      ["GET", "/devices/sharing"],
+      ["POST", "/devices/sharing", { on: true }],
+    ];
+    // The routes as the source declares them: one added later is held to the same refusal.
+    const source = await readFile(path.join(HERE, "..", "src", "phoneAccess.ts"), "utf8");
+    const declared = [...source.matchAll(/app\.(get|post)\("([^"]+)"/g)].map(([, method, route]) => `${method.toUpperCase()} ${route}`);
+    assert.deepEqual(routes.map(([method, route]) => `${method} ${route}`).sort(), declared.sort());
+    for (const [method, route, body] of routes) {
+      const answer = await ask(server, route, { method, token: server.token, ...(body ? { body } : {}) });
+      assert.equal(answer.status, 403, `${method} ${route}`);
+      assert.match(answer.json.message, /turned off/, `${method} ${route}`);
+    }
+  });
+
+  test("TurnedOffByTheOperator: a device paired before is refused, the owner is not", async () => {
+    assert.equal(await connect(server.wsUrl(phoneToken)).waitForClose(), UNAUTHORIZED);
+    assert.equal((await ask(server, "/branding", { token: phoneToken })).status, 401);
+    const owner = connect(server.wsUrl());
+    await owner.open();
+    const greeting = await owner.waitFor("hello", 15_000);
+    assert.equal(greeting.connectPhone, false);
+    owner.close();
+  });
+
+  test("TurnedOffByTheOperator: the address shared before is refused, even with the shared token", async () => {
+    assert.equal(await connect(server.wsUrl(), { headers: { host: HOST }, origin: SHARED }).waitForClose(), 1008);
+    assert.match(server.log(), /turned off, but Tailscale may still forward .*tailscale serve --https=443 off/);
+  });
+
+  test("TurnedOffByTheOperator: pi-outpost pair gives no code and says why", async () => {
+    const { code, out, err } = await runPairCommand(server, tailscale.env);
+    assert.equal(code, 1);
+    assert.equal(out, "");
+    assert.match(err, /turned off/);
+  });
+});
+
 /** The command as a user runs it: its own process, the running server's configuration. */
 function runPairCommand(server, env, extra = []) {
   return new Promise((resolve) => {

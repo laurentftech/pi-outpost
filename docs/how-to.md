@@ -226,6 +226,11 @@ phone, remove it and also change the shared token: the terminal could have shown
 `server.token` or `PI_OUTPOST_TOKEN`, or delete `outpost-token` in the agent directory if you
 configured none, then restart.
 
+**Turn it off for a deployment** with `"server": { "connectPhone": false }` in the configuration,
+then restart. The section leaves Settings and the server refuses every pairing, the devices paired
+before and the shared address. If the server was shared, choose **Stop sharing** first: otherwise
+Tailscale goes on forwarding to it, and the server says at startup how to stop that.
+
 ### Serve it at an address of your own
 
 Configure a certificate trusted by your clients for the hostname you use, a token and the

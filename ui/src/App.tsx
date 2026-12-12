@@ -1361,7 +1361,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
             onRestore: restorePiPackage,
           }}
           canRestartServer={!embedded}
-          {...(embedded ? {} : { connectPhone: <ConnectPhone serverUrl={serverUrl} token={authToken} /> })}
+          {...(embedded || !state.connectPhone ? {} : { connectPhone: <ConnectPhone serverUrl={serverUrl} token={authToken} /> })}
           serverRestarting={state.serverRestarting}
           onCheckPiPackages={checkPiPackages}
           extensionDecisions={state.extensionDecisions}
