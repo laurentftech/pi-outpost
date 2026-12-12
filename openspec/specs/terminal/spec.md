@@ -254,7 +254,7 @@ The terminal SHALL expose a draggable, focusable top border outside maximized mo
 - **THEN** the preferred height is restored
 
 ### Requirement: ChooseAnInstalledShellPerTerminalTab
-The server SHALL advertise only installed compatible shells. Each new terminal tab MAY select an advertised shell identifier; existing tabs SHALL retain their shell. With no selection, Windows SHALL default to PowerShell, then cmd if PowerShell is absent. An explicit terminal.shell and terminal.shellArgs SHALL remain the default. Selected IDs SHALL be validated and confinement preserved; confined Windows SHALL exclude Git Bash.
+The server SHALL advertise only installed compatible shells. Each new terminal tab MAY select an advertised shell identifier; existing tabs SHALL retain their shell. With no selection, Windows SHALL default to PowerShell 7 where it is installed (on PATH or in its default installation folder), then Windows PowerShell, then cmd; under `terminal.sandbox` it SHALL default to Windows PowerShell, then cmd. An explicit terminal.shell and terminal.shellArgs SHALL remain the default. Selected IDs SHALL be validated and confinement preserved; confined Windows SHALL exclude Git Bash.
 
 #### Scenario: InstalledShellsOnly
 - **GIVEN** a host with some known shells missing or duplicated on PATH
@@ -262,9 +262,9 @@ The server SHALL advertise only installed compatible shells. Each new terminal t
 - **THEN** only existing executable files appear, without duplicates
 
 #### Scenario: PowerShellByDefault
-- **GIVEN** Windows with PowerShell and Git Bash installed and no configured shell
+- **GIVEN** Windows with PowerShell 7, Windows PowerShell and Git Bash installed and no configured shell
 - **WHEN** the user opens a terminal without a shell selection
-- **THEN** PowerShell is started
+- **THEN** PowerShell 7 is started; without it, Windows PowerShell; confined, Windows PowerShell
 
 #### Scenario: ConfiguredShellWins
 - **GIVEN** terminal.shell and terminal.shellArgs explicitly configured
