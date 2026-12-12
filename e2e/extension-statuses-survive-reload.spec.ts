@@ -28,7 +28,7 @@ test("a status and a widget an extension set once are still there after a reload
     await expect(page.getByText("Routed to backup").first()).toBeVisible();
     await expect(page.getByText("Two jobs waiting")).toBeVisible();
 
-    await page.getByRole("button", { name: /new session/i }).first().click();
+    await page.getByTitle("new session").click();
     await expect(page.getByText("Routed to backup")).toHaveCount(0);
     await expect(page.getByText("Two jobs waiting")).toHaveCount(0);
   } finally {
