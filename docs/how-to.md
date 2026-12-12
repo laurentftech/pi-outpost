@@ -847,7 +847,9 @@ own that registers `btw` replaces it in the embedded runtime.
 
 A conversation the agent has worked in for a while runs out of context window. When that happens
 the agent *compacts* it: the older exchange is replaced, in the model's context, by a summary it
-writes, and work carries on from there. Nothing is deleted — the session file keeps every message
+writes, and work carries on from there. You can ask for it yourself with the context percentage
+under the composer; it is greyed out while the conversation is too short to have anything to
+summarize. Nothing is deleted — the session file keeps every message
 — but until now the interface only ever showed what the model could still see, so scrolling up
 stopped at a message that was not the first one, with nothing above it and nothing saying why.
 
