@@ -222,3 +222,23 @@ test("AWindowsPathRunsAsTyped: on Windows a typed command runs in the terminal's
   assert.equal(end.item.exitCode, 0, end.item.output);
   assert.match(end.item.output, /hello-from-cmd world/);
 });
+
+test("the page is told whether there is anything to compact: not in a short conversation, yes as soon as a typed command has filled it, and to a page opened later", async (t) => {
+  const { open } = await shellServer(t, { allowBash: true }, { withModel: true });
+  const page = await open();
+  const told = async (act) => {
+    const seen = page.received.length;
+    act();
+    return (await page.waitFor((m) => page.received.indexOf(m) >= seen && m.type === "context_usage", 30_000)).usage;
+  };
+  // The new model's own window, with nothing said yet.
+  assert.equal((await told(() => page.send({ type: "set_model", ...MODEL }))).compactable, false);
+  assert.equal((await told(() => page.send({ type: "prompt", text: "before" }))).compactable, false);
+  // pi always keeps the last 20 000 tokens, of about four characters: one output fits, two do not.
+  for (const expected of [false, true]) {
+    const usage = await told(() => page.send({ type: "user_bash", command: "yes 0123456789012345678901234567890 | head -n 1400", excludeFromContext: false }));
+    assert.equal(usage.compactable, expected);
+  }
+  const reopened = await open();
+  assert.equal(reopened.hello.contextUsage.compactable, true);
+});
