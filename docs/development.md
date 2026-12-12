@@ -128,12 +128,11 @@ it with what the install put in `tools/npm/node_modules/npm/node_modules`.
 Then update `packageManager`, `engines.npm` and the version named in this guide,
 [CONTRIBUTING.md](../CONTRIBUTING.md) and the `deploy/docker/test.mjs` check, in one commit.
 
-The browser CI job runs on macOS, where `node-pty` ships prebuilt: on Linux it is compiled at
-install, and the job used to fetch a compiler from Ubuntu's mirrors on every run, so a mirror that
-did not resolve failed it before any test. Its install step shows lifecycle output and checks that
-the native terminal binding loads before building: npm can silently omit this optional dependency
-when its install fails. Linux still compiles and exercises the terminal in the `check` job, whose
-runner image carries the build tools.
+The e2e jobs run on Linux, where `node-pty` is compiled at install with the build tools the runner
+image carries: nothing is fetched from Ubuntu's mirrors, so a mirror that does not resolve cannot
+fail a run before any test. The `macos` job gets a prebuilt one. Their install step shows lifecycle
+output and checks that the native terminal binding loads before building: npm can silently omit this
+optional dependency when its install fails.
 
 Keep jsdom on `~30.0.1` for now: 30.1.2 breaks the Blob/object-URL path used by
 the Mermaid raster export tests (`Cannot read properties of undefined (reading

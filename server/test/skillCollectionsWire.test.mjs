@@ -7,23 +7,13 @@
  * it lies outside the sandbox, and the skill that is off is neither.
  */
 import assert from "node:assert/strict";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { connect, makeWorkspace, startServer } from "./harness.mjs";
+import { connect, makeWorkspace, startServer, waitForJsonFile } from "./harness.mjs";
 
 const PROVIDER = fileURLToPath(new URL("./fixtures/sandbox-settings-provider.mjs", import.meta.url));
-
-async function waitForFile(file, timeoutMs = 30_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await readFile(file, "utf8").catch(() => undefined);
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error("the agent never returned its read result");
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
 
 async function collectionProject() {
   const project = await realpath(await makeWorkspace());
@@ -60,7 +50,7 @@ async function bootAndRead(t, { project, sandboxRoot, repo }, readPath) {
   client.send({ type: "set_model", provider: "sandbox-settings-test", id: "sandbox-settings-test" });
   await client.waitFor("model_changed");
   client.send({ type: "prompt", text: "Read the matching skill before answering." });
-  return { hello, toolResult: await waitForFile(log) };
+  return { hello, toolResult: await waitForJsonFile(log, 30_000) };
 }
 
 const skillNames = (hello) => (hello.commands ?? []).filter((c) => c.source === "skill").map((c) => c.name);

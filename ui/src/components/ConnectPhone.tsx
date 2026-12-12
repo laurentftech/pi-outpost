@@ -166,6 +166,7 @@ export function ConnectPhone({ serverUrl, token, location = window.location }: {
       }
       setJoined(null);
       setExpired(false);
+      setLeft(Math.ceil(expiresInMs / 1000));
       setOffer({ code, address: at, url: pairingUrl(at, code), until: Date.now() + expiresInMs, known: known.access === "shared" ? known.devices.map((device) => device.id) : [] });
     });
 

@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { connect, makeWorkspace, startServer } from "./harness.mjs";
+import { connect, makeWorkspace, startServer, waitForJsonFile } from "./harness.mjs";
 
 const PROVIDER = fileURLToPath(new URL("./fixtures/bash-call-provider.mjs", import.meta.url));
 const MODEL = { provider: "bash-call-test", id: "bash-call-test" };
@@ -35,16 +35,6 @@ async function project() {
   const beside = path.join(path.dirname(root), `${path.basename(root)}-beside`);
   await mkdir(beside, { recursive: true });
   return { root, beside };
-}
-
-async function waitForFile(file, timeoutMs = 60_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await readFile(file, "utf8").catch(() => undefined);
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`${path.basename(file)} never written`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
 }
 
 /** Starts a server whose agent takes `steps`, one tool call per round trip; `answer` plays the user. */
@@ -70,7 +60,7 @@ async function run(t, { root, steps, sandbox = {}, answer, beforePrompt }) {
   await client.waitFor("model_changed");
   client.send({ type: "prompt", text: "Go." });
   if (answer) await answer(client, server);
-  const results = JSON.parse(await waitForFile(log)).map((result) => ({ isError: result.isError, text: result.content.map((part) => part.text ?? "").join("") }));
+  const results = JSON.parse(await waitForJsonFile(log)).map((result) => ({ isError: result.isError, text: result.content.map((part) => part.text ?? "").join("") }));
   return { hello, server, client, results };
 }
 

@@ -9,11 +9,11 @@
  * A provider makes the agent run `curl` against a host `sandbox.allowedHosts` does not list.
  */
 import assert from "node:assert/strict";
-import { readFile, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { connect, makeWorkspace, startServer } from "./harness.mjs";
+import { connect, makeWorkspace, startServer, waitForJsonFile } from "./harness.mjs";
 
 const PROVIDER = fileURLToPath(new URL("./fixtures/bash-call-provider.mjs", import.meta.url));
 const MODEL = { provider: "bash-call-test", id: "bash-call-test" };
@@ -24,16 +24,6 @@ const RUNNER =
   (process.env.MXC_LINUX_EXPECT === "confined" ? process.env.MXC_LXC_EXEC : undefined) ??
   (process.platform === "linux" ? process.env.LANDSTRIP_BIN : undefined);
 const skip = !RUNNER ? "SEATBELT_EXEC, MXC_MAC_EXEC, MXC_LXC_EXEC (with MXC_LINUX_EXPECT=confined) or LANDSTRIP_BIN (Linux) names no runner" : false;
-
-async function waitForFile(file, timeoutMs = 90_000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await readFile(file, "utf8").catch(() => undefined);
-    if (value !== undefined) return value;
-    if (Date.now() > deadline) throw new Error(`${path.basename(file)} never written`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
 
 async function ask(t, decision) {
   // Over HTTPS, not only by name: DNS may answer where outbound HTTPS is blocked.
@@ -64,7 +54,7 @@ async function ask(t, decision) {
   });
   client.send({ type: "sandbox_grant_response", id: request.id, decision });
   await client.waitFor((message) => message.type === "sandbox_grant_resolved" && message.id === request.id);
-  const [result] = JSON.parse(await waitForFile(log)).map((content) => content.map((part) => part.text ?? "").join(""));
+  const [result] = JSON.parse(await waitForJsonFile(log, 90_000)).map((content) => content.map((part) => part.text ?? "").join(""));
   return { request, result, log: server.log() };
 }
 

@@ -350,6 +350,12 @@ export interface OlderHistory {
 export interface AgentState {
   connected: boolean;
   /**
+   * This connection has said which project and conversation it is on. The socket opens first — by
+   * as long as a cold project's agent takes to start — and until then there is no conversation to
+   * write to: the composer is keyed by project, so text typed before was erased when it arrived.
+   */
+  conversationReady: boolean;
+  /**
    * The project this connection is bound to; null on a single-project server,
    * where no selector is offered.
    */
@@ -616,6 +622,7 @@ export interface LoginFlowState {
 const initialState: AgentState = {
   login: null,
   connected: false,
+  conversationReady: false,
   workspace: null,
   workspaces: [],
   workspaceLocked: false,
@@ -892,6 +899,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     serverRestarting: false,
     restartNeeded: message.restartNeeded ?? [],
     connected: true,
+    conversationReady: true,
     brandingReady: true,
     workspace: message.workspace ?? null,
     workspaces: message.workspaces ?? [],
@@ -1079,7 +1087,7 @@ function reduceWithTabs(state: AgentState, action: Action): AgentState {
 function reduce(state: AgentState, action: Action): AgentState {
   // Handled by reduceWithTabs, which owns the tab list.
   if (action.type === "close_tab") return state;
-  if (action.type === "connected") return { ...state, connected: true, authRequired: false, authMessage: null };
+  if (action.type === "connected") return { ...state, connected: true, conversationReady: false, authRequired: false, authMessage: null };
   if (action.type === "workspace_switching") return { ...state, switching: true };
   if (action.type === "session_changing") return { ...state, sessionChange: { path: action.path, title: action.title } };
   if (action.type === "pi_package_update_started") {
@@ -1094,8 +1102,8 @@ function reduce(state: AgentState, action: Action): AgentState {
     const { type: _type, ...change } = action;
     return { ...state, piPackageChange: { ...change, status: "pending" } };
   }
-  if (action.type === "auth_required") return { ...state, connected: false, authRequired: true };
-  if (action.type === "pairing_failed") return { ...state, connected: false, authRequired: true, authMessage: action.message };
+  if (action.type === "auth_required") return { ...state, connected: false, conversationReady: false, authRequired: true };
+  if (action.type === "pairing_failed") return { ...state, connected: false, conversationReady: false, authRequired: true, authMessage: action.message };
   if (action.type === "auth_retrying") return { ...state, authRequired: false, authMessage: null };
   if (action.type === "login_started") {
     return { ...state, login: { flowId: action.flowId, provider: action.provider, method: action.method, events: [], prompt: null, done: null } };
@@ -1116,7 +1124,7 @@ function reduce(state: AgentState, action: Action): AgentState {
         : state.openFile;
     const outcome = state.outcome?.status === "loading" ? { ...state.outcome, status: "error" as const, message: "Connection lost while loading Outcome." } : state.outcome;
     // The answer to a session change in flight will not come on this socket.
-    return { ...state, connected: false, openFile, outcome, sessionChange: null };
+    return { ...state, connected: false, conversationReady: false, openFile, outcome, sessionChange: null };
   }
   // Fetched independently of the WS "hello" so it renders before the session is ready
   // (see the /branding fetch below); "hello" still wins if it arrives with a different value.
