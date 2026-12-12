@@ -121,6 +121,42 @@ describe("ExtensionUiBridge", () => {
     });
   });
 
+  describe("settled", () => {
+    test("says once that a dialog stopped waiting: answered, timed out or withdrawn, and for nothing else", async () => {
+      const { emit, sent } = recorder();
+      const settled: string[] = [];
+      const bridge = new ExtensionUiBridge(emit, (id) => settled.push(id));
+      const ctx = bridge.createContext();
+
+      const answered = ctx.select("pick", ["a"], { timeout: 10_000 });
+      const first = lastId(sent);
+      assert.deepEqual(settled, [], "a question that waits is not settled");
+      bridge.answer({ type: "extension_ui_response", id: first, value: "a" });
+      bridge.answer({ type: "extension_ui_response", id: first, value: "a" });
+      await answered;
+      assert.deepEqual(settled, [first]);
+
+      const late = ctx.confirm("sure?", "", { timeout: 5 });
+      const second = lastId(sent);
+      await late;
+      assert.deepEqual(settled, [first, second]);
+
+      const withdrawal = new AbortController();
+      const withdrawn = ctx.input("name?", undefined, { signal: withdrawal.signal });
+      const third = lastId(sent);
+      withdrawal.abort();
+      await withdrawn;
+      assert.deepEqual(settled, [first, second, third]);
+
+      const text = ctx.editor("text");
+      const fourth = lastId(sent);
+      bridge.answer({ type: "extension_ui_response", id: fourth, value: "x" });
+      await text;
+      ctx.notify("hello");
+      assert.deepEqual(settled, [first, second, third, fourth]);
+    });
+  });
+
   describe("dialog timeout and abort", () => {
     test("a timeout resolves with the default value", async () => {
       const { emit } = recorder();

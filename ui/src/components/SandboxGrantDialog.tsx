@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { projectAutomationIn, type SandboxGrantDecision, type SandboxGrantRequest } from "@pi-outpost/shared";
+import { DANGER_SURFACE, REQUEST_SURFACE, requestButton, requestPrimaryButton } from "./requestStyles";
 
 interface SandboxGrantDialogProps {
   request: SandboxGrantRequest;
@@ -8,15 +9,11 @@ interface SandboxGrantDialogProps {
   connected?: boolean;
 }
 
-const buttonBase =
-  "rounded-md border px-3 py-1.5 text-sm border-zinc-200 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-800 dark:hover:bg-zinc-800";
-const primaryButton =
-  "rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 hover:bg-zinc-800 disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white";
 
 /** When it is refused; or, the connection lost, why it cannot be answered now. */
 function Deadline({ request, connected }: { request: SandboxGrantRequest; connected: boolean }) {
   return (
-    <span data-testid="sandbox-grant-deadline" className="mr-auto text-xs text-zinc-500 dark:text-zinc-400">
+    <span data-testid="sandbox-grant-deadline" className="mr-auto text-xs text-zinc-600 dark:text-zinc-400">
       {connected ? `Refused if unanswered by ${until(request.expiresAt)}` : "Reconnecting: you can answer once the connection is back"}
     </span>
   );
@@ -61,22 +58,22 @@ export function SandboxGrantDialog({ request, onRespond, connected = true }: San
       aria-labelledby={headingId}
       data-testid="sandbox-grant-dialog"
       data-request-id={request.id}
-      className="flex max-h-[40dvh] flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
+      className={`flex max-h-[40dvh] flex-col overflow-hidden rounded-xl border ${REQUEST_SURFACE}`}
     >
       <div data-testid="sandbox-grant-details" className="min-h-0 overflow-y-auto overscroll-contain break-words p-4">
         <h2 id={headingId} className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
           {connection ? `A running command is connecting to ${hosts.join(", ")}` : "The agent asks to run a command beyond its sandbox"}
         </h2>
 
-        <div className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">{connection ? "The running command" : "Command"}</div>
+        <div className="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">{connection ? "The running command" : "Command"}</div>
         <pre
           data-testid="sandbox-grant-command"
-          className="mb-3 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md bg-zinc-50 p-2 font-mono text-xs text-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+          className="mb-3 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md bg-white p-2 font-mono text-xs text-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
         >
           {request.command}
         </pre>
 
-        <div className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">{connection ? "It is waiting to reach" : "It would also reach"}</div>
+        <div className="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">{connection ? "It is waiting to reach" : "It would also reach"}</div>
         <ul data-testid="sandbox-grant-targets" className="mb-3 list-disc pl-5 text-sm text-zinc-800 dark:text-zinc-200">
           {hosts.map((host) => (
             <li key={`host:${host}`}>
@@ -91,21 +88,21 @@ export function SandboxGrantDialog({ request, onRespond, connected = true }: San
         </ul>
 
         {directories.some((directory) => directory.access === "write" && /[\\/]\.git([\\/]|$)/.test(directory.path)) && (
-          <p data-testid="sandbox-grant-git" className="mb-3 rounded-md bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+          <p data-testid="sandbox-grant-git" className="mb-3 rounded-md bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-900/50 dark:text-amber-200">
             This is the repository's <code className="font-mono">.git</code>: a command allowed to write it can change what git runs — its
             hooks and configuration — for you too, later, outside the sandbox. A commit needs it; for this session is enough.
           </p>
         )}
 
         {automation && (
-          <p data-testid="sandbox-grant-automation" className="mb-3 rounded-md bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+          <p data-testid="sandbox-grant-automation" className="mb-3 rounded-md bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-900/50 dark:text-amber-200">
             <code className="font-mono">{automation}</code> is what an editor or tool runs: a command allowed to write it can change what an
             editor or tool runs — tasks, hooks, settings — for you too, later, outside the sandbox. Allow it when you asked for this setup.
           </p>
         )}
 
         {request.overridesReadOnly && (
-          <p data-testid="sandbox-grant-overrides" className="mb-3 rounded-md bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+          <p data-testid="sandbox-grant-overrides" className="mb-3 rounded-md bg-amber-100 p-2 text-xs text-amber-900 dark:bg-amber-900/50 dark:text-amber-200">
             Writing is off in this project's sandbox: allowing this lets the command write there anyway.
           </p>
         )}
@@ -116,20 +113,20 @@ export function SandboxGrantDialog({ request, onRespond, connected = true }: San
           </p>
         ) : (
           <>
-            <div className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">The agent says</div>
+            <div className="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">The agent says</div>
             <blockquote data-testid="sandbox-grant-reason" className="mb-4 border-l-2 border-zinc-300 pl-2 text-sm italic text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
               {request.reason}
             </blockquote>
           </>
         )}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-200 p-3 dark:border-zinc-700">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-900/10 p-3 dark:border-white/10">
         <Deadline request={request} connected={connected} />
         {request.offersRules && (
           // A rule outlasts the session and the server: set apart, never the default, and saying so.
           <button
             type="button"
-            className={buttonBase}
+            className={requestButton}
             disabled={locked}
             title="Refuse, and refuse it from now on in this project without asking. Revoke it from the shell's lock."
             onClick={() => answer("always-refuse")}
@@ -137,13 +134,13 @@ export function SandboxGrantDialog({ request, onRespond, connected = true }: San
             Always refuse
           </button>
         )}
-        <button type="button" className={buttonBase} disabled={locked} onClick={() => answer("refuse")}>
+        <button type="button" className={requestButton} disabled={locked} onClick={() => answer("refuse")}>
           Refuse
         </button>
         {request.offersRules && (
           <button
             type="button"
-            className={buttonBase}
+            className={requestButton}
             disabled={locked}
             title="Allow, and allow it from now on in this project without asking, across sessions and restarts. Revoke it from the shell's lock."
             onClick={() => answer("always-allow")}
@@ -151,10 +148,10 @@ export function SandboxGrantDialog({ request, onRespond, connected = true }: San
             Always allow
           </button>
         )}
-        <button type="button" className={buttonBase} disabled={locked} onClick={() => answer("session")}>
+        <button type="button" className={requestButton} disabled={locked} onClick={() => answer("session")}>
           Allow for this session
         </button>
-        <button type="button" className={primaryButton} disabled={locked} onClick={() => answer("once")}>
+        <button type="button" className={requestPrimaryButton} disabled={locked} onClick={() => answer("once")}>
           {connection ? "Allow for this command" : "Allow once"}
         </button>
       </div>
@@ -189,37 +186,37 @@ function OutsideDialog({
       data-testid="sandbox-grant-dialog"
       data-request-id={request.id}
       data-kind="outside"
-      className="flex max-h-[40dvh] flex-col overflow-hidden rounded-xl border border-red-300 bg-white dark:border-red-900 dark:bg-zinc-900"
+      className={`flex max-h-[40dvh] flex-col overflow-hidden rounded-xl border ${DANGER_SURFACE}`}
     >
       <div data-testid="sandbox-grant-details" className="min-h-0 overflow-y-auto overscroll-contain break-words p-4">
         <h2 id={headingId} className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
           The agent asks to run a command outside the sandbox
         </h2>
-        <div className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">Command</div>
+        <div className="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">Command</div>
         <pre
           data-testid="sandbox-grant-command"
-          className="mb-3 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md bg-zinc-50 p-2 font-mono text-xs text-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+          className="mb-3 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md bg-white p-2 font-mono text-xs text-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
         >
           {request.command}
         </pre>
-        <p data-testid="sandbox-grant-outside" className="mb-3 rounded-md bg-red-50 p-2 text-xs text-red-800 dark:bg-red-900/40 dark:text-red-200">
+        <p data-testid="sandbox-grant-outside" className="mb-3 rounded-md bg-red-100 p-2 text-xs text-red-900 dark:bg-red-900/50 dark:text-red-200">
           It runs with no sandbox: as you, with everything you can read, write and sign in to — your files, your credentials, your network.
           Allow it only if you would run this command yourself.
         </p>
-        <div className="mb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">The agent says</div>
+        <div className="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">The agent says</div>
         <blockquote data-testid="sandbox-grant-reason" className="mb-4 border-l-2 border-zinc-300 pl-2 text-sm italic text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
           {request.reason}
         </blockquote>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-200 p-3 dark:border-zinc-700">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-zinc-900/10 p-3 dark:border-white/10">
         <Deadline request={request} connected={connected} />
-        <button type="button" className={buttonBase} disabled={locked} onClick={() => answer("refuse")}>
+        <button type="button" className={requestButton} disabled={locked} onClick={() => answer("refuse")}>
           Refuse
         </button>
         {request.offersRules && request.prefix && (
           <button
             type="button"
-            className={buttonBase}
+            className={requestButton}
             disabled={locked}
             title="Run it, and from now on run every simple command starting with these words outside the sandbox without asking, in this project. Revoke it from the shell's lock."
             onClick={() => answer("always-allow")}
@@ -227,7 +224,7 @@ function OutsideDialog({
             Always for <code className="font-mono">{request.prefix}</code>
           </button>
         )}
-        <button type="button" className={primaryButton} disabled={locked} onClick={() => answer("once")}>
+        <button type="button" className={requestPrimaryButton} disabled={locked} onClick={() => answer("once")}>
           Run once
         </button>
       </div>

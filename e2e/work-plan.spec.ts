@@ -73,38 +73,31 @@ test("agent-owned Work Plan survives reload, switches with sessions, and isolate
   expect(fork.tasks[0].status).toBe("in_progress");
 });
 
-test("narrow viewport automatically compacts the Work Plan and keeps the conversation visible", async ({ page }, testInfo) => {
+test("a phone-width screen keeps the Work Plan off the conversation, and a wider one brings it back", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 640, height: 800 });
   await page.goto(process.env.PI_E2E_PLANS_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
   await prompt(page, "Create a plan for this release");
 
-  await expect(page.getByRole("button", { name: "Open Work Plan" })).toBeVisible();
-  await expect(page.getByRole("complementary", { name: "Work Plan" })).toHaveCount(0);
-  await expect(page.getByText("Create a plan for this release", { exact: true })).toBeVisible();
+  const bar = page.getByRole("navigation", { name: "Primary" });
+  const plan = bar.getByRole("button", { name: /^Plan/ });
+  const panel = page.getByRole("complementary", { name: "Work Plan" });
+  await expect(plan).toContainText(/\d\/\d/);
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("main").getByText("Create a plan for this release", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Open Work Plan" }).click();
-  const narrowPanel = page.getByRole("complementary", { name: "Work Plan" });
-  await expect(narrowPanel).toBeVisible();
-  await narrowPanel.getByRole("button", { name: "Close Work Plan" }).click();
-  await expect(narrowPanel).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Open Work Plan" }).click();
-  await expect(narrowPanel).toBeVisible();
+  await plan.click();
+  await expect(panel).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(narrowPanel).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  await expect(panel).toBeVisible();
   await page.setViewportSize({ width: 640, height: 800 });
-  await expect(page.getByRole("button", { name: "Open Work Plan" })).toBeVisible();
-  await expect(narrowPanel).toHaveCount(0);
-
-  if (testInfo.project.name === "chromium") {
-    await page.mouse.move(10, 180);
-    await expect(page.getByRole("tooltip")).toBeHidden();
-    await page.screenshot({ path: testInfo.outputPath("workplan-narrow-compact.png"), fullPage: true });
-  }
+  await expect(bar).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  if (testInfo.project.name === "chromium") await page.screenshot({ path: testInfo.outputPath("workplan-narrow-compact.png"), fullPage: true });
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(page.getByRole("complementary", { name: "Work Plan" })).toBeVisible();
+  await expect(panel).toBeVisible();
 });
 
 test("TheFoldedPlanCoversNoBarControl: the bar over a look at the conversation is dismissed with its files, and the Work Plan lies below the bars", async ({ page }) => {
@@ -129,7 +122,7 @@ test("TheFoldedPlanCoversNoBarControl: the bar over a look at the conversation i
   await page.getByRole("button", { name: /^← back to / }).click();
   const chipOverFile = page.getByRole("button", { name: "Open Work Plan" });
   await expect(chipOverFile).toBeVisible();
-  for (const width of [1280, 700, 400]) {
+  for (const width of [1280, 900, 768]) {
     await page.setViewportSize({ width, height: 800 });
     for (const control of [page.getByRole("button", { name: "✎ edit" }), page.getByRole("button", { name: "Close file viewer" })]) {
       await expect(control).toBeVisible();
@@ -157,7 +150,7 @@ test("TheFoldedPlanCoversNoBarControl: the bar over a look at the conversation i
   await panel.getByRole("button", { name: "Close Work Plan" }).click();
   const chip = page.getByRole("button", { name: "Open Work Plan" });
   await expect(chip).toBeVisible();
-  for (const width of [1280, 700, 400]) {
+  for (const width of [1280, 900, 768]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(forget).toBeVisible();
     await expect(chip).toBeVisible();

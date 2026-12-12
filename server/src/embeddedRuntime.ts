@@ -237,7 +237,10 @@ export class EmbeddedRuntime implements AgentRuntime {
   readonly ok = true;
 
   private readonly listeners = new Set<(event: RuntimeEvent) => void>();
-  private readonly bridge = new ExtensionUiBridge((request) => this.emit({ type: "extension_ui_request", request }));
+  private readonly bridge = new ExtensionUiBridge(
+    (request) => this.emit({ type: "extension_ui_request", request }),
+    (id) => this.emit({ type: "extension_ui_settled", id }),
+  );
   private unsubscribe: () => void = () => {};
   /** The current session's extension binding, settled whether it succeeded or failed. */
   private binding: Promise<void> = Promise.resolve();

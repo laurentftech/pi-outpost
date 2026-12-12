@@ -72,6 +72,7 @@ export function ToolCard({ item, dispatch = noopDispatch }: { item: ToolItem; di
           type="button"
           aria-expanded={open}
           aria-label={callHtml ? item.toolName : undefined}
+          data-card-toggle
           className="flex shrink-0 items-center gap-2"
         >
           <span className={`h-2 w-2 shrink-0 rounded-full ${

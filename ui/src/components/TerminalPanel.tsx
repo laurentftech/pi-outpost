@@ -1,3 +1,4 @@
+import { controlCharacter, keySequence, type PhoneKey } from "../util/terminalKeys";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -16,6 +17,8 @@ import type {
 } from "../useAgent";
 
 export interface TerminalPanelProps {
+  /** The phone layout: the whole page, with the keys an on-screen keyboard lacks. */
+  phone?: boolean;
   open: boolean;
   onClose(): void;
   cwd?: string;
@@ -73,6 +76,10 @@ interface SingleTerminalViewProps {
   subscribeTerminal?: TerminalPanelProps["subscribeTerminal"];
   onCwdUpdate(id: string, cwd: string): void;
   registerClear(id: string, fn: () => void): void;
+  /** Hands out this terminal's keys, for those typed outside it. */
+  registerKeys(id: string, press: (key: PhoneKey) => void): void;
+  /** Whether Control is held for the next character, and letting go of it. */
+  takeControl(): boolean;
 }
 
 const DARK_THEME = {
@@ -130,6 +137,16 @@ function shortenPath(p: string): string {
   return "…/" + parts.slice(-3).join("/");
 }
 
+const PHONE_KEY = "min-w-0 flex-1 rounded-lg font-mono text-sm text-zinc-700 active:bg-zinc-200 dark:text-zinc-200 dark:active:bg-zinc-700";
+const PHONE_KEYS: { key: PhoneKey; name: string; face: string }[] = [
+  { key: "escape", name: "Escape", face: "Esc" },
+  { key: "tab", name: "Tab", face: "Tab" },
+  { key: "up", name: "Up", face: "↑" },
+  { key: "down", name: "Down", face: "↓" },
+  { key: "left", name: "Left", face: "←" },
+  { key: "right", name: "Right", face: "→" },
+];
+
 function SingleTerminalView({
   id,
   shellId,
@@ -145,6 +162,8 @@ function SingleTerminalView({
   subscribeTerminal,
   onCwdUpdate,
   registerClear,
+  registerKeys,
+  takeControl,
 }: SingleTerminalViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
@@ -162,6 +181,8 @@ function SingleTerminalView({
     subscribeTerminal,
     onCwdUpdate,
     registerClear,
+    registerKeys,
+    takeControl,
   });
 
   callbacksRef.current = {
@@ -174,6 +195,8 @@ function SingleTerminalView({
     subscribeTerminal,
     onCwdUpdate,
     registerClear,
+    registerKeys,
+    takeControl,
   };
 
   // Dynamic theme update without unmounting / restarting the shell
@@ -216,6 +239,10 @@ function SingleTerminalView({
       term.clear();
     });
 
+    callbacksRef.current.registerKeys(id, (key) => {
+      term.input(keySequence(key, { control: callbacksRef.current.takeControl(), applicationCursor: term.modes.applicationCursorKeysMode }));
+    });
+
     // Notify server to spawn shell
     callbacksRef.current.openTerminal?.(id, callbacksRef.current.cwd, term.cols, term.rows, ...(shellId ? [shellId] as const : []));
 
@@ -239,7 +266,9 @@ function SingleTerminalView({
     };
 
     // Keystrokes to server
-    const dataDispose = term.onData((data) => {
+    const dataDispose = term.onData((typed) => {
+      // One character is something typed; the terminal's own replies to the shell are longer.
+      const data = typed.length === 1 && callbacksRef.current.takeControl() ? controlCharacter(typed) : typed;
       callbacksRef.current.sendTerminalInput?.(id, data);
       // When enter is pressed, query cwd with throttling
       if (data.includes("\r") || data.includes("\n")) {
@@ -324,6 +353,7 @@ function SingleTerminalView({
 }
 
 export function TerminalPanel({
+  phone = false,
   shells,
   open,
   onClose,
@@ -356,6 +386,23 @@ export function TerminalPanel({
   const heightResize = useResizablePanelWidth(TERMINAL_PANEL_HEIGHT, "y");
   const [syncedConfirm, setSyncedConfirm] = useState(false);
   const clearHandlersRef = useRef<Map<string, () => void>>(new Map());
+
+  const keysRef = useRef<Map<string, (key: PhoneKey) => void>>(new Map());
+  const registerKeys = useCallback((id: string, press: (key: PhoneKey) => void) => {
+    keysRef.current.set(id, press);
+  }, []);
+  // In a ref for the terminal's listener, which lives as long as its shell, and in state for the key.
+  const controlRef = useRef(false);
+  const [control, setControl] = useState(false);
+  const holdControl = (held: boolean) => {
+    controlRef.current = held;
+    setControl(held);
+  };
+  const takeControl = useCallback(() => {
+    const held = controlRef.current;
+    if (held) holdControl(false);
+    return held;
+  }, []);
 
   const registerClear = useCallback((id: string, fn: () => void) => {
     clearHandlersRef.current.set(id, fn);
@@ -390,6 +437,7 @@ export function TerminalPanel({
         return nextTabs;
       });
       clearHandlersRef.current.delete(idToRemove);
+      keysRef.current.delete(idToRemove);
       setCwdMap((prev) => {
         const copy = { ...prev };
         delete copy[idToRemove];
@@ -449,12 +497,12 @@ export function TerminalPanel({
 
   return (
     <div
-      style={{ height: isMaximized ? "85vh" : heightResize.width, maxHeight: isMaximized ? "85vh" : "65vh" }}
-      className={`flex-col shrink-0 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 ${
-        open ? "flex" : "hidden"
-      } relative z-20`}
+      style={phone ? undefined : { height: isMaximized ? "85vh" : heightResize.width, maxHeight: isMaximized ? "85vh" : "65vh" }}
+      className={`flex-col bg-zinc-100 dark:bg-zinc-900 ${open ? "flex" : "hidden"} ${
+        phone ? "min-h-0 flex-1" : "relative z-20 shrink-0 border-t border-zinc-200 dark:border-zinc-800"
+      }`}
     >
-      {!isMaximized && <PanelResizeHandle axis="y" label="Resize Terminal panel" width={heightResize.width} config={TERMINAL_PANEL_HEIGHT} separatorProps={heightResize.separatorProps} />}
+      {!phone && !isMaximized && <PanelResizeHandle axis="y" label="Resize Terminal panel" width={heightResize.width} config={TERMINAL_PANEL_HEIGHT} separatorProps={heightResize.separatorProps} />}
       {/* Terminal Toolbar */}
       <div className="flex items-center justify-between px-2 py-1 border-b border-zinc-200 dark:border-zinc-800 select-none bg-zinc-50 dark:bg-zinc-950 text-xs">
         {/* Left: Tab list */}
@@ -571,26 +619,28 @@ export function TerminalPanel({
               />
             </svg>
           </button>
-          <button
-            onClick={() => setIsMaximized((prev) => !prev)}
-            type="button"
-            title={isMaximized ? "Restore Terminal Panel" : "Maximize Terminal Panel"}
-            className="p-1 rounded hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60"
-          >
-            {isMaximized ? (
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-              </svg>
-            ) : (
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-              </svg>
-            )}
-          </button>
+          {!phone && (
+            <button
+              onClick={() => setIsMaximized((prev) => !prev)}
+              type="button"
+              title={isMaximized ? "Restore Terminal Panel" : "Maximize Terminal Panel"}
+              className="p-1 rounded hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60"
+            >
+              {isMaximized ? (
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              ) : (
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
+                </svg>
+              )}
+            </button>
+          )}
           <button
             onClick={onClose}
             type="button"
-            title="Minimize Terminal Panel (Ctrl+`)"
+            title={phone ? "Back to the conversation" : "Minimize Terminal Panel (Ctrl+`)"}
             className="p-1 rounded hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60"
           >
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -626,9 +676,35 @@ export function TerminalPanel({
             subscribeTerminal={subscribeTerminal}
             onCwdUpdate={handleCwdUpdate}
             registerClear={registerClear}
+            registerKeys={registerKeys}
+            takeControl={takeControl}
           />
         ))}
       </div>
+      {phone && !unavailable && (
+        <div
+          role="toolbar"
+          aria-label="Terminal keys"
+          // The terminal keeps the focus, so the on-screen keyboard stays up.
+          onMouseDown={(event) => event.preventDefault()}
+          className="flex shrink-0 border-t border-zinc-200 bg-zinc-50 px-1 py-1 dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          {PHONE_KEYS.map(({ key, name, face }) => (
+            <button key={key} type="button" aria-label={name} onClick={() => keysRef.current.get(activeTabId)?.(key)} className={PHONE_KEY}>
+              {face}
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-label="Control, for the next key"
+            aria-pressed={control}
+            onClick={() => holdControl(!control)}
+            className={`${PHONE_KEY} ${control ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : ""}`}
+          >
+            Ctrl
+          </button>
+        </div>
+      )}
     </div>
   );
 }

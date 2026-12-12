@@ -56,7 +56,7 @@ const LABELS: Record<WorkspaceActivity, string> = {
 };
 
 /** The state mark. Shape first, colour second — see the file header. */
-function ActivityMark({ activity }: { activity: WorkspaceActivity }) {
+export function ActivityMark({ activity }: { activity: WorkspaceActivity }) {
   switch (activity) {
     case "stopped":
       return <span className="h-2 w-2 shrink-0 rounded-full border border-dashed border-zinc-400 dark:border-zinc-600" />;
@@ -102,6 +102,127 @@ function ReviewGlyph({ className }: { className: string }) {
   );
 }
 
+/**
+ * The open projects and their side sessions, and the way to open another. The content alone: the
+ * header puts it in a dropdown, the phone in a sheet. Inside an element with `role="menu"`.
+ */
+export function ProjectList(props: Omit<ProjectMenuProps, "workspace" | "locked"> & { workspace: WorkspaceInfo; onDone: () => void }) {
+  const { workspace, workspaces, onDone } = props;
+  const projectCount = workspaces.filter((w) => !w.sideOf).length;
+  return (
+    <>
+      {ordered(workspaces).map((w) => {
+        const key = workspaceKey(w);
+        const active = key === workspaceKey(workspace);
+        const side = w.sideOf !== undefined;
+        return (
+          <div
+            key={key}
+            data-testid={side ? "side-session-row" : "project-row"}
+            className={`group flex items-center gap-2.5 rounded-md py-2 pr-2.5 ${side ? "pl-7" : "pl-2.5"} ${active ? "bg-zinc-100 dark:bg-zinc-800" : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"}`}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onDone();
+                // A project's main session is addressed by its root, as it always was.
+                // Passed on for the active row too: while a switch away is in flight,
+                // coming back must reach the server, or the slow project answering later
+                // takes the view. With nothing in flight, the switch ignores it.
+                if (side) props.onSwitch(w.root, w.id);
+                else props.onSwitch(w.root);
+              }}
+              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+            >
+              <ActivityMark activity={w.activity} />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className={`truncate text-[13px] ${active ? "font-semibold text-zinc-900 dark:text-zinc-100" : "font-medium text-zinc-900 dark:text-zinc-100"}`}>
+                  {side ? w.label ?? w.name : w.name}
+                </span>
+                {/* The path is what separates two projects with the same basename. A
+                    side session sits under its project, whose path is already there. */}
+                {!side && <span className="truncate font-mono text-[11px] text-zinc-400 dark:text-zinc-500">{w.root}</span>}
+              </span>
+            </button>
+            <span className="flex shrink-0 items-center gap-1.5">
+              {w.needsAttention ? (
+                <span className={`flex items-center gap-1 text-[11px] font-medium ${w.activity === "ready-for-review" ? "text-violet-700 dark:text-violet-400" : "text-amber-600 dark:text-amber-500"}`}>
+                  {w.activity === "ready-for-review" ? <ReviewGlyph className="h-3 w-3" /> : <AttentionGlyph className="h-3 w-3" />}
+                  {LABELS[w.activity]}
+                </span>
+              ) : (
+                <span className={`text-[11px] ${w.activity === "working" ? "text-blue-700 dark:text-blue-400" : "text-zinc-400 dark:text-zinc-500"}`}>
+                  {LABELS[w.activity]}
+                </span>
+              )}
+              {/* Offered even while the project is working: the server owns the
+                  refusal, and hiding the control would leave the user unable to
+                  learn that a running turn is what stands in the way. */}
+              {/* Always visible, unlike the close button: a hover-only control cannot
+                  be found, and cannot be reached at all without a pointer. */}
+              {!side && props.onOpenSide && (
+                <button
+                  type="button"
+                  title={`New side session on ${w.name}`}
+                  aria-label={`New side session on ${w.name}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDone();
+                    props.onOpenSide?.(w.root);
+                  }}
+                  className="flex h-5 w-5 items-center justify-center rounded border border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-800 dark:border-zinc-600 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:text-zinc-100"
+                >
+                  <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M12 5v14" />
+                    <path d="M5 12h14" />
+                  </svg>
+                </button>
+              )}
+              {(side || projectCount > 1) && (
+                <button
+                  type="button"
+                  title={`Close ${side ? w.label ?? w.name : w.name}`}
+                  aria-label={`Close ${side ? w.label ?? w.name : w.name}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (side) props.onClose(w.root, w.id);
+                    else props.onClose(w.root);
+                  }}
+                  className="flex h-5 w-5 items-center justify-center rounded border border-transparent text-zinc-400 [@media(hover:hover)]:opacity-0 group-hover:border-zinc-300 group-hover:opacity-100 hover:text-zinc-700 dark:group-hover:border-zinc-600 dark:hover:text-zinc-200"
+                >
+                  <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </button>
+              )}
+            </span>
+          </div>
+        );
+      })}
+
+      <div className="my-1 h-px bg-zinc-200 dark:bg-zinc-700" />
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onDone();
+          props.onOpen();
+        }}
+        className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/50"
+      >
+        <svg className="h-3.5 w-3.5 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 5v14" />
+          <path d="M5 12h14" />
+        </svg>
+        Open a project…
+      </button>
+    </>
+  );
+}
+
 export function ProjectMenu(props: ProjectMenuProps) {
   const { workspace, workspaces, locked } = props;
   const [open, setOpen] = useState(false);
@@ -138,11 +259,10 @@ export function ProjectMenu(props: ProjectMenuProps) {
   if (!workspace) return null;
 
   const others = workspaces.filter((w) => workspaceKey(w) !== workspaceKey(workspace));
-  const projectCount = workspaces.filter((w) => !w.sideOf).length;
   const attention = workspaces.filter((w) => w.needsAttention);
 
   return (
-    <div ref={rootRef} className="relative min-w-[4rem] max-w-[16rem]">
+    <div ref={rootRef} data-header-action="project" className="relative min-w-[4rem] max-w-[16rem]">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -195,114 +315,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
           ref={keepInViewport}
           className="absolute left-0 top-full z-40 mt-1 w-87 max-w-[calc(100vw-1rem)] rounded-md border border-zinc-300 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
         >
-          {ordered(workspaces).map((w) => {
-            const key = workspaceKey(w);
-            const active = key === workspaceKey(workspace);
-            const side = w.sideOf !== undefined;
-            return (
-              <div
-                key={key}
-                data-testid={side ? "side-session-row" : "project-row"}
-                className={`group flex items-center gap-2.5 rounded-md py-2 pr-2.5 ${side ? "pl-7" : "pl-2.5"} ${active ? "bg-zinc-100 dark:bg-zinc-800" : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"}`}
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOpen(false);
-                    // A project's main session is addressed by its root, as it always was.
-                    // Passed on for the active row too: while a switch away is in flight,
-                    // coming back must reach the server, or the slow project answering later
-                    // takes the view. With nothing in flight, the switch ignores it.
-                    if (side) props.onSwitch(w.root, w.id);
-                    else props.onSwitch(w.root);
-                  }}
-                  className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-                >
-                  <ActivityMark activity={w.activity} />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className={`truncate text-[13px] ${active ? "font-semibold text-zinc-900 dark:text-zinc-100" : "font-medium text-zinc-900 dark:text-zinc-100"}`}>
-                      {side ? w.label ?? w.name : w.name}
-                    </span>
-                    {/* The path is what separates two projects with the same basename. A
-                        side session sits under its project, whose path is already there. */}
-                    {!side && <span className="truncate font-mono text-[11px] text-zinc-400 dark:text-zinc-500">{w.root}</span>}
-                  </span>
-                </button>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  {w.needsAttention ? (
-                    <span className={`flex items-center gap-1 text-[11px] font-medium ${w.activity === "ready-for-review" ? "text-violet-700 dark:text-violet-400" : "text-amber-600 dark:text-amber-500"}`}>
-                      {w.activity === "ready-for-review" ? <ReviewGlyph className="h-3 w-3" /> : <AttentionGlyph className="h-3 w-3" />}
-                      {LABELS[w.activity]}
-                    </span>
-                  ) : (
-                    <span className={`text-[11px] ${w.activity === "working" ? "text-blue-700 dark:text-blue-400" : "text-zinc-400 dark:text-zinc-500"}`}>
-                      {LABELS[w.activity]}
-                    </span>
-                  )}
-                  {/* Offered even while the project is working: the server owns the
-                      refusal, and hiding the control would leave the user unable to
-                      learn that a running turn is what stands in the way. */}
-                  {/* Always visible, unlike the close button: a hover-only control cannot
-                      be found, and cannot be reached at all without a pointer. */}
-                  {!side && props.onOpenSide && (
-                    <button
-                      type="button"
-                      title={`New side session on ${w.name}`}
-                      aria-label={`New side session on ${w.name}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setOpen(false);
-                        props.onOpenSide?.(w.root);
-                      }}
-                      className="flex h-5 w-5 items-center justify-center rounded border border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-800 dark:border-zinc-600 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:text-zinc-100"
-                    >
-                      <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                        <path d="M12 5v14" />
-                        <path d="M5 12h14" />
-                      </svg>
-                    </button>
-                  )}
-                  {(side || projectCount > 1) && (
-                    <button
-                      type="button"
-                      title={`Close ${side ? w.label ?? w.name : w.name}`}
-                      aria-label={`Close ${side ? w.label ?? w.name : w.name}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (side) props.onClose(w.root, w.id);
-                        else props.onClose(w.root);
-                      }}
-                      className="flex h-5 w-5 items-center justify-center rounded border border-transparent text-zinc-400 opacity-0 group-hover:border-zinc-300 group-hover:opacity-100 hover:text-zinc-700 dark:group-hover:border-zinc-600 dark:hover:text-zinc-200"
-                    >
-                      <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                        <path d="M18 6 6 18" />
-                        <path d="m6 6 12 12" />
-                      </svg>
-                    </button>
-                  )}
-                </span>
-              </div>
-            );
-          })}
-
-          <div className="my-1 h-px bg-zinc-200 dark:bg-zinc-700" />
-
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              props.onOpen();
-            }}
-            className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] text-zinc-700 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:bg-zinc-800/50"
-          >
-            <svg className="h-3.5 w-3.5 text-zinc-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 5v14" />
-              <path d="M5 12h14" />
-            </svg>
-            Open a project…
-          </button>
+          <ProjectList {...props} workspace={workspace} onDone={() => setOpen(false)} />
         </div>
       )}
     </div>

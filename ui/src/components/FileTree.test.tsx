@@ -156,6 +156,17 @@ describe("FileTree", () => {
       expect(onSelectFile).toHaveBeenCalledWith("readme.md");
     });
 
+    it("ATapOpens: even where the click that follows the tap says it is a mouse's", () => {
+      const { onSelectFile } = setup();
+      const row = screen.getByRole("button", { name: "readme.md" });
+      fireEvent.pointerDown(row, { pointerType: "touch" });
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 });
+      Object.defineProperty(click, "pointerType", { value: "mouse" });
+      fireEvent(row, click);
+      expect(onSelectFile).toHaveBeenCalledWith("readme.md");
+      expect(row.closest("[data-selected]")).toBeNull();
+    });
+
     it("a modified double-click stays a selection gesture", () => {
       const { onSelectFile } = setup();
       const row = screen.getByRole("button", { name: "readme.md" });

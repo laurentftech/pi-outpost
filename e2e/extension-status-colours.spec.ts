@@ -36,7 +36,7 @@ test("extension status ANSI styles survive folding, resizing and a fresh update 
     await expect(page.getByTitle("Ready plain")).toBeVisible();
     await assertThemedGauges();
     await page.screenshot({ path: testInfo.outputPath("status-header.png") });
-    await page.setViewportSize({ width: 420, height: 800 });
+    await page.setViewportSize({ width: 768, height: 800 });
     const folded = page.getByRole("button", { name: /2 status/ });
     await expect(folded).toBeVisible();
     await folded.click();

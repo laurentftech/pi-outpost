@@ -22,8 +22,9 @@ vi.mock("./components/PdfViewer", () => ({
 }));
 
 // Mock useTheme to avoid matchMedia / message listeners
+const setTheme = vi.hoisted(() => vi.fn());
 vi.mock("./theme/useTheme", () => ({
-  useTheme: () => ({ theme: "dark" as const, toggle: vi.fn(), setTheme: vi.fn() }),
+  useTheme: () => ({ theme: "dark" as const, toggle: vi.fn(), setTheme }),
 }));
 
 /** The agent state App reads, with only the fields a test cares about overridden. */
@@ -135,6 +136,7 @@ function agentApi(state: ReturnType<typeof agentState>) {
     fetchGitDiff: vi.fn(),
     clearGitDiff: vi.fn(),
     fetchGitLog: vi.fn(),
+    closeGitLog: vi.fn(),
     fetchGitShow: vi.fn(),
     clearGitShow: vi.fn(),
     fetchGitFileHistory: vi.fn(),
@@ -146,6 +148,7 @@ function agentApi(state: ReturnType<typeof agentState>) {
     updateConfig: vi.fn(),
     browseServerDirectory: vi.fn(),
     switchWorkspace: vi.fn(),
+    getSandboxRules: vi.fn(),
     openProject: vi.fn(),
     closeProject: vi.fn(),
     openSideSession: vi.fn(),
@@ -2502,7 +2505,8 @@ describe("App — file viewer beside the conversation", () => {
       ],
     });
     fireEvent.click(besideChat()!);
-    const conversation = document.querySelector("main")!.parentElement!;
+    // `main` and what is placed over the transcript alone share a box inside the pane.
+    const conversation = document.querySelector("main")!.parentElement!.parentElement!;
 
     const workPlan = screen.getByRole("complementary", { name: "Work Plan" });
     expect(workPlan.parentElement).toBe(conversation);
@@ -2784,11 +2788,11 @@ describe("App — file viewer beside the conversation", () => {
     expect(fireEvent.mouseDown(screen.getByRole("button", { name: "save" }))).toBe(false);
   });
 
-  it("below md, opening a file from the Files drawer closes the drawer", () => {
+  it("in a widget below md, opening a file from the Files drawer closes the drawer", () => {
     const realMatchMedia = window.matchMedia;
     window.matchMedia = ((query: string) => ({ matches: query.includes("max-width: 767px"), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
     try {
-      mount({ openFile: null, fileTree: { "": [{ name: "readme.md", type: "file" }] } });
+      embedded({ openFile: null, fileTree: { "": [{ name: "readme.md", type: "file" }] } });
       fireEvent.click(sidebarToggle());
       expect(screen.getByRole("button", { name: "readme.md" })).toBeVisible();
 
@@ -2898,5 +2902,161 @@ describe("App — attention outside the window", () => {
     const plain = document.title;
     rerenderWith({ isStreaming: false, dialogQueue: question });
     expect(document.title).toBe(plain);
+  });
+});
+
+describe("App — phone layout", () => {
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({ matches: query.includes("max-width: 767px"), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  function phone(overrides: Record<string, unknown> = {}) {
+    const api = agentApi(agentState({ workspace: workspace("/srv/alpha"), workspaces: [workspace("/srv/alpha"), workspace("/srv/beta")], ...overrides }));
+    mockUseAgent.mockReturnValue(api);
+    return { api, ...render(<App />) };
+  }
+  const actions = () => {
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    return within(screen.getByRole("dialog", { name: "Actions" }));
+  };
+
+  // openlore: scenario=APinnedProjectOffersNoSwitch spec=phone-layout
+  it("APinnedProjectOffersNoSwitch: names the project, and is not a control", () => {
+    phone({ workspaceLocked: true });
+    const header = within(screen.getByRole("banner"));
+    expect(header.getByText("alpha")).toBeInTheDocument();
+    expect(header.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["More actions"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("offers the projects from the header where the deployment allows it", () => {
+    const { api } = phone();
+    fireEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: /alpha/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Projects" })).getByText("beta"));
+    expect(api.switchWorkspace).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // openlore: scenario=AbsentActionsStayAbsent spec=phone-layout
+  it("AbsentActionsStayAbsent: no commits without git, no theme where the deployment hides it", () => {
+    const { unmount } = phone({ gitAvailable: false, branding: { title: "pi", allowThemeToggle: false } });
+    let sheet = actions();
+    expect(sheet.getByRole("button", { name: "Open settings" })).toBeInTheDocument();
+    expect(sheet.queryByRole("button", { name: /commits/ })).toBeNull();
+    expect(sheet.queryByRole("button", { name: /theme/ })).toBeNull();
+    unmount();
+    phone({ gitAvailable: true, branding: { title: "pi", allowThemeToggle: true } });
+    sheet = actions();
+    expect(sheet.getByRole("button", { name: /Change the theme/ })).toBeInTheDocument();
+    expect(sheet.getByRole("button", { name: /Browse commits/ })).toBeInTheDocument();
+  });
+
+  // openlore: scenario=TerminalOnlyWhenEnabled spec=phone-layout
+  it("TerminalOnlyWhenEnabled: no entry in the bar when the server turned it off", () => {
+    const { unmount } = phone({ terminal: { enabled: false } });
+    const entries = () => within(screen.getByRole("navigation", { name: "Primary" })).getAllByRole("button").map((button) => button.textContent);
+    expect(entries()).toEqual(["Chat", "Files", "Sessions", "Plan"]);
+    unmount();
+    phone({ terminal: { enabled: true } });
+    expect(entries()).toEqual(["Chat", "Files", "Sessions", "Plan", "Terminal"]);
+  });
+
+  it("names a conversation after its first message, before any session list was loaded", () => {
+    const first = { kind: "user" as const, id: 1, text: "Fix the parser" };
+    const title = () => within(screen.getByRole("banner")).getByRole("button", { name: /alpha/ }).textContent;
+    const { unmount } = phone({ items: [first], sessions: null, sessionName: undefined, olderHistory: null });
+    expect(title()).toContain("Fix the parser");
+    unmount();
+    // The first message shown is not the conversation's first: it must not be passed for it.
+    phone({ items: [first], sessions: null, sessionName: undefined, olderHistory: { remaining: 10, have: 0, loading: false, error: null } });
+    expect(title()).not.toContain("Fix the parser");
+    expect(title()).not.toContain("New session");
+  });
+
+  it("opens the shell's lock in a sheet, with what was checked, asking for the rules once", () => {
+    const { api } = phone({
+      confinement: { bash: { state: "verified", runner: "landstrip", checkedAt: "2026-11-30T10:00:00Z", refused: ["beside-root"], notChecked: [] } },
+      sandboxGrants: { pending: [], active: { hosts: ["example.com"], directories: [] } },
+      sandboxRules: null,
+    });
+    fireEvent.click(screen.getByTestId("sandbox-rules-toggle"));
+    const sheet = within(screen.getByRole("dialog", { name: "The agent's shell" }));
+    expect(sheet.getByTestId("confinement-details")).toHaveTextContent(/confined by landstrip.*read a file beside the root.*host example\.com/);
+    expect(api.getSandboxRules).toHaveBeenCalledTimes(1);
+    fireEvent.click(sheet.getByRole("button", { name: "Close The agent's shell" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("leads from the actions to each page, and back to the actions", () => {
+    const { api } = phone({ gitAvailable: true, gitStatus: { repos: [{ repo: "", branch: "main", ahead: 2, behind: 0 }], files: {} }, statuses: { tests: "12 passed" } });
+    const names = { "Go back to an earlier point": /earlier point/, "Choose what is shown": /Choose what is shown/, Theme: /Change the theme/, Commits: /Browse commits/ };
+    const sheet = actions();
+    expect(sheet.getByRole("list", { name: "Extension statuses" })).toHaveTextContent("12 passed");
+    expect(sheet.getByRole("button", { name: /Browse commits/ })).toHaveTextContent("main");
+    for (const [title, action] of Object.entries(names)) {
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Actions" })).getByRole("button", { name: action }));
+      expect(screen.getByRole("dialog", { name: title })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Actions" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    }
+    expect(api.listTree).toHaveBeenCalled();
+    expect(api.fetchGitLog).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Change the theme/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Theme" })).getByText("Dark"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(setTheme).toHaveBeenCalledWith("dark");
+  });
+
+  it("closes the actions once one is taken", () => {
+    const { api } = phone({ workspace: { ...workspace("/srv/alpha"), activity: "ready-for-review" } });
+    let sheet = actions();
+    expect(sheet.getByRole("button", { name: /Review the outcome/ })).toHaveTextContent("Ready for review");
+    fireEvent.click(sheet.getByRole("button", { name: /Review the outcome/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Workspace Outcome" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close Outcome" }));
+    sheet = actions();
+    fireEvent.click(sheet.getByRole("button", { name: /Start a new session/ }));
+    expect(api.newSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("shows the plan's progress and how many other projects need the user", () => {
+    const task = (id: string, status: string) => ({ id, title: id, status, acceptanceCriteria: [], evidence: [], resources: [], dependencies: [] });
+    phone({
+      workspaces: [workspace("/srv/alpha"), { ...workspace("/srv/beta"), needsAttention: true }],
+      workPlan: { id: "p", objective: "Ship", tasks: [task("a", "done"), task("b", "todo")] },
+    });
+    expect(screen.getByRole("button", { name: "Plan, 1 of 2 done" })).toHaveTextContent("1/2");
+    expect(screen.getByRole("banner")).toHaveTextContent("1 other project needs you");
+  });
+
+  it("shows a shell without grants, and asks for no rules it already holds", () => {
+    const { api } = phone({
+      confinement: { bash: { state: "verified", runner: "landstrip", checkedAt: "2026-11-30T10:00:00Z", refused: ["beside-root"], notChecked: [] } },
+      sandboxGrants: { pending: [], active: { hosts: [], directories: [] } },
+      sandboxRules: { status: "loaded", rules: [], refusals: [] },
+    });
+    fireEvent.click(screen.getByTestId("sandbox-rules-toggle"));
+    expect(screen.getByTestId("confinement-details")).not.toHaveTextContent("host ");
+    expect(api.getSandboxRules).not.toHaveBeenCalled();
+  });
+
+  it("says one state, connection first, then what waits for the user, then the turn", () => {
+    const question = { type: "extension_ui_request", id: "q", method: "confirm", title: "Sure?", message: "" };
+    for (const [overrides, label] of [
+      [{}, "Ready"],
+      [{ isStreaming: true }, "Working…"],
+      [{ isStreaming: true, dialogQueue: [question] }, "Waiting for you"],
+      [{ isStreaming: true, dialogQueue: [question], connected: false }, "Not connected"],
+    ] as const) {
+      const { unmount } = phone(overrides);
+      expect(screen.getByRole("status", { name: "Agent" })).toHaveTextContent(label);
+      unmount();
+    }
   });
 });

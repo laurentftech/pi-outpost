@@ -3546,7 +3546,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       // Nothing is blocked once the turn is over: a cancelled or failed turn leaves
       // no question to answer, and a badge that cannot be cleared is worse than
       // no badge at all.
-      workspace.pendingDialogs.clear();
+      for (const id of workspace.pendingDialogs.keys()) settleDialog(workspace, id);
       ageDocumentTools(workspace);
       broadcast(workspace, { type: "agent_end" });
       // Unconditional: the project just went from working to idle, which the
@@ -3835,6 +3835,9 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       workspace.extensionDisplay.record(event.request);
       broadcast(workspace, event.request);
       break;
+    case "extension_ui_settled":
+      settleDialog(workspace, event.id);
+      break;
     case "error":
       // Same treatment as an assistant turn's own failure: a provider reached
       // through a proxy answers with an HTML page, and the reader gets markup.
@@ -3878,6 +3881,13 @@ refreshExtensionRender(workspace);
 async function settleForTests(): Promise<void> {
   const settle = Number(process.env.PI_OUTPOST_TEST_SESSION_SETTLE_MS);
   if (settle > 0) await new Promise((resolve) => setTimeout(resolve, settle));
+}
+
+/** A question waits no more: no badge for it, and no page keeps showing it. */
+function settleDialog(workspace: Workspace, id: string): void {
+  if (!workspace.pendingDialogs.delete(id)) return;
+  broadcast(workspace, { type: "extension_ui_settled", id });
+  announceWorkspaceActivity();
 }
 
 async function replaceSession(workspace: Workspace, socket: WebSocket, action: () => Promise<{ cancelled: boolean }>): Promise<void> {
@@ -7175,7 +7185,7 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
       // ignored by the runtime, and one answer out of several pending questions
       // leaves the turn still blocked — clearing the badge on either would stop
       // showing a project that genuinely still needs the user.
-      if (workspace.pendingDialogs.delete(answer.id)) announceWorkspaceActivity();
+      settleDialog(workspace, answer.id);
       break;
     }
     case "list_directory":

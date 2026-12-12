@@ -392,7 +392,9 @@ export function TimelineView({
       data-testid="timeline"
       className="w-full min-w-0 rounded border border-zinc-200 bg-white text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
       onKeyDown={(event) => {
-        if (event.key === "Escape") setSelected(undefined);
+        if (event.key !== "Escape") return;
+          event.preventDefault();
+          setSelected(undefined);
       }}
     >
       {data.title !== undefined && data.title !== "" && (

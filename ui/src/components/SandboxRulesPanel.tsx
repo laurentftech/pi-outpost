@@ -18,6 +18,8 @@ export interface SandboxRulesPanelProps {
   error: string | null;
   onSet(refusalKey: string, decision: "allow" | "refuse"): void;
   onRevoke(id: string): void;
+  /** In a sheet, which gives the width and the scrolling. */
+  fill?: boolean;
 }
 
 const small = "rounded border px-1.5 py-0.5 text-[11px] border-zinc-300 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800";
@@ -41,7 +43,7 @@ const FILES: Record<SandboxRulesState["files"], string | null> = {
   "not-reported": "This sandbox does not report refused files: only hosts and the agent's own requests appear here.",
 };
 
-export function SandboxRulesPanel({ state, error, onSet, onRevoke }: SandboxRulesPanelProps) {
+export function SandboxRulesPanel({ state, error, onSet, onRevoke, fill = false }: SandboxRulesPanelProps) {
   if (!state) {
     return (
       <div data-testid="sandbox-rules-panel" data-loading="true" className="p-3 text-xs text-zinc-500 dark:text-zinc-400">
@@ -51,7 +53,7 @@ export function SandboxRulesPanel({ state, error, onSet, onRevoke }: SandboxRule
   }
   const filesNote = FILES[state.files];
   return (
-    <div data-testid="sandbox-rules-panel" className="max-h-[60dvh] w-[min(28rem,90vw)] overflow-y-auto p-3 text-xs text-zinc-700 dark:text-zinc-300">
+    <div data-testid="sandbox-rules-panel" className={`${fill ? "px-4 py-3 text-sm" : "max-h-[60dvh] w-[min(28rem,90vw)] overflow-y-auto p-3 text-xs"} text-zinc-700 dark:text-zinc-300`}>
       {!state.enabled && (
         <p data-testid="sandbox-rules-off" className="mb-2 rounded bg-zinc-100 p-2 dark:bg-zinc-800">
           Rules are off for this project (sandbox.grants is "never"): none is made, and none applies.

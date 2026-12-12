@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type {
   AgentCollectionSkill,
@@ -8,6 +8,7 @@ import type {
   AgentResourceRepositoryPreview,
 } from "@pi-outpost/shared";
 import type { AgentResourceOperationState } from "../useAgent";
+import { createLayerStack, PhoneLayersContext } from "../phoneLayers";
 import { AgentResourceManager } from "./AgentResourceManager";
 
 const operations = (overrides: Partial<AgentResourceOperationState> = {}): AgentResourceOperationState => ({
@@ -80,6 +81,35 @@ function setup(overrides: Record<string, unknown> = {}) {
 }
 
 describe("AgentResourceManager", () => {
+  // openlore: scenario=ResourcesOpenOneAtATime spec=phone-layout
+  it("shows the list or one entry of it on a phone, and hands back the list when the entry leaves", () => {
+    const stack = createLayerStack();
+    const { rerender, onClose, ...view } = setup();
+    view.unmount();
+    const shown = (next: AgentResourceInventory) => (
+      <PhoneLayersContext.Provider value={stack}>
+        <AgentResourceManager {...view} {...({ open: true, inventory: next, operations: operations(), extensionLock: false, userSkillPaths: [], userExtensionPaths: [], serverBrowse: null, applyState: null, onClose } as unknown as Parameters<typeof AgentResourceManager>[0])} />
+      </PhoneLayersContext.Provider>
+    );
+    const phone = render(shown(inventory()));
+    const search = screen.getByRole("textbox", { name: "Search resources" });
+    expect(screen.queryByText("review")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^team-resources/ }));
+    expect(screen.getByText("review")).toBeInTheDocument();
+    expect(search.closest(".hidden")).not.toBeNull();
+    act(() => void stack.closeTop());
+    expect(screen.queryByText("review")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /^team-resources/ }));
+    phone.rerender(shown({ ...inventory(), repositories: [], resources: [inventory().resources[2]] }));
+    expect(search.closest(".hidden")).toBeNull();
+    expect(screen.queryByText("remote-only")).toBeNull();
+    act(() => void stack.closeTop());
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it("opens a repository-first split inventory and keeps unavailable provenance visible", () => {
     setup();
     expect(screen.getByRole("dialog", { name: "Agent resources" })).toBeInTheDocument();

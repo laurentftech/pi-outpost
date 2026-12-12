@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { TreeNode } from "@pi-outpost/shared";
 import { Rail } from "./graph/Rail";
-import { branchColor, ROW_H, type RailRow } from "./graph/lanes";
+import { branchColor, type RailRow } from "./graph/lanes";
+import { useRowHeight } from "./graph/rowHeight";
 import { useClickOutside } from "../util/clickOutside";
 import { HEADER_CONTROL } from "./headerControl";
 import { keepInViewport } from "../util/keepInViewport";
@@ -99,7 +100,7 @@ function Chip({ children, tone }: { children: React.ReactNode; tone: "current" |
 }
 
 const ACTION_CLASS =
-  "shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
+  "shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
 
 function GraphRowView({
   row,
@@ -125,7 +126,7 @@ function GraphRowView({
       className={`group flex items-center gap-1 pr-2 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 ${
         row.isCurrent ? "bg-emerald-50/60 dark:bg-emerald-950/20" : ""
       }`}
-      style={{ height: ROW_H }}
+      style={{ height: useRowHeight() }}
     >
       <button
         type="button"
@@ -186,22 +187,24 @@ function GraphRowView({
 }
 
 /**
- * Conversation tree dropdown, rendered git-log style: one colored rail per
+ * The conversation tree, rendered git-log style: one colored rail per
  * branch, the current path picked out in the reserved color, fork points curve
  * out to their branch's rail. Every node is a user turn to rewind to (same
  * session, branches preserved) or to fork into a new session.
+ *
+ * The content alone: the header puts it in a dropdown, the phone in a sheet.
  */
-export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork }: TreeMenuProps) {
-  const [open, setOpen] = useState(false);
+export function TreeList({ tree, isStreaming, onListTree, onNavigate, onFork, onDone }: TreeMenuProps & { onDone: () => void }) {
   const [query, setQuery] = useState("");
-  const ref = useClickOutside(() => setOpen(false));
 
-  // Snapshots reset the tree to null (session switched, branch changed):
-  // refetch instead of stranding an open menu on "loading…"
+  // When shown, and again when a snapshot resets the tree to null (session switched, branch
+  // changed): refetch instead of stranding an open menu on "loading…"
+  const shown = useRef(false);
   useEffect(() => {
-    if (open && tree === null) onListTree();
+    if (!shown.current || tree === null) onListTree();
+    shown.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, tree]);
+  }, [tree]);
 
   const graph = useMemo(() => (tree && tree.length > 0 ? layoutGraph(tree) : null), [tree]);
   const matches = useMemo(() => {
@@ -214,16 +217,106 @@ export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork }: 
   }, [tree, query]);
 
   return (
-    <div className="relative" ref={ref}>
+    <>
+      {tree === null && <div className="px-3 py-2 text-xs text-zinc-500">loading…</div>}
+      {tree?.length === 0 && <div className="px-3 py-2 text-xs text-zinc-500">no messages yet</div>}
+      {tree && tree.length > 0 && graph && (
+        <>
+          <div className="border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">Conversation tree</span>
+              <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                {graph.rows.length} turn{graph.rows.length === 1 ? "" : "s"} · {graph.branchPoints} branch point
+                {graph.branchPoints === 1 ? "" : "s"}
+              </span>
+            </div>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search tree"
+              aria-label="Search conversation tree"
+              className="mt-2 w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-600 dark:focus:border-zinc-500"
+            />
+            <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+              Follow the colored lines — the current branch is highlighted. Click a turn to restore the
+              conversation there · ↺ to send it again · ⑂ to fork a session
+            </p>
+          </div>
+          <div className="min-h-0 overflow-y-auto py-1">
+            {matches !== null
+              ? matches.length === 0
+                ? <div className="px-3 py-2 text-xs text-zinc-500">no matches</div>
+                : matches.map((node) => (
+                    <div key={node.entryId} className="group flex items-center gap-1 pr-2 hover:bg-zinc-100 dark:hover:bg-zinc-800/70">
+                      <button
+                        type="button"
+                        disabled={isStreaming}
+                        onClick={() => {
+                          onNavigate(node.tipId ?? node.entryId);
+                          onDone();
+                        }}
+                        title={node.tipId ? "restore the conversation at this point (reply included)" : "go back to this point"}
+                        className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-sm disabled:opacity-50"
+                      >
+                        <span aria-hidden className={node.onPath ? "text-emerald-500" : "text-zinc-300 dark:text-zinc-600"}>●</span>
+                        <span className="min-w-0 truncate text-zinc-700 dark:text-zinc-300">{node.text || "(empty)"}</span>
+                        {node.onPath && <Chip tone="current">on current branch</Chip>}
+                        {node.label && <Chip tone="label">{node.label}</Chip>}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isStreaming}
+                        onClick={() => {
+                          onNavigate(node.entryId);
+                          onDone();
+                        }}
+                        title="rewind to just before this message (its text comes back in the composer)"
+                        aria-label="Rewind to before this message"
+                        className={ACTION_CLASS}
+                      >
+                        ↺ redo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onFork(node.entryId);
+                          onDone();
+                        }}
+                        title="fork a new session from this point"
+                        className={ACTION_CLASS}
+                      >
+                        ⑂ fork
+                      </button>
+                    </div>
+                  ))
+              : graph.rows.map((row) => (
+                  <GraphRowView
+                    key={row.node.entryId}
+                    row={row}
+                    laneCount={graph.laneCount}
+                    isStreaming={isStreaming}
+                    onNavigate={onNavigate}
+                    onFork={onFork}
+                    onClose={() => onDone()}
+                  />
+                ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+export function TreeMenu(props: TreeMenuProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useClickOutside(() => setOpen(false));
+
+  return (
+    <div data-header-action="tree" className="relative" ref={ref}>
       <button
         type="button"
-        onClick={() => {
-          setOpen(!open);
-          if (!open) {
-            setQuery("");
-            onListTree();
-          }
-        }}
+        onClick={() => setOpen(!open)}
         title="conversation tree: go back to an earlier point or fork"
         className={`${HEADER_CONTROL} border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200`}
       >
@@ -231,92 +324,7 @@ export function TreeMenu({ tree, isStreaming, onListTree, onNavigate, onFork }: 
       </button>
       {open && (
         <div ref={keepInViewport} className="absolute right-0 top-full z-20 mt-1 flex max-h-[70vh] w-[32rem] max-w-[calc(100vw-1rem)] flex-col rounded-lg border border-zinc-200 bg-white shadow-xl [--tree-off:#e4e4e7] dark:border-zinc-700 dark:bg-zinc-900 dark:[--tree-off:#3f3f46]">
-          {tree === null && <div className="px-3 py-2 text-xs text-zinc-500">loading…</div>}
-          {tree?.length === 0 && <div className="px-3 py-2 text-xs text-zinc-500">no messages yet</div>}
-          {tree && tree.length > 0 && graph && (
-            <>
-              <div className="border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">Conversation tree</span>
-                  <span className="text-xs text-zinc-400 dark:text-zinc-500">
-                    {graph.rows.length} turn{graph.rows.length === 1 ? "" : "s"} · {graph.branchPoints} branch point
-                    {graph.branchPoints === 1 ? "" : "s"}
-                  </span>
-                </div>
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search tree"
-                  aria-label="Search conversation tree"
-                  className="mt-2 w-full rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none placeholder:text-zinc-400 focus:border-zinc-500 dark:border-zinc-700 dark:placeholder:text-zinc-600 dark:focus:border-zinc-500"
-                />
-                <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
-                  Follow the colored lines — the current branch is highlighted. Click a turn to restore the
-                  conversation there · ↺ to send it again · ⑂ to fork a session
-                </p>
-              </div>
-              <div className="min-h-0 overflow-y-auto py-1">
-                {matches !== null
-                  ? matches.length === 0
-                    ? <div className="px-3 py-2 text-xs text-zinc-500">no matches</div>
-                    : matches.map((node) => (
-                        <div key={node.entryId} className="group flex items-center gap-1 pr-2 hover:bg-zinc-100 dark:hover:bg-zinc-800/70">
-                          <button
-                            type="button"
-                            disabled={isStreaming}
-                            onClick={() => {
-                              onNavigate(node.tipId ?? node.entryId);
-                              setOpen(false);
-                            }}
-                            title={node.tipId ? "restore the conversation at this point (reply included)" : "go back to this point"}
-                            className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-sm disabled:opacity-50"
-                          >
-                            <span aria-hidden className={node.onPath ? "text-emerald-500" : "text-zinc-300 dark:text-zinc-600"}>●</span>
-                            <span className="min-w-0 truncate text-zinc-700 dark:text-zinc-300">{node.text || "(empty)"}</span>
-                            {node.onPath && <Chip tone="current">on current branch</Chip>}
-                            {node.label && <Chip tone="label">{node.label}</Chip>}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isStreaming}
-                            onClick={() => {
-                              onNavigate(node.entryId);
-                              setOpen(false);
-                            }}
-                            title="rewind to just before this message (its text comes back in the composer)"
-                            aria-label="Rewind to before this message"
-                            className={ACTION_CLASS}
-                          >
-                            ↺ redo
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onFork(node.entryId);
-                              setOpen(false);
-                            }}
-                            title="fork a new session from this point"
-                            className={ACTION_CLASS}
-                          >
-                            ⑂ fork
-                          </button>
-                        </div>
-                      ))
-                  : graph.rows.map((row) => (
-                      <GraphRowView
-                        key={row.node.entryId}
-                        row={row}
-                        laneCount={graph.laneCount}
-                        isStreaming={isStreaming}
-                        onNavigate={onNavigate}
-                        onFork={onFork}
-                        onClose={() => setOpen(false)}
-                      />
-                    ))}
-              </div>
-            </>
-          )}
+          <TreeList {...props} onDone={() => setOpen(false)} />
         </div>
       )}
     </div>

@@ -9,6 +9,8 @@ import { CodeHighlight } from "./CodeHighlight";
 import type { CodeEditorHandle } from "./CodeEditor";
 import { LazyCodeEditor, preloadCodeEditor } from "./lazyCodeEditor";
 import { CopyButton } from "./CopyButton";
+import { Icon } from "./Icon";
+import { BAR_BUTTON } from "./Sheet";
 import { DocxExportButton } from "./DocxExportButton";
 import { DrawioFrame } from "./DrawioFrame";
 import { PosterFrame } from "./PosterFrame";
@@ -55,6 +57,9 @@ interface FileViewerProps {
   active?: boolean;
   /** Show the conversation without closing the viewer; absent, the strip offers no such action. */
   onRevealConversation?: () => void;
+  /** The phone layout: the name over a row of controls, and `onBack` to leave without closing edits. */
+  phone?: boolean;
+  onBack?: () => void;
   /** Reports whether the editor holds unsaved changes. */
   onDirtyChange?: (dirty: boolean) => void;
   /** Git status of this file, when it has uncommitted changes (enables the diff toggle). */
@@ -199,6 +204,8 @@ export function FileViewer({
   canBeside = false,
   onLayoutChange,
   onRevealConversation,
+  phone = false,
+  onBack,
   active = true,
   onDirtyChange,
   gitState,
@@ -903,7 +910,10 @@ export function FileViewer({
         // already closed) reaches this branch's `else` and closes the viewer,
         // exactly as it does without this feature.
         if (findOpen) closeFind();
+        else if (phone) onBack?.();
         else requestClose();
+        // Taken: the phone layout's own Escape must not close what is under this one too.
+        event.preventDefault();
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
@@ -952,163 +962,197 @@ export function FileViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  return (
-    <div ref={rootRef} className="absolute inset-0 z-20 flex flex-col bg-white dark:bg-zinc-950">
-      {/* Wraps rather than overflows: on a phone the actions would push the page sideways. */}
-      {/* Every control of the toolbar is at least 24 CSS pixels high — the target size the
-          rest of the viewer's controls keep — whichever component draws it. */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800 [&_button]:min-h-6">
-        {/* Three modes rather than two, and only for a document with a rendering to
-            sit beside: revising a model by hand means reading the picture and
-            changing the text in one motion, which a toggle makes a round trip. */}
-        {(renderable || poster) && !showGitDiff && (
-          <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="How to show this document">
-            {(
-              [
-                ["rendered", "⚏ rendered", "Show the rendering"],
-                ["split", "⇹ split", "Edit the file beside its rendering"],
-                ["source", "⌗ source", "Show the file as written"],
-              ] as const
-            )
-              // A poster's rendering is its editor: no second one beside it.
-              .filter(([value]) => !(poster && value === "split"))
-              .map(([value, label, title]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => changeMode(value)}
-                aria-pressed={mode === value}
-                title={title}
-                className={`rounded px-1.5 py-0.5 text-xs ${
-                  mode === value
-                    ? "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                    : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        {gitState !== undefined && edit === null && (
+  // What the toolbar holds, apart from how it is laid out: one wrapping row, or on a phone the name
+  // over a row that scrolls sideways.
+  const viewControls = (
+    <>
+    {/* Three modes rather than two, and only for a document with a rendering to
+        sit beside: revising a model by hand means reading the picture and
+        changing the text in one motion, which a toggle makes a round trip. */}
+    {(renderable || poster) && !showGitDiff && (
+      <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="How to show this document">
+        {(
+          [
+            ["rendered", "⚏ rendered", "Show the rendering"],
+            ["split", "⇹ split", "Edit the file beside its rendering"],
+            ["source", "⌗ source", "Show the file as written"],
+          ] as const
+        )
+          // A poster's rendering is its editor: no second one beside it.
+          .filter(([value]) => !(poster && value === "split"))
+          .map(([value, label, title]) => (
           <button
+            key={value}
             type="button"
-            onClick={toggleGitDiff}
-            aria-pressed={showGitDiff}
-            title={showGitDiff ? "Show file content" : "Show uncommitted changes (vs HEAD)"}
-            className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
-              showGitDiff
-                ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+            onClick={() => changeMode(value)}
+            aria-pressed={mode === value}
+            title={title}
+            className={`rounded px-1.5 py-0.5 text-xs ${
+              mode === value
+                ? "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                 : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
             }`}
           >
-            ± diff
+            {label}
           </button>
-        )}
-        {inRepository && edit === null && (
-          <button
-            type="button"
-            onClick={() => onOpenGitHistory(file.path)}
-            title="Show this file's history"
-            className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
-          >
-            ⎇ history
-          </button>
-        )}
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-500 dark:text-zinc-400" title={file.path}>
-          {file.path}
-          {unsaved && <span className="ml-1 text-amber-500">●</span>}
-        </span>
-        {/* Offered whatever the view mode and whatever the writable zone says: it
-            exports the document rather than the view, and produces a download
-            rather than a workspace write. Not offered for an image or a PDF (there
-            is no text to carry), nor while the diff is showing (the reader is
-            looking at changes, not at the document). */}
-        {/* A structured-exchange file exports what it draws, not its JSON as Word text:
-            a figure as SVG, a table as a Word table and a workbook. */}
-        {/* Touch-ups happen in the drawing (DrawioBlock); anything more in draw.io desktop,
-            where the user already has it: the file is saved there and this view follows it. */}
-        {drawio && onOpenNative && (
-          <button
-            type="button"
-            onClick={() => onOpenNative(file.path)}
-            title="Open with the application associated with .drawio files — draw.io desktop, where it is installed"
-            className="shrink-0 rounded border border-zinc-300 px-2 py-0.5 text-xs text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500 dark:hover:text-zinc-100"
-          >
-            ↗ open in draw.io
-          </button>
-        )}
-        {/* Not for a diagram: its text is XML, and a Word document of XML helps nobody. */}
-        {loaded && !image && !pdf && !drawio && !poster && !showGitDiff && !recognised && <DocxExportButton text={editedText} path={file.path} serverUrl={serverUrl} token={token} workspace={workspace} template={docxTemplate} />}
-        {shownDocument?.kind === "table" && (
-          <>
-            <DocxExportButton
-              text={() => documentExport.current?.markdown?.() ?? ""}
-              path={`${file.path.replace(/\.[^./]*$/, "")}.md`}
-              serverUrl={serverUrl}
-              token={token}
-              workspace={workspace}
-              template={docxTemplate}
-            />
-            <button type="button" onClick={() => documentExport.current?.xlsx?.()} title="Download as an Excel workbook" aria-label="Download as an Excel workbook" className={TOOLBAR_EXPORT}>
-              ⤓ excel
-            </button>
-          </>
-        )}
-        {(shownDocument?.kind === "graph" || shownDocument?.kind === "sequence" || shownDocument?.kind === "timeline") && (
-          <button type="button" onClick={() => documentExport.current?.svg?.()} title="Download the figure as SVG" aria-label="Download the figure as SVG" className={TOOLBAR_EXPORT}>
-            ⤓ svg
-          </button>
-        )}
-        {loaded && edit === null && <CopyButton text={loaded.content} />}
-        {loaded && edit === null && !showGitDiff && writable && (
-          <button
-            type="button"
-            onClick={startEdit}
-            className="shrink-0 rounded border border-zinc-300 px-2 py-0.5 text-xs text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:text-zinc-200"
-          >
-            ✎ edit
-          </button>
-        )}
-        {loaded && edit === null && !writable && (
-          <span className="shrink-0 text-xs text-zinc-400 dark:text-zinc-600" title="Outside the writable zone">
-            🔒 read-only
-          </span>
-        )}
-        {edit !== null && (
-          <>
-            <button
-              type="button"
-              onMouseDown={keepFocus}
-              onClick={() => save()}
-              disabled={!dirty || saving || conflict}
-              className="shrink-0 rounded border border-emerald-300 px-2 py-0.5 text-xs text-emerald-700 hover:border-emerald-500 disabled:opacity-50 dark:border-emerald-900 dark:text-emerald-400 dark:hover:border-emerald-600"
-            >
-              {saving ? "saving…" : "save"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (dirty && !window.confirm("Discard unsaved changes?")) return;
-                leaveEditor();
-              }}
-              className="shrink-0 rounded border border-zinc-300 px-2 py-0.5 text-xs text-zinc-500 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-500"
-            >
-              {/* A save keeps the editor open, so with nothing unsaved this is leaving, not discarding. */}
-              {dirty ? "cancel" : "done"}
-            </button>
-          </>
-        )}
+        ))}
+      </div>
+    )}
+    {gitState !== undefined && edit === null && (
+      <button
+        type="button"
+        onClick={toggleGitDiff}
+        aria-pressed={showGitDiff}
+        title={showGitDiff ? "Show file content" : "Show uncommitted changes (vs HEAD)"}
+        className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${
+          showGitDiff
+            ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+            : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+        }`}
+      >
+        ± diff
+      </button>
+    )}
+    {inRepository && edit === null && (
+      <button
+        type="button"
+        onClick={() => onOpenGitHistory(file.path)}
+        title="Show this file's history"
+        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-600 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+      >
+        ⎇ history
+      </button>
+    )}
+    </>
+  );
+  const fileActions = (
+    <>
+    {/* Offered whatever the view mode and whatever the writable zone says: it
+        exports the document rather than the view, and produces a download
+        rather than a workspace write. Not offered for an image or a PDF (there
+        is no text to carry), nor while the diff is showing (the reader is
+        looking at changes, not at the document). */}
+    {/* A structured-exchange file exports what it draws, not its JSON as Word text:
+        a figure as SVG, a table as a Word table and a workbook. */}
+    {/* Touch-ups happen in the drawing (DrawioBlock); anything more in draw.io desktop,
+        where the user already has it: the file is saved there and this view follows it. */}
+    {drawio && onOpenNative && (
+      <button
+        type="button"
+        onClick={() => onOpenNative(file.path)}
+        title="Open with the application associated with .drawio files — draw.io desktop, where it is installed"
+        className="shrink-0 rounded border border-zinc-300 px-2 py-0.5 text-xs text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500 dark:hover:text-zinc-100"
+      >
+        ↗ open in draw.io
+      </button>
+    )}
+    {/* Not for a diagram: its text is XML, and a Word document of XML helps nobody. */}
+    {loaded && !image && !pdf && !drawio && !poster && !showGitDiff && !recognised && <DocxExportButton text={editedText} path={file.path} serverUrl={serverUrl} token={token} workspace={workspace} template={docxTemplate} />}
+    {shownDocument?.kind === "table" && (
+      <>
+        <DocxExportButton
+          text={() => documentExport.current?.markdown?.() ?? ""}
+          path={`${file.path.replace(/\.[^./]*$/, "")}.md`}
+          serverUrl={serverUrl}
+          token={token}
+          workspace={workspace}
+          template={docxTemplate}
+        />
+        <button type="button" onClick={() => documentExport.current?.xlsx?.()} title="Download as an Excel workbook" aria-label="Download as an Excel workbook" className={TOOLBAR_EXPORT}>
+          ⤓ excel
+        </button>
+      </>
+    )}
+    {(shownDocument?.kind === "graph" || shownDocument?.kind === "sequence" || shownDocument?.kind === "timeline") && (
+      <button type="button" onClick={() => documentExport.current?.svg?.()} title="Download the figure as SVG" aria-label="Download the figure as SVG" className={TOOLBAR_EXPORT}>
+        ⤓ svg
+      </button>
+    )}
+    {loaded && edit === null && <CopyButton text={loaded.content} />}
+    {loaded && edit === null && !showGitDiff && writable && (
+      <button
+        type="button"
+        onClick={startEdit}
+        className="shrink-0 rounded border border-zinc-300 px-2 py-0.5 text-xs text-zinc-500 hover:border-zinc-400 hover:text-zinc-700 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-500 dark:hover:text-zinc-200"
+      >
+        ✎ edit
+      </button>
+    )}
+    {loaded && edit === null && !writable && (
+      <span className="shrink-0 text-xs text-zinc-400 dark:text-zinc-600" title="Outside the writable zone">
+        🔒 read-only
+      </span>
+    )}
+    {edit !== null && (
+      <>
         <button
           type="button"
-          onClick={requestClose}
-          title="Close (Esc)"
-          aria-label="Close file viewer"
-          className="flex min-w-6 shrink-0 items-center justify-center px-1 text-sm text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-300"
+          onMouseDown={keepFocus}
+          onClick={() => save()}
+          disabled={!dirty || saving || conflict}
+          className="shrink-0 rounded border border-emerald-300 px-2 py-0.5 text-xs text-emerald-700 hover:border-emerald-500 disabled:opacity-50 dark:border-emerald-900 dark:text-emerald-400 dark:hover:border-emerald-600"
         >
-          ✕
+          {saving ? "saving…" : "save"}
         </button>
-      </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (dirty && !window.confirm("Discard unsaved changes?")) return;
+            leaveEditor();
+          }}
+          className="shrink-0 rounded border border-zinc-300 px-2 py-0.5 text-xs text-zinc-500 hover:border-zinc-400 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-500"
+        >
+          {/* A save keeps the editor open, so with nothing unsaved this is leaving, not discarding. */}
+          {dirty ? "cancel" : "done"}
+        </button>
+      </>
+    )}
+    </>
+  );
+  const unsavedMark = unsaved && <span className="ml-1 text-amber-500">●</span>;
+
+  return (
+    <div ref={rootRef} className="absolute inset-0 z-20 flex flex-col bg-white dark:bg-zinc-950">
+      {phone ? (
+        <div className="shrink-0 border-b border-zinc-200 dark:border-zinc-800">
+          <div className="flex min-h-[52px] items-center pl-1 pr-4">
+            <button type="button" onClick={onBack} aria-label="Close file viewer" className={BAR_BUTTON}>
+              <Icon name="back" />
+            </button>
+            <h2 className="min-w-0 flex-1 truncate text-base font-semibold" title={file.path}>
+              {file.path.split(/[\\/]/).pop()}
+              {unsavedMark}
+            </h2>
+          </div>
+          <div data-testid="viewer-controls" className="flex items-center gap-1 overflow-x-auto overscroll-x-contain px-2 pb-1 [&_button]:shrink-0 [&_button]:text-sm">
+            {viewControls}
+            {fileActions}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Wraps rather than overflows: on a phone the actions would push the page sideways. */}
+          {/* Every control of the toolbar is at least 24 CSS pixels high — the target size the
+              rest of the viewer's controls keep — whichever component draws it. */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800 [&_button]:min-h-6">
+            {viewControls}
+            <span className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-500 dark:text-zinc-400" title={file.path}>
+              {file.path}
+              {unsavedMark}
+            </span>
+            {fileActions}
+            <button
+              type="button"
+              onClick={requestClose}
+              title="Close (Esc)"
+              aria-label="Close file viewer"
+              className="flex min-w-6 shrink-0 items-center justify-center px-1 text-sm text-zinc-400 hover:text-zinc-600 dark:text-zinc-600 dark:hover:text-zinc-300"
+            >
+              ✕
+            </button>
+          </div>
+        </>
+      )}
 
       {findOpen && findMode !== "none" && (
         <FindBar

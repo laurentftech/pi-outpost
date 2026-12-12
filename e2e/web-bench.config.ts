@@ -13,7 +13,7 @@ const E2E_STORAGE_STATE = path.join(HERE, ".auth", "storage-state.json");
  */
 export default defineConfig({
   testDir: HERE,
-  grep: /loads and connects to the server that served it|nothing in the same reply executes|mounts inside a shadow root and connects across origins|monkey: repeated send-now interrupts deliver each queued batch once and in order|narrow viewport automatically compacts the Work Plan and keeps the conversation visible|Reuse the tool after four exchanges and a session reload extracts the presentation again|standalone app meets WCAG 2\.2 AA on its initial screen|settings panel meets WCAG 2\.2 AA/,
+  grep: /BackPeelsOneLayer: the file|loads and connects to the server that served it|nothing in the same reply executes|mounts inside a shadow root and connects across origins|monkey: repeated send-now interrupts deliver each queued batch once and in order|a phone-width screen keeps the Work Plan off the conversation, and a wider one brings it back|Reuse the tool after four exchanges and a session reload extracts the presentation again|standalone app meets WCAG 2\.2 AA on its initial screen|settings panel meets WCAG 2\.2 AA/,
   outputDir: path.join(HERE, "test-results-webbench"),
   globalSetup: "./global-setup.ts",
   workers: 1,

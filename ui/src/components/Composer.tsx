@@ -16,6 +16,10 @@ const MAX_COMMAND_SUGGESTIONS = 100;
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
 interface ComposerProps {
+  /** The phone layout: a round field with its buttons inside, and 16 px text. */
+  phone?: boolean;
+  /** Enter sends; false where it starts a line, as an on-screen keyboard's does. */
+  enterSends?: boolean;
   isStreaming: boolean;
   connected: boolean;
   commands: CommandInfo[];
@@ -73,7 +77,11 @@ function findMention(text: string, cursor: number): { start: number; query: stri
   return { start: cursor - match[1].length - 1, query: match[1] };
 }
 
+const ROUND = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full";
+
 export function Composer({
+  phone = false,
+  enterSends = true,
   isStreaming,
   connected,
   commands,
@@ -422,7 +430,7 @@ export function Composer({
         return;
       }
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && (enterSends || e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       submit();
     }
@@ -439,6 +447,32 @@ export function Composer({
       onAttach(files);
     }
   }
+
+  // Says only what holds here: Enter sends with a keyboard, and starts a line on a touch screen.
+  const opening = isStreaming ? "steer the agent…" : "message pi…";
+  const sends = isStreaming ? "Enter to send" : "Enter to send, Shift+Enter for newline";
+  const prefixes = `/ for commands, @ for files${shellOffered ? ", ! for shell" : ""}`;
+  const hints = [...(isStreaming ? [] : [prefixes]), ...(enterSends ? [sends] : [])].join(", ");
+  const placeholder = !connected ? "connecting…" : phone || !hints ? opening : `${opening} (${hints})`;
+
+  const attachButton = (
+    <button
+      type="button"
+      onClick={() => fileInputRef.current?.click()}
+      disabled={!connected}
+      title="attach files"
+      aria-label="Attach files"
+      className={`${phone ? ROUND : "rounded-lg p-2"} text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200`}
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden className="h-4 w-4">
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+        />
+      </svg>
+    </button>
+  );
 
   return (
     <div ref={rootRef} className="relative">
@@ -564,7 +598,7 @@ export function Composer({
       {shellMode && (
         <div data-testid="shell-mode" className="mb-1 flex items-center gap-2 px-1 text-xs text-emerald-700 dark:text-emerald-400">
           <span className="font-mono font-bold">{excludedShell ? "!!" : "!"}</span>
-          <span>{excludedShell ? "shell command — output not sent to the model" : "shell command — Enter runs it"}</span>
+          <span>{excludedShell ? "shell command — output not sent to the model" : `shell command — ${enterSends ? "Enter" : "Send"} runs it`}</span>
         </div>
       )}
       {noShellCommand && (
@@ -574,12 +608,13 @@ export function Composer({
       )}
       <div
         data-shell-mode={shellMode ? (excludedShell ? "excluded" : "included") : undefined}
-        className={`flex items-end gap-2 rounded-xl border p-2 ${
+        className={`flex items-end border ${phone ? "rounded-[24px] p-0.5" : "gap-2 rounded-xl p-2"} ${
           shellMode
             ? "border-emerald-500 bg-emerald-50/60 focus-within:border-emerald-600 dark:border-emerald-500 dark:bg-emerald-950/30 dark:focus-within:border-emerald-400"
             : "border-zinc-200 bg-zinc-50 focus-within:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:focus-within:border-zinc-600"
         }`}
       >
+        {phone && attachButton}
         <textarea
           ref={textareaRef}
           value={text}
@@ -591,19 +626,12 @@ export function Composer({
           onClick={syncCursor}
           onKeyUp={syncCursor}
           onPaste={handlePaste}
-          placeholder={
-            !connected
-              ? "connecting…"
-              : isStreaming
-                ? "steer the agent… (Enter to send)"
-                : shellOffered
-                  ? "message pi… (/ for commands, @ for files, ! for shell, Enter to send, Shift+Enter for newline)"
-                  : "message pi… (/ for commands, @ for files, Enter to send, Shift+Enter for newline)"
-          }
+          placeholder={placeholder}
+          enterKeyHint={enterSends ? "send" : "enter"}
           disabled={!connected}
           rows={1}
           aria-description={shellMode ? (excludedShell ? "Shell command; its output is not sent to the model" : "Shell command") : undefined}
-          className={`max-h-[min(40vh,20rem)] flex-1 resize-none overflow-y-hidden bg-transparent px-2 py-1.5 text-[15px] outline-none placeholder:text-zinc-400 disabled:opacity-50 dark:placeholder:text-zinc-600 ${
+          className={`max-h-[min(40vh,20rem)] flex-1 resize-none overflow-y-hidden bg-transparent ${phone ? "min-w-0 px-1 py-2.5 leading-6" : "px-2 py-1.5"} text-[15px] outline-none placeholder:text-zinc-400 disabled:opacity-50 dark:placeholder:text-zinc-600 ${
             shellMode ? "font-mono text-emerald-800 dark:text-emerald-300" : ""
           }`}
         />
@@ -613,29 +641,14 @@ export function Composer({
             onClick={onAbort}
             title="stop"
             aria-label="Stop the agent"
-            className="rounded-lg bg-red-100 p-2 text-red-700 hover:bg-red-200 dark:bg-red-900/60 dark:text-red-200 dark:hover:bg-red-900"
+            className={`${phone ? `${ROUND} mr-1` : "rounded-lg p-2"} bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/60 dark:text-red-200 dark:hover:bg-red-900`}
           >
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className="h-4 w-4">
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={!connected}
-          title="attach files"
-          aria-label="Attach files"
-          className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-700 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden className="h-4 w-4">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
-            />
-          </svg>
-        </button>
+        {!phone && attachButton}
         <input
           ref={fileInputRef}
           type="file"
@@ -652,7 +665,7 @@ export function Composer({
           disabled={!connected || uploading || noShellCommand || (!text.trim() && attachments.length === 0)}
           title={uploading ? "waiting for an attachment to finish uploading" : isStreaming ? "steer" : "send"}
           aria-label={isStreaming ? "Steer the agent" : "Send message"}
-          className="rounded-lg bg-zinc-900 p-2 text-zinc-100 hover:bg-zinc-800 disabled:opacity-30 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+          className={`${phone ? ROUND : "rounded-lg p-2"} bg-zinc-900 text-zinc-100 hover:bg-zinc-800 disabled:opacity-30 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white`}
         >
           {isStreaming ? (
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden className="h-4 w-4">

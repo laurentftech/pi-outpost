@@ -2622,6 +2622,21 @@ describe("extension UI", () => {
     expect(result.current.state.dialogQueue[0].id).toBe("d2");
   });
 
+  it("drops a question answered elsewhere or withdrawn, and then answers the right one", async () => {
+    const result = await connected();
+    act(() => mockWs!.receive(request({ id: "d1", method: "confirm", message: "sure?" })));
+    act(() => mockWs!.receive(request({ id: "d2", method: "input", message: "name?" })));
+    act(() => mockWs!.receive(request({ id: "d3", method: "input", message: "age?" })));
+    await waitFor(() => expect(result.current.state.dialogQueue).toHaveLength(3));
+
+    act(() => mockWs!.receive({ type: "extension_ui_settled", id: "d1" }));
+    act(() => mockWs!.receive({ type: "extension_ui_settled", id: "unknown" }));
+    await waitFor(() => expect(result.current.state.dialogQueue.map(({ id }) => id)).toEqual(["d2", "d3"]));
+    // The answer to d1 left this page just before it learned of the other one: d2 still waits.
+    act(() => result.current.respondToDialog({ id: "d1", confirmed: true }));
+    expect(result.current.state.dialogQueue.map(({ id }) => id)).toEqual(["d2", "d3"]);
+  });
+
   it("dismisses one notification without touching the others", async () => {
     const result = await connected();
 

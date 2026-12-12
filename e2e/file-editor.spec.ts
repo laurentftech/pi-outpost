@@ -225,9 +225,11 @@ test("monkey: rapid layout changes, threshold resizing and typing keep the dirty
   await expect(page.getByTestId("file-editor")).toBeVisible();
 });
 
-test("at 520px the header stays on one row and its sessions menu remains usable", async ({ page }) => {
+// In the widget: at this width the standalone interface has the phone layout (phone-layout.spec.ts).
+test("at 520px the widget's header stays on one row and its sessions menu remains usable", async ({ page }) => {
   await page.setViewportSize({ width: 520, height: 900 });
-  await page.goto(process.env.PI_E2E_SERVER_URL!);
+  await page.goto(process.env.PI_E2E_HOST_URL!);
+  await page.locator("#widget").evaluate((host) => (host.style.width = "520px"));
   await expect(page.getByTitle("connected")).toBeVisible();
   const header = page.locator("header");
   const rowTops = await header.locator("button:visible").evaluateAll((buttons) =>
@@ -255,7 +257,7 @@ test("at 390px the Files search control does not cover a row action", async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(process.env.PI_E2E_SERVER_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
-  await page.getByTitle("Show files").click();
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Files" }).click();
 
   const search = page.getByRole("button", { name: "Search in files" });
   const rowAction = page.getByRole("button", { name: "Actions for diagrams" });

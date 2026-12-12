@@ -7,7 +7,7 @@ import { SplitDiffBlock } from "./DiffBlocks";
 import { PanelResizeHandle, useResizablePanelWidth } from "./PanelResizeHandle";
 import { Rail } from "./graph/Rail";
 import { layoutFileGraph, type FileGraphRow } from "./graph/fileGraph";
-import { ROW_H } from "./graph/lanes";
+import { useRowHeight } from "./graph/rowHeight";
 
 interface GitFileHistoryProps {
   history: GitFileHistoryState;
@@ -57,6 +57,7 @@ function toRevision(row: FileGraphRow): GitRevision {
  * commit-diff pane, so one Escape closes one layer.
  */
 export function GitFileHistory({ history, diff, dirty, onFetchDiff, onClearDiff, onClose }: GitFileHistoryProps) {
+  const rowHeight = useRowHeight();
   // One piece of state, not two: every rule below has to read *both* slots to
   // decide, and two setters batched in one event would each see the other's stale
   // value — which is how base and target could end up on the same revision.
@@ -151,7 +152,7 @@ export function GitFileHistory({ history, diff, dirty, onFetchDiff, onClearDiff,
   const targetIndex = rows.findIndex((row) => sameRevision(toRevision(row), target));
   const bracket =
     baseIndex >= 0 && targetIndex >= 0
-      ? { top: Math.min(baseIndex, targetIndex) * ROW_H + ROW_H / 2, height: Math.abs(targetIndex - baseIndex) * ROW_H }
+      ? { top: Math.min(baseIndex, targetIndex) * rowHeight + rowHeight / 2, height: Math.abs(targetIndex - baseIndex) * rowHeight }
       : null;
 
   return (
@@ -294,7 +295,7 @@ function Cap({ label, className }: { label: string; className: string }) {
 }
 
 const ACTION_CLASS =
-  "shrink-0 rounded px-1 py-0.5 text-[10px] text-zinc-400 opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 aria-disabled:cursor-default aria-disabled:opacity-30 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
+  "shrink-0 rounded px-1 py-0.5 text-[10px] text-zinc-400 [@media(hover:hover)]:opacity-0 hover:bg-zinc-200 hover:text-zinc-700 focus-visible:opacity-100 group-hover:opacity-100 aria-disabled:cursor-default aria-disabled:opacity-30 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-200";
 
 interface HistoryRowProps {
   row: FileGraphRow;
@@ -306,6 +307,7 @@ interface HistoryRowProps {
 }
 
 function HistoryRow({ row, laneCount, role, isFocused, onSelect, onFocus, ref }: HistoryRowProps & { ref?: React.Ref<HTMLDivElement> }) {
+  const rowHeight = useRowHeight();
   const entry = row.entry;
   const label = entry ? `${entry.sha.slice(0, 7)} ${entry.subject}` : "Working tree";
   return (
@@ -331,7 +333,7 @@ function HistoryRow({ row, laneCount, role, isFocused, onSelect, onFocus, ref }:
           onSelect("target");
         }
       }}
-      style={{ height: ROW_H, paddingLeft: GUTTER_W }}
+      style={{ height: rowHeight, paddingLeft: GUTTER_W }}
       className={`group flex cursor-pointer items-center gap-2 pr-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 ${
         role !== null ? "bg-zinc-100 dark:bg-zinc-800/60" : ""
       }`}

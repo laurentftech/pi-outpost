@@ -210,7 +210,8 @@ Locally declared models are unaffected.
    computer's name in public logs: rename it first if the name says too much.
 2. In pi-outpost, open **Settings**, then **Connect a phone**, and choose **Share with
    Tailscale…**. Only the devices of your Tailscale network can reach the address.
-3. Choose **Show a QR code** and scan it with the phone's camera. The interface opens, signed in.
+3. Choose **Show a QR code** and scan it with the phone's camera. The interface opens, signed in, in
+   its [phone layout](features.md#on-a-phone).
 
 The code works once, for two minutes. It can also be typed on the phone's sign-in screen, which is
 how to connect the app you added to the home screen if it asks for a token. On a server with no
