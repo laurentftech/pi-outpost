@@ -212,6 +212,9 @@ The standalone interface declares itself to the browser, so it can be installed 
 address bar and opened from the desktop or taskbar: its own window, its own name and icon,
 no tabs.
 
+The window `pi-outpost` opens by itself carries the same icon without installing. On macOS
+the Dock still shows the browser's icon for that window: only an installed app gets its own.
+
 It is the same interface, on the same server, with the same sessions — installation changes
 where it runs, never what it is. It also caches nothing of itself: with the server down, an
 installed app says it cannot reach it rather than showing a stale copy of a previous build.
