@@ -164,6 +164,7 @@ describe("FileTree", () => {
       Object.defineProperty(click, "pointerType", { value: "mouse" });
       fireEvent(row, click);
       expect(onSelectFile).toHaveBeenCalledWith("readme.md");
+      expect(row.closest("[data-selected]")).toBeNull();
     });
 
     it("a modified double-click stays a selection gesture", () => {

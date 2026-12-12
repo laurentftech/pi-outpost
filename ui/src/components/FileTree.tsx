@@ -1128,7 +1128,9 @@ export function FileTree(props: TreeProps) {
       // A plain click on a folder opens or closes it: it starts a Shift range there but
       // selects nothing. Selected, it would cover every file Ctrl-clicked inside it
       // afterwards, and a deletion meant for those files would take the whole folder.
-      setSelected(isDirectory ? new Set() : new Set([path]));
+      // Nor does a tap, which opens the file: a selection left behind would take the next Escape.
+      const tapped = (event.currentTarget as HTMLElement).dataset.pointer === "touch";
+      setSelected(isDirectory || tapped ? new Set() : new Set([path]));
       anchorRef.current = path;
       return false;
     },

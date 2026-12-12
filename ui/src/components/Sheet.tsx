@@ -6,6 +6,7 @@
  */
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { usePhoneLayer } from "../phoneLayers";
+import { actingControl } from "../pressedControl";
 import { Icon } from "./Icon";
 
 const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]):not([type='hidden']),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex='-1'])";
@@ -29,18 +30,18 @@ export function Sheet({ title, onClose, full = false, onBack, backLabel = "Back"
   usePhoneLayer(true, onClose);
 
   // The control that opened it, read before a field of the sheet takes the focus.
-  const opener = useRef<Element | null>(null);
-  opener.current ??= document.activeElement;
+  const opener = useRef<HTMLElement | null>(null);
+  opener.current ??= actingControl();
 
   useEffect(() => {
     const sheet = panel.current;
     // Opened from a sheet it replaces: that one has just given the focus back to its own opener.
-    if (!opener.current?.isConnected && !sheet?.contains(document.activeElement)) opener.current = document.activeElement;
+    if (!opener.current?.isConnected && !sheet?.contains(document.activeElement)) opener.current = document.activeElement as HTMLElement | null;
     if (!sheet?.contains(document.activeElement)) sheet?.focus({ preventScroll: true });
     return () => {
       // Only a focus that went with the sheet: an action may have put it elsewhere.
       const active = document.activeElement;
-      if ((!active || active === document.body || sheet?.contains(active)) && opener.current instanceof HTMLElement && opener.current.isConnected) opener.current.focus({ preventScroll: true });
+      if ((!active || active === document.body || sheet?.contains(active)) && opener.current?.isConnected) opener.current.focus({ preventScroll: true });
     };
   }, []);
 

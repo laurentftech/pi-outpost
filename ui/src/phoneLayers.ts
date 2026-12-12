@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, useRef } from "react";
+import { actingControl, returnFocus } from "./pressedControl";
 
 /**
  * What is open over the conversation on a phone, in the order it was opened, and the browser history
@@ -136,7 +137,11 @@ export function useLayerOf(stack: LayerStack | null, active: boolean, close: () 
   latest.current = close;
   useEffect(() => {
     if (!active || !stack) return;
+    const opener = actingControl();
     stack.open(id, () => latest.current());
-    return () => stack.remove(id);
+    return () => {
+      stack.remove(id);
+      returnFocus(opener);
+    };
   }, [active, stack, id]);
 }

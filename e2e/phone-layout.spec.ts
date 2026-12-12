@@ -316,6 +316,8 @@ test("BackPeelsOneLayer: the file, its list, the conversation, without leaving; 
     await entry(page, "Files").click();
     await page.getByRole("button", { name: "readme.md", exact: true }).tap();
     await expect(page.getByRole("heading", { name: "readme.md" })).toBeVisible();
+    // History follows what is shown a moment later, sooner than a hand can go back.
+    await expect.poll(() => page.evaluate(() => (history.state as { piOutpostLayer?: number } | null)?.piOutpostLayer)).toBe(2);
     await back();
     await expect(page.getByRole("heading", { name: "readme.md" })).toBeHidden();
     await expect(page.getByRole("heading", { name: "Files" })).toBeVisible();

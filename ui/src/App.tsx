@@ -64,6 +64,7 @@ import { useAgent } from "./useAgent";
 import { useViewport } from "./useViewport";
 import { useKeyboardFrame } from "./useKeyboardFrame";
 import { useFieldInView, usePageStill } from "./usePageStill";
+import { usePressedControl } from "./pressedControl";
 import { createLayerStack, PhoneLayersContext, useLayerOf } from "./phoneLayers";
 import { phoneAgentState, PhoneHeader, PhoneNav, PhoneSheets, PhoneStateAnnouncer, type PhoneSheet, type PhoneSurface } from "./components/PhoneShell";
 import { SandboxRulesSheet } from "./components/SandboxRulesSheet";
@@ -309,6 +310,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   const phone = !embedded && viewport.phone;
   const keyboard = useKeyboardFrame(phone);
   usePageStill(phone);
+  usePressedControl(phone);
   useFieldInView(keyboard?.height);
   const [surface, setSurface] = useState<PhoneSurface>("chat");
   const [phoneSheet, setPhoneSheet] = useState<PhoneSheet | null>(null);

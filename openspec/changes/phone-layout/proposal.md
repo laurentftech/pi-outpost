@@ -22,6 +22,7 @@ was tried and approved on 2026-12-12; this change builds it for the standalone i
 - On touch screens, Enter starts a new line and the button sends; text fields no longer make iOS zoom.
 - **On every screen size**, a question from the agent stands out in colour, and choices repeated in
   its text are shown once.
+- **On every screen size**, a question answered on one device disappears from the others.
 - The fork and its author are credited in Settings and in the files that start from its code.
 
 Not in this change: the desktop header, the tablet layout and the embedded widget. The desktop header
@@ -35,7 +36,7 @@ follows in a change of its own, reusing the pieces built here.
 
 ### Modified Capabilities
 
-- `extension-question-context`: questions stand out from the conversation, and repeated choices are shown once.
+- `extension-question-context`: questions stand out from the conversation, repeated choices are shown once, and a settled question leaves every page.
 - `settings-credits`: acknowledge the fork the phone layout comes from.
 
 ## Impact
@@ -44,5 +45,6 @@ follows in a change of its own, reusing the pieces built here.
   outside a dropdown), `Composer`, `ModelBar`, `TerminalPanel`, `FileViewer`, `WorkPlanPanel`,
   `ExtensionDialog`, `ExtensionApprovalDialog`, `SandboxGrantDialog`, `Credits`.
 - `web/index.html` and `web/src/index.css`: viewport, safe areas, dynamic height.
-- No server, protocol or configuration change, and no new dependency.
+- One server message, `extension_ui_settled`: a question answered on one device, or withdrawn, leaves the
+  others. No configuration change, and no new dependency.
 - Docs: `docs/features.md`, `docs/how-to.md`.

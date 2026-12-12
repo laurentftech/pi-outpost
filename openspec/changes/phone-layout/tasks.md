@@ -33,8 +33,8 @@
 
 ## 6. Integration
 
-- [ ] 6.1 Drive the built standalone app at 320, 390 and 430 px in Chromium and WebKit, light and dark: every surface, then a destructive pass (quick taps, project switch mid-request, file deleted, server stopped); fix what breaks
-- [ ] 6.2 Check that the widget and the 768 px and 1280 px layouts match screenshots taken before the change, the requests' colour and repeated choices excepted
+- [x] 6.1 Drive the built standalone app at 320, 390 and 430 px in Chromium and WebKit, light and dark: every surface, then a destructive pass (quick taps, project switch mid-request, file deleted, server stopped); fix what breaks
+- [x] 6.2 Check that the widget and the 768 px and 1280 px layouts match screenshots taken before the change, the requests' colour and repeated choices excepted
 - [ ] 6.3 Have it tried on a real iPhone by Tailscale with a real agent: keyboard, edge swipe, notch, long conversation, terminal typing
 - [x] 6.4 Write `scenario-coverage.md`; verify with `npm run check:scenarios` and `openspec validate phone-layout --strict`
 
