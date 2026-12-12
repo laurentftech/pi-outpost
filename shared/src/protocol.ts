@@ -535,6 +535,11 @@ export interface ContextUsage {
   contextWindow: number;
   /** Usage as a percentage of the context window, or null if tokens is unknown. */
   percent: number | null;
+  /**
+   * False when compacting now would be refused because there is nothing older than what pi always
+   * keeps. Absent when the runtime cannot tell: the control then stays available.
+   */
+  compactable?: boolean;
 }
 
 export type {

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ModelBar } from "./ModelBar";
 import { THINKING_LEVELS } from "@pi-outpost/shared";
 import type { SessionUsage } from "../util/sessionUsage";
@@ -227,6 +227,31 @@ describe("ModelBar controls", () => {
     expect(button).toBeDisabled();
     fireEvent.click(button);
     expect(props.onCompact).not.toHaveBeenCalled();
+  });
+
+  it("cannot be pressed when compacting would find nothing, and says so", () => {
+    const props = renderFull({ contextUsage: { tokens: 3_000, contextWindow: 200_000, percent: 1.5, compactable: false } });
+    const button = screen.getByRole("button", { name: "2%" });
+    expect(button).toBeDisabled();
+    expect(button.title).toMatch(/tokens — nothing to compact yet$/);
+    fireEvent.click(button);
+    expect(props.onCompact).not.toHaveBeenCalled();
+  });
+
+  it("says the same right after a compaction, when the size is unknown", () => {
+    renderFull({ contextUsage: { tokens: null, contextWindow: 200_000, percent: null, compactable: false } });
+    expect(screen.getByTitle("Nothing to compact yet")).toBeDisabled();
+  });
+
+  it("stays available when there is something to compact, or when the runtime cannot tell", () => {
+    for (const compactable of [true, undefined]) {
+      const props = renderFull({ contextUsage: { tokens: 45_000, contextWindow: 200_000, percent: 22.5, ...(compactable ? { compactable } : {}) } });
+      const button = screen.getByRole("button", { name: "23%" });
+      expect(button).toBeEnabled();
+      fireEvent.click(button);
+      expect(props.onCompact).toHaveBeenCalledOnce();
+      cleanup();
+    }
   });
 
   it("leaves the figure inert for a host that renders no analysis", () => {

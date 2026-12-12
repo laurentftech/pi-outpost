@@ -321,6 +321,8 @@ export function ModelBar(props: ModelBarProps) {
   const { model, models, thinkingLevel, modelSupportsReasoning, isStreaming, contextUsage, sessionUsage, isCompacting } =
     props;
 
+  const nothingToCompact = contextUsage?.compactable === false;
+
   return (
     // Wraps rather than overflows: beside a file, the conversation column is narrow.
     <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -367,11 +369,13 @@ export function ModelBar(props: ModelBarProps) {
       <button
         type="button"
         onClick={props.onCompact}
-        disabled={isStreaming || isCompacting}
+        disabled={isStreaming || isCompacting || nothingToCompact}
         title={
           contextUsage?.tokens != null
-            ? `${contextUsage.tokens.toLocaleString()} / ${contextUsage.contextWindow.toLocaleString()} tokens — click to compact`
-            : "Click to compact the conversation context"
+            ? `${contextUsage.tokens.toLocaleString()} / ${contextUsage.contextWindow.toLocaleString()} tokens — ${nothingToCompact ? "nothing to compact yet" : "click to compact"}`
+            : nothingToCompact
+              ? "Nothing to compact yet"
+              : "Click to compact the conversation context"
         }
         className={`${props.shellConfinement ? "" : "ml-auto "}flex items-center gap-1.5 rounded-md border border-zinc-300 px-2 py-1 font-mono text-xs text-zinc-500 hover:border-zinc-400 disabled:opacity-50 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-zinc-600`}
       >

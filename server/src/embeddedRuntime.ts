@@ -48,6 +48,7 @@ import {
   typedCommandsRun,
 } from "./userShell.ts";
 import { CredentialError, providerConfig, type ProviderDeclaration, storeApiKey, storeProvider } from "./credentials.ts";
+import { isCompactable } from "./compactable.ts";
 import { ExtensionUiBridge } from "./extensionUiBridge.ts";
 import { generateSessionTitle } from "./sessions.ts";
 
@@ -185,11 +186,23 @@ async function settlesWithin(work: Promise<unknown>, ms: number): Promise<boolea
  */
 function contextUsageOf(session: AgentSession): ContextUsage | undefined {
   try {
-    return session.getContextUsage() as ContextUsage | undefined;
+    const usage = session.getContextUsage() as ContextUsage | undefined;
+    if (!usage) return undefined;
+    const compactable = compactableOf(session);
+    return { ...usage, ...(compactable === undefined ? {} : { compactable }) };
   } catch (error) {
     console.warn(
       `[pi] the context window size could not be computed for this session: ${error instanceof Error ? error.message : String(error)}`,
     );
+    return undefined;
+  }
+}
+
+/** Undefined when it cannot be established: the control stays available, and pi answers on use. */
+function compactableOf(session: AgentSession): boolean | undefined {
+  try {
+    return isCompactable(session.sessionManager.getBranch(), session.settingsManager.getCompactionSettings(session.model).keepRecentTokens);
+  } catch {
     return undefined;
   }
 }

@@ -5059,6 +5059,9 @@ async function runUserBash(workspace: Workspace, socket: WebSocket, command: str
     });
     start();
     broadcast(workspace, { type: "user_bash_end", id, item: bashExecutionToItem({ ...result, command, excludeFromContext }) });
+    // Its output may be the first thing there is to compact.
+    const usage = contextUsage(workspace);
+    if (usage) broadcast(workspace, { type: "context_usage", usage });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof UserShellRefusedError) {
@@ -7018,6 +7021,9 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
             reasoning: model.reasoning ?? false,
             ...(levels ? { thinkingLevels: levels } : {}),
           });
+          // Another window, and possibly another amount kept by a compaction.
+          const usage = contextUsage(workspace);
+          if (usage) broadcast(workspace, { type: "context_usage", usage });
           await settleThinkingLevel(workspace);
         })
         .catch((error) => {
