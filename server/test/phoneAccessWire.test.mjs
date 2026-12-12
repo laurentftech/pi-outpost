@@ -10,6 +10,7 @@ import { request } from "node:http";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { envWithoutCoverageSink } from "./childEnv.mjs";
 import { connect, freePort, makeWorkspace, startServer } from "./harness.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -389,7 +390,7 @@ function runPairCommand(server, env, extra = []) {
     const child = spawn(
       process.execPath,
       ["--import", "tsx", "--import", "./src/providerStackHook.mjs", "src/index.ts", "pair", "--config", server.configFile, "--port", String(server.port), ...extra],
-      { cwd: path.join(HERE, ".."), env: { ...process.env, ...env, PI_OUTPOST_TOKEN: undefined } },
+      { cwd: path.join(HERE, ".."), env: envWithoutCoverageSink({ ...env, PI_OUTPOST_TOKEN: undefined }) },
     );
     let out = "";
     let err = "";

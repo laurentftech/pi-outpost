@@ -56,6 +56,8 @@ test("add, refuse, remove, undo and update, with the section holding still", asy
   await expect(field).toBeFocused();
   await field.fill("pi-nope-xyz");
   const install = section.getByRole("button", { name: "Install…" });
+  // Scrolled to first: clicking a button below the fold scrolls the panel, which is not the form moving.
+  await install.scrollIntoViewIfNeeded();
   const before = [await box(field), await box(install)];
   await install.click();
   await expect(section.getByRole("alert")).toHaveText("pi-nope-xyz was not found on the registry", { timeout: 30_000 });
