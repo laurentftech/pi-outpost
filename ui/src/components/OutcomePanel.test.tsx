@@ -82,6 +82,14 @@ describe("OutcomePanel", () => {
     expect(screen.getByText("No changed files.")).toBeInTheDocument();
   });
 
+  it("keeps showing the Outcome being refreshed", () => {
+    const { outcome, ...request } = loaded();
+    render(<OutcomePanel state={{ ...request, status: "loading", previous: outcome }} onClose={() => {}} onRefresh={() => {}} onTarget={() => {}} />);
+    expect(screen.getByText("src/app.ts")).toBeInTheDocument();
+    expect(screen.queryByText(/Loading Outcome/)).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Workspace Outcome" })).toHaveAttribute("aria-busy", "true");
+  });
+
   it("surfaces a disconnected refresh as an error instead of loading forever", () => {
     render(<OutcomePanel state={{ status: "error", requestId: "r", workspaceRoot: "/work", sessionId: "s", message: "Connection lost while loading Outcome." }} onClose={() => {}} onRefresh={() => {}} onTarget={() => {}} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Connection lost while loading Outcome.");
