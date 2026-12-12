@@ -20,7 +20,7 @@
   "dependencies": {
     "@earendil-works/pi-coding-agent": "^1.10.0",
     "@fastify/rate-limit": "^11.2.1",
-    "@fastify/static": "^10.1.10",
+    "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.4",
     "@pi-outpost/office": "*",
     "@pi-outpost/posters": "*",
@@ -28,7 +28,7 @@
     "docx": "^9.11.0",
     "fastify": "^5.12.7",
     "katex": "^0.18.7",
-    "pdfjs-dist": "6.4.299",
+    "pdfjs-dist": "6.5.438",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
     "remark-parse": "^11.0.0",
