@@ -866,7 +866,7 @@ The command's output ends with what you answered, which the agent reads and the 
 
 Permission requests appear below the conversation, leaving its evidence readable and scrollable.
 Long commands, target lists and explanations scroll within a panel limited to 40% of the screen's
-height. The refusal and approval buttons stay visible while you inspect the details. Reading the
+height, or 55% on a phone, where the answers are laid out in two columns. The refusal and approval buttons stay visible while you inspect the details. Reading the
 conversation or resizing the window does not answer the request; nothing is approved by default.
 
 #### Questions nobody answers
