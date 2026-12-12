@@ -28,9 +28,9 @@ One Node process runs the agent and serves the interface. Work across projects w
       <img src="docs/demo/drawio-light.png" alt="A draw.io diagram being touched up in the file viewer">
     </picture><br>draw.io diagrams, touched up in place</td>
     <td width="50%"><picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/demo/poster-dark.png">
-      <img src="docs/demo/poster-light.png" alt="A ferry departures poster in the poster editor">
-    </picture><br>HTML posters, exported to Word or PowerPoint</td>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/demo/plan-dark.png">
+      <img src="docs/demo/plan-light.png" alt="A schedule compared with its previous version">
+    </picture><br>Schedules, compared with the previous plan</td>
   </tr>
 </table>
 

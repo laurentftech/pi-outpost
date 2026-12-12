@@ -1,6 +1,6 @@
 /**
  * The pictures of the README and the web page that the recording does not give: a draw.io diagram
- * and a poster, each open for retouching in the file viewer. `npm run demo:pictures`, with the same
+ * being touched up and a schedule, each in the file viewer. `npm run demo:pictures`, with the same
  * needs as record.mts.
  */
 import path from "node:path";
@@ -40,10 +40,9 @@ try {
     await drawing.getByText("Ticket server", { exact: true }).first().click();
     await picture(diagram, "drawio");
 
-    const poster = await open("posters", "departures.poster.html");
-    const sheet = poster.getByTestId("poster-frame").contentFrame().locator("iframe.gjs-frame").contentFrame();
-    await sheet.locator(".title").click({ timeout: 20_000 });
-    await picture(poster, "poster");
+    const plan = await open("plans", "season.json");
+    await plan.getByTestId("timeline-body").waitFor();
+    await picture(plan, "plan");
     await context.close();
   }
 } finally {

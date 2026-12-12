@@ -1,0 +1,39 @@
+{
+  "schema": "urn:structured-exchange:3",
+  "kind": "timeline",
+  "data": {
+    "title": "Ready for the spring season",
+    "comparedTo": { "label": "Plan of 1 November", "date": "2026-11-01" },
+    "time": { "start": "2026-12-01", "end": "2027-04-30", "scale": "month" },
+    "rows": [
+      { "type": "separator", "label": "Boat" },
+      { "type": "task", "id": "hull", "label": "Hull", "items": [
+        { "type": "activity", "id": "dock", "kind": "Shipyard", "start": "2027-01-11", "end": "2027-02-12", "label": "Dry dock", "previous": { "start": "2026-12-14", "end": "2027-01-15" } },
+        { "type": "milestone", "id": "afloat", "date": "2027-02-19", "kind": "Inspection", "label": "Afloat", "previous": { "date": "2027-01-22" } }
+      ] },
+      { "type": "task", "id": "trials", "label": "Sea trials", "items": [
+        { "type": "activity", "id": "sea", "kind": "Crew", "start": "2027-02-24", "end": "2027-03-19", "label": "With the crew" }
+      ] },
+      { "type": "separator", "label": "Tickets" },
+      { "type": "task", "id": "kiosk", "label": "Ticket kiosk", "items": [
+        { "type": "activity", "id": "tide", "kind": "Software", "start": "2026-12-07", "end": "2027-01-29", "label": "Follow the tide" },
+        { "type": "activity", "id": "pilot", "kind": "Crew", "start": "2027-02-08", "end": "2027-03-12", "label": "Trial on the quay" }
+      ] },
+      { "type": "task", "id": "phone", "label": "Phone tickets", "role": "added", "items": [
+        { "type": "activity", "id": "app", "kind": "Software", "start": "2027-01-18", "end": "2027-03-05", "label": "Scan at the gate" }
+      ] },
+      { "type": "separator", "label": "Season" },
+      { "type": "task", "id": "open", "label": "Opening", "items": [
+        { "type": "milestone", "id": "first", "date": "2027-03-26", "kind": "Opening", "label": "First sailing" }
+      ] }
+    ],
+    "periods": [{ "start": "2026-12-21", "end": "2027-01-03", "label": "Holidays", "kind": "closure" }],
+    "dependencies": [
+      { "from": "dock", "to": "afloat" },
+      { "from": "afloat", "to": "sea" },
+      { "from": "tide", "to": "pilot" },
+      { "from": "sea", "to": "first" },
+      { "from": "pilot", "to": "first" }
+    ]
+  }
+}
