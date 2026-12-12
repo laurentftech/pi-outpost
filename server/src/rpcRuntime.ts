@@ -870,6 +870,7 @@ class RpcRuntime implements AgentRuntime {
   }
 
   async newSession(): Promise<{ cancelled: boolean }> {
+    this.emit({ type: "session_replacing" });
     const data = (await this.command("new_session")) as { cancelled?: boolean } | undefined;
     const cancelled = data?.cancelled === true;
     if (!cancelled) await this.rebootstrap();
@@ -877,6 +878,7 @@ class RpcRuntime implements AgentRuntime {
   }
 
   async switchSession(sessionPath: string): Promise<{ cancelled: boolean }> {
+    this.emit({ type: "session_replacing" });
     const data = (await this.command("switch_session", { sessionPath })) as { cancelled?: boolean } | undefined;
     const cancelled = data?.cancelled === true;
     if (!cancelled) await this.rebootstrap();
@@ -884,6 +886,7 @@ class RpcRuntime implements AgentRuntime {
   }
 
   async fork(entryId: string): Promise<{ cancelled: boolean; selectedText?: string }> {
+    this.emit({ type: "session_replacing" });
     const data = (await this.command(this.forkCommand, { entryId })) as { cancelled?: boolean; text?: unknown } | undefined;
     const cancelled = data?.cancelled === true;
     if (!cancelled) await this.rebootstrap();
