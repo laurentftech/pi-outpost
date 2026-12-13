@@ -51,6 +51,16 @@ test("SubAgentsAtWorkAreShown: what one is called, was asked, runs and has run",
   assert.deepEqual([...new Set(told)], [info!.id]);
 });
 
+test("SubAgentsAtWorkAreShown: under its name, without the id an extension added to it", () => {
+  const { subAgents } = roster();
+  for (const name of ["subagent-worker-cdc751cc-2bef-4f95-8fae-d294313ca9cb-1", "reviewer-7", "face-to-face"]) {
+    const { session, emit } = child(name);
+    subAgents.add(session);
+    emit({ type: "agent_start" });
+  }
+  assert.deepEqual(subAgents.list().map(({ name }) => name).sort(), ["face-to-face", "reviewer-7", "subagent-worker"]);
+});
+
 test("a call's subject is one short line", () => {
   const { subAgents } = roster();
   const { session, emit } = child();

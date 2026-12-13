@@ -16,6 +16,7 @@
  * nothing in the configuration is ever parsed as a command line, and a value
  * containing spaces or metacharacters is exactly one argument.
  */
+import { withoutChildGuard } from "./childGuard.mjs";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 
@@ -146,7 +147,8 @@ let nextCommandId = 0;
  * The agent is a separate program besides; its coverage was never ours to collect.
  */
 function childEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  return { ...process.env, NODE_V8_COVERAGE: "", ...extra };
+  // Nor the guard of the sub-agents extensions start: this one is pi-outpost's own, with its own tools.
+  return { ...withoutChildGuard(process.env), NODE_V8_COVERAGE: "", ...extra };
 }
 
 export function agentDirEnv(executable: string, agentDir: string): Record<string, string> {

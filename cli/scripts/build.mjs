@@ -35,6 +35,8 @@ const piSdkMain = fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-a
 const piSdkVersion = JSON.parse(readFileSync(resolve(dirname(piSdkMain), "..", "package.json"), "utf-8")).version;
 // Inlined, so what changed in each release travels with the bundle, offline (server/src/changelog.ts).
 const changelog = readFileSync(resolve(REPO_ROOT, "CHANGELOG.md"), "utf-8");
+// Loaded by the processes extensions start, from a copy the server writes: see server/src/childChannel.ts.
+const childGuard = readFileSync(resolve(REPO_ROOT, "server/src/childGuard.mjs"), "utf-8");
 // Also ship plain Markdown so agents can read release notes without running the server.
 await writeFile(resolve(CLI_DIR, "CHANGELOG.md"), changelog, "utf-8");
 
@@ -88,7 +90,7 @@ await esbuild.build({
     "koffi",
     ...MERMAID_RUNTIME,
   ],
-  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog) },
+  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard) },
   banner: {
     js: [
       "#!/usr/bin/env node",
@@ -147,7 +149,7 @@ await esbuild.build({
   format: "esm",
   target: "node26",
   outfile: SEA_BUNDLE,
-  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog) },
+  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard) },
   // As in server/scripts/build-sea.mjs: photon, QuickJS and codemode's worker inside the
   // bundle, or the executable reads no image and runs no script (sea-inline-assets.mjs).
   plugins: [inlineSeaAssets()],

@@ -4,6 +4,7 @@
  * Spawns and manages interactive pseudo-terminals (PTY) via node-pty,
  * piping input/output through the WebSocket protocol.
  */
+import { withoutChildGuard } from "./childGuard.mjs";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import { createRequire } from "node:module";
@@ -288,7 +289,8 @@ export function terminalEnvironment(
   overrides: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {
-    ...serverEnv,
+    // Not the guard of the sub-agents extensions start: a `pi` typed in a terminal is the user's own.
+    ...withoutChildGuard(serverEnv),
     TERM: "xterm-256color",
     COLORTERM: "truecolor",
     NODE_V8_COVERAGE: "",

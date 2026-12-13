@@ -13,7 +13,8 @@
  * handler, which is how pi lets an extension take it.
  */
 import path from "node:path";
-import { createLocalBashOperations, createLocalPowerShellOperations, type BashOperations } from "@earendil-works/pi-coding-agent";
+import { createLocalBashOperations, createLocalPowerShellOperations, getAgentDir, type BashOperations } from "@earendil-works/pi-coding-agent";
+import { withoutChildGuard } from "./childGuard.mjs";
 
 /** Where a shell tool built by the sandbox keeps the operations its own commands run with. */
 export const USER_SHELL = Symbol.for("pi-outpost.userShell");
@@ -71,10 +72,28 @@ export function terminalShellFor(platform: NodeJS.Platform, terminalShell?: stri
   return { shell: "powershell" };
 }
 
-/** The operations for `terminalShellFor`'s answer; none for pi's own local bash, which `executeBash` runs by default. */
+/** What pi's local shells run with, less the guard of the agents extensions start: a typed `pi` is the user's own. */
+function typedEnvironment(): NodeJS.ProcessEnv {
+  const env = withoutChildGuard(process.env);
+  const name = Object.keys(env).find((key) => key.toLowerCase() === "path") ?? "PATH";
+  // pi's own folder of tools first, as pi puts it.
+  return { ...env, [name]: [path.join(getAgentDir(), "bin"), env[name]].filter(Boolean).join(path.delimiter) };
+}
+
+/** `operations`, with pi's own environment unless told another, less the guard. */
+const asTyped = (operations: BashOperations): BashOperations => ({
+  exec: (command, cwd, options) => operations.exec(command, cwd, { ...options, env: options.env ?? typedEnvironment() }),
+});
+
+/** pi's own local bash, as pi's terminal runs `!`: the `shellPath` of pi's settings, if one is set. */
+export function typedBash(shellPath: string | undefined): BashOperations {
+  return asTyped(createLocalBashOperations({ shellPath }));
+}
+
+/** The operations for `terminalShellFor`'s answer; none for pi's own local bash, which the session runs (`typedBash`). */
 export function localShellOperations(local: LocalUserShell): BashOperations | undefined {
-  if (local.shell === "powershell") return createLocalPowerShellOperations();
-  if (local.shell === "bash") return createLocalBashOperations({ shellPath: local.path });
+  if (local.shell === "powershell") return asTyped(createLocalPowerShellOperations());
+  if (local.shell === "bash") return typedBash(local.path);
   return undefined;
 }
 

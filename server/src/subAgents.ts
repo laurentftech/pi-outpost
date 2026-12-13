@@ -58,6 +58,9 @@ function textOf(content: unknown): string {
 
 type Message = { role?: string; content?: unknown; stopReason?: string; errorMessage?: string; usage?: { totalTokens?: number } };
 
+/** `Explore#ab12cd34`, `worker-cdc751cc-2bef-4f95-8fae-d294313ca9cb-1`: the id an extension put after a name. */
+const ADDED_ID = /(?:#[0-9a-f-]{6,}|[-#][0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:-\d+)?)$/i;
+
 /** The sub-agents of one workspace's conversation. `changed` hears of each change, `id` naming whose. */
 export class SubAgentRoster {
   private readonly entries = new Map<string, Entry>();
@@ -135,7 +138,7 @@ export class SubAgentRoster {
     const task = line(textOf(asked?.content));
     return {
       // Extensions add an id to tell two of a kind apart; the rows are apart already.
-      name: (session.sessionManager.getSessionName() ?? "").replace(/#[0-9a-f-]{6,}$/i, "").trim(),
+      name: (session.sessionManager.getSessionName() ?? "").replace(ADDED_ID, "").trim(),
       task,
       ...(session.model ? { model: `${session.model.provider}/${session.model.id}` } : {}),
     };

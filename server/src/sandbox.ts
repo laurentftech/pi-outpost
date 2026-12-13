@@ -8,6 +8,7 @@
  * read-write zone, defaulting to the whole root). Bash is excluded unless
  * explicitly allowed in the config, because a shell cannot be path-scoped.
  */
+import { PI_BUILTIN_TOOL_NAMES, withoutChildGuard } from "./childGuard.mjs";
 import fs from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { PROJECT_AUTOMATION_PATHS } from "@pi-outpost/shared";
@@ -17,6 +18,7 @@ import { Type, type TSchema } from "typebox";
 import {
   type AgentSession,
   type BashOperations,
+  type BashSpawnContext,
   createBashToolDefinition,
   createPowerShellToolDefinition,
   createEditToolDefinition,
@@ -538,10 +540,11 @@ export async function createSandboxedTools(
     // tool — its description tells the model which language to write — in place of `bash`, which
     // is then never registered. Unconfined, pi's own PowerShell operations run it.
     const powerShell = isPowerShell(sandbox.bashShell);
-    const shellToolFor = (ops: BashOperations | undefined) =>
-      (powerShell
-        ? createPowerShellToolDefinition(realRoot, ops ? { operations: ops } : undefined)
-        : createBashToolDefinition(realRoot, ops ? { operations: ops } : undefined)) as ToolDefinition;
+    const shellToolFor = (ops: BashOperations | undefined) => {
+      // Unconfined on purpose, so without the guard that confines the agents extensions start.
+      const options = ops ? { operations: ops } : { spawnHook: (context: BashSpawnContext) => ({ ...context, env: withoutChildGuard(context.env) }) };
+      return (powerShell ? createPowerShellToolDefinition(realRoot, options) : createBashToolDefinition(realRoot, options)) as ToolDefinition;
+    };
     const shellTool = shellToolFor(operations);
     // Where the sandbox says what it refused only on demand (MXC on Windows), the shell tool takes
     // `diagnose`: the command once more under a narrower sandbox, returning only what was refused.
@@ -635,10 +638,10 @@ export async function createSandboxedTools(
 /**
  * Pi's built-in tools, as `allToolNames` in its `core/tools` lists them.
  *
- * Not exported by the package, so named here; `assertNoUnconfinedBuiltIns` is what
+ * Not exported by the package, so named in childGuard.mjs, which other processes load too; `assertNoUnconfinedBuiltIns` is what
  * notices when a Pi upgrade adds one.
  */
-export const PI_BUILTIN_TOOL_NAMES = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"];
+export { PI_BUILTIN_TOOL_NAMES };
 
 /**
  * The built-ins a sandboxed session must not register: every one the sandbox does not

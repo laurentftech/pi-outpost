@@ -34,6 +34,8 @@ const piSdkMain = fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-a
 const piSdkVersion = JSON.parse(readFileSync(resolve(dirname(piSdkMain), "..", "package.json"), "utf-8")).version;
 // Inlined, so what changed in each release travels with the bundle, offline (server/src/changelog.ts).
 const changelog = readFileSync(resolve(REPO_ROOT, "CHANGELOG.md"), "utf-8");
+// Loaded by the processes extensions start, from a copy the server writes: see server/src/childChannel.ts.
+const childGuard = readFileSync(resolve(REPO_ROOT, "server/src/childGuard.mjs"), "utf-8");
 const OUT_DIR = resolve(SERVER_DIR, "dist");
 const BUNDLE_PATH = resolve(OUT_DIR, "bundle.mjs");
 const SEA_CONFIG_PATH = resolve(OUT_DIR, "sea-config.json");
@@ -74,7 +76,7 @@ await esbuild.build({
   format: "esm",
   target: "node26",
   outfile: BUNDLE_PATH,
-  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog) },
+  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard) },
   // Nothing beside the executable: photon, QuickJS and codemode's worker travel inside
   // the bundle, or the agent reads no image and runs no script (sea-inline-assets.mjs).
   plugins: [inlineSeaAssets()],

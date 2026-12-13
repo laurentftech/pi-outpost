@@ -99,15 +99,20 @@ boundary; the runner is one.
 
 ### Sub-agents
 
-An extension may start agents of its own. Run in the server, as `@gotgenes/pi-subagents` and
-`@tintinweb/pi-subagents` do, and `pi-subagents` for a foreground run, they get this project's confined tools: a command or a file refused
-to the agent is refused to them, and a tool the sandbox withholds is absent. What the project brings and
-you have not allowed ([next section](#the-projects-extensions-allowed-one-by-one)) is not loaded by them
-either; while one of the project's MCP servers waits for your answer, they get none of them.
+An extension may start agents of its own (`@gotgenes/pi-subagents`, `@tintinweb/pi-subagents`,
+`pi-subagents`). They get this project's confined tools: a command or a file refused to the agent is
+refused to them, and a tool the sandbox withholds is absent. What the project brings and you have not
+allowed ([next section](#the-projects-extensions-allowed-one-by-one)) is not loaded by them either; while
+one of the project's MCP servers waits for your answer, they get none of them.
 
-- **A sub-agent in a process of its own is not confined.** That is a background (`async`) run of
-  `pi-subagents`, which is its default, or an extension that starts `pi` itself. It has the rights of your
-  account, whatever the status bar says of the agent's shell.
+This holds for those an extension runs in a process of their own too: a background (`async`) run of
+`pi-subagents`, which is its default, or `pi` started by an extension. Their tool calls are run by
+pi-outpost.
+
+- If pi-outpost stops, such a sub-agent goes on without tools: each call is refused, saying so.
+- **Not confined: a `pi` that is a standalone executable** rather than the npm package, or one built into
+  another program, when an extension starts it. It has the rights of your account.
+- A `pi` you start yourself, in the terminal or with `!`, is yours: it is not concerned.
 - A sub-agent started in another directory, a git worktree for instance, has its tools refused: they work
   in the project's directory only.
 - A sub-agent cannot ask you for a wider access (`run_with_grant`): the agent can.
