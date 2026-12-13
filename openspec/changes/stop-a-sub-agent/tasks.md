@@ -1,0 +1,5 @@
+- [x] Stop a session so that its extension is told why, in the server and in another process
+- [x] The message, the row's button and the conversation's
+- [x] Tests over a real server, and of the interface
+- [x] With a real model, the three extensions; in the running app
+- [x] `docs/features.md`

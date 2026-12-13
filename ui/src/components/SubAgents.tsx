@@ -49,36 +49,67 @@ function facts(agent: SubAgentInfo, now: number): string {
   ].join(" · ");
 }
 
-function Row({ agent, now, open, onOpen }: { agent: SubAgentInfo; now: number; open: boolean; onOpen: () => void }) {
-  const status = STATUS[agent.status];
-  const call = agent.lastCall;
+/** How long a click is said to be under way: a command may take a moment to end, and a lost click is tried again. */
+const STOPPING_MS = 5_000;
+
+/** Stops a sub-agent at work. Nothing to show for one that has ended. */
+function StopButton({ agent, onStop }: { agent: SubAgentInfo; onStop: (id: string) => void }) {
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => {
+    if (!stopping) return;
+    const timer = setTimeout(() => setStopping(false), STOPPING_MS);
+    return () => clearTimeout(timer);
+  }, [stopping]);
   return (
     <button
       type="button"
-      data-sub-agent={agent.id}
-      data-status={agent.status}
-      aria-pressed={open}
-      onClick={onOpen}
-      title={open ? "Close its conversation" : "Open its conversation"}
-      className={`flex w-full min-w-0 items-start gap-2 rounded px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 ${open ? "bg-zinc-100 dark:bg-zinc-800" : ""}`}
+      disabled={stopping}
+      onClick={() => {
+        setStopping(true);
+        onStop(agent.id);
+      }}
+      aria-label={`Stop ${nameOf(agent)}`}
+      title="Stop this sub-agent"
+      className="min-h-6 shrink-0 rounded bg-red-100 px-2 text-xs text-red-700 hover:bg-red-200 disabled:opacity-60 dark:bg-red-900/60 dark:text-red-200 dark:hover:bg-red-900"
     >
-      <span role="img" aria-label={status.label} className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${status.dot}`} />
-      <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="min-w-0 truncate">
-            <span className="font-medium text-zinc-800 dark:text-zinc-200">{nameOf(agent)}</span>
-            {agent.name && agent.task && <span className="ml-2 text-zinc-500 dark:text-zinc-400">{agent.task}</span>}
-          </span>
-          <span className="ml-auto shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-            <span className="max-sm:hidden">{facts(agent, now)}</span>
-            <span className="sm:hidden">{lasted(agent, now)}</span>
-          </span>
-        </span>
-        {agent.status === "running" && (
-          <span className="block truncate font-mono text-xs text-zinc-600 dark:text-zinc-400">{call ? `${call.tool}${call.detail ? ` ${call.detail}` : ""}` : "thinking…"}</span>
-        )}
-      </span>
+      {stopping ? "Stopping…" : "Stop"}
     </button>
+  );
+}
+
+function Row({ agent, now, open, onOpen, onStop }: { agent: SubAgentInfo; now: number; open: boolean; onOpen: () => void; onStop: (id: string) => void }) {
+  const status = STATUS[agent.status];
+  const call = agent.lastCall;
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <button
+        type="button"
+        data-sub-agent={agent.id}
+        data-status={agent.status}
+        aria-pressed={open}
+        onClick={onOpen}
+        title={open ? "Close its conversation" : "Open its conversation"}
+        className={`flex min-w-0 flex-1 items-start gap-2 rounded px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 ${open ? "bg-zinc-100 dark:bg-zinc-800" : ""}`}
+      >
+        <span role="img" aria-label={status.label} className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${status.dot}`} />
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="min-w-0 truncate">
+              <span className="font-medium text-zinc-800 dark:text-zinc-200">{nameOf(agent)}</span>
+              {agent.name && agent.task && <span className="ml-2 text-zinc-500 dark:text-zinc-400">{agent.task}</span>}
+            </span>
+            <span className="ml-auto shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+              <span className="max-sm:hidden">{facts(agent, now)}</span>
+              <span className="sm:hidden">{lasted(agent, now)}</span>
+            </span>
+          </span>
+          {agent.status === "running" && (
+            <span className="block truncate font-mono text-xs text-zinc-600 dark:text-zinc-400">{call ? `${call.tool}${call.detail ? ` ${call.detail}` : ""}` : "thinking…"}</span>
+          )}
+        </span>
+      </button>
+      {agent.status === "running" && <StopButton agent={agent} onStop={onStop} />}
+    </div>
   );
 }
 
@@ -86,7 +117,7 @@ function Row({ agent, now, open, onOpen }: { agent: SubAgentInfo; now: number; o
  * Above the composer: the sub-agents at work, what each is on, and the way into its conversation.
  * Finished ones fold into the header, and it can be put away once none runs; a new one brings it back.
  */
-export function SubAgentStrip({ agents, openId, onOpen }: { agents: SubAgentInfo[]; openId: string | null; onOpen: (id: string | null) => void }) {
+export function SubAgentStrip({ agents, openId, onOpen, onStop }: { agents: SubAgentInfo[]; openId: string | null; onOpen: (id: string | null) => void; onStop: (id: string) => void }) {
   const [showFinished, setShowFinished] = useState(false);
   const [putAway, setPutAway] = useState<string | null>(null);
   const running = agents.filter((agent) => agent.status === "running");
@@ -126,7 +157,7 @@ export function SubAgentStrip({ agents, openId, onOpen }: { agents: SubAgentInfo
       {shown.length > 0 && (
         <div className="max-h-[24vh] overflow-y-auto">
           {shown.map((agent) => (
-            <Row key={agent.id} agent={agent} now={now} open={agent.id === openId} onOpen={() => onOpen(agent.id === openId ? null : agent.id)} />
+            <Row key={agent.id} agent={agent} now={now} open={agent.id === openId} onOpen={() => onOpen(agent.id === openId ? null : agent.id)} onStop={onStop} />
           ))}
         </div>
       )}
@@ -158,17 +189,19 @@ function Item({ item, onOpenFile, serverUrl, token, workspace }: { item: ChatIte
   }
 }
 
-/** One sub-agent's conversation, as it goes: to read, not to take part in. */
+/** One sub-agent's conversation, as it goes: to read, not to take part in, except to stop it. */
 export function SubAgentPanel({
   agent,
   conversation,
   onClose,
+  onStop,
   ...files
 }: {
   agent: SubAgentInfo;
   /** Null until the server has sent it. */
   conversation: { items: ChatItem[]; omitted: number } | null;
   onClose: () => void;
+  onStop: (id: string) => void;
   onOpenFile: (path: string) => void;
   serverUrl: string;
   token: string | null;
@@ -193,6 +226,7 @@ export function SubAgentPanel({
         <div className="flex items-center gap-2">
           <span role="img" aria-label={status.label} className={`h-2 w-2 shrink-0 rounded-full ${status.dot}`} />
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{nameOf(agent)}</h2>
+          {agent.status === "running" && <StopButton agent={agent} onStop={onStop} />}
           <button
             type="button"
             onClick={onClose}

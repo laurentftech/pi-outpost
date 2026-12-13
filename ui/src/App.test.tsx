@@ -138,6 +138,7 @@ function agentApi(state: ReturnType<typeof agentState>) {
     fetchGitDiff: vi.fn(),
     clearGitDiff: vi.fn(),
     watchSubAgent: vi.fn(),
+    stopSubAgent: vi.fn(),
     fetchGitLog: vi.fn(),
     closeGitLog: vi.fn(),
     fetchGitShow: vi.fn(),
@@ -252,7 +253,7 @@ describe("App — sub-agents", () => {
     mockUseAgent.mockReturnValue(api);
     const { rerender } = render(<App />);
     expect(panel()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Explore/ }));
+    fireEvent.click(screen.getByRole("button", { name: /running ?Explore/ }));
     expect(panel()).toHaveTextContent("Loading its conversation…");
     show(api, { subAgents: [agent], subAgentConversation: conversation });
     rerender(<App />);
@@ -288,13 +289,13 @@ describe("App — sub-agents", () => {
     const plan = () => screen.queryByRole("complementary", { name: /Work Plan/ });
     fireEvent.click(screen.getByRole("button", { name: "Plan" }));
     expect(plan()).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Explore/ }));
+    fireEvent.click(screen.getByRole("button", { name: /running ?Explore/ }));
     expect(plan()).toBeNull();
     expect(panel()).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Plan" }));
     expect(panel()).toBeNull();
     expect(plan()).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Explore/ }));
+    fireEvent.click(screen.getByRole("button", { name: /running ?Explore/ }));
     show(api, { subAgents: [], sessionId: "sess_2" });
     rerender(<App />);
     expect(panel()).toBeNull();

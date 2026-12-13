@@ -1,6 +1,6 @@
 /** Sub-agents over a real server: an extension's real session, followed by the clients of its own conversation and no other's. */
 import assert from "node:assert/strict";
-import { readFile, realpath } from "node:fs/promises";
+import { readFile, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -86,6 +86,40 @@ for (const [where, command] of [
       await client.waitFor("session_replaced");
       client.close();
     }
+  });
+}
+
+for (const [where, command] of [
+  ["in the server", "/delegate"],
+  ["in a process of its own", "/delegate-apart"],
+]) {
+  // openlore: scenario=AStoppedSubAgentIsNotTakenForAFinishedOne spec=sub-agent-activity
+  test(`ASubAgentIsStopped, AStoppedSubAgentIsNotTakenForAFinishedOne: cut short, and its extension told why (${where})`, async () => {
+    await rm(path.join(root, "delegate.outcome"), { force: true });
+    const client = connect(server.wsUrl());
+    await client.waitFor("hello");
+    client.send({ type: "stop_sub_agent", id: "none by this id" });
+    client.send({ type: "prompt", text: command });
+    const { agents } = await client.waitFor((message) => message.type === "sub_agents" && message.agents[0]?.lastCall !== undefined);
+    const { id } = agents[0];
+    client.send({ type: "watch_sub_agent", id });
+    await client.waitFor((message) => message.type === "sub_agent_conversation" && /The/.test(textOf(message)));
+    // Twice, as an impatient user clicks.
+    client.send({ type: "stop_sub_agent", id });
+    client.send({ type: "stop_sub_agent", id });
+    const ended = await client.waitFor((message) => message.type === "sub_agents" && message.agents[0]?.status !== "running");
+    assert.equal(ended.agents[0].status, "stopped");
+    const outcome = async () => readFile(path.join(root, "delegate.outcome"), "utf8").catch(() => "");
+    for (let attempt = 0; attempt < 100 && !(await outcome()); attempt += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(await outcome(), "Stopped by the user before it had finished. | Stopped by the user before it had finished.");
+    const read = client.received.filter((message) => message.type === "sub_agent_conversation").at(-1);
+    assert.doesNotMatch(textOf(read), /short/);
+    // One that has ended is no error, and stays as it ended.
+    client.send({ type: "stop_sub_agent", id });
+    client.send({ type: "new_session" });
+    await client.waitFor("session_replaced");
+    assert.deepEqual(client.received.filter((message) => message.type === "error"), []);
+    client.close();
   });
 }
 

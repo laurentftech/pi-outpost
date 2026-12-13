@@ -409,8 +409,12 @@ with what it was asked, the call it is on, how many it has made, the size of its
 has run. Those running in the background are there too.
 
 Click one to open its conversation beside yours: its prompt, its tool calls with their output, and its
-reply as it is written. It is there to be read. Steering or stopping a sub-agent goes through the
+reply as it is written. It is there to be read. Steering a sub-agent goes through the
 extension, or through the agent that started it.
+
+**Stop**, on its row or in its conversation, interrupts one at once, with the command it is running. What it
+has already changed stays. The agent that started it is told that you stopped it, and may decide to start
+another: to stop everything, stop the agent too.
 
 The notice `@gotgenes/pi-subagents` posts when a background one ends has an **Open conversation**
 button, in the place of the path of its transcript. The path is in the notice's details (▸).

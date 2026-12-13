@@ -1,4 +1,4 @@
-import type { SettingsManager, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { AgentSession, SettingsManager, ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 export const GUARD_ENV: "PI_OUTPOST_CHILD_GUARD";
 export function withoutChildGuard(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
@@ -32,4 +32,4 @@ export function withholdGivenPaths(loader: { cwd: string; additionalExtensionPat
 
 export const STOPPED_BY_USER: string;
 /** Returns how to stop `session`: interrupts it, and makes what its extension waits on fail, saying the user did. */
-export function stopper(session: { prompt(...args: never[]): Promise<unknown>; clearQueue(): unknown; abort(): Promise<void> }): () => Promise<void>;
+export function stopper(session: Pick<AgentSession, "prompt" | "subscribe" | "clearQueue" | "abort">): () => Promise<void>;

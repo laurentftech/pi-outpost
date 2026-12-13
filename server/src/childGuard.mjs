@@ -144,6 +144,11 @@ export const STOPPED_BY_USER = "Stopped by the user before it had finished.";
  */
 export function stopper(session) {
   const stops = new Set();
+  // The message that was cut short says why too: some extensions report its error, not the prompt's.
+  session.subscribe(({ type, message }) => {
+    if (stopping && type === "message_end" && message?.role === "assistant" && message.stopReason === "aborted") message.errorMessage = STOPPED_BY_USER;
+  });
+  let stopping = false;
   const prompt = session.prompt;
   session.prompt = async function (...args) {
     let stopped = false;
@@ -157,10 +162,15 @@ export function stopper(session) {
       if (stopped) throw new Error(STOPPED_BY_USER);
     }
   };
-  return () => {
+  return async () => {
     for (const stop of stops) stop();
-    session.clearQueue();
-    return session.abort();
+    stopping = true;
+    try {
+      session.clearQueue();
+      await session.abort();
+    } finally {
+      stopping = false;
+    }
   };
 }
 
