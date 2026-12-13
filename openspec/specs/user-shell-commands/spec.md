@@ -1,7 +1,7 @@
 # user-shell-commands Specification
 
 ## Purpose
-TBD - created by archiving change user-shell-commands. Update Purpose after archive.
+A command the user types in the composer with `!` runs in a shell, as in pi's terminal: the terminal's when it is enabled, the agent's otherwise.
 
 ## Requirements
 
