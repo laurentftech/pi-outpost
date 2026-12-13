@@ -2,7 +2,7 @@
 
 ## Purpose
 
-What holds for a confined command whichever runner confines it, so that a rule proven with one is not lost with another.
+What a sandbox refused is recorded and told to the agent, and the user may answer it once and for all: an always-allow or always-refuse rule, which only they make, see and revoke, and which some targets never take.
 
 ## Requirements
 

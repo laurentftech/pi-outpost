@@ -90,7 +90,7 @@ that filters it.
 | `bash` (`allowBash`) | **Only with `bashRunner`** — `"auto"` by default — or `bashFrom`. With `"none"`, or `allowBash` and no runner in a section of your own, it can do anything the server's user can. With a PowerShell `bashShell`, the agent's shell tool is `powershell` instead, confined the same way. |
 | The terminal panel (on by default), and commands typed with `!` while it is on | **Only with `terminal.sandbox`.** With the terminal off (`"terminal": { "enabled": false }`), `!` runs in the agent's `bash`, confined as it is. |
 | Sub-agents an extension runs in the server | Like the agent itself: the same tools, the same shell ([below](#sub-agents)). |
-| Sub-agents in a process of their own | **No** ([below](#sub-agents)). |
+| Sub-agents in a process of their own | The same: pi-outpost runs their tool calls. Not a `pi` that is a standalone executable ([below](#sub-agents)). |
 | Extensions, MCP servers | **No.** They run with the server's rights, or their own process's. The project's own load only once you allow them ([below](#the-projects-extensions-allowed-one-by-one)). |
 
 Pi's own `bash`, `powershell`, `edit` and `write` are never registered in a sandbox, so nothing can
