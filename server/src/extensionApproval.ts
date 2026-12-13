@@ -13,6 +13,7 @@
  * Decisions live under the agent directory, beside the sandbox rules: out of every confined
  * command's reach. Only the interface makes one, and installing a package from Settings is one.
  */
+import { packageKey, withholdFromSettings } from "./childGuard.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -231,10 +232,6 @@ async function hashOf(target: string): Promise<{ hash: string; size: number }> {
   return { hash: hash.digest("hex"), size };
 }
 
-/** What a package entry of the settings says, as one comparable string. */
-const packageKey = (entry: unknown): string | undefined =>
-  typeof entry === "string" ? entry : entry && typeof entry === "object" && typeof (entry as { source?: unknown }).source === "string" ? JSON.stringify(entry) : undefined;
-
 const packageLabel = (entry: unknown): string => (typeof entry === "string" ? entry : String((entry as { source: string }).source));
 
 /**
@@ -328,9 +325,6 @@ export interface ExtensionGate {
   loadMcpConfig(options: { agentDir: string; cwd: string; projectTrusted: boolean }): LoadedMcpConfig;
 }
 
-/** How each held settings manager reads the project's settings by itself. */
-const ownReads = new WeakMap<SettingsManager, SettingsManager["getProjectSettings"]>();
-
 /** The settings managers `extensionGate` made, for pi-outpost's own sessions. */
 const gates = new WeakSet<SettingsManager>();
 
@@ -339,22 +333,24 @@ export function isGated(settingsManager: SettingsManager): boolean {
   return gates.has(settingsManager);
 }
 
-/** Has `settingsManager` read the project's settings without the `excluded` files and packages, in place of any named before. */
-export function withholdExtensions(settingsManager: SettingsManager, excluded: readonly ExtensionCandidate[]): void {
-  const excludedFiles = excluded.filter((candidate) => candidate.kind === "file").map((candidate) => `-${candidate.key}`);
-  const excludedPackages = new Set(excluded.filter((candidate) => candidate.kind === "package").map((candidate) => candidate.key));
-  const read = ownReads.get(settingsManager) ?? settingsManager.getProjectSettings.bind(settingsManager);
-  ownReads.set(settingsManager, read);
-  settingsManager.getProjectSettings = () => {
-    const settings = read();
-    return {
-      ...settings,
-      extensions: [...(settings.extensions ?? []), ...excludedFiles],
-      packages: (settings.packages ?? []).filter((entry) => {
-        const key = packageKey(entry);
-        return key === undefined || !excludedPackages.has(key);
-      }),
-    };
+/** What is kept from a session of a project: an answer for this process, or for another one that asks. */
+export interface Withheld {
+  /** Extension files and packages, as pi's settings name them. */
+  files: string[];
+  packages: string[];
+  /** Every path those files have, for a loader handed one directly. */
+  paths: string[];
+  /** Whether pi may read the project's MCP servers: none of them waits for an answer, or was refused. */
+  mcp: boolean;
+}
+
+export function withheldFrom(excluded: readonly ExtensionCandidate[]): Withheld {
+  const of = (kind: ExtensionCandidate["kind"]) => excluded.filter((candidate) => candidate.kind === kind);
+  return {
+    files: of("file").map(({ key }) => key),
+    packages: of("package").map(({ key }) => key),
+    paths: of("file").flatMap(({ key, contentPath }) => [key, contentPath ?? key]),
+    mcp: of("mcp").length === 0,
   };
 }
 
@@ -370,7 +366,8 @@ export async function extensionGate(cwd: string, agentDir: string, store: Extens
     if (decision === undefined) undecided.push(candidate);
   }
   const settingsManager = SettingsManager.create(cwd, agentDir);
-  withholdExtensions(settingsManager, excluded);
+  const { files, packages } = withheldFrom(excluded);
+  withholdFromSettings(settingsManager, files, packages);
   gates.add(settingsManager);
   const allowedMcp = new Map<string, string>();
   for (const candidate of candidates) {

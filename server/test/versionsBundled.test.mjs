@@ -77,15 +77,17 @@ async function bundleServer({ externals, defines = true }) {
     external: externals
       ? ["@earendil-works/pi-coding-agent", "@fastify/static", "@fastify/websocket", "fastify", "node-pty", "ws"]
       : [],
-    ...(defines
-      ? {
-          define: {
+    define: {
+      // Always: not a version, and a bundle without it has no file beside it to read instead.
+      __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(await readFile(new URL("../src/childGuard.mjs", import.meta.url), "utf8")),
+      ...(defines
+        ? {
             __PI_OUTPOST_VERSION__: JSON.stringify(OUTPOST_SENTINEL),
             __PI_SDK_VERSION__: JSON.stringify(SDK_SENTINEL),
             __PI_OUTPOST_CHANGELOG__: JSON.stringify(CHANGELOG_SENTINEL),
-          },
-        }
-      : {}),
+          }
+        : {}),
+    },
     banner: {
       js: "import { createRequire as ___createRequire } from 'node:module'; const require = ___createRequire(import.meta.url);",
     },

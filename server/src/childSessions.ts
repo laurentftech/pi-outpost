@@ -21,34 +21,23 @@
  * childSessions.test.ts holds real sessions to the outcome, so an SDK that moves one is noticed and
  * never silently leaves children unconfined.
  *
- * Not covered, like everything else an extension runs itself: a child in another process (`pi`
- * spawned by the extension), and tools or commands that are the extension's own code.
+ * A child in another process is held by `childGuard.mjs`, which that process loads, and gets its tools from
+ * here through `childChannel.ts`. Not covered, like everything else an extension runs itself: tools or
+ * commands that are the extension's own code.
  */
-import { realpathSync } from "node:fs";
-import path from "node:path";
 import { AgentSession, DefaultResourceLoader, type SettingsManager, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { approvalStoreFor, extensionGate, isGated, projectMcpCandidates, withholdExtensions } from "./extensionApproval.ts";
-import { isWithin, PI_BUILTIN_TOOL_NAMES } from "./sandbox.ts";
+import { confineSession, directoryOf, policyHolding, withholdFromSettings, withholdGivenPaths, type ChildTools, type ConfinableSession } from "./childGuard.mjs";
+import { approvalStoreFor, extensionGate, isGated, projectMcpCandidates, withheldFrom, type Withheld } from "./extensionApproval.ts";
 
 /** What the children of one project's sessions get. */
-interface ChildPolicy {
-  /** The project's directory: the one its sandboxed tools run in. */
-  cwd: string;
-  /** The project's sandboxed tools; undefined when it has no sandbox, and children keep Pi's. */
-  tools: readonly ToolDefinition[] | undefined;
-  /** The built-in names no tool may take, an extension's included: those the project's own session excludes. */
-  withheld?: readonly string[];
+interface ChildPolicy extends ChildTools {
   /** Told of each child session as it is created. */
   onChild?: (session: AgentSession) => void;
 }
 
 /** The parts of the SDK's session the guard reads and sets. */
-interface SessionInternals {
+interface SessionInternals extends ConfinableSession {
   _refreshToolRegistry(options?: unknown): void;
-  _baseToolDefinitions: Map<string, ToolDefinition>;
-  _customTools: ToolDefinition[];
-  _excludedTools?: (name: string) => boolean;
-  _cwd: string;
   _modelRuntime: object;
   _extensionRunner: { isProjectTrustedFn: () => boolean };
 }
@@ -90,62 +79,37 @@ export function governChildSessions(modelRuntime: object, policy: ChildPolicy, a
   installChildSessionGuard(agentDir);
   byModelRuntime.set(modelRuntime, policy);
   byDirectory.set(directoryOf(policy.cwd), policy);
+  changed();
 }
 
-/** One directory under one name, whichever link it was reached by. */
-function directoryOf(directory: string): string {
-  try {
-    return realpathSync(directory);
-  } catch {
-    return path.resolve(directory);
-  }
+/** Each project with sessions, by its directory, and what its children get. */
+export function childPolicies(): ReadonlyMap<string, ChildTools> {
+  return byDirectory;
+}
+
+let changed = (): void => {};
+
+/** Calls `listener` each time `childPolicies` changes. */
+export function onChildPolicies(listener: () => void): void {
+  changed = listener;
 }
 
 function policyFor(session: SessionInternals): ChildPolicy | undefined {
-  const inherited = byModelRuntime.get(session._modelRuntime);
-  if (inherited) return inherited;
-  const cwd = directoryOf(session._cwd);
-  const holding = [...byDirectory].filter(([directory]) => isWithin(directory, cwd)).sort(([a], [b]) => b.length - a.length);
-  return holding[0]?.[1];
+  return byModelRuntime.get(session._modelRuntime) ?? policyHolding([...byDirectory], session._cwd);
 }
 
-/**
- * `tool` for a child that was started in another directory than the project's (a git worktree):
- * the sandboxed tools run in the project, so they would read and write the wrong copy. Refused, and said.
- */
-function refusedElsewhere(tool: ToolDefinition, childCwd: string, projectCwd: string): ToolDefinition {
-  return {
-    ...tool,
-    execute: async () => {
-      throw new Error(
-        `This agent was started in ${childCwd}, and the sandbox confines tools to ${projectCwd}. ` +
-          "Start it in the project's own directory, without worktree isolation.",
-      );
-    },
-  };
+/** What the user has not allowed a session in `cwd` to load. */
+export async function withheldIn(cwd: string, agentDir: string): Promise<Withheld> {
+  return withheldFrom((await extensionGate(cwd, agentDir, approvalStoreFor(agentDir, cwd))).excluded);
 }
 
-/** The confined tools that stand in for `names` in a child started in `cwd`. */
-export function confinedChildTools(names: Iterable<string>, cwd: string, policy: ChildPolicy | undefined): ToolDefinition[] {
-  const wanted = new Set(names);
-  const elsewhere = policy !== undefined && directoryOf(cwd) !== directoryOf(policy.cwd);
-  return (policy?.tools ?? [])
-    .filter((tool) => wanted.has(tool.name) && PI_BUILTIN_TOOL_NAMES.includes(tool.name))
-    .map((tool) => ({
-      ...(elsewhere ? refusedElsewhere(tool, cwd, policy.cwd) : tool),
-      // Registered, not switched on: which of them are active stays the child's own choice.
-      defaultActive: false,
-    }));
-}
-
-/** Leaves out of `loader` what the user has not allowed the project it loads for to run. */
+/** Leaves it out of `loader`. */
 async function withholdUnallowed(loader: LoaderInternals, agentDir: string): Promise<void> {
-  const { excluded } = await extensionGate(loader.cwd, agentDir, approvalStoreFor(agentDir, loader.cwd));
-  mcpAllowed.set(directoryOf(loader.cwd), !excluded.some((candidate) => candidate.kind === "mcp"));
-  withholdExtensions(loader.settingsManager, excluded);
+  const { files, packages, paths, mcp } = await withheldIn(loader.cwd, agentDir);
+  mcpAllowed.set(directoryOf(loader.cwd), mcp);
+  withholdFromSettings(loader.settingsManager, files, packages);
   // Nor by its path: an extension may hand its children the files it found itself.
-  const files = new Set(excluded.filter((candidate) => candidate.kind === "file").flatMap(({ key, contentPath }) => [key, contentPath ?? key]).map(directoryOf));
-  loader.additionalExtensionPaths = loader.additionalExtensionPaths.filter((given) => !files.has(directoryOf(path.resolve(loader.cwd, given))));
+  withholdGivenPaths(loader, paths);
 }
 
 /** Whether pi may read the project's MCP servers for a child: none of them waits for an answer, or was refused. */
@@ -158,17 +122,7 @@ function confine(session: SessionInternals): void {
   const policy = policyFor(session);
   // The sandbox is the server's, on or off for every project: with none anywhere, nothing to hold to.
   if (policy === undefined ? ![...byDirectory.values()].some((known) => known.tools !== undefined) : policy.tools === undefined) return;
-  const names = [...session._baseToolDefinitions.keys()];
-  session._baseToolDefinitions = new Map();
-  const excluded = session._excludedTools;
-  const withheld = new Set(policy === undefined ? PI_BUILTIN_TOOL_NAMES : policy.withheld);
-  session._excludedTools = (name) => withheld.has(name) || excluded?.(name) === true;
-  // Last among the custom tools, where the SDK lets them win over an extension's of the same name,
-  // as they do in the parent.
-  session._customTools = [
-    ...session._customTools.filter((tool) => !PI_BUILTIN_TOOL_NAMES.includes(tool.name)),
-    ...confinedChildTools(names, session._cwd, policy),
-  ];
+  confineSession(session, policy);
 }
 
 function installChildSessionGuard(agentDir: string): void {

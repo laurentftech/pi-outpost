@@ -136,6 +136,7 @@ function standIn(options: {
     isCompacting: false,
     isBashRunning: options.isBashRunning ?? false,
     sessionManager: { getCwd: () => "/project" },
+    settingsManager: { getShellPath: () => undefined },
     extensionRunner: { emitUserBash: options.handler ?? (async () => undefined) },
     recordBashResult: (command: string, result: UserBashResult, opts?: { excludeFromContext?: boolean }) =>
       recorded.push({ command, result, excludeFromContext: opts?.excludeFromContext }),
@@ -226,7 +227,8 @@ describe("a typed command runs as the terminal does (user-shell-availability)", 
     assert.equal(result.exitCode, 0);
     assert.deepEqual(written, ["hi\n"]);
     assert.equal(executed.length, 1);
-    assert.equal(executed[0].operations, undefined, "pi's own local shell, as pi's terminal runs !");
+    // pi's own local shell, as pi's terminal runs `!`: the one its settings name.
+    assert.equal(typeof (executed[0].operations as { exec?: unknown } | undefined)?.exec, "function");
     assert.equal(executed[0].excludeFromContext, true);
   });
 

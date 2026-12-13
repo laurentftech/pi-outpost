@@ -46,6 +46,7 @@ import {
   resolveUserShell,
   TURN_RUNNING_REFUSAL,
   typedCommandsRun,
+  typedBash,
 } from "./userShell.ts";
 import { CredentialError, providerConfig, type ProviderDeclaration, storeApiKey, storeProvider } from "./credentials.ts";
 import { isCompactable } from "./compactable.ts";
@@ -801,8 +802,8 @@ export class EmbeddedRuntime implements AgentRuntime {
       }
       // Confined, an extension's own operations do not replace the runner's: that would run unconfined.
       // Unconfined, an extension's come first, as in pi's terminal; then the terminal's local shell.
-      const operations = options.shell.kind === "operations" ? options.shell.operations : (handled?.operations ?? options.shell.operations);
-      return session.executeBash(command, options.onOutput, { excludeFromContext, ...(operations ? { operations } : {}) });
+      const operations = options.shell.kind === "operations" ? options.shell.operations : (handled?.operations ?? options.shell.operations ?? typedBash(session.settingsManager.getShellPath()));
+      return session.executeBash(command, options.onOutput, { excludeFromContext, operations });
     }
     const shell = resolveUserShell(session);
     if (shell.kind === "none") throw new UserShellRefusedError(NO_SHELL_REFUSAL);

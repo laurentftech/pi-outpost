@@ -1,0 +1,7 @@
+- [x] Guard loaded by the processes extensions start, and the server's side of it
+- [x] Extensions and MCP servers of the project held there too
+- [x] Guard left out of what the user runs
+- [x] Guard inlined in the npm and executable builds
+- [x] Tests, over real processes and over a real server
+- [x] A real agent's background sub-agent tries to read and write outside the project
+- [x] `docs/sandboxing.md`

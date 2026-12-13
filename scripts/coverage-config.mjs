@@ -50,6 +50,7 @@ export const COVERAGE_EXCLUSIONS = [
     reason: "validators generated from the structured-exchange schema (shared/scripts/generate-structured-exchange-check.mjs), not written by hand",
   },
   { pattern: "**/*.d.ts", reason: "type declarations: no executable code" },
+  { pattern: "**/*.d.mts", reason: "type declarations: no executable code" },
   { pattern: "ui/src/**/*.test.{ts,tsx}", reason: "the UI's tests themselves" },
   {
     pattern: "ui/src/{test-setup.ts,components/codeEditorTesting.ts,export/testImages.ts,export/testSupport.ts}",

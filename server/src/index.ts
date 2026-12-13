@@ -267,6 +267,8 @@ import { EMBEDDED_WEB } from "./embedded-web.ts";
 import { listSessions as readSessionList } from "./sessionList.ts";
 import { cacheControlFor } from "./webAssetCache.ts";
 import { recordRunningVersion } from "./changelog.ts";
+import { openChildChannel } from "./childChannel.ts";
+import { withoutChildGuard } from "./childGuard.mjs";
 import { governChildSessions, ownToolset } from "./childSessions.ts";
 import type { ChildSession } from "./subAgents.ts";
 import type { SubAgentInfo } from "@pi-outpost/shared";
@@ -1837,6 +1839,7 @@ const makeCreateRuntime =
     DEBUG("[pi-outpost] No extension errors. Loaded:", extResult.extensions.length, "extensions");
   }
   // Before the session exists, so no child an extension creates from it is ever ungoverned.
+  await openChildChannel(AGENT_DIR);
   governChildSessions(
     services.modelRuntime,
     {
@@ -7860,7 +7863,7 @@ async function restartServer(): Promise<void> {
   const { spawn } = process.getBuiltinModule("node:child_process");
   const sea = process.getBuiltinModule("node:sea")?.isSea?.() === true;
   const args = sea ? process.argv.slice(2) : [...process.execArgv, ...process.argv.slice(1)];
-  const child = spawn(process.execPath, args, { stdio: "inherit", env: process.env });
+  const child = spawn(process.execPath, args, { stdio: "inherit", env: withoutChildGuard(process.env) });
   process.removeAllListeners("SIGINT");
   process.removeAllListeners("SIGTERM");
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));

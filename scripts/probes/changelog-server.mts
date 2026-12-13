@@ -33,6 +33,7 @@ await esbuild.build({
   external: ["@earendil-works/pi-coding-agent", "@fastify/static", "@fastify/websocket", "fastify", "node-pty", "ws"],
   define: {
     __PI_OUTPOST_VERSION__: JSON.stringify(VERSION),
+    __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(await readFile(path.join(repo, "server/src/childGuard.mjs"), "utf8")),
     __PI_OUTPOST_CHANGELOG__: JSON.stringify(await readFile(path.join(repo, "CHANGELOG.md"), "utf8")),
   },
   banner: { js: "import { createRequire as ___createRequire } from 'node:module'; const require = ___createRequire(import.meta.url);" },
