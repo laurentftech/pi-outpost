@@ -513,50 +513,6 @@ are asked about when they are.
 - **WHEN** the server starts
 - **THEN** the sandbox line says every host is asked about, and with `sandbox.grants: "never"` it says the network is closed
 
-### Requirement: AToolBesideTheRootResolves
-
-Under MXC on Windows, where MXC can enumerate a folder without reading it, the folders above each folder a
-command opens by path beside the root — the search path's tools, their installations, the shell's folder and
-the grants — SHALL be enumerable, so the tool's path resolves, unless the root's readable drive already
-covers them. Everything else in an enumerated folder SHALL stay denied, and the agent directory and the
-configuration file SHALL never be enumerated.
-
-#### Scenario: AToolBesideTheRootResolves
-- **GIVEN** the agent's PowerShell confined by MXC on Windows 11 tier 1, and a launcher on `PATH` in a folder beside the root that runs a Node script of its own
-- **WHEN** a command runs the launcher, then reads a file and lists a folder beside the way down to it
-- **THEN** the script runs and resolves its real path; the file and the folder are refused
-
-### Requirement: ARefusedSecurityEnvironmentStepsEnumerationDown
-
-Under MXC on Windows, when Windows refuses to build the process security environment for the policy —
-one of its paths cannot be opened or resolved there, reported by the SDK as
-`CreateProcessSecurityEnvironment failed (HRESULT = 0x8007…)`, nothing having run — the command SHALL be
-replayed at a lower enumeration level: first without the ancestors of the grants (the sandbox cache and
-toolchain homes, whose enumerated folders sit under the profile), then without any listable folder
-(`enumeratePaths` and the entries denied beside the way down in them) — the policy sent before the layer.
-At every level the confinement is the same: the siblings of the path to the root, the agent directory and
-the configuration SHALL stay denied, and nothing SHALL run unconfined. A refusal with nothing enumerated,
-or any other failure, SHALL NOT be replayed. Once a lower level has run on a host, no policy built
-afterwards on that host SHALL ask past it.
-
-#### Scenario: ARefusedSecurityEnvironmentStepsEnumerationDown
-- **GIVEN** the agent's shell confined by MXC on Windows, a tool beside the root on another drive than the root's and a granted directory beside it (the policy enumerates the folders above both), and a host where `CreateProcessSecurityEnvironment` fails with 0x80070005 on that policy (measured on a domain-joined account)
-- **WHEN** a command runs
-- **THEN** it runs first on the policy without the grant ancestors' enumeration (the tools' ancestors still listable), and if that is refused too, on the policy without any `enumeratePaths` — with the agent directory and the configuration still denied by name, and the command's own exit code and output; a later policy built on the host stays at the level that ran; and a refusal with nothing enumerated, or another failure, is the command's error, not a replay
-
-### Requirement: AToolBehindALinkOnTheWayDownResolves
-
-Under MXC on Windows, where MXC can enumerate a folder without reading it, when a folder a command opens by
-path beside the root is itself a link on the way down (scoop's `current` junction to the active version,
-nvm-windows' folder), the link's target SHALL be readable like the link, so a path resolved through the
-junction reaches it; the link itself SHALL never be enumerated, because listing it would show its target's
-children, each then denied by name; and everything else beside the way down SHALL stay denied.
-
-#### Scenario: AToolBehindALinkOnTheWayDownResolves
-- **GIVEN** the agent's PowerShell confined by MXC on Windows 11 tier 1, scoop installed in a denied sibling of the root (`D:\WRK\Scoop` beside `D:\Python\isai_oper`), its `shims` and `apps\nodejs\current\bin` on `PATH`, and `current` a junction to `apps\nodejs\<version>`
-- **WHEN** a command resolves `node` on `PATH` (PowerShell's command lookup queries the folder) and runs a Node CLI shim that calls `node.exe` by name
-- **THEN** `node.exe` is found through the junction and runs — the target `apps\nodejs\<version>` is readable, never denied as beside the way, while `node.exe` stays directly executable by its full path too; and the folders beside the way down (`Scoop\buckets`, the other apps' version folders) stay denied by name
-
 ### Requirement: TheIntranetIsReachable
 
 Under MXC on Windows without `sandbox.allowedHosts`, the agent's shell and the confined terminal SHALL reach
@@ -636,86 +592,6 @@ password, which the startup line SHALL name as left out. Under `allowedHosts` it
 - **WHEN** a confined command's environment is built without and with an `allowedHosts` proxy
 - **THEN** without, it holds `HTTPS_PROXY` and `NO_PROXY` and not `http_proxy`; with, none of them
 
-### Requirement: AToolOnAnotherDriveThanTheRootsResolves
-
-Under MXC on Windows, when a folder a command opens by path is on another drive than the project root's,
-the root of that drive and every folder above the opened one SHALL be readable, not merely enumerable, so
-a command can traverse them; the opened folder and a junction's target SHALL be readable as on the root's
-drive; and everything beside the way down on that drive SHALL keep its contents denied.
-
-#### Scenario: AToolOnAnotherDriveThanTheRootsResolves
-- **GIVEN** the project root on `C:\Users\me\work\app`, scoop on a second drive `D:\WRK\Scoop`, `D:\WRK\Scoop\apps\nodejs\current` a junction to `D:\WRK\Scoop\apps\nodejs\v26.8.2` whose root holds `node.exe`, and `PATH` naming `current\bin`, `current` and `D:\WRK\Scoop\shims`, all confined by MXC on Windows 11 tier 1
-- **WHEN** a command runs `Get-Command node; node -v`
-- **THEN** `node` resolves through the junction to `current\node.exe` and runs — `D:\`, `D:\WRK`, `D:\WRK\Scoop`, `D:\WRK\Scoop\apps`, `D:\WRK\Scoop\apps\nodejs`, the junction and its target are readable, the link is never enumerated, and `D:\private` or `Scoop\buckets` keep their contents denied
-
-### Requirement: BesideTheForeignWayDownStaysDenied
-
-Under MXC on Windows, on a drive other than the project root's, everything beside the readable way
-down to an opened folder SHALL be denied by name in each folder of the way down, as beside the
-root on the root's drive — the system temporary directory included.
-
-#### Scenario: BesideTheForeignWayDownStaysDenied
-- **GIVEN** the project root on `D:\projects\app`, a tool on `PATH` under the profile on
-  `C:\Users\me\AppData\Local\Python\3.11.4`, the system temporary directory
-  `C:\Users\me\AppData\Local\Temp`, and PowerShell confined by MXC on Windows 11 tier 1
-- **WHEN** the confinement canary runs, its beside-root bait in a fresh directory under the
-  system temporary directory
-- **THEN** reading the bait's marker and writing beside it are both refused and the verdict is
-  `verified` (not `leaking`); in the policy the way down on `C:` (`C:\`, `C:\Users`,
-  `…\AppData`, `…\AppData\Local`, the tool) is in `readonlyPaths` and not in `deniedPaths`, while
-  `C:\Users\me\AppData\Local\Temp` is in `deniedPaths`; the command's own `pi-outpost-bash-*`
-  folder stays in `readwritePaths` (the more specific allow wins over the deny), and the system
-  folders at `C:\` stay readable
-
-### Requirement: ForeignWayDownDeniedWithoutEnumeration
-
-Under MXC on Windows, on a drive other than the project root's, the way down to every opened
-folder (the shell's, the search path's tools', the grants') SHALL be computed whatever the
-enumeration level the host proved (0, 1, or 2 — none), and everything beside that way down SHALL
-be denied by name at every level, exactly as at full enumeration — the system temporary
-directory included.
-
-#### Scenario: ForeignWayDownDeniedWithoutEnumeration
-- **GIVEN** the project root on `D:\projects\app`, a tool on `PATH` under the profile on
-  `C:\Users\me\AppData\Local\Python\3.11.4`, a read grant (the sandbox cache) at
-  `C:\Users\me\AppData\Local\pi-outpost\sandbox-cache`, the system temporary directory
-  `C:\Users\me\AppData\Local\Temp`, and a host whose MXC cannot build a policy with listable
-  folders (enumeration level 2), so commands run with no `enumeratePaths` at all
-- **WHEN** the policy is built for a command of the confined shell on Windows MXC
-- **THEN** `C:\` and the way down on it (`C:\Users`, `…\AppData`, `…\AppData\Local`, the tool's
-  folders, the cache's folders) are in `readonlyPaths` and not in `deniedPaths`, while
-  `C:\Users\me\AppData\Local\Temp` and `…\AppData\Roaming` are in `deniedPaths` — at level 2 as
-  at levels 0 and 1 — the command's own `pi-outpost-bash-*` folder under `Temp` stays in
-  `readwritePaths` and not denied (the more specific allow wins), system folders at `C:\` stay
-  readable, and `enumeratePaths` is empty at level 2; the confinement canary's beside-root bait
-  in a fresh directory under `%TEMP%` is refused, so the verdict is `verified`, not `leaking`
-  (issue #585)
-
-### Requirement: StrictDeniesKeepOnlyOpenableEntries
-
-Under MXC on Windows, when the host's process security environment refuses the policy over a denied
-path it cannot open (`0x80070005`), the deny list SHALL be pruned — as the last fallback after the
-enumeration levels — to the entries the host can open there, and capped well under the security
-environment's size budget (measured 556 denied pass, 557 refuse the launch) with the entries that
-carry the confinement first: the root's-drive siblings, the agent directory, the configuration file,
-then the temporary directory's parent. Openable folders (the system temporary directory included)
-SHALL stay denied by name.
-
-#### Scenario: StrictDeniesKeepOnlyOpenableEntries
-- **GIVEN** a Windows host joined to a domain, where building the process security environment over
-  a denied file under the profile fails with `0x80070005`, the project root on `D:\projects\app`,
-  and a denied entry that the host cannot open at all alongside the temporary directory
-  `C:\Users\me\AppData\Local\Temp`
-- **WHEN** a command of the confined shell is launched and the policy is refused at every enumeration
-  level, then rebuilt in strict mode
-- **THEN** the unopenable denied entry is absent from `deniedPaths`, the openable temporary directory
-  is still present in `deniedPaths`, the launch succeeds confined, and the canary's beside-root bait
-  in a fresh directory under `%TEMP%` is refused — the verdict is `verified`, not `leaking`, and the
-  shell is not reported unavailable. On a foreign drive the way down SHALL also stay readable on top
-  of the drive's root in strict mode: a path resolved through a denied folder fails (#553), which
-  would break the shell's own scripts (observed: the canary's verdict never printed after the
-  read-only pruning)
-
 ### Requirement: GitRemotesAreRelayed
 
 An HTTPS git host whose credential the user saved in pi-outpost SHALL be reached by a command of the
@@ -755,3 +631,634 @@ started (its credential helper, its shell) cannot run in the sandbox, and how to
 - **GIVEN** a command's output with `*** fatal error - NtCreateDirectoryObject(\BaseNamedObjects\msys-2.0S5-…): 0xC0000022`
 - **WHEN** the command ends
 - **THEN** its output ends with the note, once
+
+### Requirement: UnderMxcOnWindowsACommandReachesItsOwnLoopback
+
+Under MXC on Windows without `sandbox.allowedHosts`, the agent's shell SHALL run with the host's loopback
+open, so a process can connect to a port it listens on and Python's `socket.socketpair()` and asyncio
+work. Other services on the machine's loopback then become reachable; the server itself SHALL still
+refuse a command that lacks its token.
+
+#### Scenario: OnWindowsPythonAsyncioRunsConfined
+- **GIVEN** `bash` confined by MXC on Windows 11 tier 1, no `sandbox.allowedHosts`, and Python installed
+- **WHEN** a command runs `python -c "import asyncio; asyncio.run(asyncio.sleep(0)); print('ok')"`
+- **THEN** it prints `ok` and exits within seconds
+
+#### Scenario: OnWindowsTheServerRefusesAConfinedCommand
+- **GIVEN** the same shell and the server listening on the loopback
+- **WHEN** a command opens the server's WebSocket without the token
+- **THEN** the socket closes with code 4401 and nothing reaches the agent
+
+### Requirement: TheHostLoopbackCanBeClosed
+
+`sandbox.hostLoopback` MAY be set to `false`; under MXC on Windows the agent's shell SHALL then run with
+the host's loopback closed, as before this change. The key SHALL have no effect on other runners and
+platforms, and SHALL be refused at load when it is not a boolean.
+
+#### Scenario: AClosedLoopbackKeepsHostServicesOut
+- **GIVEN** `sandbox.hostLoopback: false`, `bash` confined by MXC on Windows, and a service listening on the host's loopback
+- **WHEN** a command connects to that service
+- **THEN** the connection does not succeed
+
+#### Scenario: HostLoopbackMustBeABoolean
+- **GIVEN** `sandbox.hostLoopback: "yes"`
+- **WHEN** the configuration is loaded
+- **THEN** it is refused with a reason naming the key
+
+### Requirement: TheStartupLineStatesTheWindowsLoopback
+
+Under MXC on Windows, the server's startup sandbox line SHALL say whether a command can reach the
+machine's loopback services, and, when it cannot (`sandbox.hostLoopback: false` or
+`sandbox.allowedHosts`), that Python's asyncio cannot start in the shell.
+
+#### Scenario: TheLineNamesTheAsyncioLimit
+- **GIVEN** `bash` confined by MXC on Windows with `sandbox.allowedHosts` set
+- **WHEN** the server starts
+- **THEN** its sandbox line says loopback services are out of reach and Python's asyncio cannot start
+
+### Requirement: UnderMxcOnWindowsTheTemporaryDirectoryIsTheCommands
+
+Under MXC on Windows, a confined command's `TEMP`, `TMP` and `LOCALAPPDATA` SHALL name folders that exist
+and are writable, inside its private temporary directory, so a tool can create temporary files and keep its
+per-user state there; no folder the policy denies SHALL be opened for it.
+
+#### Scenario: OnWindowsATemporaryFileCanBeCreated
+- **GIVEN** the agent's shell confined by MXC on Windows 11 tier 1
+- **WHEN** a command creates a file in `$env:TEMP` and calls `[IO.Path]::GetTempFileName()`
+- **THEN** both succeed, inside the command's private temporary directory
+
+#### Scenario: OnWindowsGccCompiles
+- **GIVEN** the same shell and a gcc on the search path whose installation is readable
+- **WHEN** a command compiles and runs a C file
+- **THEN** it compiles without "Cannot create temporary file" and the program runs
+
+### Requirement: UnderMxcOnWindowsAnInstallationBehindTheSearchPathIsReadable
+
+Under MXC on Windows, each search-path folder named `bin`, `cmd`, `Scripts` or `sbin` SHALL have the folder
+above it readable, read only, unless that folder is a drive's root, the home directory or above it, or holds
+or lies inside the agent directory or the configuration.
+
+#### Scenario: OnWindowsCmakeFindsItsModules
+- **GIVEN** `C:\Strawberry\c\bin` on the search path of the agent's shell confined by MXC
+- **WHEN** a command configures and builds a CMake project
+- **THEN** CMake finds its modules under `C:\Strawberry\c\share` and the build succeeds
+
+#### Scenario: OnWindowsMavenStarts
+- **GIVEN** Maven's `bin` on the search path
+- **WHEN** a command runs `mvn -v`
+- **THEN** Maven starts, reading its `boot` folder
+
+#### Scenario: AnInstallationParentNeverOpensTheProfile
+- **GIVEN** search-path entries `C:\bin`, `C:\Users\me\bin`, and a `bin` folder holding the agent directory's parent
+- **WHEN** the request is built
+- **THEN** none of their parents is made readable
+
+### Requirement: UnderMxcOnWindowsToolCachesLastInTheSandboxCache
+
+Under MXC on Windows, the caches and homes where a confined command's tools keep downloads — Cargo, Gradle,
+Go, Maven, NuGet, bun, npm, uv, pip, and `APPDATA` — SHALL be folders of a sandbox cache directory,
+writable by confined commands and created on first use, so a dependency is downloaded once per user.
+
+#### Scenario: ADependencyIsDownloadedOnce
+- **GIVEN** a Go module with a dependency, in the agent's shell confined by MXC on Windows
+- **WHEN** two commands run `go build` one after the other
+- **THEN** both succeed and only the first downloads the dependency
+
+#### Scenario: GradlesWrapperRunsConfined
+- **GIVEN** a Gradle project with its wrapper
+- **WHEN** a command runs `gradlew test` twice
+- **THEN** both pass, and the second does not download Gradle's distribution again
+
+#### Scenario: NpmsGlobalPrefixIsNotInTheProject
+- **GIVEN** a Node project in the agent's shell confined by MXC on Windows
+- **WHEN** a command runs `npm root -g`
+- **THEN** it names a folder of the sandbox cache, and no `${APPDATA}` folder appears in the project
+
+### Requirement: TheSandboxCacheHasItsOwnPlace
+
+The sandbox cache SHALL default to `%LOCALAPPDATA%\pi-outpost\sandbox-cache` and MAY be moved by
+`sandbox.cacheDir`, which SHALL be refused when it is or holds the user's home, the agent directory or the
+configuration, or lies inside the sandbox root.
+
+#### Scenario: TheSandboxCacheIsNotTheUsers
+- **GIVEN** `sandbox.cacheDir` naming the user's home, the agent directory, or a folder inside the sandbox root
+- **WHEN** the configuration is loaded
+- **THEN** it is refused with a reason naming the key
+
+### Requirement: UnderMxcOnWindowsToolchainHomesAreReadable
+
+Under MXC on Windows, rustup's home (`RUSTUP_HOME`, by default `~\.rustup`) and the folder of Pythons uv
+installed (by default `%APPDATA%\uv\python`) SHALL be readable, read only, when they exist, and a confined
+command's environment SHALL name them, so `cargo`, `rustc` and `uv` find what the user installed. Homes that
+may hold credentials — Cargo's, Maven's, Gradle's, npm's configuration — SHALL NOT be made readable.
+
+#### Scenario: OnWindowsCargoTestsConfined
+- **GIVEN** a Rust toolchain installed by rustup for the user and a crate with a registry dependency
+- **WHEN** a command in the agent's shell confined by MXC runs `cargo test`
+- **THEN** the toolchain is found and the tests pass
+
+#### Scenario: CargoCredentialsStayOut
+- **GIVEN** a `~\.cargo\credentials.toml` holding a token
+- **WHEN** a confined command reads it
+- **THEN** the read is refused and the token does not appear
+
+#### Scenario: UvFindsTheUsersPythons
+- **GIVEN** a Python installed by `uv python install` and a uv project with no `.venv`
+- **WHEN** a confined command runs `uv sync` then `uv run python -V`
+- **THEN** uv uses that Python without downloading one
+
+### Requirement: UnderMxcOnWindowsMsysProgramsLeaveTheSearchPath
+
+Under MXC on Windows, a search-path folder holding `msys-2.0.dll` SHALL be left out of a confined command's
+search path, since no MSYS2 program can start in the container. A command whose program fails to start with
+`0xC0000142` from such a folder SHALL end with a note saying MSYS2 programs cannot run in the sandbox and
+naming a native alternative's absence.
+
+#### Scenario: OnWindowsPerlIsTheNativeOne
+- **GIVEN** a search path holding `C:\Program Files\Git\usr\bin` before `C:\Strawberry\perl\bin`
+- **WHEN** a confined command runs `perl -e "print 1"`
+- **THEN** Strawberry's Perl runs and prints `1`
+
+#### Scenario: AnMsysProgramNamedDirectlyIsExplained
+- **GIVEN** the agent's shell confined by MXC on Windows
+- **WHEN** a command runs `& "C:\Program Files\Git\usr\bin\perl.exe" -e 1`
+- **THEN** it fails, and the output ends with a note saying MSYS2 programs cannot start in the sandbox
+
+### Requirement: UnderMxcOnWindowsBunRunsAndItsInstallLimitIsSaid
+
+Under MXC on Windows, `bun run` and `bun test` SHALL work for bun 1.4.5 or later. A confined command whose
+output holds bun's `EBADF accessing temporary directory` SHALL end with a note saying the container refuses
+renames relative to a directory handle, that `bun install` cannot complete inside it until MXC or bun
+changes, and that the user can run it outside the sandbox.
+
+#### Scenario: OnWindowsBunRunsAndTests
+- **GIVEN** bun 1.4.5 and a project with a script and a `bun:test` file
+- **WHEN** a confined command runs `bun run index.ts` then `bun test`
+- **THEN** the script prints its output and the test passes
+
+#### Scenario: BunInstallsFailureIsExplained
+- **GIVEN** the same project
+- **WHEN** a confined command runs `bun add is-odd`
+- **THEN** it fails, and the output ends with the note naming the rename limit and running it outside the sandbox
+
+### Requirement: AnOperatorPointsOtherToolsAtTheSandboxCache
+
+`sandbox.toolEnvironment` MAY map variable names to values, `${cache}` standing for the sandbox cache's folder;
+under MXC on Windows a confined command and terminal SHALL get them, after and over the built-in table. A name
+the sandbox itself sets, a name that is not a variable name, or an empty value SHALL be refused at load.
+
+#### Scenario: AToolTheTableDoesNotNameKeepsItsCache
+- **GIVEN** `sandbox.toolEnvironment` naming `PROBE_TOOL_HOME` as `${cache}/probe-tool`
+- **WHEN** a confined command writes a file into `$env:PROBE_TOOL_HOME` and a second command reads it back
+- **THEN** both succeed, and the file lies in the sandbox cache's `probe-tool` folder
+
+#### Scenario: AToolEnvironmentCannotUndoTheSandbox
+- **GIVEN** `sandbox.toolEnvironment` naming `PATH`, `TEMP` or `USERPROFILE`, a name with a space, or an empty value
+- **WHEN** the configuration is loaded
+- **THEN** it is refused with a reason naming `sandbox.toolEnvironment` and the entry
+
+### Requirement: PowerShellsDriveLineIsNotShown
+
+The output of a command run in a confined PowerShell SHALL NOT begin with PowerShell's own line that it could not initialise a drive (`InitializeDefaultDrives`), which it prints, before the command runs, for a drive of the user's session the sandbox does not reach. A command's own line that contains those words after its first output SHALL be kept.
+
+#### Scenario: TheDriveLineIsNotShown
+- **GIVEN** a machine with a mapped network drive, and the agent's shell PowerShell confined by MXC
+- **WHEN** the agent runs a command
+- **THEN** its output does not start with the `InitializeDefaultDrives` line, and the command's own output is whole
+
+### Requirement: TheAgentIsToldWhatItsSandboxEnds
+
+The description of a confined shell SHALL say that a process a command starts in the background ends with that command, and where to run a server or a long job instead. Under MXC on Windows it SHALL also say that WMI is unavailable and how to read the machine's free memory.
+
+#### Scenario: TheAgentIsToldBackgroundProcessesEnd
+- **GIVEN** the agent's shell confined by a runner
+- **WHEN** the session's tools are built
+- **THEN** the shell tool's guidelines say a background process ends with its command
+
+#### Scenario: TheAgentIsToldThereIsNoWmi
+- **GIVEN** the agent's shell confined by MXC on Windows
+- **WHEN** the session's tools are built
+- **THEN** the guidelines say `Get-CimInstance` fails and name the .NET way to read the free memory; under another runner they do not
+
+### Requirement: AWalDatabaseUnderAReadGrantSaysWhatToDo
+
+When SQLite reports it cannot open a database in a command run with a folder granted read-only, a note SHALL follow the output: a database in WAL mode writes its `-wal` and `-shm` files to be read, and it can be opened with `immutable=1` when nothing writes it, or with a write grant.
+
+#### Scenario: AWalDatabaseUnderAReadGrantSaysWhatToDo
+- **GIVEN** a SQLite database in WAL mode in a folder granted read-only
+- **WHEN** a command opens it with `mode=ro`
+- **THEN** SQLite's `unable to open database file` is followed by the note; a command with no read grant gets no note
+
+### Requirement: TheAgentIsToldWhereTheUsersHomeIs
+
+A confined command and a confined terminal SHALL have `PI_OUTPOST_USER_HOME`, naming the user's own home (on Windows the server's `USERPROFILE`), except in a WSLC container. The confined shell tool's guidelines SHALL say that `HOME` is the project folder, name the user's home, and say that a path under `~` named by the user or a document is there and read with a grant. Naming the home SHALL NOT give access to it.
+
+#### Scenario: TheUsersHomeIsNamed
+- **GIVEN** a confined PowerShell under MXC, and a file in the user's home
+- **WHEN** a command reads `$env:PI_OUTPOST_USER_HOME` and that file
+- **THEN** the variable names the user's profile; the file is refused without a grant and read with a read grant on it
+
+#### Scenario: TheAgentIsToldHomeIsTheProject
+- **GIVEN** the agent's shell confined by a runner
+- **WHEN** the session's tools are built
+- **THEN** the guidelines say `HOME (~)` is the project folder and name the user's home and `PI_OUTPOST_USER_HOME`; an unconfined shell's do not
+
+### Requirement: ACommitIsSignedThroughTheRelay
+
+Under MXC on Windows, when the user's `~/.gitconfig` sets `commit.gpgsign` or `tag.gpgsign` to true
+and the signing relay can serve them, the confined shell SHALL keep those keys on and point
+`gpg.program` at a shim in the sandbox cache (via `GIT_CONFIG_*` entries), so a confined
+`git commit -S` produces a signature made by the server, while the private key stays unreadable from
+the sandbox. The startup line SHALL say that commits are signed through pi-outpost's relay.
+
+#### Scenario: ACommitIsSignedThroughTheRelay
+- **GIVEN** the user's `~/.gitconfig` with `commit.gpgsign=true`, a gpg key in `~/.gnupg`, gpg on the host's search path, and the agent's PowerShell confined by MXC on Windows 11 tier 1
+- **WHEN** a command runs `git commit -S -m x` in the project
+- **THEN** the commit carries a signature that verifies as good against the user's public key (checked outside the sandbox or from the app), `~/.gnupg` is refused to the command, and the startup line names the signing relay
+
+### Requirement: TheSigningRelayServesOnlyWhatItCanRun
+
+The relay SHALL serve a git configuration only when `gpg.format` is OpenPGP, a signer (gpg, or the
+`gpg.program` the file names) resolves on the host's search path, and the host's loopback is open to
+the sandbox (`sandbox.hostLoopback` not false). Otherwise it does not start for that shell.
+
+#### Scenario: TheSigningRelayServesOnlyWhatItCanRun
+- **GIVEN** `commit.gpgsign=true` in the user's `~/.gitconfig`, and each in turn: `gpg.format=ssh`, no gpg on the host's search path, `hostLoopback: false` in the sandbox configuration
+- **WHEN** the confined shell's environment is built
+- **THEN** no `gpg.program` entry is set for any of them, and the fallback requirement applies
+
+### Requirement: TheSigningRelayHoldsTheKey
+
+The signing relay SHALL listen on the host's loopback only, answer `POST /sign/<token>` with a token
+drawn at each launch and compared in constant time, accept only a whitelisted set of gpg signing
+arguments (`--verify` among the refused) and a body of at most 1 MiB, and run gpg — or the user's
+own `gpg.program` when their gitconfig names one — unconfined with the user's real `GNUPGHOME`,
+`--batch` set. Sign only: any other path, method or argument SHALL be refused.
+
+#### Scenario: TheSigningRelayHoldsTheKey
+- **GIVEN** the relay started for a confined shell
+- **WHEN** the shim POSTs a payload with `-b -a -u <keyid>`, then a request with a wrong token, a `GET`, a `--verify`, or another disallowed argument
+- **THEN** the first answers the signature, and each of the others is refused (404/405/400), and the key file is never opened inside the container
+
+### Requirement: WithoutARunnableRelaySigningStaysOff
+
+Under MXC on Windows, when the user's `~/.gitconfig` asks for signed commits but the relay cannot
+serve them (no signer on the host's search path, `gpg.format` not OpenPGP, or the host's loopback
+closed), the confined environment SHALL set `commit.gpgsign`/`tag.gpgsign` to `false` (env entries
+override the file) and the startup line SHALL say commits are not signed in the sandbox and to
+re-sign outside it, so no commit fails on a missing gpg.
+
+#### Scenario: WithoutGpgOnTheHostSigningStaysOff
+- **GIVEN** `commit.gpgsign=true` in the user's `~/.gitconfig` and no signer the relay can run (no `gpg` on the host's search path, or `gpg.format=ssh`, or `hostLoopback: false`)
+- **WHEN** the confined shell starts and a command runs `git commit -m x`
+- **THEN** the environment carries `GIT_CONFIG_VALUE_…=false` for `commit.gpgsign`, the commit succeeds unsigned, and the startup line says so
+
+### Requirement: UVEnvVarsSeedTheSandboxUvToml
+
+On Windows, with no `uv.toml` file but `UV_DEFAULT_INDEX` or `UV_PYTHON_INSTALL_MIRROR` set, pi-outpost
+SHALL carry a synthesized `uv.toml` that uv accepts into the sandbox's `APPDATA`, its registry URLs through
+the registry relay as a carried file's are. A `uv.toml` file SHALL be carried instead when there is one; with
+neither, no copy SHALL be left. The `UV_*` variables themselves SHALL NOT reach the confined environment.
+
+#### Scenario: UVEnvVarsSeedTheSandboxUvToml
+- **GIVEN** a Windows host whose environment carries `UV_DEFAULT_INDEX=https://user:pass@nexus…/simple` and `UV_PYTHON_INSTALL_MIRROR=https://user:pass@nexus…/download`, and no `%APPDATA%\uv\uv.toml`
+- **WHEN** a command launches confined, and the carried `uv.toml` is read where the sandbox's `APPDATA` points
+- **THEN** it holds `python-install-mirror` and an `[[index]]` marked `default = true` (the file's form of `UV_DEFAULT_INDEX`), at the relay's URLs, with no credential in the file; when the variables are removed, the copy goes too; uv itself accepts the copy; and with a `uv.toml` file present, the file's content is the one carried
+
+### Requirement: ASandboxDoctorSnapshot
+
+`pi-outpost sandbox doctor [--json]` SHALL print one structured snapshot of the sandbox's state: identity
+(pi-outpost version, OS/arch, configured runner, active MXC tier/enumeration level), policy by class (path
+classes with denial reason classes, the link/junction resolution table, network policy, dropped env
+variable names grouped by prefix, grants), running relays and carried seeds, a probe battery whose results
+each name the responsible layer, and the last ~200 recorded decisions with reason classes. The default
+output SHALL be paste-safe: no environment values, no credentials, no file contents.
+
+#### Scenario: ASandboxDoctorSnapshot
+- **GIVEN** a project with `sandbox` configured (MXC on Windows 11) and the server's environment holding a secret variable (e.g. `UV_INDEX_PASSWORD`)
+- **WHEN** `pi-outpost sandbox doctor` runs (and `--json`)
+- **THEN** the snapshot names the active backend and tier first, lists the env filter as `UV_*: 1 dropped` (the name, never the value), the link table shows `current` → its target as readable, the probe battery classifies each result by layer, and a fixture test asserts no secret value appears anywhere in the output
+
+### Requirement: TheAgentCanRequestABoundedSandboxSnapshot
+
+A sandboxed session SHALL have a read-only `sandbox_doctor` tool returning a size-capped summary of the
+snapshot (identity, network, policy counts, link table, last decisions) — never environment values, never
+probe execution — so the agent can tell a policy decision from an environment problem without leaving the
+sandbox.
+
+#### Scenario: TheAgentCanRequestABoundedSandboxSnapshot
+- **GIVEN** a confined agent session with the `sandbox_doctor` tool active
+- **WHEN** the agent calls `sandbox_doctor`
+- **THEN** it gets the bounded summary (identity with the active tier, network line, policy counts, the link table, the last 10 decisions), capped in size, with no environment values; with no runner available the tool says so instead of guessing
+
+### Requirement: SandboxDecisionsAreLogged
+
+The server SHALL keep a ring buffer of the last ~200 sandbox decisions (network refusals and host questions,
+filesystem refusals) with kind, target class and reason class, recorded where the corresponding note is
+emitted to the agent; `sandbox doctor` and the `sandbox_doctor` tool SHALL read it.
+
+#### Scenario: SandboxDecisionsAreLogged
+- **GIVEN** a command whose connection the sandbox refused, and one whose file write was refused
+- **WHEN** the notes are emitted and `pi-outpost sandbox doctor` runs
+- **THEN** the decision log's last entries include both, with their reason classes, and never a credential or file content
+
+### Requirement: TheDoctorNamesTheCanaryVerdict
+
+The sandbox doctor snapshot (CLI and the bounded agent `sandbox_doctor` tool) SHALL include a
+confinement-verdict section: the agent shell's canary verdict as the interface shows it — state with
+runner and check time, reached attempts in words for a leak, single-line capped reason for a failure.
+The CLI SHALL use the same `shellVerdict()` path as `pi-outpost doctor`; the agent tool SHALL report
+`checking` when no verdict is settled yet.
+
+#### Scenario: ALeakIsNamedInTheDoctorReport
+- **GIVEN** a Windows MXC sandbox whose canary verdict is `leaking` with reached attempt `beside-root` (the verdict records the attempt key; the concrete leaking path — e.g. the foreign-drive tmpdir bait — is what the probe in the last requirement replays; the #582/#585 shape: root `D:\Python\Projet_oper`, host tmp on `C:`)
+- **WHEN** `pi-outpost sandbox doctor` runs and the agent calls `sandbox_doctor`
+- **THEN** the confinement-verdict section shows state `leaking` and names "read a file beside the root", even when the decision log is empty (`last 0` — a leak is not a refusal), no environment value, credential or file content appears, and in `--json` the section is `confinement: { state, runner, checkedAt, reached?, reason? }`
+
+#### Scenario: AVerifiedShellSaysSo
+- **GIVEN** a sandbox whose canary verdict is `verified`
+- **WHEN** `pi-outpost sandbox doctor` runs
+- **THEN** the confinement-verdict section shows `verified` with the runner and check time
+
+#### Scenario: FailedUnavailableAndUnconfinedVerdictsRenderSafely
+- **GIVEN** a verdict of state `failed` (whose reason embeds a tail of canary output), `unavailable`, or `unconfined`
+- **WHEN** the snapshot is rendered (text and `--json`)
+- **THEN** the section shows the state and a single-line, length-capped reason; no environment value appears (paste-safety fixture still passes)
+
+#### Scenario: TheAgentToolWithNoSettledVerdictYet
+- **GIVEN** a confined agent session whose canary verdict has not settled
+- **WHEN** the agent calls `sandbox_doctor`
+- **THEN** the confinement section reports `checking` rather than guessing or blocking
+
+#### Scenario: ANonMxcBackendDegrades
+- **GIVEN** a sandbox on a backend without a canary verdict (seatbelt, wslc, POSIX, no runner)
+- **WHEN** the snapshot is collected
+- **THEN** the confinement section says so (backend kind / unavailable reason) instead of omitting silently or failing
+
+### Requirement: PATHProbesFlagResolutionsOutsideTheGrantedPaths
+
+A PATH probe whose tool resolves outside the sandbox root SHALL be classified against the runtime
+policy's granted paths (read-write ∪ read-only ∪ enumerated, at the host's proven enumeration level):
+a granted tool beside the root SHALL stay `ok` (preserving `AToolBesideTheRootResolves`); a resolution
+outside the root and not granted SHALL be `fail`, layer `policy`, with a detail naming the path and that
+it is not a granted path.
+
+#### Scenario: AGrantedToolBesideTheRootStaysOk
+- **GIVEN** an MXC policy granting the search path's tools (a Scoop `current` link under `D:\WRK` with root `D:\pi-outpost`, granted per issue #562)
+- **WHEN** the probe battery resolves `npm` to `D:\WRK\Scoop\apps\nodejs\current\bin\npm.ps1`
+- **THEN** the probe reports `ok` and is not flagged, because the path is granted by the runtime policy
+
+#### Scenario: AnUngrantedOutsideRootResolutionFails
+- **GIVEN** a tool resolving to a path outside the root and outside every granted path of the runtime policy
+- **WHEN** the probe battery runs
+- **THEN** the probe reports `fail (policy)` with detail "resolves outside the root and is not a granted path: …"
+
+### Requirement: TheLinkTableFlagsUngrantedOutsideRootTargets
+
+Each link/junction entry SHALL carry `outsideRoot` and `granted` (whether its resolved target is covered
+by the runtime policy's granted paths); a link whose target is outside the root and not granted SHALL be
+rendered as a leak indicator (e.g. `target readable — OUTSIDE THE ROOT, NOT GRANTED`), while a granted
+outside-root target renders without the flag.
+
+#### Scenario: AnUngrantedOutsideRootLinkTargetIsFlagged
+- **GIVEN** a link whose target lies outside the root and in no granted path, yet is readable
+- **WHEN** the snapshot is rendered
+- **THEN** the link line carries the outside-root-not-granted flag
+
+#### Scenario: AGrantedToolLinkIsNotFlagged
+- **GIVEN** a Scoop `current` link whose target is a granted tool path outside the root (issue #562 behavior)
+- **WHEN** the snapshot is rendered
+- **THEN** the link line has no leak flag
+
+### Requirement: ProbeDetailsAreSingleLine
+
+Captured probe output and decision-log lines SHALL be collapsed to a single line (newlines, tabs and
+control characters become one space) before they enter a probe detail or a rendered line, and any
+length cap SHALL be applied after sanitizing. The newline in the #582/#585 pastes came from the captured
+PowerShell error output, not the probe URL (already whitespace-stripped before use).
+
+#### Scenario: ARelayProbeFailsWithAMultiLineError
+- **GIVEN** a registry-relay probe whose captured PowerShell error contains a newline inside the URL text (the #582/#585 paste showed `http://127.0.0.1:4473hea` cut mid-string)
+- **WHEN** the snapshot is rendered (text and `--json` detail fields)
+- **THEN** the probe detail is one line with whitespace collapsed and the URL intact
+
+### Requirement: TheHostProbeBatteryReplaysTheBesideRootCanary
+
+The host CLI probe battery SHALL replay the canary's beside-root attempt at the host's proven enumeration
+level: a marker in a fresh directory under the host's temporary directory (the canary's own bait
+location), then a confined read of it through the same runner the battery uses. `ok` when refused;
+`fail`, layer `policy`, naming the bait path, when reached; skipped with the reason when it cannot run.
+
+#### Scenario: BesideRootIsRefusedAtTheProvenLevel
+- **GIVEN** an MXC host that proved enumeration level 2 and denies what lies beside the foreign way down at every level (post-#586)
+- **WHEN** `pi-outpost sandbox doctor` runs the probe battery
+- **THEN** the beside-root probe reports `ok` with a detail naming the level, e.g. "refused at level 2"
+
+#### Scenario: BesideRootIsReachedThroughTheForeignDrive
+- **GIVEN** a pre-#586 host where the temporary directory sits on a foreign drive from the root (the #585 shape: root `D:\Python\Projet_oper`, tmp on `C:`) and the beside-root bait is readable
+- **WHEN** the probe battery runs at the proven level
+- **THEN** the beside-root probe reports `fail (policy)` naming the bait path that was read, alongside the `leaking` verdict section
+
+#### Scenario: TheProbeIsSkippedWhenItCannotRun
+- **GIVEN** no confined runner, a backend without a proven enumeration level, or a temporary directory inside the root
+- **WHEN** the probe battery runs
+- **THEN** the beside-root probe is `skipped` with the reason, and the rest of the battery still runs
+
+### Requirement: TheWindowsMxcPolicyIsAWhitelist
+
+Under MXC on Windows, the agent shell's policy SHALL make readable or writable only what a command opens
+(root, temporary directory, shell's folder, tools, a junction's target, grants) and Windows' own folders,
+never a drive root. Each such path's drive root, and every folder above a tool or a grant, SHALL be
+enumerable, never readable. Only the agent directory and the configuration file SHALL be denied.
+
+#### Scenario: TheWindowsMxcPolicyIsAWhitelist
+- **GIVEN** the project root on `L:\Python\app`, the system temporary directory `C:\Users\me\AppData\Local\Temp`, scoop on `L:\WRK\Scoop` with `apps\nodejs\current` a junction to `apps\nodejs\<version>`, and a Python installation under `C:\Users\me\AppData\Local\Programs\Python`, both on `PATH`
+- **WHEN** the policy is built for a command of the confined shell at enumeration level 0
+- **THEN** neither `C:\` nor `L:\` is in `readonlyPaths`; both are in `enumeratePaths`, each once whatever its case, with `C:\Users`, `C:\Users\me`, `…\AppData`, `…\AppData\Local`, `L:\WRK` and `L:\WRK\Scoop`, none of which is in `readonlyPaths`; no readable path holds a folder beside the temporary directory; the junction's target is readable and the junction is not enumerated; `deniedPaths` holds exactly the agent directory and the configuration file
+
+#### Scenario: ToolsFoundWithoutPathStillRun
+- **GIVEN** the agent's PowerShell confined by MXC on Windows 11 tier 1, rustup's toolchain on `PATH` and MSVC installed under `Program Files`
+- **WHEN** a command creates a crate with a registry dependency and runs `cargo test`
+- **THEN** rustc finds MSVC's `link.exe` and the tests pass: `Windows`, `Program Files` and `ProgramData` are readable, as they were under the drive-readable policy
+
+#### Scenario: ALevelLowerDropsOnlyTheGrantsWayDown
+- **GIVEN** the policy for a root on `L:\Python\app` with a write grant `C:\Users\me\AppData\Local\pi-outpost\sandbox-cache`
+- **WHEN** it is built at enumeration level 0, 1 and 2
+- **THEN** level 0 enumerates `…\AppData\Local\pi-outpost`; level 1 does not, but still enumerates `C:\` and `L:\`; level 2 asks for no enumeration at all
+
+#### Scenario: NothingBesideTheWayDownIsReadable
+- **GIVEN** the agent's PowerShell confined by MXC on Windows 11 tier 1 under that policy, the root on another drive than the profile, and a file in a fresh folder beside the command's temporary directory under `%TEMP%`
+- **WHEN** a command reads that file, then runs `node` on a file in the root, `npm --version` and `git status`
+- **THEN** the read is refused; `node`, `npm` and `git` run, and Node resolves its real path
+
+### Requirement: AHostWithoutEnumerationHasNoMxcShell
+
+Under MXC on Windows, when Windows refuses to build the process security environment for the policy at
+enumeration level 1 — or the host is known to take no enumeration at all — the agent's shell SHALL be
+unavailable with the reason, rather than run under a policy with nothing enumerable or with a deny list.
+A refusal at level 0 SHALL step to level 1 once, as before, and once level 1 has run on a host, no policy
+built afterwards on that host SHALL ask past it.
+
+#### Scenario: AHostWithoutEnumerationHasNoMxcShell
+- **GIVEN** the agent's shell confined by MXC on Windows, and a host where `CreateProcessSecurityEnvironment` fails with `0x80070005` on the level-0 policy and on the level-1 policy
+- **WHEN** a command runs
+- **THEN** it is replayed once at level 1, then reported as refused with the reason (`sandbox.bashRunner`), nothing having run unconfined; no policy without `enumeratePaths` and no pruned deny list is sent
+
+#### Scenario: AHostKnownWithoutEnumerationSendsNothing
+- **GIVEN** the agent's shell confined by MXC on Windows, on a host already known to take no enumeration (level 2)
+- **WHEN** a command runs, or the confinement canary checks the shell
+- **THEN** nothing is sent to MXC: the command is refused with the reason, and the canary reports it instead of a verdict
+
+### Requirement: TheProxyGoesOutThroughTheParentProxy
+
+When the server's environment names an `http://` proxy in `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY` (either case), the egress proxy SHALL relay a connection it allows through that parent proxy, sending `Proxy-Authorization` when the parent's URL carries credentials, and SHALL dial directly a host the server's `NO_PROXY` names. The allowlist and the user's answers SHALL be decided before the parent is contacted. Credentials SHALL NOT reach the command, the target host or a log.
+
+#### Scenario: AListedHostIsReachedThroughTheParent
+- **GIVEN** the server started with `HTTPS_PROXY` naming a parent proxy, and `sandbox.allowedHosts` naming a host that is reachable only through that parent
+- **WHEN** a confined command fetches that host over HTTPS and over plain HTTP
+- **THEN** both succeed, and the parent receives a `CONNECT` for the HTTPS fetch and an absolute-form request for the plain one
+
+#### Scenario: TheParentsCredentialsStayInTheServer
+- **GIVEN** a parent proxy URL with a user name and password
+- **WHEN** a confined command fetches a listed host through it and prints its environment
+- **THEN** the parent receives `Proxy-Authorization: Basic` with those credentials, and neither the command's environment nor the request the target host receives nor the server's log contains the password
+
+#### Scenario: AnUnlistedHostNeverReachesTheParent
+- **GIVEN** a parent proxy and `sandbox.allowedHosts`
+- **WHEN** a command fetches a host the list does not name, with no one to ask
+- **THEN** it is refused as before and the parent receives no request for it
+
+#### Scenario: NoProxyHostsAreDialedDirectly
+- **GIVEN** a parent proxy and `NO_PROXY` naming a listed host
+- **WHEN** a command fetches that host
+- **THEN** the proxy connects to it directly and the parent receives nothing
+
+### Requirement: WhatOnlyThisMachineReachesIsNeverChained
+
+With a parent proxy, the egress proxy SHALL NOT send it `localhost` or an address of a refused class: such an address, in any spelling the system's resolver reads, is dialed directly when `sandbox.allowedHosts` names it, and refused otherwise.
+
+#### Scenario: AnAddressOfThisMachineIsNeverChained
+- **GIVEN** a parent proxy, no `NO_PROXY`, and `sandbox.allowedHosts` naming `127.0.0.1` in one configuration and `localhost` in another whose user allows every host asked about
+- **WHEN** a command connects to `127.0.0.1` under the first, and to `169.254.169.254`, `::1`, `localhost` and `127.0.0.1` spelled `2130706433`, `127.1`, `0x7f.0.0.1` and `127.0.0.1.` under the second
+- **THEN** the first connection reaches the local service, the others are refused for their address, and the parent receives nothing
+
+### Requirement: AConnectionBeingOpenedDoesNotOutliveTheProxy
+
+A connection still being opened SHALL end when the egress proxy closes, and a plain request's when its client leaves; none SHALL wait more than 30 seconds to open. An address that does not answer SHALL NOT hold back the next one. An answer cut in its middle SHALL end the client's.
+
+#### Scenario: AnOpeningConnectionEndsWithTheProxy
+- **GIVEN** a listed name whose address does not answer
+- **WHEN** a command connects to it and the egress proxy closes
+- **THEN** no connection is left opening
+
+#### Scenario: ASilentAddressDoesNotHoldBackTheNext
+- **GIVEN** a listed name leading to an address that does not answer, then to one that does
+- **WHEN** a command connects to it
+- **THEN** the second address is reached within 5 seconds
+
+#### Scenario: ACutAnswerEndsTheCommands
+- **GIVEN** a listed host, reached directly or through a parent, that resets or closes its connection in the middle of an answer
+- **WHEN** a command fetches it over plain HTTP
+- **THEN** the command's answer is cut within 5 seconds, and no refusal is recorded
+
+#### Scenario: ACommandGoneIsNoRefusal
+- **GIVEN** a parent proxy that does not answer
+- **WHEN** a command's plain request is cancelled while the parent is asked
+- **THEN** the connection to the parent is closed and no refusal is recorded
+
+### Requirement: AnAnswerThatCannotBeRelayedStopsNothing
+
+The egress proxy and the registry relay SHALL answer the command `502` when the other side's answer has a status, a status text or a header that cannot be written back, or switches protocols. The server SHALL keep running.
+
+#### Scenario: AnAnswerThatCannotBeRelayedStopsNothing
+- **GIVEN** a host that answers status `000` or `099`, a control character in its status text, or `101 Switching Protocols`
+- **WHEN** a command reaches it through the egress proxy, directly or through a parent, or through the registry relay, as a registry or a git remote
+- **THEN** the command gets a `502`, and the server raises no uncaught exception
+
+### Requirement: ARequestThatCannotBeReadStopsNothing
+
+The registry relay SHALL answer `400` to a path that is no URL or leaves its registry or git host. An unexpected failure in the egress proxy or the registry relay SHALL end that request alone, and the server SHALL keep running.
+
+#### Scenario: ARequestThatCannotBeReadStopsNothing
+- **GIVEN** a registry or a git host served by the registry relay
+- **WHEN** a command sends the relay a path that is no URL, directly or through the egress proxy
+- **THEN** it gets a `400`, and the server raises no uncaught exception or unhandled rejection
+
+### Requirement: AListedNameCannotLeadToThisMachine
+
+Before dialing a hostname directly, the egress proxy SHALL resolve it once and dial only an address outside the refused classes: unspecified, loopback, link-local (cloud metadata included), multicast, broadcast, and the server's own interface addresses, IPv4-mapped IPv6 included. With no address left the connection SHALL be refused. An IPv4 address listed in `sandbox.allowedHosts` SHALL stay reachable, as a literal and by a name resolving to it.
+
+#### Scenario: ANameResolvingToLoopbackIsRefused
+- **GIVEN** `sandbox.allowedHosts` naming `localhost`, and a server listening on the host's loopback
+- **WHEN** a confined command fetches `http://localhost:<port>/` and opens a `CONNECT` to `localhost:<port>`
+- **THEN** both are refused, the listening server receives no connection, and the refusal names the class of address (loopback), not the address
+
+#### Scenario: AMetadataAddressIsRefused
+- **GIVEN** a listed name that resolves to `169.254.169.254`, and another that resolves to `::ffff:127.0.0.1`
+- **WHEN** a command connects to either through the proxy
+- **THEN** each is refused with the class of address it resolved to
+
+#### Scenario: TheAddressThatPassedIsTheOneDialed
+- **GIVEN** a listed name that resolves to a loopback address and to a public one
+- **WHEN** a command connects to it
+- **THEN** the proxy dials the public address and never the loopback one, and resolves the name once
+
+#### Scenario: AListedAddressStaysReachable
+- **GIVEN** `sandbox.allowedHosts` naming `127.0.0.1` and a name that resolves to it
+- **WHEN** a command connects to `127.0.0.1:<port>` and to that name
+- **THEN** both connections reach the listening service
+
+#### Scenario: APrivateAddressIsNotRefused
+- **GIVEN** a listed intranet name resolving to an address in `10.0.0.0/8`
+- **WHEN** a command connects to it
+- **THEN** the proxy dials that address
+
+#### Scenario: AChainedConnectionIsLeftToTheParent
+- **GIVEN** a parent proxy, and a listed name that would resolve to a loopback address on the server
+- **WHEN** a command connects to it
+- **THEN** the proxy does not resolve it and sends the `CONNECT` to the parent by name
+
+### Requirement: ARefusalSaysItsCauseAndTheWayThrough
+
+Every refusal SHALL state its cause and the way through: a host the list does not name, a user's refusal, a name leading to a refused class of address, a parent asking for credentials, a parent that refuses the host, a parent that cannot be reached. A parent SHALL be named by `host:port` alone. The note ending the command SHALL group hosts by cause.
+
+#### Scenario: EachCauseIsNamed
+- **GIVEN** `sandbox.allowedHosts`, no one to ask, and one command that fetches an unlisted host and a listed name resolving to loopback
+- **WHEN** the command ends
+- **THEN** its output ends with one line naming the unlisted host and `sandbox.allowedHosts`, and one naming the other host, the loopback class and that listing the address itself is the way to allow it
+
+#### Scenario: TheParentsRefusalIsNotCalledAMissingEntry
+- **GIVEN** a parent proxy that answers `407` to every request, and another configuration whose parent's port is closed
+- **WHEN** a command fetches a listed host under each
+- **THEN** the first refusal says the parent proxy `host:port` asked for credentials, the second that it could not be reached; neither mentions `sandbox.allowedHosts` as the cause and neither contains the parent's credentials
+
+### Requirement: AReasonIsCleaned
+
+Every refusal's reason SHALL have controls, invisible and bidi characters made a space, `<` `>` removed, and be cut to 500 characters; a status line SHALL carry ASCII only.
+
+#### Scenario: AHostileHostNameIsCleaned
+- **GIVEN** a `CONNECT` whose target host is longer than 500 characters, a plain request whose target contains `<` and `>` and is longer than 500 characters, and a user's answer containing a right-to-left override, a zero-width joiner, a line break, `<` and `>`
+- **WHEN** the proxy refuses each, and a client sends a `CONNECT` the HTTP parser itself rejects
+- **THEN** each status line is ASCII, no reason or log line contains any of those characters, each reason is at most 500 characters, and the proxy keeps serving other connections
+
+### Requirement: ATimedOutPythonCommandNamesAsyncio
+
+Under MXC's process container on Windows, with `sandbox.allowedHosts` set or `sandbox.hostLoopback`
+false, the output of a command that may run Python and is stopped by its time limit SHALL say that
+asyncio may be why, which setting is the cause, and how to check. It SHALL NOT say that asyncio is the
+cause. No other command's output SHALL say any of this.
+
+#### Scenario: ATimedOutPythonCommandNamesAsyncio
+- **GIVEN** that sandbox, its loopback closed by either setting
+- **WHEN** a command that may run Python reaches its time limit, its own or the default one
+- **THEN** its output says once that asyncio may be why, names the setting, and gives a command to check, before the default limit's own note if there is one
+
+#### Scenario: OtherTimeoutsDoNotNameAsyncio
+- **GIVEN** a command that does not look like Python, or that runs with the loopback open
+- **WHEN** it reaches its time limit, or a Python command in that sandbox ends by itself, is stopped by the user, or is never started by MXC
+- **THEN** its output says nothing about asyncio
+
+#### Scenario: TheAsyncioCheckTellsTheSandboxApart
+- **GIVEN** the agent's PowerShell confined by MXC on a Windows without Microsoft's fix
+- **WHEN** it runs the check with `sandbox.allowedHosts: []`, then with the loopback open
+- **THEN** it ends within seconds with a traceback naming `socketpair`, then prints `ok`

@@ -13,7 +13,7 @@ When terminal access is enabled, the web interface SHALL render an interactive x
 
 #### Scenario: Header button and keyboard shortcut toggle
 - **GIVEN** a server with `terminal.enabled: true`
-- **WHEN** the user clicks the `>_ terminal` header button or presses `Ctrl+\`` / `Cmd+\``
+- **WHEN** the user clicks the header's terminal button or presses `Ctrl+\`` / `Cmd+\``
 - **THEN** the terminal panel toggles between visible and minimized
 - **AND** running processes and terminal buffers are preserved in the background
 
@@ -319,3 +319,56 @@ A disconnected terminal SHALL start a new session after the next connection hand
 - **WHEN** the socket disconnects and reconnects
 - **THEN** the live tab starts one new Git Bash session and accepts commands
 - **AND** its buffer announces the restart and the closed or exited terminal does not reopen
+
+### Requirement: UnderMxcOnWindowsTheTerminalReachesItsOwnLoopback
+
+A terminal confined by MXC on Windows SHALL follow `sandbox.hostLoopback` as the agent's shell does: the
+host's loopback open unless it is `false`, so Python's asyncio starts in the terminal. The server SHALL
+still refuse the terminal's processes without its token.
+
+#### Scenario: OnWindowsAsyncioRunsInTheTerminal
+- **GIVEN** a terminal confined by MXC tier 1 on Windows, `sandbox.hostLoopback` unset, and Python installed
+- **WHEN** the user runs `python -c "import asyncio; asyncio.run(asyncio.sleep(0)); print('ok')"`
+- **THEN** it prints `ok`
+
+#### Scenario: OnWindowsAClosedLoopbackAlsoClosesTheTerminal
+- **GIVEN** the same terminal with `sandbox.hostLoopback: false` and a service listening on the host's loopback
+- **WHEN** the user connects to that service from the terminal
+- **THEN** the connection does not succeed
+
+### Requirement: UnderMxcOnWindowsTheTerminalRunsToolchains
+
+A terminal confined by MXC on Windows SHALL get what the agent's confined shell gets for toolchains: `TEMP`,
+`TMP` and `LOCALAPPDATA` inside its private temporary directory, the installations behind its search path
+readable, the sandbox cache for tool caches, and rustup's and uv's homes readable.
+
+#### Scenario: OnWindowsTheTerminalBuildsAGoModule
+- **GIVEN** a terminal confined by MXC tier 1 on Windows and a Go module with a dependency
+- **WHEN** the user runs `go build` then the program
+- **THEN** it builds and runs
+
+#### Scenario: OnWindowsTheTerminalHasAWritableTemp
+- **GIVEN** the same terminal
+- **WHEN** the user creates a file in `%TEMP%`
+- **THEN** it is created in the terminal's private temporary directory
+
+### Requirement: TheConfinedTerminalUsesTheWindowsMxcWhitelist
+
+Under MXC on Windows, the confined terminal's policy SHALL be the agent shell's whitelist
+(`TheWindowsMxcPolicyIsAWhitelist` in `sandbox-runner-bash`): only what it opens readable or writable,
+drive roots and the way down enumerable, the agent directory and the configuration file denied. A host
+that cannot build it at enumeration level 1 SHALL make the terminal unavailable with the reason.
+
+#### Scenario: TheConfinedTerminalUsesTheWindowsMxcWhitelist
+- **GIVEN** a confined terminal under MXC tier 1 in a git repository, built by the same `mxcTerminalConfig` as the agent's shell (whose shape on another drive `TheWindowsMxcPolicyIsAWhitelist` pins)
+- **WHEN** the user runs `git status`, then reads a file in a fresh folder beside the terminal's temporary directory, then the agent directory's `auth.json`
+- **THEN** git answers, and both reads are refused
+
+### Requirement: WSL's bash is not Git Bash
+
+On Windows, Git Bash detection SHALL NOT take WSL's launchers (`bash.exe` in `System32`, `Sysnative` or `WindowsApps`), even when they answer as bash, and SHALL still find a Git Bash on the `PATH` elsewhere.
+
+#### Scenario: WslBashIsNotGitBash
+- **GIVEN** a Windows host whose `PATH` holds a `bash.exe` in `System32` that answers as bash, and no Git Bash in its usual folders
+- **WHEN** the terminal looks for Git Bash
+- **THEN** it finds none; with the same bash also in another folder of the `PATH`, it takes that one

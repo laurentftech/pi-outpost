@@ -4,7 +4,9 @@
 
 Lets the agent read the text and declared tables of a workspace PowerPoint presentation without a
 shell or external converter, while retaining slide order and safe resource bounds.
+
 ## Requirements
+
 ### Requirement: ExtractPptxContentTool
 
 The system SHALL expose a tool that returns a workspace `.pptx` presentation as markdown. The tool
@@ -141,3 +143,17 @@ return, and reporting one would claim bytes exist that do not.
 - **GIVEN** a slide holding a native chart and no picture
 - **WHEN** the deck is extracted, asking for its pictures
 - **THEN** the chart is named as unsupported visual content, no picture marker is written for it, and no image content is returned for it
+
+### Requirement: LargePresentationReadInPlace
+
+`pptx_extract` SHALL read a presentation in place, as `docx_extract` reads a document: never the whole file, the directory once, the parts it needs. A package of up to 20 000 parts SHALL be read, and the default size ceiling SHALL be 512 MB.
+
+#### Scenario: ThousandsOfPartsRead
+- **GIVEN** a presentation over 25 MB holding more than 2048 parts
+- **WHEN** the agent calls `pptx_extract` on it under the default ceiling
+- **THEN** its slides' text comes back
+
+#### Scenario: AbsurdDeckDirectoryRefused
+- **GIVEN** a package declaring more than 20 000 parts
+- **WHEN** it is extracted
+- **THEN** it is refused with a message naming the limit

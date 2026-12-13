@@ -488,12 +488,13 @@ startup fail with an error naming the setting and the offending entry.
 
 ### Requirement: Terminal configuration and opt-in
 
-The server configuration SHALL provide an explicit `terminal.enabled` setting, defaulting to `false`.
+The server configuration SHALL provide an explicit `terminal.enabled` setting, defaulting to `true`.
+The default terminal SHALL be unconfined unless `terminal.sandbox` names a runner.
 
-#### Scenario: Default configuration disables terminal
-- **GIVEN** a configuration file with no `terminal` section
+#### Scenario: DefaultConfigurationEnablesTerminal
+- **GIVEN** a configuration file with no `terminal` section, or one that leaves `enabled` out
 - **WHEN** the server loads the configuration
-- **THEN** `config.terminal.enabled` is `false`
+- **THEN** `config.terminal.enabled` is `true`, `config.terminal.sandbox` is absent, and the server advertises and opens the terminal
 
 #### Scenario: Command-line flag and environment variable override
 - **WHEN** the server is launched with `--terminal` or `PI_OUTPOST_TERMINAL=1`
@@ -560,3 +561,20 @@ when both are given the `office` key SHALL win and the conflict SHALL be logged.
 - **GIVEN** `office.renderer: "onlyoffice"` and `pptx.renderer: "libreoffice"`
 - **WHEN** the configuration is loaded
 - **THEN** the renderer is ONLYOFFICE and the conflict is logged
+
+### Requirement: DefaultOfficeTemplatesForTheAgent
+
+The configured `docx.template` SHALL also be the agent's default Word template. The configuration
+SHALL accept `pptx.template`, the agent's default PowerPoint template (`.potx` or `.pptx`), resolved
+relative to the configuration file. An empty value SHALL be refused at load, a missing file SHALL be
+reported when used and not at startup, and it SHALL NOT raise the `office` deprecation warning.
+
+#### Scenario: PptxTemplateIsResolvedAgainstTheConfigurationFile
+- **GIVEN** a configuration file in `dir` with `pptx.template: "templates/house.potx"`
+- **WHEN** it is loaded
+- **THEN** the PowerPoint template is `dir/templates/house.potx` resolved, no deprecation warning names it, and an empty `pptx.template` is refused naming the key
+
+#### Scenario: AMissingPptxTemplateDoesNotStopStartup
+- **GIVEN** `pptx.template` names a file that does not exist
+- **WHEN** the configuration is loaded
+- **THEN** loading succeeds

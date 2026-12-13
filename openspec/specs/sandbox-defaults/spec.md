@@ -65,7 +65,12 @@ Seatbelt on macOS) only after its self-check and the confinement canary pass. On
 ### Requirement: AutoFailsClosed
 
 When no candidate passes, every shell command SHALL be refused with the reason, no command SHALL run
-confined or not, and the session's other tools SHALL keep working.
+confined or not, and the session's other tools SHALL keep working. The reason SHALL say that no command
+runs unconfined and how to work unconfined, and what that costs; where the cause is a Windows update the
+machine lacks, it SHALL name the installed build, the update and the build that brings it, and say to
+install it before naming the way round. The console SHALL say the shell is refused, with the same
+reason, even when the check fails before the server has finished starting; until the check has
+answered, it SHALL NOT say the shell is confined.
 
 #### Scenario: AnOldWindowsBuildRefusesTheShell
 - **GIVEN** Windows 11 26100 at a build below 9278, and `bashRunner: "auto"`
@@ -226,3 +231,42 @@ write nothing, since a sandbox cannot be enforced there.
 - **GIVEN** `"sandbox": false` and the `rpc` agent runtime
 - **WHEN** the user runs `pi-outpost config --confine`
 - **THEN** the file is unchanged, no canary runs, and the output says a sandbox cannot be enforced for an RPC child
+
+### Requirement: AMachineThatCannotConfineIsSaidOnce
+
+When the agent's shell is on and the runner the server chose cannot confine on this machine, the
+interface SHALL say so in a dialog, once per cause in a browser: what is missing, what it means for
+the agent, what to do, and the way to work unconfined with what it costs. It SHALL NOT offer to run
+commands unconfined: that stays a line in the configuration file. The shell's padlock SHALL name the
+cause when it is a Windows update, and SHALL open the dialog again.
+
+#### Scenario: AMachineThatCannotConfineIsSaidOnce
+- **GIVEN** a Windows 11 26100 below build 9278, `allowBash` and `bashRunner: "auto"`
+- **WHEN** the interface opens, the dialog is closed, the page reloaded, and the padlock clicked
+- **THEN** the dialog names the build, the update and the build that brings it, with Windows Update to open; once closed it is not shown again on reload or in another tab; the padlock reads "Windows update needed" and opens it again
+
+### Requirement: UnconfiningIsOneCommand
+
+`pi-outpost config --unconfine` SHALL set `"sandbox.bashRunner": "none"` in the configuration file and
+change nothing else, keeping the file's layout. It SHALL print the change, what an unconfined command
+may then do, and `pi-outpost config --confine` as the way back. Where there is nothing to loosen — no
+shell, the extension's shell, a shell already unconfined, `"sandbox": false` — it SHALL leave the file
+byte for byte as it was and say why. It SHALL NOT be offered as a switch in the interface.
+
+#### Scenario: UnconfiningIsOneCommandThatSaysWhatItCosts
+- **GIVEN** a configuration file whose `sandbox.bashRunner` is `"auto"`
+- **WHEN** the user runs `pi-outpost config --unconfine`
+- **THEN** the file holds `"bashRunner": "none"`, its other keys, indentation and line endings unchanged, and the command prints the change, that commands then run with every right of the user's account, and `pi-outpost config --confine` to confine again
+
+### Requirement: TheWaysOutAreSideBySide
+
+Where the agent's shell is unavailable because this machine cannot confine it, the dialog SHALL give the
+ways out side by side: updating Windows, when that is the cause, and running commands unconfined with
+`pi-outpost config --unconfine`, with what that costs. A Windows before 24H2 SHALL be told it must move
+to 24H2 or later, not to install a cumulative update. The wording SHALL NOT presume who decides about
+the machine's updates.
+
+#### Scenario: AWindowsBefore24H2IsToldBothWays
+- **GIVEN** Windows 11 23H2 (build 22631), `allowBash` and `bashRunner: "auto"`
+- **WHEN** the interface opens
+- **THEN** the dialog names the build and "Windows 11 24H2 or later, with the August 2026 cumulative update", says to update Windows to build 26100.9278 or later, and, beside it, "If you cannot update Windows, run commands unconfined" with `pi-outpost config --unconfine` and its cost
