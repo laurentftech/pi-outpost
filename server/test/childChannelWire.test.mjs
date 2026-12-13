@@ -41,6 +41,12 @@ test("ADetachedSubAgentIsConfined, WithoutItsServerADetachedSubAgentRunsNothing:
     assert.equal(existsSync(written), false);
     assert.equal(existsSync(path.join(root, "made.txt")), true);
 
+    if (process.platform === "win32") {
+      // The harness ends a server with its whole tree there (`taskkill /T`), this process included:
+      // childChannel.test.ts cuts the connection instead.
+      client.close();
+      return;
+    }
     const second = path.join(outside, "second.json");
     const go = path.join(outside, "go");
     detach(second, { calls: [["read", { path: "README.md" }]], pause: go });
