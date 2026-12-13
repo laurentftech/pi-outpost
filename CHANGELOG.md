@@ -7,6 +7,22 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.78.0] - 2026-12-13
+
+### Added
+
+- **See what your sub-agents are doing, and read along.** While an extension's sub-agents work (`@gotgenes/pi-subagents`, `@tintinweb/pi-subagents`, `pi-subagents`), a strip above the message box names each one, with what it was asked, the call it is on, its context and its time. Click one to open its conversation beside yours, live. Those running in the background are there too, and the notice `@gotgenes/pi-subagents` posts at the end opens the conversation it speaks of. See [Sub-agents](https://github.com/laurentftech/pi-outpost/blob/main/docs/features.md#sub-agents). ([#704](https://github.com/laurentftech/pi-outpost/pull/704), [#705](https://github.com/laurentftech/pi-outpost/pull/705), [#710](https://github.com/laurentftech/pi-outpost/pull/710))
+- **Stop a sub-agent.** **Stop**, on its row or in its conversation, interrupts it at once with the command it is running. The agent that started it is told that you stopped it, so it does not take unfinished work for done; it may decide to start another. What was already changed stays. ([#710](https://github.com/laurentftech/pi-outpost/pull/710))
+
+### Changed
+
+- **Sub-agents are confined like the agent itself.** Whichever the extension, a sub-agent now gets the project's own sandboxed tools: what is refused to the agent is refused to it. Before, it had pi's own tools, and could read and write outside the project while the status bar said "shell confined". This holds for those running in the server and for those in a process of their own, such as the background runs of `pi-subagents`. Three things to know: a sub-agent cannot ask you for a wider access, one started in another directory (a git worktree) has its tools refused, and a `pi` that is a standalone executable, started by an extension, is still not confined. See [Sandboxing](https://github.com/laurentftech/pi-outpost/blob/main/docs/sandboxing.md#sub-agents). ([#703](https://github.com/laurentftech/pi-outpost/pull/703), [#707](https://github.com/laurentftech/pi-outpost/pull/707))
+
+### Fixed
+
+- **Project extensions you have not allowed no longer run through a side door.** A sub-agent loaded them, and so did `pi-outpost login` on a terminal and `pi-outpost logout` run in that project. They now follow your answers, and the two commands name what they leave out. ([#703](https://github.com/laurentftech/pi-outpost/pull/703), [#707](https://github.com/laurentftech/pi-outpost/pull/707), [#709](https://github.com/laurentftech/pi-outpost/pull/709))
+- **A refused write or edit says why first.** Its card showed the change as if it had been made, with the reason hidden in the raw output. ([#706](https://github.com/laurentftech/pi-outpost/pull/706))
+
 ## [0.77.0] - 2026-12-13
 
 ### Added
