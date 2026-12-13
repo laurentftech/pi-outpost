@@ -1881,7 +1881,12 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                outside this scroller's clipping, and the page grows a second scrollbar. */
             className={`relative flex-1 overflow-y-auto transition-opacity duration-150 ${state.switching || state.sessionChange ? "opacity-40" : "opacity-100"} ${openSubAgent ? "md:pr-[34rem]" : analysisOpen || planShown ? "md:pr-[26rem]" : ""}`}
           >
-            <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-6">
+            {/* In Safari, a layer of its own: opening or closing a side panel moves this column
+                sideways, and Safari does not repaint the part of it that is scrolled out of sight,
+                which is then found at its old place. A layer is moved whole. Not `transform`, which
+                would hold `fixed` descendants; not in other browsers, where a layer without a
+                background costs text its subpixel rendering. */}
+            <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-6 supports-[font:-apple-system-body]:will-change-[opacity]">
               {state.items.length === 0 && (
                 <div className="mt-24 text-center text-zinc-500 dark:text-zinc-400">
                   <div className="mb-2 text-4xl">{state.branding.title ?? "π"}</div>

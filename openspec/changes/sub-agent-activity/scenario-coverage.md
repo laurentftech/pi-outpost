@@ -14,3 +14,5 @@ Scenario inventory: `rg '^#### Scenario:' openspec/changes/sub-agent-activity/` 
 ## In the running app
 
 `scripts/probes/subagent-sandbox/activity.mts`, with `@gotgenes/pi-subagents` 27.0.0 and `@tintinweb/pi-subagents` 0.26.3 and a scripted model: two background sub-agents; their conversation opened on a desktop and a phone page, rows clicked in bursts while they ran, the plan opened over it and back, the connection closed under an open conversation (read to its end afterwards), a reload, a new session. No page error.
+
+Safari left the rows scrolled out of sight at their old place once the panel closed. Seen by the user in Safari 27.2 and gone for them with the fix. It is not covered by a test: the positions WebKit computes are right, only its painting is stale, and a Playwright screenshot repaints the page.
