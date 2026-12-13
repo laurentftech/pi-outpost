@@ -322,5 +322,6 @@ function install(file) {
   });
 }
 
+// A Node without load hooks (before 22.15) is too old for pi, and may still run any other program.
 // Once: a pi-outpost that an extension started imports this file too, after Node loaded it.
-if (process.env[GUARD_ENV] && globalThis[Symbol.for(KEY)] === undefined) install(process.env[GUARD_ENV]);
+if (process.env[GUARD_ENV] && nodeModule.registerHooks && globalThis[Symbol.for(KEY)] === undefined) install(process.env[GUARD_ENV]);

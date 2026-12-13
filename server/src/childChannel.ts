@@ -123,11 +123,14 @@ function serve(socket: Socket, token: string, agentDir: string): void {
       try {
         message = JSON.parse(line);
       } catch {
+        message = undefined;
+      }
+      if (typeof message !== "object" || message === null) {
         socket.destroy();
         return;
       }
       if (!admitted) {
-        const given = Buffer.from(String((message as { token?: unknown } | null)?.token));
+        const given = Buffer.from(String((message as { token?: unknown }).token));
         admitted = given.length === token.length && timingSafeEqual(given, Buffer.from(token));
         if (admitted) continue;
         socket.destroy();

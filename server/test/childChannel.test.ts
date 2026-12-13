@@ -254,7 +254,7 @@ test("OnlyWhoHasTheTokenIsAnswered, and pi's own tool names are all there is to 
   const tools = [{ ...waitingBash(home, () => {}), name: "run_outside_sandbox", execute: async () => ({ content: [], details: undefined }) } as ToolDefinition];
   const root = await project("token", { tools });
   const state = JSON.parse(readFileSync(process.env[GUARD_ENV]!, "utf8")) as { socket: string; token: string };
-  const say = (token: string) =>
+  const say = (token: string, request: unknown = { id: 1, op: "tool", cwd: root, name: "run_outside_sandbox", toolCallId: "c", params: {}, session: { id: "s" } }) =>
     new Promise<string>((resolve) => {
       let heard = "";
       const socket = createConnection(state.socket);
@@ -265,10 +265,11 @@ test("OnlyWhoHasTheTokenIsAnswered, and pi's own tool names are all there is to 
       });
       socket.on("error", () => {});
       socket.on("close", () => resolve(heard));
-      socket.write(`${JSON.stringify({ token })}\n${JSON.stringify({ id: 1, op: "tool", cwd: root, name: "run_outside_sandbox", toolCallId: "c", params: {}, session: { id: "s" } })}\n`);
+      socket.write(`${JSON.stringify({ token })}\n${JSON.stringify(request)}\n`);
     });
   assert.equal(await say("x".repeat(state.token.length)), "");
   assert.equal(await say(""), "");
+  assert.equal(await say(state.token, null), "", "what is not a request ends the connection, not the server");
   assert.match(await say(state.token), /has no tool named run_outside_sandbox/);
 });
 
