@@ -466,6 +466,10 @@ choice of tools are written in advance, in `scripts/demo/agent.mjs`. It needs a 
 runner works, ffmpeg, network access (one scene asks a public sea forecast) and a current build:
 `npm run build --workspace web`.
 
+`npm run demo:engineering -- <directory> [light|dark]` records another demo, without the phone,
+to share at work: a draw.io diagram drawn from requirements, touched up by hand, and what the
+sandbox asks or refuses. It writes a GIF and an MP4 into the directory you name, not into the repository.
+
 ## Releasing
 
 A release is a version tag. Pushing `vX.Y.Z` runs

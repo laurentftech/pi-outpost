@@ -61,6 +61,11 @@ export interface Presentation {
   startsExpanded?: boolean;
   /** Keep the call's potentially multiline input inside the expanded body. */
   compactHeader?: boolean;
+  /**
+   * Drawn from what the call asked for, not from its result. Of a call that failed, the card gives
+   * the reason first, and this after it, as what was asked.
+   */
+  drawsTheRequest?: boolean;
   /** The expanded body reshapes the output, so offer the original alongside it. */
   showsRawReveal?: boolean;
   /**

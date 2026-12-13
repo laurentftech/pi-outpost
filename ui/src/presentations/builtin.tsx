@@ -114,6 +114,7 @@ export const fileEditPresentation = {
   match: (item: ToolItem) => editPairs(item) !== null,
   stable: true,
   startsExpanded: true,
+  drawsTheRequest: true,
   showsRawReveal: true,
   Expanded: ({ item }: PresentationProps) => (
     <div className="flex flex-col gap-2">
@@ -138,6 +139,7 @@ export const fileWritePresentation = {
   match: (item: ToolItem) => writeContent(item) !== null,
   stable: true,
   startsExpanded: true,
+  drawsTheRequest: true,
   showsRawReveal: true,
   Expanded: ({ item }: PresentationProps) => (
     <DiffBlock lines={(writeContent(item) ?? "").split("\n").map((text) => ({ type: "add" as const, text }))} />

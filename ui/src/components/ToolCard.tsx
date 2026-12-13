@@ -35,6 +35,8 @@ export function ToolCard({ item, dispatch = noopDispatch }: { item: ToolItem; di
   const callHtml = presentation.compactHeader ? undefined : item.callHtml;
   const summary = presentation.compactHeader ? "" : argsSummary(item.args);
   const Collapsed = presentation.Collapsed;
+  // A change that was refused, drawn as any other, reads as one that was made.
+  const failedRequest = item.isError === true && presentation.drawsTheRequest === true;
   const showCollapsed =
     !open && Collapsed !== undefined && (presentation.hasCollapsed?.(item) ?? true);
 
@@ -137,8 +139,14 @@ export function ToolCard({ item, dispatch = noopDispatch }: { item: ToolItem; di
       )}
       {open && (
         <div className="border-t border-zinc-200 px-3 py-2 dark:border-zinc-800">
+          {failedRequest && (
+            <>
+              <RawBody item={item} />
+              <p className="mb-1 mt-3 text-xs text-zinc-600 dark:text-zinc-400">What the call asked for:</p>
+            </>
+          )}
           <presentation.Expanded item={item} dispatch={dispatch} />
-          {presentation.showsRawReveal === true && (
+          {presentation.showsRawReveal === true && !failedRequest && (
             <div className="mt-2">
               <button
                 type="button"
