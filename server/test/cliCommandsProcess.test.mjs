@@ -226,7 +226,8 @@ describe("one-shot CLI commands, run as a process", () => {
     });
 
     test("AnAllowedExtensionServesTheAccountCommands", async () => {
-      const root = realpathSync(project);
+      // As the server names it: on Windows, only the native one spells a short name (RUNNER~1) out.
+      const root = realpathSync.native(project);
       const [candidate] = await projectExtensionCandidates(root, agentDir);
       await approvalStoreFor(agentDir, root).decide(candidate, "allow");
       const { out } = await cli(["logout", "--provider", PROVIDER, "--agent-dir", agentDir], { cwd: project });
