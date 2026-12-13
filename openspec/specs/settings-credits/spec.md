@@ -24,3 +24,12 @@ Settings SHALL offer a bottom Credits subpage without requiring version metadata
 - **THEN** it shows one project website link, understandable component roles, and one Third-party notices action without license accordions
 - **WHEN** the user opens notices and returns to Credits
 - **THEN** full license texts are available locally and the concise credits page is restored
+
+### Requirement: CreditTheOriginOfThePhoneLayout
+
+Credits SHALL acknowledge hhaswan's `pi-outpost-redesign` fork as the origin of the phone layout, with
+a link to it.
+
+#### Scenario: TheForkIsAcknowledged
+- **WHEN** the user opens Credits
+- **THEN** the fork and its role are named, with a link to its repository
