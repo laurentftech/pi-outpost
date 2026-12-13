@@ -119,8 +119,28 @@ try {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: path.join(shots, "6-dark.png") });
 
+  // Each notice of an end leads to the conversation it is about, where the extension names its transcript.
+  const notices = page.getByRole("button", { name: "Open conversation" });
+  console.log("notices with a button:", await notices.count());
+  if ((await notices.count()) > 0) {
+    if ((await panel.count()) > 0) await panel.getByRole("button", { name: "Close the sub-agent's conversation" }).click();
+    await page.emulateMedia({ colorScheme: "light" });
+    await notices.last().scrollIntoViewIfNeeded();
+    const card = notices.last().locator("xpath=..");
+    const about = await card.innerText();
+    assert.doesNotMatch(about, /\.jsonl/);
+    await page.screenshot({ path: path.join(shots, "7-notice.png") });
+    await notices.last().click();
+    await panel.waitFor();
+    const [title] = (await panel.innerText()).split(":");
+    assert.ok(about.includes(title!), `${title} opened from: ${about}`);
+    await page.screenshot({ path: path.join(shots, "8-from-notice.png") });
+  }
+
   await page.reload();
   await strip.waitFor();
+  if ((await notices.count()) > 0) await notices.first().click().then(() => panel.waitFor());
+  if ((await panel.count()) > 0) await panel.getByRole("button", { name: "Close the sub-agent's conversation" }).click();
   console.log("after a reload:", await strip.innerText());
   // Another conversation has none of them, and a panel left open does not outlive its own.
   await strip.getByRole("button", { name: "Show finished" }).click();

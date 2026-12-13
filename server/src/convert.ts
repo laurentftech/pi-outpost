@@ -450,7 +450,8 @@ export function customMessageToItem(message: AnyMessage, renderer?: ExtensionRen
   const customType = message.customType ?? "custom";
   const display = message.display !== false;
   const content = message.content;
-  const rendered = renderer?.renderCustomMessageHtml(customType, content, message.details, display);
+  const subAgent = renderer?.subAgentNamedIn(message.details);
+  const rendered = renderer?.renderCustomMessageHtml(customType, content, subAgent?.details ?? message.details, display);
 
   return {
     kind: "custom",
@@ -460,6 +461,7 @@ export function customMessageToItem(message: AnyMessage, renderer?: ExtensionRen
     ...(rendered
       ? { contentHtml: rendered.expanded, contentHtmlCollapsed: rendered.collapsed }
       : {}),
+    ...(subAgent ? { subAgentId: subAgent.id } : {}),
   };
 }
 

@@ -141,6 +141,8 @@ export type ChatItem = ChatItemProvenance &
       contentHtml?: string;
       /** Collapsed preview when it differs from contentHtml. */
       contentHtmlCollapsed?: string;
+      /** The sub-agent it is about, by `SubAgentInfo.id`: its `details` name that one's transcript, left out of the HTML. */
+      subAgentId?: string;
     }
   | {
       /**

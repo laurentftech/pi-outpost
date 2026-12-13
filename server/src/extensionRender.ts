@@ -123,6 +123,7 @@ export interface ExtensionRenderDeps {
    */
   getToolRenderers: (name: string) => ToolRenderers | undefined;
   getMessageRenderer: (customType: string) => MessageRenderer | undefined;
+  subAgentNamedIn?: (details: unknown) => { id: string; details: Record<string, unknown> } | undefined;
   cwd: string;
   themeName?: string;
 }
@@ -236,6 +237,11 @@ export class ExtensionRenderer {
       return ansiLinesToHtml(component.render(RENDER_WIDTH));
     };
     return { collapsed: draw(false), expanded: draw(true) };
+  }
+
+  /** The sub-agent a message's `details` are about, and those details without its transcript's path. */
+  subAgentNamedIn(details: unknown): { id: string; details: Record<string, unknown> } | undefined {
+    return this.deps?.subAgentNamedIn?.(details);
   }
 
   renderCustomMessageHtml(

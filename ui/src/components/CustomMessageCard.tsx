@@ -15,7 +15,7 @@ type CustomItem = Extract<ChatItem, { kind: "custom" }>;
  * pi's export-html does for tools) and show the ANSI→HTML output. Otherwise we
  * mirror pi's TUI default: violet card + markdown on `content`.
  */
-export function CustomMessageCard({ item }: { item: CustomItem }) {
+export function CustomMessageCard({ item, onOpenSubAgent }: { item: CustomItem; /** Given when the sub-agent it is about can be read. */ onOpenSubAgent?: () => void }) {
   const [open, setOpen] = useState(false);
   const hasDetails = item.details !== undefined;
   const hasRendererHtml = Boolean(item.contentHtml);
@@ -48,6 +48,15 @@ export function CustomMessageCard({ item }: { item: CustomItem }) {
             {normalizeMathDelimiters(item.text)}
           </ReactMarkdown>
         </div>
+      )}
+      {onOpenSubAgent && (
+        <button
+          type="button"
+          onClick={onOpenSubAgent}
+          className="mt-2 rounded border border-violet-300 px-2 py-0.5 text-xs text-violet-800 hover:bg-violet-100 dark:border-violet-800 dark:text-violet-200 dark:hover:bg-violet-900/50"
+        >
+          Open conversation
+        </button>
       )}
       {open && hasDetails && (
         <pre className="mt-2 max-h-96 overflow-auto border-t border-violet-200 pt-2 font-mono text-xs text-violet-700 dark:border-violet-900/60 dark:text-violet-400">
