@@ -92,7 +92,7 @@ import { terminalCommandOperations } from "./terminalCommand.ts";
 import { localShellOperations, terminalShellFor, type UserShellChoice } from "./userShell.ts";
 import { LoginRelay } from "./loginRelay.ts";
 import { confineConfiguration, unconfineConfiguration } from "./confineCommand.ts";
-import { approvalStoreFor, extensionGate, packageCandidate } from "./extensionApproval.ts";
+import { approvalStoreFor, extensionGate, packageCandidate, type ExtensionCandidate } from "./extensionApproval.ts";
 import { confinedMcpTransport } from "./mcpServerEnvironment.ts";
 import {
   autoShown,
@@ -760,6 +760,38 @@ let gitHosts: GitHostEntry[] = await listGitHosts(GIT_CREDENTIALS);
 // Own agentDir ⇒ own session store, fully separate from ~/.pi/agent
 const SESSION_DIR = config.agentDir ? path.join(config.agentDir, "sessions") : undefined;
 
+/** Says what of the project was left out: it would run outside the sandbox, and the user has not allowed it. */
+function warnNotAllowed(candidates: readonly ExtensionCandidate[]): void {
+  for (const candidate of candidates) {
+    console.warn(
+      `[pi-outpost] not loaded: ${candidate.kind === "package" ? "package" : candidate.kind === "mcp" ? "the" : "extension"} ${candidate.label} of this project has not been allowed — ` +
+        "it would run outside the sandbox. Allow it in the interface.",
+    );
+  }
+}
+
+/**
+ * What `login` and `logout` ask for a provider's account flow. An extension may bring a provider, so they
+ * are loaded here as for a session, and no more: of the project's, only those the user allowed.
+ */
+async function accountServices() {
+  const extensionPaths = [...allExtensionPaths(config), ...config.extensionScripts];
+  // As the server opens a project: an answer is kept under the files' real paths.
+  const cwd = await fs.realpath(config.cwd);
+  const gate = await extensionGate(cwd, AGENT_DIR, approvalStoreFor(AGENT_DIR, cwd));
+  // Its MCP servers are not started by these commands, allowed or not.
+  if (!config.noExtensions) warnNotAllowed(gate.undecided.filter((candidate) => candidate.kind !== "mcp"));
+  return createAgentSessionServices({
+    cwd,
+    agentDir: AGENT_DIR,
+    settingsManager: gate.settingsManager,
+    resourceLoaderOptions: {
+      ...(config.noExtensions ? { noExtensions: true } : {}),
+      ...(extensionPaths.length > 0 ? { additionalExtensionPaths: extensionPaths } : {}),
+    },
+  });
+}
+
 // Store a key where *this* configuration will look for it, then leave: an isolated
 // agentDir starts with no auth.json, and copying one in by hand was the only way.
 if (cli.command === "login") {
@@ -773,15 +805,7 @@ if (cli.command === "login") {
     // provider's own account flow when it offers one, using the same ModelRuntime as
     // the web server so OAuth storage and provider state remain consistent.
     if (process.stdin.isTTY) {
-      const cliExtensionPaths = [...allExtensionPaths(config), ...config.extensionScripts];
-      const services = await createAgentSessionServices({
-        cwd: config.cwd,
-        agentDir: AGENT_DIR,
-        resourceLoaderOptions: {
-          ...(config.noExtensions ? { noExtensions: true } : {}),
-          ...(cliExtensionPaths.length > 0 ? { additionalExtensionPaths: cliExtensionPaths } : {}),
-        },
-      });
+      const services = await accountServices();
       const modelRuntime = services.modelRuntime;
       if (!modelRuntime.getProviders().some((provider) => provider.id === cli.login.provider)) {
         throw new CliError(`unknown provider "${cli.login.provider}"`);
@@ -836,15 +860,7 @@ if (cli.command === "login") {
 if (cli.command === "logout") {
   try {
     if (!validProviderId(cli.logout.provider)) throw new CliError("logout needs a provider: pi-outpost logout --provider anthropic");
-    const cliExtensionPaths = [...allExtensionPaths(config), ...config.extensionScripts];
-    const services = await createAgentSessionServices({
-      cwd: config.cwd,
-      agentDir: AGENT_DIR,
-      resourceLoaderOptions: {
-        ...(config.noExtensions ? { noExtensions: true } : {}),
-        ...(cliExtensionPaths.length > 0 ? { additionalExtensionPaths: cliExtensionPaths } : {}),
-      },
-    });
+    const services = await accountServices();
     await runCliProviderLogout(services.modelRuntime as unknown as CliAccountRuntime, cli.logout.provider);
     console.log(`[pi] signed out of ${cli.logout.provider}; environment credentials were left untouched`);
     process.exit(0);
@@ -1757,12 +1773,7 @@ const makeCreateRuntime =
   // runs in this process, outside the sandbox: only what the user allowed for its content is given
   // to pi (`extensionApproval.ts`). The rest waits for an answer, and is said.
   const gate = await extensionGate(cwd, AGENT_DIR, approvalStoreFor(AGENT_DIR, cwd));
-  for (const candidate of gate.undecided) {
-    console.warn(
-      `[pi-outpost] not loaded: ${candidate.kind === "package" ? "package" : candidate.kind === "mcp" ? "the" : "extension"} ${candidate.label} of this project has not been allowed — ` +
-        "it would run outside the sandbox. Allow it in the interface.",
-    );
-  }
+  warnNotAllowed(gate.undecided);
   const services = await createAgentSessionServices({
     cwd,
     agentDir: config.agentDir,
