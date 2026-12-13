@@ -7,6 +7,34 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.77.0] - 2026-12-13
+
+### Added
+
+- **Connect a phone with a QR code.** **Settings > Connect a phone** shows a QR code to scan. It holds a code that works once, for two minutes, and the phone that presents it gets a token of its own, never the server's. Paired devices are listed and can be removed one by one; one unused for 90 days is dropped. When the server listens only on this machine, the panel offers to share it on your Tailscale network, with no restart and no configuration edit. `pi-outpost pair` prints the same code in a terminal. A paired phone has your powers, the terminal included. Deployments that do not want it set `server.connectPhone: false`. See [Connect a phone](https://github.com/laurentftech/pi-outpost/blob/main/docs/how-to.md#connect-a-phone). ([#683](https://github.com/laurentftech/pi-outpost/pull/683))
+- **A layout for phones.** Below 768 px wide, a header shows the session, the project and what the agent is doing, and a bottom bar opens Chat, Files, Sessions, Plan and Terminal full screen. Every other action is in **⋯**. Editing a sent message, answering a permission and typing all fit a phone's screen and keyboard. On every screen, a question from the agent stands out, and one answered on another device, timed out or withdrawn leaves this one. ([#691](https://github.com/laurentftech/pi-outpost/pull/691), [#696](https://github.com/laurentftech/pi-outpost/pull/696), [#699](https://github.com/laurentftech/pi-outpost/pull/699))
+- **The header is grouped, and the plan shows its outcome.** Where the agent works (files, project, branch, title) sits on the left; the conversation, the panels and settings on the right; the less frequent actions are in **⋯**. **Plan** opens one panel with the tasks, the recorded checks and the changed files, and turns amber when the work is ready for review. The separate Outcome button is gone. ([#695](https://github.com/laurentftech/pi-outpost/pull/695))
+- **The `/` palette completes a command's arguments**, as pi's terminal does: `/mcp ` lists its subcommands, `/mcp reconnect ` your MCP servers with their state. ([#678](https://github.com/laurentftech/pi-outpost/pull/678))
+- **Pictures returned by a tool are shown in its card**, such as an MCP server's image, live and after a reload (PNG, JPEG, GIF and WebP, up to 8 per result). ([#678](https://github.com/laurentftech/pi-outpost/pull/678))
+- **The agent hands you commands as `!command`.** It is told that a message starting with `!` runs a command and where it runs, so a command meant for you comes as one line to paste into the composer. ([#676](https://github.com/laurentftech/pi-outpost/pull/676))
+
+### Changed
+
+- **On Windows, `!` and the terminal use PowerShell, version 7 first.** A typed command used to run in Git Bash, which swallowed the backslashes of a path such as `L:\tools\run.cmd`. It now runs in PowerShell 7 where it is installed, otherwise Windows PowerShell, or in the bash `terminal.shell` names. The terminal panel opens PowerShell 7 too, except under `terminal.sandbox`. ([#676](https://github.com/laurentftech/pi-outpost/pull/676))
+- **MCP servers started by pi no longer receive the server's keys.** A stdio server used to inherit pi-outpost's whole environment, API keys included. It now gets only what it needs to run (paths, locale, temporary folders, proxy and certificate settings) plus the `env` of its entry. **If a global MCP server relied on a token from your shell environment, name it in its `env`** (`"GITHUB_TOKEN": "$GITHUB_TOKEN"`). pi-mcp-adapter starts its servers itself: set `"inheritEnv": false` there. ([#678](https://github.com/laurentftech/pi-outpost/pull/678))
+- **Pi 1.10.0** and pdf.js 6.5. ([#679](https://github.com/laurentftech/pi-outpost/pull/679), [#684](https://github.com/laurentftech/pi-outpost/pull/684))
+- **The Docker images run on Node 26**, the current LTS. Node 24 stays supported for npm installs. ([#685](https://github.com/laurentftech/pi-outpost/pull/685))
+
+### Fixed
+
+- **Scanned PDFs show in the file viewer** instead of a white page: JBIG2, CCITT fax and JPEG 2000 pages are drawn. ([#686](https://github.com/laurentftech/pi-outpost/pull/686))
+- **Text typed just after the page loads is kept.** The composer could take text before the conversation arrived, then erase it; it now waits, saying "connecting…". ([#681](https://github.com/laurentftech/pi-outpost/pull/681))
+- **The Outcome no longer loads forever**, in a side session or while the agent works. ([#692](https://github.com/laurentftech/pi-outpost/pull/692))
+- **What an extension shows survives a reload.** Statuses, widgets and the title an extension set disappeared when the page reloaded or reconnected; they now stay until the session changes. ([#694](https://github.com/laurentftech/pi-outpost/pull/694))
+- **The compaction button is greyed out while there is nothing to compact**, instead of failing when pressed. ([#690](https://github.com/laurentftech/pi-outpost/pull/690))
+- **Readable and named on every screen.** Secondary text now has enough contrast in both themes, buttons are named for what they say, small targets are larger, and animations stop when the system asks for reduced motion. ([#697](https://github.com/laurentftech/pi-outpost/pull/697))
+- **The browser tab and window show pi-outpost's icon** without installing the app, and the window frame takes the page's own colour instead of a vivid purple. ([#693](https://github.com/laurentftech/pi-outpost/pull/693), [#698](https://github.com/laurentftech/pi-outpost/pull/698))
+
 ## [0.76.0] - 2026-12-11
 
 ### Added
