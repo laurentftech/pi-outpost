@@ -26,7 +26,7 @@
  * commands that are the extension's own code.
  */
 import { AgentSession, DefaultResourceLoader, type SettingsManager, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { confineSession, directoryOf, policyHolding, withholdFromSettings, withholdGivenPaths, type ChildTools, type ConfinableSession } from "./childGuard.mjs";
+import { confineSession, stopper, directoryOf, policyHolding, withholdFromSettings, withholdGivenPaths, type ChildTools, type ConfinableSession } from "./childGuard.mjs";
 import { approvalStoreFor, extensionGate, isGated, projectMcpCandidates, withheldFrom, type Withheld } from "./extensionApproval.ts";
 import type { ChildSession } from "./subAgents.ts";
 
@@ -147,7 +147,9 @@ function installChildSessionGuard(agentDir: string): void {
       confine(this);
       if (!announced.has(this)) {
         announced.add(this);
-        policyFor(this)?.onChild?.(this as unknown as ChildSession, !byModelRuntime.has(this._modelRuntime));
+        const child = this as unknown as ChildSession & AgentSession;
+        child.stop = stopper(child);
+        policyFor(this)?.onChild?.(child, !byModelRuntime.has(this._modelRuntime));
       }
     }
     return refresh.call(this, options);

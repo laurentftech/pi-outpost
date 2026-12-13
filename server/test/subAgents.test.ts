@@ -17,6 +17,7 @@ function child(name?: string, file?: string) {
       return () => listeners.delete(listener as never);
     },
     dispose: () => listeners.clear(),
+    stop: async () => {},
     messages,
     agent: { state },
     sessionManager: { getHeader: () => null, getSessionName: () => name, getSessionFile: () => file },

@@ -16,6 +16,8 @@ import { sameSessionFile } from "./workPlanStore.ts";
 export interface ChildSession {
   subscribe(listener: (event: ChildEvent) => void): () => void;
   dispose(): void;
+  /** Stops it, so that whoever started it is told that the user did. */
+  stop(): Promise<void>;
   readonly messages: readonly unknown[];
   readonly agent: { readonly state: { readonly streamingMessage?: unknown } };
   readonly sessionManager: { getSessionName(): string | undefined; getSessionFile(): string | undefined; getHeader(): { parentSession?: string } | null };
@@ -154,6 +156,14 @@ export class SubAgentRoster {
 
   list(): SubAgentInfo[] {
     return [...this.entries.values()].map((entry) => entry.info).sort((a, b) => a.startedAt - b.startedAt);
+  }
+
+  /** False when there is none by that id at work. */
+  stop(id: string): boolean {
+    const entry = this.entries.get(id);
+    if (entry?.info.status !== "running") return false;
+    entry.session.stop().catch((error: unknown) => console.error("[sub-agents] stopping one failed:", error));
+    return true;
   }
 
   /** Its conversation so far, the message being written included; undefined when the roster has no such sub-agent. */

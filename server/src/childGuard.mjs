@@ -135,6 +135,35 @@ export function withholdGivenPaths(loader, paths) {
   loader.additionalExtensionPaths = loader.additionalExtensionPaths.filter((given) => !withheld.has(directoryOf(path.resolve(loader.cwd, given))));
 }
 
+/** What whoever started a sub-agent is told when the user stops it. */
+export const STOPPED_BY_USER = "Stopped by the user before it had finished.";
+
+/**
+ * A way to stop `session` that its extension cannot take for an end: interrupted, a session's `prompt`
+ * returns as it does when the work is done, and extensions report it so. Stopped here, it fails.
+ */
+export function stopper(session) {
+  const stops = new Set();
+  const prompt = session.prompt;
+  session.prompt = async function (...args) {
+    let stopped = false;
+    const stop = () => (stopped = true);
+    stops.add(stop);
+    try {
+      return await prompt.apply(this, args);
+    } finally {
+      stops.delete(stop);
+      // eslint-disable-next-line no-unsafe-finally -- whatever it returned or threw, this is why
+      if (stopped) throw new Error(STOPPED_BY_USER);
+    }
+  };
+  return () => {
+    for (const stop of stops) stop();
+    session.clearQueue();
+    return session.abort();
+  };
+}
+
 /* ── The rest runs in the other process only ───────────────────────────────── */
 
 /** What the server says, read anew each time: projects open and close. Undefined when it is gone. */
@@ -153,6 +182,8 @@ function channel(file) {
   let connection;
   let next = 0;
   const pending = new Map();
+  /** How to stop each session told of, by the name it was told under. */
+  const stops = new Map();
 
   const open = () => {
     const state = serverState(file);
@@ -178,6 +209,10 @@ function channel(file) {
       buffered = lines.pop();
       for (const line of lines) {
         const message = JSON.parse(line);
+        if ("stop" in message) {
+          stops.get(message.stop)?.().catch(() => {});
+          continue;
+        }
         const waiting = pending.get(message.id);
         if (waiting === undefined) continue;
         if ("update" in message) {
@@ -219,7 +254,7 @@ function channel(file) {
       // The server is gone, and with it those who were watching.
     }
   };
-  return { ask, tell };
+  return { ask, tell, stops };
 }
 
 /** What pi's own tools read of the session that calls them: its name for a command, and what its model can take. */
@@ -248,8 +283,9 @@ function remoteTool(tool, policy, own, ask) {
 const WRITING_MS = 250;
 
 /** Tells the server what `session` does, so that its clients can follow it as they follow those that run there. */
-function announce(session, tell) {
+function announce(session, { tell, stops }) {
   const id = randomUUID();
+  stops.set(id, stopper(session));
   const say = (event) =>
     tell({
       child: id,
@@ -296,6 +332,7 @@ function announce(session, tell) {
   const dispose = session.dispose;
   session.dispose = function (...args) {
     settled();
+    stops.delete(id);
     say({ type: "disposed" });
     return dispose.apply(this, args);
   };
@@ -303,7 +340,7 @@ function announce(session, tell) {
 
 const UNKNOWN_PI = "This version of Pi builds its sessions in a way pi-outpost does not know: its tools could not be confined. Refusing to start it.";
 
-function guardSessions(AgentSession, file, { ask, tell }, mcpAllowed) {
+function guardSessions(AgentSession, file, server, mcpAllowed) {
   const prototype = AgentSession?.prototype;
   const refresh = prototype?._refreshToolRegistry;
   if (typeof refresh !== "function") throw new Error(UNKNOWN_PI);
@@ -322,12 +359,12 @@ function guardSessions(AgentSession, file, { ask, tell }, mcpAllowed) {
     // As in the server: no sandbox anywhere leaves pi its own tools. Not knowing is not that.
     if (state === undefined || (policy ? policy.tools !== undefined : state.sandboxed)) {
       const own = this._baseToolDefinitions;
-      confineSession(this, policy && { ...policy, tools: policy.tools.map((tool) => remoteTool(tool, policy, own.get(tool.name), ask)) });
+      confineSession(this, policy && { ...policy, tools: policy.tools.map((tool) => remoteTool(tool, policy, own.get(tool.name), server.ask)) });
     }
     // Once: a session builds its tools several times.
     if (!announced.has(this)) {
       announced.add(this);
-      announce(this, tell);
+      announce(this, server);
     }
     return refresh.call(this, options);
   };

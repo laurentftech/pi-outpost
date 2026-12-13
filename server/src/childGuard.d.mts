@@ -29,3 +29,7 @@ export function confineSession(session: ConfinableSession, policy: ChildTools | 
 export function packageKey(entry: unknown): string | undefined;
 export function withholdFromSettings(settingsManager: SettingsManager, files: readonly string[], packages: readonly string[]): void;
 export function withholdGivenPaths(loader: { cwd: string; additionalExtensionPaths: string[] }, paths: readonly string[]): void;
+
+export const STOPPED_BY_USER: string;
+/** Returns how to stop `session`: interrupts it, and makes what its extension waits on fail, saying the user did. */
+export function stopper(session: { prompt(...args: never[]): Promise<unknown>; clearQueue(): unknown; abort(): Promise<void> }): () => Promise<void>;

@@ -7351,6 +7351,10 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
       watchedSubAgents.set(socket, message.id);
       sendSubAgentConversation(workspace, message.id, [socket]);
       break;
+    case "stop_sub_agent":
+      // One that has just ended is no error: the list says so.
+      if (typeof message.id === "string") workspace.subAgents.stop(message.id);
+      break;
     case "get_outcome":
       if (typeof message.requestId !== "string") return;
       handleGetOutcome(workspace, socket, message.requestId).catch(reportError);

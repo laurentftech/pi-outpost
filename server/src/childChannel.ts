@@ -100,7 +100,7 @@ function serve(socket: Socket, token: string, agentDir: string): void {
   const follow = (notice: ChildNotice) => {
     let child = children.get(notice.child);
     if (child === undefined) {
-      child = new RemoteChild(notice);
+      child = new RemoteChild(notice, async () => answer({ stop: notice.child }));
       children.set(notice.child, child);
       policyHolding([...childPolicies()], notice.cwd)?.onChild?.(child, true);
     }

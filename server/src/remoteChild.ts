@@ -20,7 +20,11 @@ export class RemoteChild implements ChildSession {
   readonly agent: { state: { streamingMessage?: unknown } } = { state: {} };
   private readonly listeners = new Set<(event: ChildEvent) => void>();
 
-  constructor(private said: ChildNotice) {}
+  constructor(
+    private said: ChildNotice,
+    /** Has its process stop it. */
+    readonly stop: () => Promise<void>,
+  ) {}
 
   get model() {
     return this.said.model;
