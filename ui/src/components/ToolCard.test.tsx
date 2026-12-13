@@ -224,6 +224,27 @@ describe("ToolCard", () => {
     expect(diffBlocks.length).toBeGreaterThan(0);
   });
 
+  it.each([
+    ["write", { path: "/outside/a.txt", content: "hello" }],
+    ["edit", { path: "/outside/a.txt", edits: [{ oldText: "bye", newText: "hello" }] }],
+  ])("ARefusedChangeGivesItsReason: %s says why first, then what was asked for", (toolName, args) => {
+    const call: ToolItem = { ...TOOL_DEFAULTS, kind: "tool", toolCallId: "call-1", toolName, args, output: "", running: true, isError: false };
+    const { container, rerender } = render(<ToolCard item={call} />);
+    const said = () => container.textContent!;
+    expect(said()).not.toContain("What the call asked for");
+    const reason = "Access denied: outside the sandbox";
+    rerender(<ToolCard item={{ ...call, running: false, isError: true, output: reason }} />);
+    expect(said()).toContain(reason);
+    expect(said().indexOf(reason)).toBeLessThan(said().indexOf("What the call asked for:"));
+    const change = container.querySelector("[data-testid$='diff-block']")!;
+    expect(screen.getByText("What the call asked for:").compareDocumentPosition(change)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByRole("button", { name: "raw output" })).toBeNull();
+    // Made, it is the change alone, with its output on demand.
+    rerender(<ToolCard item={{ ...call, running: false, output: "Wrote 5 bytes" }} />);
+    expect(said()).not.toContain("What the call asked for");
+    expect(screen.getByRole("button", { name: "raw output" })).toBeInTheDocument();
+  });
+
   it("renders tool with outputHtml in expanded content", () => {
     const item: ToolItem = { ...TOOL_DEFAULTS,
       toolCallId: "call-1",
