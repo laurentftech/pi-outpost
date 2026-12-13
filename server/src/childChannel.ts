@@ -3,7 +3,8 @@
  *
  * `openChildChannel` puts `childGuard.mjs` in this process's `NODE_OPTIONS`, so that every Node an
  * extension starts with this environment loads it first, and listens for those that load pi: they ask what
- * the project withholds, and have each tool call run here, by the project's own confined tools.
+ * the project withholds, have each tool call run here, by the project's own confined tools, and tell what
+ * their sessions do, for the clients that follow them.
  *
  * Who may ask is who can read the file named by `GUARD_ENV`, which holds the address and a token: it is
  * under the agent directory, which no confined command can read. What they can have is a project's confined
@@ -16,8 +17,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { GUARD_ENV, PI_BUILTIN_TOOL_NAMES, withoutChildGuard, type ChildTools } from "./childGuard.mjs";
+import { GUARD_ENV, PI_BUILTIN_TOOL_NAMES, policyHolding, withoutChildGuard, type ChildTools } from "./childGuard.mjs";
 import { childPolicies, onChildPolicies, withheldIn } from "./childSessions.ts";
+import { RemoteChild, type ChildNotice } from "./remoteChild.ts";
 
 /** childGuard.mjs, inlined at bundle time: an installed pi-outpost has no such file beside it. */
 declare const __PI_OUTPOST_CHILD_GUARD__: string;
@@ -94,6 +96,17 @@ const childTools = ({ tools }: ChildTools) => tools?.filter(({ name }) => PI_BUI
 /** Answers one process. */
 function serve(socket: Socket, token: string, agentDir: string): void {
   const running = new Map<number, AbortController>();
+  const children = new Map<string, RemoteChild>();
+  const follow = (notice: ChildNotice) => {
+    let child = children.get(notice.child);
+    if (child === undefined) {
+      child = new RemoteChild(notice);
+      children.set(notice.child, child);
+      policyHolding([...childPolicies()], notice.cwd)?.onChild?.(child, true);
+    }
+    child.hear(notice);
+    if (notice.event.type === "disposed") children.delete(notice.child);
+  };
   const answer = (message: object) => {
     if (!socket.destroyed) socket.write(`${JSON.stringify(message)}\n`);
   };
@@ -113,7 +126,10 @@ function serve(socket: Socket, token: string, agentDir: string): void {
   socket.setEncoding("utf8");
   socket.on("error", () => socket.destroy());
   // Nobody is left to read what its commands print.
-  socket.on("close", () => running.forEach((abort) => abort.abort()));
+  socket.on("close", () => {
+    running.forEach((abort) => abort.abort());
+    children.forEach((child) => child.gone());
+  });
   socket.on("data", (chunk) => {
     buffered += String(chunk);
     const lines = buffered.split("\n");
@@ -135,6 +151,10 @@ function serve(socket: Socket, token: string, agentDir: string): void {
         if (admitted) continue;
         socket.destroy();
         return;
+      }
+      if ("child" in message) {
+        follow(message as ChildNotice);
+        continue;
       }
       const request = message as Request;
       if ("cancel" in request) {

@@ -15,6 +15,12 @@ export interface WidgetControl {
 }
 
 /**
+ * A widget some extensions fill for a program to read, not a person: one line of JSON under a name, as
+ * `PI_SUBAGENT_ASYNC_JSON:{…}`. Its sub-agents are shown above the message box (SubAgents.tsx).
+ */
+const FOR_PROGRAMS = /^PI_[A-Z_]+_JSON:/;
+
+/**
  * Renders extension setWidget() content — see extensions.md#custom-ui. String-array widgets only (no factories).
  *
  * A widget named in `controls` may get a close control. A widget is the extension's to show and to
@@ -30,7 +36,7 @@ export function ExtensionWidgets({
   placement: "aboveEditor" | "belowEditor";
   controls?: Record<string, WidgetControl>;
 }) {
-  const entries = Object.entries(widgets).filter(([, w]) => w.placement === placement);
+  const entries = Object.entries(widgets).filter(([, w]) => w.placement === placement && !FOR_PROGRAMS.test(w.lines[0] ?? ""));
   if (entries.length === 0) return null;
   return (
     <div className="mb-2 flex flex-col gap-1">

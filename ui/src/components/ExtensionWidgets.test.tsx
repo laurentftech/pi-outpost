@@ -22,6 +22,17 @@ describe("ExtensionWidgets", () => {
     expect(screen.queryByText("below line")).not.toBeInTheDocument();
   });
 
+  // openlore: scenario=AWidgetForProgramsIsNotShown spec=sub-agent-activity
+  it("leaves out a widget written for programs, and keeps one that only holds JSON", () => {
+    const widgets: Record<string, ExtensionWidget> = {
+      "subagent-async": { lines: ['PI_SUBAGENT_ASYNC_JSON:{"runs":[]}'], placement: "aboveEditor" },
+      mine: { lines: ['{"a":1}'], placement: "aboveEditor" },
+    };
+    const { container } = render(<ExtensionWidgets widgets={widgets} placement="aboveEditor" />);
+    expect(container.querySelectorAll("[data-widget]")).toHaveLength(1);
+    expect(screen.getByText('{"a":1}')).toBeInTheDocument();
+  });
+
   it("renders all matching widgets", () => {
     const widgets: Record<string, ExtensionWidget> = {
       w1: { lines: ["line 1", "line 2"], placement: "belowEditor" },

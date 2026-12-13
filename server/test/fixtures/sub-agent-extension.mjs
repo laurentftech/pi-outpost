@@ -2,7 +2,10 @@
  * An extension that runs a sub-agent in the background, as `@gotgenes/pi-subagents` does: a session of
  * its own on a model runtime of its own, naming its parent by id. `/delegate` starts one, whose scripted
  * model reads a file, writes a sentence slowly and stops; `/delegate nobody` names no parent.
+ * `/delegate-apart` does the same in a process of its own, as the background runs of `pi-subagents`.
  */
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai/compat";
 import { createAgentSession, DefaultResourceLoader, getAgentDir, ModelRegistry, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 
@@ -38,6 +41,13 @@ const provider = {
 };
 
 export default (pi) => {
+  pi.registerCommand("delegate-apart", {
+    description: "Start a sub-agent in a process of its own",
+    handler: async (args, ctx) => {
+      const program = fileURLToPath(new URL("./delegating-program.mjs", import.meta.url));
+      spawn(process.execPath, [program, args.trim(), ctx.sessionManager.getSessionId()], { cwd: ctx.cwd, detached: true, stdio: "ignore", windowsHide: true }).unref();
+    },
+  });
   pi.registerCommand("delegate", {
     description: "Start a sub-agent",
     handler: async (args, ctx) => {

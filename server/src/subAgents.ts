@@ -1,7 +1,8 @@
 /**
  * What the sub-agents of a conversation are doing.
  *
- * An extension's sub-agent is a session of this process (childSessions.ts), and the extension tells the
+ * An extension's sub-agent is a session of this process (childSessions.ts), or of one it started
+ * (remoteChild.ts), and the extension tells the
  * parent as much or as little of it as it likes — often a count of tool calls. Its session tells
  * everything: the roster listens to it, whichever extension made it and whether the parent waits for
  * it or not. It only ever listens: steering and stopping a sub-agent stay the extension's.
@@ -17,11 +18,11 @@ export interface ChildSession {
   dispose(): void;
   readonly messages: readonly unknown[];
   readonly agent: { readonly state: { readonly streamingMessage?: unknown } };
-  readonly sessionManager: { getSessionName(): string | undefined; getSessionFile(): string | undefined };
+  readonly sessionManager: { getSessionName(): string | undefined; getSessionFile(): string | undefined; getHeader(): { parentSession?: string } | null };
   readonly model?: { provider: string; id: string } | undefined;
 }
 
-interface ChildEvent {
+export interface ChildEvent {
   type: string;
   toolName?: string;
   args?: unknown;
