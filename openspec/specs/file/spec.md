@@ -22,6 +22,7 @@ cannot be used to escape the sandbox even for paths that do not exist yet.
 - **GIVEN** A path containing symlinks (possibly to a not-yet-existing file)
 - **WHEN** realResolve is called
 - **THEN** The symlink-free absolute path is returned
+
 ### Requirement: CheckPathWithinRoot
 
 > Implementation: `isWithin` in `server/src/sandbox.ts` · confidence: reviewed
@@ -37,6 +38,7 @@ The system SHALL check if a target path is within a specified root directory.
 - **GIVEN** A target path that is outside the root directory (including prefix look-alikes such as `/root-other` for root `/root`)
 - **WHEN** isWithin is called
 - **THEN** Returns false
+
 ### Requirement: CreateSandboxedTools
 
 > Implementation: `createSandboxedTools` in `server/src/sandbox.ts` · confidence: reviewed
@@ -113,6 +115,7 @@ and a path inside the root on paper reaches a file outside it.
 - **GIVEN** a sandbox root
 - **WHEN** the PowerPoint extraction tool targets a path that resolves outside that root and outside every read exception
 - **THEN** the operation is denied
+
 ### Requirement: ResolveBrowserRoot
 
 > Implementation: `resolveBrowserRoot` in `server/src/fileBrowser.ts` · confidence: reviewed
@@ -125,6 +128,7 @@ configuration (the sandbox root when a sandbox is configured, otherwise the agen
 - **GIVEN** Valid AppConfig
 - **WHEN** resolveBrowserRoot is called
 - **THEN** The browser root path is resolved successfully
+
 ### Requirement: ResolveWritableRoot
 
 > Implementation: `resolveWritableRoot` in `server/src/fileBrowser.ts` · confidence: reviewed
@@ -143,6 +147,7 @@ mark which part of the tree the agent may modify.
 - **GIVEN** Valid AppConfig with writes disabled
 - **WHEN** resolveWritableRoot is called
 - **THEN** No writable root is returned
+
 ### Requirement: ListDirectory
 
 > Implementation: `listDirectory` in `server/src/fileBrowser.ts` · confidence: reviewed
@@ -161,6 +166,7 @@ relative paths that escape the root.
 - **GIVEN** Valid root and relPath pointing outside the root or to a non-existent directory
 - **WHEN** listDirectory is called
 - **THEN** An error is thrown
+
 ### Requirement: ReadFileForPreview
 
 > Implementation: `readFileForPreview` in `server/src/fileBrowser.ts` (limit `MAX_PREVIEW_BYTES` = 1 MiB) · confidence: reviewed
@@ -180,6 +186,7 @@ and size so the client can later detect concurrent modification when saving.
 - **GIVEN** Valid root and relPath pointing outside the root or to a non-existent file
 - **WHEN** readFileForPreview is called
 - **THEN** An error is thrown
+
 ### Requirement: WriteFileFromBrowser
 
 > Implementation: `writeFileFromBrowser` in `server/src/fileBrowser.ts` · confidence: reviewed
@@ -202,6 +209,7 @@ saved file always remains reopenable in the viewer. Writes are atomic (temp file
 #### Scenario: SaveTooLarge
 - **WHEN** write_file is called with content larger than the preview size limit
 - **THEN** The write is refused with a too-large error
+
 ### Requirement: DetectConcurrentModification
 
 > Implementation: `writeFileFromBrowser` in `server/src/fileBrowser.ts` · confidence: reviewed
@@ -223,6 +231,7 @@ write MUST be refused with a conflict error instead of silently overwriting.
 #### Scenario: ExplicitOverwrite
 - **WHEN** write_file is called with force after the user chose "overwrite" on the conflict banner
 - **THEN** The mtime comparison is skipped and the write proceeds (permission and size checks still apply)
+
 ### Requirement: FullSizeFileViewer
 
 - **Implementation**: `FileViewer::ui/src/components/FileViewer.tsx`
@@ -259,11 +268,11 @@ changes instead of the document. What the export contains is specified by the `d
 capability.
 
 #### Scenario: OpenFileFullSize
-- **WHEN** a file is selected in the file browser
+- **WHEN** a file is opened from the file browser — double-click, Enter, or a tap
 - **THEN** Its content is shown in a full-size viewer over the chat pane, closable via ✕ or Escape
 
 #### Scenario: OpenPdfFullSize
-- **WHEN** a PDF is selected in the file browser
+- **WHEN** a PDF is opened from the file browser
 - **THEN** it is rendered in the full-size viewer, closable the same way, with no binary-file error
 
 #### Scenario: PdfIsNotEditable
@@ -283,7 +292,7 @@ capability.
 - **THEN** The user is asked to confirm before the edits are discarded
 
 #### Scenario: PreviewAttachmentAvailable
-- **WHEN** the selected file has been displayed successfully
+- **WHEN** the opened file has been displayed successfully
 - **THEN** the active composer has a removable attachment for it — the file's path for text and PDFs, the image bytes for an image
 
 #### Scenario: WordDownloadOfferedForText
@@ -319,6 +328,7 @@ capability.
 - **GIVEN** a structured-exchange document shown rendered
 - **WHEN** the reader looks at the viewer's toolbar
 - **THEN** a graph, a sequence or a timeline offers its figure as SVG, a table offers a Word document holding the table and an Excel workbook, and neither offers its JSON as Word text
+
 ### Requirement: SearchFiles
 
 > Implementation: `searchFiles` in `server/src/fileBrowser.ts` · confidence: reviewed
@@ -338,6 +348,7 @@ of results.
 - **GIVEN** Valid root and an empty query string
 - **WHEN** searchFiles is called
 - **THEN** An empty array is returned
+
 ### Requirement: CreateFileFromBrowser
 
 The system SHALL create an empty file at a path supplied by the browser, under exactly the
@@ -374,6 +385,7 @@ clients that the path changed, so every open tree shows it.
 #### Scenario: NameIsNotAPath
 - **WHEN** the requested name contains a path separator, or is `.`, `..`, empty, or whitespace only
 - **THEN** it is refused and nothing is created
+
 ### Requirement: CreateDirectoryFromBrowser
 
 The system SHALL create a directory from the browser under the same rules as file creation:
@@ -389,6 +401,7 @@ On success the system SHALL notify connected clients that the tree changed.
 #### Scenario: CreateDirectoryRefused
 - **WHEN** the path is outside the writable zone, already exists, or the name is not a name
 - **THEN** it is refused with the same reason a file creation would give, and nothing is created
+
 ### Requirement: CreateFromTree
 
 The frontend SHALL let the user create a file or a directory from the file tree, in a directory the
@@ -424,6 +437,7 @@ rejected name can be corrected rather than retyped.
 #### Scenario: RefusedNameKeepsTheInput
 - **WHEN** creation is refused, because the name is taken or not usable
 - **THEN** the reason is shown next to the input and the typed name is still there to correct
+
 ### Requirement: File lifecycle operations are confined and permissioned
 
 The system SHALL rename, delete, move, and copy an existing regular file or directory only after resolving every supplied path with the file browser's symlink-safe confinement rules. Rename, delete, and move SHALL require the source to be inside the writable zone. Copy SHALL allow a confined read-only source because it leaves that source unchanged. Move and copy SHALL require the destination directory to be inside the writable zone. A rename name SHALL be one non-empty path segment other than `.` or `..`; rename, move, and copy SHALL refuse an existing destination and SHALL NOT overwrite it. Deleting a directory SHALL delete everything inside it, removing a symbolic link as a link and never following it. A directory SHALL NOT be moved into itself or one of its descendants. The browser root and the writable root itself SHALL NOT be renamed, moved or deleted. On success, the system SHALL notify connected clients of the affected tree paths.
@@ -483,6 +497,7 @@ The system SHALL rename, delete, move, and copy an existing regular file or dire
 #### Scenario: TheRootsCannotBeRemoved
 - **WHEN** the browser requests to rename, move or delete the browser root, or the writable root itself
 - **THEN** the request is refused and nothing is changed
+
 ### Requirement: Native file opening is confined
 
 The system SHALL request that the host operating system open a selected existing regular file inside the browser root with its associated application. It SHALL invoke the platform launcher without a shell and with the validated absolute path as an argument, and SHALL NOT start it hidden. Native opening SHALL not require the file to be writable. If the path is outside the browser root, is not a regular file, or the platform launcher fails, the system SHALL report an error and SHALL not launch an application for an unvalidated path. On Windows, where `explorer.exe` exits with a non-zero code even when it has opened the file, only a failure to start it SHALL be reported as an error.
@@ -500,6 +515,7 @@ The system SHALL request that the host operating system open a selected existing
 - **GIVEN** the server runs on Windows and a CSV file is inside the browser root
 - **WHEN** the browser requests native opening for it
 - **THEN** `explorer.exe` is started with the file and without the hidden-window flag, and its non-zero exit code is not reported as a failure
+
 ### Requirement: UploadFileFromBrowser
 
 The system SHALL store a file supplied by the browser under exactly the permission rules that
@@ -572,6 +588,7 @@ the tree changed, so every open tree shows the upload.
 #### Scenario: UploadBeyondSizeLimit
 - **WHEN** the payload exceeds the maximum upload size
 - **THEN** it is refused as too large and nothing is written
+
 ### Requirement: WatchListedDirectories
 
 The system SHALL watch the contents of every directory it has listed for a client, and SHALL
@@ -635,6 +652,7 @@ kind SHALL be sent; every other file-browser behaviour SHALL be unchanged.
 - **GIVEN** a configuration with file watching disabled
 - **WHEN** a directory is listed and an entry inside it then changes on disk
 - **THEN** the listing is returned as usual and no change notification is sent
+
 ### Requirement: StructuredExchangeDocumentsArePreviewedAsWhatTheyDescribe
 
 A file in the workspace whose content is a structured-exchange document SHALL be displayed by the
@@ -687,6 +705,7 @@ SHALL NOT be reported as invalid — the document is not at fault.
 #### Scenario: TooLargeIsNotTheSameAsInvalid
 - **WHEN** a valid document exceeds what the viewer may fetch
 - **THEN** the viewer reports the size limit it hit, and does not report the document as invalid
+
 ### Requirement: ADocumentCanBeEditedBesideItsRendering
 
 The full-size viewer SHALL offer, for a file it can render — a structured-exchange
@@ -750,6 +769,7 @@ the view follows the editor without ever going stale.
 #### Scenario: OtherFilesAreUnaffected
 - **WHEN** a file the viewer has no rendering for is opened
 - **THEN** no side-by-side mode is offered and the file keeps the display it has today
+
 ### Requirement: RevealInFileManager
 
 The system SHALL ask the host operating system's file manager to show an existing file or folder
@@ -784,6 +804,7 @@ every file and folder row.
 - **GIVEN** the Files tree shows a folder and a file
 - **WHEN** the user chooses Show in file manager in either row's actions menu
 - **THEN** the browser sends a reveal request for that row's path, and a failure is shown on the tree
+
 ### Requirement: AgentWritesStayOutOfPiConfiguration
 
 None of the agent's file-writing tools SHALL write inside a `.pi` directory under the writable zone:
@@ -812,6 +833,7 @@ The rule SHALL apply only to the part of the path below the writable zone, and S
 #### Scenario: EveryFileWritingToolIsHeld
 - **WHEN** a tool that writes a file — here the table writer — is asked for an output in `.pi`
 - **THEN** it is refused with the reason, and no file is written
+
 ### Requirement: LoadedSkillsAreReadable
 
 Under a sandbox, the read tools (`read`, `ls`, `grep`, `find`) SHALL also read, and only read, the
@@ -827,6 +849,7 @@ sandbox SHALL become readable.
 #### Scenario: OnlySkillsBecomeReadable
 - **WHEN** the agent reads the agent directory's `auth.json`, or a file of pi-outpost's installation outside any skill
 - **THEN** each read is refused as outside the sandbox, and no key is returned
+
 ### Requirement: HtmlFilesAreRendered
 
 An HTML file (`.html`, `.htm`) SHALL open rendered in the file viewer, with the modes a Markdown file
@@ -842,6 +865,7 @@ asked of the user.
 #### Scenario: HtmlIsEditedBesideItsRendering
 - **WHEN** the user edits an HTML file in the side-by-side mode
 - **THEN** the rendering follows the draft
+
 ### Requirement: ARenderedPageIsIsolated
 
 A rendered HTML page SHALL be drawn in a sandboxed frame with an opaque origin. Its relative resources
@@ -851,6 +875,7 @@ enters it. The server SHALL still answer an HTML file on `/files/raw` as an atta
 #### Scenario: ThePageCannotReachTheApplication
 - **WHEN** an opened page's script tries to read the application's document, its storage and the access token
 - **THEN** each attempt fails, and the page's document holds no `/files/raw` address and no token
+
 ### Requirement: LinksInARenderedPage
 
 A relative link in a rendered page SHALL open the linked workspace file in the viewer, an absolute link
@@ -860,6 +885,7 @@ viewer to open a file.
 #### Scenario: ARelativeLinkOpensInTheViewer
 - **WHEN** the user clicks a relative link in a rendered page
 - **THEN** the linked workspace file opens in the viewer, and a message from anything but the page's own frame opens nothing
+
 ### Requirement: EditingFromTheRenderingMovesToTheText
 
 When the reader opens the editor while a file with a rendering shows that rendering, the viewer SHALL
@@ -875,6 +901,7 @@ the editor SHALL bring the rendering back, unless the reader chose another mode 
 - **GIVEN** a file shown rendered, without room for two panes
 - **WHEN** the reader clicks edit, then done
 - **THEN** the source mode is shown with the editor, and after done the rendering again
+
 ### Requirement: ImportExternalFilesIntoTreeFolders
 The file tree SHALL accept external files on writable folder rows and an explicit workspace-root
 target. It SHALL import their bytes into that directory, without attaching them to the composer.
@@ -905,8 +932,8 @@ a duplicate import. Internal file moves and copies SHALL retain their existing b
 - **THEN** the existing file is untouched and the distinct saved path is shown
 
 #### Scenario: ImportReportsIndividualFailures
-- **WHEN** a batch contains a file over 25 MiB and a valid file
-- **THEN** the oversized file is refused before reading it, the valid file is imported,
+- **WHEN** a batch contains a file over the upload ceiling and a valid file
+- **THEN** the oversized file is refused before it is sent, the valid file is imported,
   and the refusal and saved path are both shown
 
 #### Scenario: FolderDropsAreRefused
@@ -914,9 +941,10 @@ a duplicate import. Internal file moves and copies SHALL retain their existing b
 - **THEN** the tree explains that only files can be imported and never uploads a directory placeholder
 
 #### Scenario: AWorkspaceSwitchDoesNotRedirectImports
-- **WHEN** the workspace changes while dropped files are being read or uploaded
+- **WHEN** the workspace changes while dropped files are being uploaded
 - **THEN** no subsequent request from that batch writes into the new workspace,
   and feedback from the previous workspace is not shown in the new tree
+
 ### Requirement: ExistingDirectoryUploads
 An upload_file request with existingDirectory=true SHALL require workspaceId to match the socket's
 workspace. It SHALL target an existing writable directory inside the browser root, including the
@@ -936,6 +964,7 @@ create that directory.
 - **WHEN** the import target is read-only, outside the writable zone, or escapes the browser root
   directly or through a symlink
 - **THEN** the upload is refused without writing a file
+
 ### Requirement: SearchFileContents
 The Files area SHALL provide a content-search control. A non-empty query SHALL find case-insensitive literal text in searchable text files and in PDF pages with extractable text below the current browser root. Results SHALL identify the file and matching line or PDF page, with a text excerpt. Empty queries SHALL not start a search.
 
@@ -957,6 +986,7 @@ The Files area SHALL provide a content-search control. A non-empty query SHALL f
 - **GIVEN** searchable files contain no match for a non-empty query
 - **WHEN** the search completes
 - **THEN** Files reports that there are no matches
+
 ### Requirement: ContentSearchRespectsWorkspaceBoundary
 Content search SHALL stay within the current browser root, skip symbolic links and common dependency or generated directories, and ignore binary files other than PDFs whose text can be extracted. PDF text search SHALL use the document's text layer and SHALL NOT execute embedded scripts or fetch resources over the network. It SHALL NOT read or return content from paths outside the browser root.
 
@@ -974,6 +1004,7 @@ Content search SHALL stay within the current browser root, skip symbolic links a
 - **GIVEN** a symbolic link below the browser root points to a matching file outside it
 - **WHEN** the user searches for text in that file
 - **THEN** the external file's content is not read and no result is returned for it
+
 ### Requirement: ContentSearchResultsOpenAtMatch
 Each content-search result SHALL let the user open its file in the file viewer at the matching line or PDF page, with the match brought into view.
 
@@ -986,6 +1017,7 @@ Each content-search result SHALL let the user open its file in the file viewer a
 - **GIVEN** a content-search result identifies a PDF path and page containing the match
 - **WHEN** the user selects that result
 - **THEN** the PDF opens on that page with the matching text highlighted
+
 ### Requirement: ContentSearchResultsFollowWorkspace
 Search results SHALL remain associated with the workspace that produced them and SHALL NOT be displayed or acted on after the user switches to another workspace.
 
@@ -1030,6 +1062,7 @@ The server SHALL serve as a download, authenticated like `/files/raw` and confin
 - **GIVEN** pi-outpost runs on another machine than the browser
 - **WHEN** the user chooses Download on a file, a folder, or a selection
 - **THEN** the browser saves one file — the file itself, or one `.zip` — fetched from the server
+
 ### Requirement: ArchivesAreBoundedAndConfined
 
 An archive's entries SHALL be collected before its first byte is sent. An archive past 65 535 entries or 4 GiB SHALL be refused with a message naming the limit, and no partial archive SHALL be sent. An entry that resolves outside the browser root SHALL be left out, and the archive SHALL say how many were.
@@ -1043,6 +1076,7 @@ An archive's entries SHALL be collected before its first byte is sent. An archiv
 - **GIVEN** a folder holding a file and a symbolic link to a file outside the browser root
 - **WHEN** its download is requested
 - **THEN** the archive holds the file, not the link's target, and says that one entry was left out
+
 ### Requirement: CopyAFolder
 
 Copying a directory SHALL copy everything inside it into the destination directory under its own name, with the confinement of the single-file copy. Entries that resolve outside the browser root SHALL be left out and counted in the result. The copy SHALL refuse an existing destination and SHALL NOT overwrite it.
@@ -1056,6 +1090,7 @@ Copying a directory SHALL copy everything inside it into the destination directo
 - **GIVEN** a folder holding a symbolic link that resolves outside the browser root
 - **WHEN** it is copied
 - **THEN** the copy does not hold the link nor its target, and the result says one entry was left out
+
 ### Requirement: Deleted entries can be restored
 
 A file or folder deleted from the browser SHALL be moved into a trash the server keeps outside every workspace, in a place the agent cannot read, and the answer SHALL carry a restore token. Restoring SHALL put the entry back at its path, with the rules of a move, never overwriting. The trash SHALL be emptied when the server starts, and of anything older than 24 hours.
@@ -1082,6 +1117,7 @@ A file or folder deleted from the browser SHALL be moved into a trash the server
 - **GIVEN** entries in the trash
 - **WHEN** the server starts, or an entry is older than 24 hours
 - **THEN** that entry is erased for good and can no longer be restored
+
 ### Requirement: Batch file lifecycle operations
 
 The system SHALL delete, or move to one directory, several files and directories in one request, applying to each path the rules of the single-entry operations. It SHALL go on after a refused path, SHALL roll nothing back, SHALL report each path as done or refused with its reason, and SHALL notify connected clients once for the affected tree paths.
@@ -1104,6 +1140,222 @@ The system SHALL delete, or move to one directory, several files and directories
 #### Scenario: TheTreeReportsWhatWasRefused
 - **WHEN** a batch from the tree comes back with refused paths
 - **THEN** the tree states how many files were done and names each refused file with its reason
+
+### Requirement: ViewerBesideConversation
+
+On a window wide enough for both, the frontend SHALL let the user show the file viewer beside a live conversation instead of overlaying the chat pane, and return to the overlay. The divider SHALL be adjustable within minimum pane widths. Opening a file SHALL leave the Files sidebar as the user set it. Below the width threshold, the viewer SHALL overlay the chat pane as in `FullSizeFileViewer`. The layout choice SHALL be remembered in the same browser.
+
+#### Scenario: FollowTheAgentWhileWriting
+- **GIVEN** a wide window, a writable file open in Edit mode with unsaved text, and the agent streaming a reply
+- **WHEN** the user switches the viewer to side-by-side
+- **THEN** the conversation is visible beside the editor and keeps updating as the reply streams
+- **AND** the editor still holds the unsaved text, with the caret where it was
+
+#### Scenario: SwitchBothWaysKeepsTheDraft
+- **GIVEN** a file in Edit mode over the chat with an unsaved edit
+- **WHEN** the user chooses "beside chat", then "over chat"
+- **THEN** after each switch the unsaved edit is still there and undo still takes it back
+
+#### Scenario: TypingIsNotInterruptedByStreaming
+- **GIVEN** the side-by-side layout with the editor focused
+- **WHEN** the agent streams text and tool activity into the conversation
+- **THEN** focus, caret and selection stay in the editor and every typed character lands in the file draft
+
+#### Scenario: TheFilesSidebarIsLeftAlone
+- **GIVEN** the Files sidebar is open
+- **WHEN** a file is opened side by side
+- **THEN** the sidebar stays open and the viewer and conversation share the remaining width
+
+#### Scenario: NarrowWindowKeepsTheOverlay
+- **GIVEN** a window narrower than the threshold
+- **WHEN** a file is opened
+- **THEN** it is shown in the full-size overlay and no side-by-side option is offered
+
+#### Scenario: LayoutChoiceIsRemembered
+- **GIVEN** the user chose side-by-side and closed the viewer
+- **WHEN** another file is opened in a wide window
+- **THEN** it opens side by side
+
+### Requirement: LayoutToggleActions
+
+The overlay's status strip SHALL offer a "beside chat" action whenever the window is wide enough, and the side-by-side viewer SHALL offer an "over chat" action. Neither SHALL reuse the name of the viewer's rendered/split/source modes.
+
+#### Scenario: TheToggleIsWhereTheEyeIs
+- **GIVEN** a wide window and a file over the chat
+- **THEN** the status strip offers "beside chat", and once side by side the viewer offers "over chat"
+
+#### Scenario: NoBesideChatWhenNarrow
+- **GIVEN** a window narrower than the threshold
+- **THEN** the status strip does not offer "beside chat"
+
+### Requirement: ViewerStateSurvivesLayoutChanges
+
+Switching between overlay and side-by-side, crossing the width threshold, and the agent streaming in the conversation SHALL NOT discard the viewer's edit draft, undo history, caret, selection or scroll position, and SHALL NOT move focus out of the editor.
+
+#### Scenario: ShrinkingTheWindowKeepsTheDraft
+- **GIVEN** the side-by-side layout with unsaved edits
+- **WHEN** the window is narrowed below the threshold
+- **THEN** the viewer becomes the overlay with the same unsaved text, caret and undo history
+
+### Requirement: SendingKeepsTheViewerOpen
+
+Sending a prompt SHALL NOT close the file viewer, whether or not it holds unsaved edits, in either layout.
+
+#### Scenario: PromptWhileReadingAFile
+- **GIVEN** a file open in the viewer with nothing unsaved
+- **WHEN** the user sends a prompt from the composer
+- **THEN** the prompt is sent and the viewer stays open on the same file
+
+### Requirement: FocusReturnsToTheEditorAfterSending
+
+When the user moves from the viewer's editor directly to the composer and sends a prompt, the frontend SHALL return focus to that editor with its caret and selection as they were before, without any shortcut to learn. When focus reached the composer from anywhere else, it SHALL stay where the user put it.
+
+#### Scenario: PromptWithoutLeavingTheFile
+- **GIVEN** a file in Edit mode with the caret in the middle of a line
+- **WHEN** the user clicks the composer, types a prompt and sends it
+- **THEN** the prompt is sent and the editor has focus with the caret where it was
+- **AND** the next character typed lands at that caret, not at the start of the file
+
+#### Scenario: FocusFromElsewhereIsNotRedirected
+- **GIVEN** the user was scrolling the conversation, not editing
+- **WHEN** they send a prompt from the composer
+- **THEN** focus is not moved into the viewer
+
+### Requirement: AgentAttentionWhileInViewer
+
+While the viewer overlays the chat pane, the frontend SHALL show on the viewer, without taking focus from the editor, whether the agent is replying, running a tool, has failed, has finished, or asks a question or a sandbox grant. Its action SHALL reveal the latest of the conversation without closing the viewer or discarding its draft.
+
+#### Scenario: QuestionArrivesWhileWritingInOverlay
+- **GIVEN** a file open in the overlay with the editor focused
+- **WHEN** the agent asks a question
+- **THEN** a visible indicator appears on the viewer, the editor keeps focus, and its action shows the question
+
+#### Scenario: AFailedTurnIsNamed
+- **GIVEN** a file open in the overlay
+- **WHEN** the agent's turn fails with a provider error
+- **THEN** the indicator says the agent hit an error and shows the error, rather than an empty reply
+
+### Requirement: ALookAtTheConversation
+
+Revealing the conversation from the overlay SHALL scroll it to the latest message and put focus in the composer, unless a question or grant stands in for it. A bar in the flow above the transcript, not over it, SHALL offer a way back to the file — restoring the editor's focus, caret and selection when it had focus — and, when there is room, a way to put the file beside the conversation directly. The bar SHALL also offer a way to dismiss it, at its right end where the viewer's own close is, that closes every open file and keeps the conversation, asking first when any of them has unsaved edits. What lies over the conversation — the Work Plan and its folded chip, the drawers — SHALL lie below the bar, and the folded chip SHALL lie below a file's toolbar when the file covers the conversation, covering none of their controls.
+
+#### Scenario: PeekingKeepsTheDraft
+- **GIVEN** a file open in the overlay with unsaved edits and the editor focused
+- **WHEN** the user reveals the conversation from the indicator and comes back
+- **THEN** the conversation showed its latest message, and the viewer shows the same unsaved text with focus and caret where they were
+
+#### Scenario: TypingWhileLookingGoesToTheComposer
+- **GIVEN** the conversation revealed from the overlay
+- **WHEN** the user types
+- **THEN** the text lands in the composer
+
+#### Scenario: FromALookStraightBeside
+- **GIVEN** the conversation revealed from the overlay on a wide window
+- **WHEN** the user chooses "beside chat" in the bar above it
+- **THEN** the file is shown beside the conversation with its editor focused, caret where it was
+
+#### Scenario: DismissingTheBarForgetsTheFiles
+- **GIVEN** one or more files open in the overlay and the conversation revealed
+- **WHEN** the user dismisses the bar above it
+- **THEN** every open file is closed, no other file is shown in its place, and the conversation stays on screen
+
+#### Scenario: DismissingOverUnsavedEditsAsks
+- **GIVEN** a file with unsaved edits and the conversation revealed
+- **WHEN** the user dismisses the bar and declines the confirmation
+- **THEN** the file stays open with its edits, and the bar stays
+
+#### Scenario: TheFoldedPlanCoversNoBarControl
+- **GIVEN** a session with a folded Work Plan and a file open over the conversation
+- **WHEN** the file's toolbar or the bar above the revealed conversation is shown, at any width
+- **THEN** the plan's chip lies below it, over none of its controls, and a double click on the bar's dismiss does not open the plan
+
+### Requirement: ViewerControlsKeepTheEditorFocused
+
+Pressing a control that keeps the editor on screen — the layout actions, the status strip's actions, save — SHALL NOT move focus out of the editor. These controls SHALL be at least 24 by 24 CSS pixels.
+
+#### Scenario: SwitchAndKeepTyping
+- **GIVEN** a file in Edit mode with the editor focused
+- **WHEN** the user clicks "beside chat", then "over chat", then save
+- **THEN** after each click the next keystroke lands in the editor
+
+### Requirement: AttentionOutsideTheWindow
+
+When the application's tab is not in front, the standalone frontend SHALL mark its document title when the agent asks a question or a sandbox grant, and when the agent finishes a turn, and SHALL remove the mark once the tab is in front again. An embedded widget SHALL leave the host page's title alone.
+
+#### Scenario: AQuestionWhileAway
+- **GIVEN** the application's tab in the background
+- **WHEN** the agent asks a question
+- **THEN** the tab's title starts with a mark saying the agent needs the user
+
+#### Scenario: AReplyFinishedWhileAway
+- **GIVEN** the application's tab in the background while the agent streams
+- **WHEN** the turn ends
+- **THEN** the tab's title starts with a mark saying the agent replied
+
+#### Scenario: TheMarkGoesWhenTheUserIsBack
+- **GIVEN** a marked title
+- **WHEN** the tab comes to the front
+- **THEN** the title returns to its unmarked form
+
+### Requirement: OpenFilesAsTabs
+
+Opening a file while another is shown SHALL show both as tabs above the viewer, the newly opened one active; a single open file SHALL show no tab bar. Opening a file that already has a tab SHALL activate that tab. Activating a tab SHALL show that file with its own unsaved edits, undo history, caret and scroll as they were.
+
+#### Scenario: ASecondFileOpensTabs
+- **GIVEN** one file open in the viewer, with no tab bar
+- **WHEN** the user opens a second file
+- **THEN** a tab bar shows both files, the second one active
+
+#### Scenario: EachTabKeepsItsDraft
+- **GIVEN** two tabs, the first with unsaved edits and its caret mid-line
+- **WHEN** the user activates the second tab and then the first again
+- **THEN** the first shows its unsaved edits, undo still takes them back, and the caret is where it was
+
+#### Scenario: OpeningAnOpenFileActivatesItsTab
+- **GIVEN** tabs for `a.md` and `b.md`, `b.md` active
+- **WHEN** the user opens `a.md` from the tree
+- **THEN** the `a.md` tab becomes active and no third tab appears
+
+### Requirement: ClosingTabs
+
+Closing a tab SHALL ask for confirmation when it holds unsaved edits and SHALL activate a neighbouring tab when it was the active one; closing the last tab SHALL close the viewer. Switching project SHALL close every tab.
+
+#### Scenario: ClosingADirtyTabAsks
+- **GIVEN** a tab with unsaved edits
+- **WHEN** the user closes it and declines the confirmation
+- **THEN** the tab and its edits stay
+
+#### Scenario: ClosingTheActiveTabShowsItsNeighbour
+- **GIVEN** tabs `a`, `b`, `c` with `b` active
+- **WHEN** the user closes `b`
+- **THEN** `c` becomes active; closing `c` and then `a` closes the viewer
+
+#### Scenario: AnotherProjectClosesTheTabs
+- **GIVEN** several tabs open
+- **WHEN** the user switches to another project
+- **THEN** no tab and no viewer remain
+
+### Requirement: UploadsTravelAsTheirBytes
+
+A file dropped in the composer or on the file tree SHALL be sent to `POST /files/upload` as its own bytes, to the project the page shows, without being read as base64 and without a websocket message. A file over the announced `uploadMaxBytes` SHALL be refused before it is read or sent, naming the ceiling. A server that announces no ceiling SHALL be sent the file over the websocket, within 25 MiB.
+
+#### Scenario: UploadsSentAsBytes
+- **GIVEN** a server announcing `uploadMaxBytes`
+- **WHEN** a file is dropped in the composer or on a folder
+- **THEN** one POST carries the file itself, naming the project and the destination, and nothing is read as base64
+
+#### Scenario: UploadRefusedBeforeSending
+- **WHEN** a dropped file is over the announced ceiling
+- **THEN** it is refused with the ceiling in the message, and nothing is read or sent
+
+#### Scenario: OlderServerGetsTheSocketCopy
+- **GIVEN** a server announcing no ceiling
+- **WHEN** a file is dropped
+- **THEN** it is sent as an `upload_file` message, and a file over 25 MiB is refused before being read
+
+#### Scenario: LargeDropInTheRunningApp
+- **WHEN** a 30 MB file is dropped on a folder, then in the composer, of the running app
+- **THEN** both land whole, the composer attaches the written path, and no `upload_file` message is sent
 
 ## Technical Notes
 

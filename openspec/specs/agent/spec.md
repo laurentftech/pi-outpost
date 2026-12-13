@@ -31,6 +31,7 @@ items, models, branding, queue) that replaces local state.
 - **GIVEN** An unreachable server URL
 - **WHEN** the useAgent hook mounts
 - **THEN** `connected` stays false and the client retries the connection after a delay
+
 ### Requirement: SendMessage
 
 - **Implementation**: `useAgent::ui/src/useAgent.ts`
@@ -61,6 +62,7 @@ file preview follow the same rules.
 - **GIVEN** No active WebSocket connection
 - **WHEN** an action is called
 - **THEN** The message is not sent and the UI reflects the disconnected state
+
 ### Requirement: HandleNotification
 
 - **Implementation**: `useAgent::ui/src/useAgent.ts`
@@ -83,6 +85,7 @@ them to the reducer.
 - **GIVEN** A frame that is not valid JSON
 - **WHEN** it is received on the WebSocket
 - **THEN** The frame is ignored without crashing the client
+
 ### Requirement: UpdateState
 
 The system SHALL update client state exclusively through the reducer, keyed by ServerMessage type.
@@ -100,6 +103,7 @@ state such as the cached conversation tree.
 - **GIVEN** A cached conversation tree in state
 - **WHEN** a `session_replaced` snapshot arrives
 - **THEN** The tree is reset to null so consumers refetch it
+
 ### Requirement: WebUIContextInjection
 
 The server SHALL prepend a web-UI context block to the agent's system prompt at session creation, ahead of other product-owned guidance and any operator-configured `appendSystemPrompt` entries. The block SHALL describe rendering capabilities only (markdown/math/mermaid rendering, file links opening in the viewer, inline display of workspace-relative image references) and SHALL NOT grant or imply any additional permissions. Web-UI context injection SHALL be disabled when the top-level config key `webContext` is `false` (default `true`) without disabling unrelated product-owned guidance for available capabilities.
@@ -119,6 +123,7 @@ The server SHALL prepend a web-UI context block to the agent's system prompt at 
 - **GIVEN** a config with `appendSystemPrompt: ["Only discuss this project."]`
 - **WHEN** the agent session is created with injection enabled
 - **THEN** the operator entry is still present and unchanged after the product-owned context blocks
+
 ### Requirement: Product-owned Work Plan system guidance
 When the Work Plan tool is available to a session, the server SHALL append concise product-owned guidance to the agent's system prompt that directs the agent to create and maintain a Work Plan for non-trivial multi-step work, read the current plan before resuming substantial work, reconcile it before declaring completion, and skip it for trivial interactions. This system fragment SHALL be the sole owner of Work Plan selection and maintenance guidance; the tool contract SHALL retain only identity and mechanical calling guidance. One shared composition path SHALL produce identical guidance for embedded and RPC runtimes, omit it when the tool is unavailable, and preserve every operator-configured system-prompt entry.
 
@@ -147,6 +152,7 @@ When the Work Plan tool is available to a session, the server SHALL append conci
 - **WHEN** the effective system prompt and tool contract are assembled
 - **THEN** selection, maintenance, resume, and reconciliation guidance appears in the product-owned system fragment
 - **AND** the tool-owned prompt guidance does not duplicate it
+
 ### Requirement: Work Plan client synchronization
 The agent client SHALL keep its Work Plan state synchronized with authoritative snapshots and Work Plan change frames. Replacing or switching a session SHALL replace the visible Work Plan with the plan belonging to the newly active session, without retaining tasks from the previous session.
 
@@ -154,6 +160,7 @@ The agent client SHALL keep its Work Plan state synchronized with authoritative 
 - **GIVEN** two sessions with different Work Plans
 - **WHEN** the user switches sessions
 - **THEN** the client displays only the newly active session's Work Plan
+
 ### Requirement: A document extractor is published when a document arrives
 
 The document extraction tools SHALL be published to a session only once a document of their
@@ -273,6 +280,7 @@ that runtime SHALL register them deferred and declare none of them until the age
 - **GIVEN** a workspace served by the RPC runtime
 - **WHEN** a turn is sent that names no document and loads no tool
 - **THEN** no document extraction tool is declared to the model, and `tool_search` is
+
 ### Requirement: Presentation tools are published with a template or their skill
 
 The presentation tools — `pptx_layouts`, `pptx_create` and `pptx_render` — SHALL be published on
@@ -314,6 +322,7 @@ tools with the others, deferred like them.
 #### Scenario: TheRpcChildRegistersThePresentationTools
 - **WHEN** the RPC child builds its toolset
 - **THEN** it registers `pptx_layouts`, `pptx_create` and `pptx_render` after `pptx_extract`
+
 ### Requirement: WordTemplateToolsArePublishedOnDemand
 
 `docx_styles`, `docx_create`, `docx_update` and `docx_render` SHALL be published together when a prompt names a
@@ -334,6 +343,7 @@ calls a tool with a `.docx`/`.dotx` path. A trigger from the agent's side SHALL 
 - **GIVEN** a sandbox where writing is disabled
 - **WHEN** the tools are registered
 - **THEN** `docx_create` and `docx_update` are absent, and `docx_styles` and `docx_render` are present
+
 ### Requirement: DeckUpdateIsPublishedWithThePresentationTools
 
 `pptx_update` SHALL be published whenever the presentation tools are, and SHALL NOT be registered
@@ -347,6 +357,7 @@ where writing is disabled.
 - **GIVEN** a sandbox where writing is disabled
 - **WHEN** the tools are registered
 - **THEN** `pptx_update` is absent
+
 ### Requirement: RestyleIsPublishedWithTheWordTools
 
 `docx_restyle` SHALL be published whenever the Word template tools are, and SHALL NOT be registered
@@ -360,6 +371,7 @@ where writing is disabled.
 - **GIVEN** a sandbox where writing is disabled
 - **WHEN** the tools are registered
 - **THEN** `docx_restyle` is absent
+
 ### Requirement: Withheld tools stay withheld
 
 A tool the server publishes on demand (a document tool, the project model tool, the extended Work
@@ -383,6 +395,7 @@ exempt.
 - **GIVEN** a session publishing no on-demand tool
 - **WHEN** an extension command switches every registered tool on, and the user then sends a prompt
 - **THEN** the turn that follows is sent no on-demand tool
+
 ### Requirement: On-demand tools are deferred, not withheld
 
 The tools the server publishes on demand (the document tools and the project model tool) SHALL be
@@ -396,6 +409,7 @@ unreachable.
 - **WHEN** a turn is sent
 - **THEN** no document tool is declared to the model
 - **AND** an extension tool calling `xlsx_extract` through `ctx.executeTool()` gets its result, not an unknown-tool error
+
 ### Requirement: The agent can load an on-demand tool by searching
 
 Where on-demand tools are deferred, `tool_search` SHALL be declared, the system prompt SHALL say
@@ -422,6 +436,7 @@ only by the rules that publish them on demand.
 - **GIVEN** a session with extensions turned off
 - **WHEN** a turn is sent
 - **THEN** `tool_search` is not declared and the system prompt holds no such line
+
 ### Requirement: A tool loaded by search is aged like the others
 
 A document or project model tool that `tool_search` loads SHALL count as published by the server:
@@ -443,6 +458,7 @@ count is kept.
 - **GIVEN** a workspace served by the RPC runtime
 - **WHEN** the agent loads `xlsx_extract` with `tool_search`
 - **THEN** the next request declares it, and it stays declared on that branch, as that dialect cannot withdraw it
+
 ### Requirement: Diagram, poster and structured-exchange tools are deferred
 The agent tools `drawio_check`, `poster_check`, `poster_pictures`, `compare_timelines`, `write_structure_figure` and `write_structure_table` SHALL be registered with deferred exposure in both runtimes. They SHALL remain loadable through `tool_search` and SHALL not be declared before they are loaded.
 
@@ -457,6 +473,7 @@ The agent tools `drawio_check`, `poster_check`, `poster_pictures`, `compare_time
 - **WHEN** the model receives its tool declarations
 - **THEN** none of the six tools is declared
 - **AND** `tool_search` can load each tool by a query for its purpose
+
 ### Requirement: The agent is told which deferred tool families it can search for
 When `tool_search` is available, the product-owned system guidance SHALL tell the agent that diagram, poster and structured-exchange tools can be loaded with it.
 
@@ -482,6 +499,7 @@ The embedded runtime SHALL reconstruct recently used deferred tools and their id
 - **GIVEN** an extractor unused for five turns, or a new empty conversation
 - **WHEN** the conversation is resumed
 - **THEN** no extractor schema is restored from expired work or another branch
+
 ### Requirement: A remembered deferred tool can be called directly
 The embedded runtime SHALL execute explicit calls to registered callable deferred tools even when their schemas are not declared. It SHALL republish the called tool, retain SDK validation and extension hooks, and apply the existing sandbox. It SHALL NOT resolve unknown or unavailable tools.
 
@@ -493,6 +511,65 @@ The embedded runtime SHALL execute explicit calls to registered callable deferre
 #### Scenario: Direct reuse preserves refusals
 - **WHEN** a model calls an unknown tool or a deferred extractor on a path outside the sandbox
 - **THEN** the unknown tool remains unknown and the outside path is refused
+
+### Requirement: The tool list follows the session
+
+Where the runtime reports its tools, the server SHALL send the clients of a project the session's
+tools, and which are active, whenever either changes after the snapshot that listed them, without
+sending another snapshot. Clients of other projects SHALL NOT be sent them. Changes made together
+SHALL be sent once, and a change in a session that has been replaced SHALL NOT be sent.
+
+#### Scenario: ToolsThatArriveLateAreListed
+- **GIVEN** a global MCP server that has not connected when a project is opened, or a new session starts in it
+- **WHEN** it connects
+- **THEN** the project's clients are sent its tools, and an open tool list shows them with no reload
+
+#### Scenario: AResumedProjectListsItsTools
+- **GIVEN** a project that was retired while idle
+- **WHEN** it is shown again and its MCP server connects
+- **THEN** its clients are sent the server's tools
+
+#### Scenario: AnotherProjectIsNotTold
+- **GIVEN** a client on another project
+- **WHEN** a project's tools change
+- **THEN** that client is sent no tool list
+
+#### Scenario: AToolLoadedIsListedActive
+- **GIVEN** an MCP tool that is listed inactive
+- **WHEN** `tool_search` loads it
+- **THEN** the clients are sent a list in which it is active
+
+#### Scenario: ChangesTogetherAreToldOnce
+- **GIVEN** a session
+- **WHEN** its tools are assigned again unchanged, then changed several times at once, two of the changes cancelling out
+- **THEN** the unchanged assignment tells nothing, and the changes are told once
+
+#### Scenario: AReplacedSessionTellsNothing
+- **GIVEN** a session whose tools have just changed, or change later
+- **WHEN** it has been replaced
+- **THEN** nothing is told for it, and changes in the session that replaced it are told
+
+### Requirement: A search names the loaded tools it leaves out
+
+When active tools match a `tool_search` query, its result SHALL name them and say to call them
+directly, and SHALL NOT say that no tool matches. This covers the tools a search can load and MCP
+tools, at most eight by name, but not what that search itself loaded. What the search finds and
+loads SHALL NOT change. Another extension's `tool_search` result SHALL be left as it is.
+
+#### Scenario: ALoadedToolIsFoundAgain
+- **GIVEN** a deferred or codemode MCP tool that `tool_search` has loaded
+- **WHEN** the agent searches for it again
+- **THEN** the result names it as already loaded, to be called directly, and calling it works
+
+#### Scenario: ALoadedToolIsFoundAgainInAChild
+- **GIVEN** a workspace served by the RPC runtime, whose agent has loaded an MCP tool
+- **WHEN** the agent searches for it again
+- **THEN** the result names it as already loaded, and calling it works
+
+#### Scenario: OnlyMatchingLoadedToolsAreNamed
+- **GIVEN** active and inactive tools
+- **WHEN** a search matches none of the active ones that a search can load or MCP provides, or matches more than eight
+- **THEN** the result is left as it is in the first case, and names eight and counts the rest in the second
 
 ## Technical Notes
 

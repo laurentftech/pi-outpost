@@ -178,7 +178,12 @@ markdown. When a cap truncates the result, the output SHALL say so, name the pag
 covered, and state how to request the rest.
 
 Extraction SHALL also be bounded in time and memory: a document that cannot be parsed within those
-bounds SHALL fail with a message saying so, rather than hanging the session.
+bounds SHALL fail with a message saying so, rather than hanging the session. The time budget SHALL
+follow the number of pages the call reads — a base plus a share per page, under a ceiling — so a
+range of slow pages is not held to what a short call may spend. When the budget runs out after some
+pages were read, and the call did not ask for the whole document, the call SHALL return those pages
+as a truncated result naming the page to start again from. Otherwise the failure SHALL name the step
+that ran out, the pages read before it, and a range to ask for instead.
 
 #### Scenario: LongDocumentTruncated
 - **GIVEN** a PDF far larger than the per-call output cap
@@ -193,27 +198,29 @@ bounds SHALL fail with a message saying so, rather than hanging the session.
 - **WHEN** a PDF cannot be parsed within the time or memory budget
 - **THEN** the call fails with a message naming that reason and the session stays responsive
 
+#### Scenario: ABudgetSpentMidRangeReturnsThePagesRead
+- **GIVEN** a range whose first page reads quickly and whose next pages are slow scans
+- **WHEN** the budget runs out on the second page
+- **THEN** the first page is returned, with a note that the budget ran out at page 2 and the range to call again with
+
+#### Scenario: AWholeDocumentOutOfTimeSaysWhereAndWhatToAsk
+- **GIVEN** the same document extracted whole
+- **WHEN** the budget runs out on the second page
+- **THEN** the call fails naming the step that ran out on page 2, the pages read before it, and a range to ask for
+
 ### Requirement: ReportMissingTextLayer
+The system SHALL detect a PDF with no extractable text — a scan, or a page rendered entirely as images — and SHALL report it explicitly as having no text layer, naming the affected pages. It MUST NOT return an empty or whitespace-only result as though the document were blank, and it MUST NOT attempt to guess the content of an image.
 
-The system SHALL detect a PDF with no extractable text — a scan, or a page rendered entirely as
-images — and SHALL report it explicitly as having no text layer, naming the affected pages. It MUST
-NOT return an empty or whitespace-only result as though the document were blank, and it MUST NOT
-attempt to guess the content of an image.
-
-The report SHALL name what can see such a page: the page's own image where one can be returned, and
-otherwise drawing the page as a picture. Stating only that OCR is unavailable leaves a reader with no
-next step, and a caller stops there — so a note about a page nobody can read as text SHALL always
-carry the route to looking at it. Returning pixels is not guessing at content, and remains within the
-prohibition above: the system still SHALL NOT assert what an image says.
+The report SHALL name what can see such a page: the OCR text where Windows OCR read it, the page's own image, or drawing the page. A note about a page nobody can read as text SHALL always carry the route to looking at it. OCR output is reported as recognized text, never as the document's own words.
 
 #### Scenario: ScannedDocument
-- **WHEN** the tool is called on a PDF whose pages carry no text
+- **WHEN** the tool is called on a PDF whose pages carry no text, on a host where OCR is off or unavailable
 - **THEN** it reports that the document has no extractable text layer, that OCR is not provided, and how the pages can be looked at instead
 
 #### Scenario: MixedScanAndText
 - **GIVEN** a PDF where some pages have text and others are scans
 - **WHEN** the tool is called across both
-- **THEN** the text-bearing pages are returned and the image-only pages are named as having no text layer
+- **THEN** the text-bearing pages are returned and the image-only pages are named as having no text layer (OCR-ized first when the Windows OCR route is enabled)
 
 ### Requirement: WholeDocumentExtraction
 
@@ -370,7 +377,9 @@ dimensions and carrying a stable identifier the same call's image parameter acce
 one such image, and marking it is what turns a dead end into something a caller can act on.
 
 Image bytes SHALL travel only when the call asks for them, under a bound on their number and total
-bytes, with the answer naming what was left and how to ask for it.
+bytes, with the answer naming what was left and how to ask for it. The bound on their number SHALL NOT
+exceed the number of images the active model declares it accepts. An image the call does not return
+SHALL be named without being encoded.
 
 Where an image can be returned, it SHALL be returned at the resolution the file holds rather than
 rescaled to a page width — a scan is typically held well above the width a page drawing would use,
@@ -396,11 +405,16 @@ viewable picture SHALL still be marked, with the reason.
 - **WHEN** the page is extracted, asking for its images
 - **THEN** a marker states the image is present and why its bytes are not available, and the extraction otherwise succeeds
 
+#### Scenario: PicturesNotAskedForAreNamedNotEncoded
+- **GIVEN** pages each drawing a large scan
+- **WHEN** they are extracted asking for none of their images, or for one by number
+- **THEN** every image is marked with its format and dimensions, and only the one asked for carries bytes
+
 ### Requirement: DrawPdfPagesAsPictures
 
 The system SHALL expose a tool that draws a PDF's pages as pictures and returns them with the page
 count, taking the file's path and an optional page range, and returning at most a stated number of
-pages per call.
+pages per call — fewer when the active model declares it accepts fewer images.
 
 It exists for what image extraction cannot reach: a page carrying no text layer and no extractable
 image — a vector-drawn export, a map, a plot — and for a caller that needs to see how a page actually
@@ -556,3 +570,125 @@ interface, never from a third party, and SHALL be loaded only for a document tha
 - **GIVEN** a PDF whose page is one picture in JBIG2, CCITT fax or JPEG 2000
 - **WHEN** the user opens it in the viewer
 - **THEN** the picture is drawn on the page
+
+### Requirement: RequestsStayWithinTheModelImageLimit
+
+When the active model declares how many images it accepts — `inputLimits.images.maxPerRequest` or
+`maxPerMessage` — no tool returning pictures SHALL return more than that in one result, and each
+request to the model SHALL carry no more images than the model accepts, keeping the newest. An image
+left out of a request SHALL be replaced in that request by a line saying so; the stored conversation
+SHALL keep it. A model that declares no limit SHALL see every image, as before.
+
+#### Scenario: AToolNeverReturnsMoreImagesThanTheModelTakes
+- **GIVEN** a model declaring it accepts at most 4 images per request, behind a gateway that refuses more
+- **WHEN** the agent draws a ten-page PDF without a range
+- **THEN** the result carries 4 pages, says the model's limit is why, and names the range of the rest
+
+#### Scenario: ARequestKeepsItsNewestImagesWithinTheLimit
+- **GIVEN** that conversation, which already holds 4 images
+- **WHEN** the agent draws 4 more pages
+- **THEN** the request carries the 4 new pages, the older ones' places say they were left out, and the gateway refuses nothing
+
+### Requirement: WindowsOcrOfTextlessPages
+When `pdf.ocr` is `"windows"` and the host is Windows, pages that have no text layer SHALL be sent to the Windows built-in OCR engine (WinRT `OcrEngine`, the engine Edge and PowerToys Text Extractor use), and the recognized text SHALL be returned with those pages.
+
+#### Scenario: ScannedPageIsOcredOnWindows
+- **GIVEN** Windows with at least one OCR language pack installed and `pdf.ocr: "windows"`
+- **WHEN** `pdf_extract` is called on a scanned PDF
+- **THEN** the pages' recognized text is returned, each page's section marked as OCR output
+
+#### Scenario: OcrOffByDefaultElsewhere
+- **GIVEN** a non-Windows host, or `pdf.ocr: "never"`
+- **WHEN** `pdf_extract` is called on a scanned PDF
+- **THEN** no OCR runs and the no-text-layer report of `ReportMissingTextLayer` is returned unchanged
+
+### Requirement: OcrRunsAsAFixedHostScript
+OCR SHALL run as one fixed script spawned by the server through the host's Windows PowerShell. The model MUST NOT control any part of the command line, and no "outside the sandbox" approval prompt SHALL be involved.
+
+#### Scenario: NoModelControlledCommandLine
+- **GIVEN** any OCR invocation
+- **WHEN** the spawned process is inspected
+- **THEN** its argv contains only the fixed `-NoProfile -NonInteractive -ExecutionPolicy Bypass` flags and the constant script (host: `SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe`); the file paths appear only in the process environment, never on the command line
+
+#### Scenario: NotAnOutsideSandboxGrant
+- **GIVEN** OCR enabled on Windows
+- **WHEN** a scanned page is extracted
+- **THEN** the user is not asked to approve an outside-the-sandbox command: the sandbox confines the agent's shell, not the server's own render/automation processes
+
+### Requirement: OcrWorksOnPrivateCopies
+Each page sent to OCR SHALL be rasterized (or taken from the page's own image at its native resolution) into a private temporary directory created for the call; the OCR text SHALL be read back from there and the directory SHALL be removed afterwards, so nothing is written beside the user's files.
+
+#### Scenario: TempDirIsRemoved
+- **GIVEN** an OCR run that completes or fails
+- **WHEN** the call returns
+- **THEN** the temporary directory it created no longer exists
+
+### Requirement: OcrOutputIsMarkedAsOcr
+Text recognized by OCR SHALL be distinguishable from the document's own text layer: each OCR-derived section SHALL carry an explicit marker naming it as OCR output, and the extraction note SHALL say which pages were OCR-ized. The system SHALL NOT present OCR text as the document's native text, and SHALL NOT assert OCR confidence beyond reporting what the engine returned.
+
+#### Scenario: OcrTextIsMarked
+- **GIVEN** a mixed PDF with one text page and one scanned page, OCR enabled on Windows
+- **WHEN** the document is extracted
+- **THEN** the text page is unmarked, the scanned page's section is marked as OCR output, and the note names the OCR-ized page
+
+### Requirement: OcrIsBoundedInTimeAndPages
+OCR SHALL respect a per-page time budget and a per-call page cap. A page whose OCR exceeds its budget SHALL be reported as not OCR-ized (falling back to the no-text-layer route for that page), never silently dropped; a document exceeding the cap SHALL name the pages it left.
+
+#### Scenario: OcrPageCapIsReported
+- **GIVEN** a scanned document with more textless pages than the per-call OCR cap
+- **WHEN** it is extracted
+- **THEN** pages past the cap are neither drawn nor sent to the engine, and the note names them as not OCR-ized
+
+#### Scenario: SlowPageFallsBack
+- **GIVEN** a page whose OCR does not finish within the per-page budget
+- **WHEN** the document is extracted
+- **THEN** that page is reported with the no-text-layer route (image / `pdf_render`) and the rest of the document is unaffected
+
+### Requirement: OcrFailureIsReportedWithARoute
+When OCR cannot run — not Windows, no OCR language pack installed, a PowerShell held in ConstrainedLanguage mode, engine unavailable, script error — the extraction SHALL say so in one line and SHALL still return the no-text-layer route for the affected pages (page image, `pdf_render`), never an empty result. Once the engine is known to be unavailable, no further page of the call SHALL be sent to it. The note SHALL NOT say OCR ran on pages it did not read.
+
+#### Scenario: UnavailableStopsRetrying
+- **GIVEN** a scanned document of several pages and an engine reported unavailable on the first
+- **WHEN** it is extracted
+- **THEN** the engine is called once, and every page gets the no-text-layer route with the reason
+
+#### Scenario: RestrictedPowerShellIsUnavailable
+- **GIVEN** a Windows PowerShell held in ConstrainedLanguage mode by an application-control policy
+- **WHEN** a page is sent to OCR
+- **THEN** the script stops before loading WinRT, and the result names the language mode and the policy as the reason OCR is unavailable
+
+#### Scenario: NoLanguagePackInstalled
+- **GIVEN** Windows without any OCR language pack and `pdf.ocr: "windows"`
+- **WHEN** `pdf_extract` is called on a scanned PDF
+- **THEN** the result says OCR is unavailable on this machine and offers the page's own image / `pdf_render` for each scanned page
+
+### Requirement: PdfJsFilesTravelWithThePackage
+
+The published package and an executable built from it SHALL carry pdf.js's standard fonts, cMaps and its JBIG2 and JPEG 2000 decoders, and pdf.js SHALL be given them, so that a scanned page encoded with JBIG2 or JPEG 2000 decodes where pi-outpost is installed and not only in a checkout.
+
+#### Scenario: PackagedPdfJsDecodesJbig2
+- **GIVEN** the PDF code bundled as the package bundles it, run outside the checkout where `pdfjs-dist` does not resolve
+- **WHEN** a page whose only content is a JBIG2 image is extracted
+- **THEN** without pdf.js's files beside the bundle the image does not decode, and with them it does, from that folder
+
+#### Scenario: PublishedPackageCarriesPdfJsFiles
+- **WHEN** the package tarball is checked before publishing
+- **THEN** it is refused unless it holds the JBIG2 and JPEG 2000 decoders, the cMaps, the standard fonts and pdf.js's licence
+
+#### Scenario: AnExecutableGetsPdfJsFilesBesideIt
+- **WHEN** `build-exe` builds an executable
+- **THEN** pdf.js's files are copied into `pdfjs/` beside it, an existing folder is kept unless `--force`, and none found is said
+
+### Requirement: OcrPageKeepsItsPictures
+
+A page read by OCR SHALL still name the pictures it draws, as any other page does: the picture markers SHALL follow the OCR text in that page's section, and the result SHALL say that OCR returns words only and how to ask for those pictures. A page that draws no picture SHALL get neither markers nor that note. In `tables` mode no picture is named, as on any other page.
+
+#### Scenario: OcrPageKeepsItsPictures
+- **GIVEN** OCR enabled and a textless page that draws a picture (a scan, JBIG2 included)
+- **WHEN** the document is extracted
+- **THEN** the page's section holds the OCR text followed by the picture's marker, the note says OCR returns words only and to ask for the picture with images, and that picture is the one `images` returns
+
+#### Scenario: OcrPageWithoutPictureNamesNone
+- **GIVEN** OCR enabled and a textless page drawn as vectors, or `tables` mode
+- **WHEN** the document is extracted
+- **THEN** no picture marker and no picture note appear

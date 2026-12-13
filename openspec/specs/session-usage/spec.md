@@ -2,7 +2,9 @@
 
 ## Purpose
 Reports what a conversation has consumed — tokens first, and cost where a provider prices it — aggregated from per-turn figures, so the person running the session can see consumption without leaving the interface. Self-hosted and gateway-fronted deployments report no price at all, so tokens are the figure this capability guarantees; cost is an extra when it exists.
+
 ## Requirements
+
 ### Requirement: SessionUsageAggregate
 
 The system SHALL aggregate the billed figures of every assistant turn in the displayed conversation into a session total covering token counters and cost.
@@ -75,7 +77,6 @@ A session's reported spend SHALL be derived from the conversation as replayed, n
 - **WHEN** the session is reopened
 - **THEN** the displayed total matches what it was, without re-running anything
 
-
 ### Requirement: ASessionThatCannotBePricedStillOpens
 
 A conversation SHALL open whether or not its size in the context window can be established.
@@ -96,3 +97,12 @@ absent, never as zero or as a stale figure from another turn.
 - **GIVEN** a session whose context size cannot be established
 - **WHEN** the conversation interface is displayed
 - **THEN** the context-window indicator is absent rather than showing zero or a figure from another session
+
+### Requirement: UsageRecordedOutsideTheConversationIsCounted
+
+Model usage an extension records in the session outside the conversation's messages, such as a `/btw` answer's, SHALL be added to the session total on the displayed branch, counted by kind and not as turns, and unpriced when it carries no price. It SHALL reach the client as it is recorded and with the snapshot.
+
+#### Scenario: SideQuestionsAreCounted
+- **GIVEN** a session in which `/btw` questions are answered by a priced model
+- **WHEN** the session's usage is shown, then the page is reloaded, then a new session starts
+- **THEN** it includes the side questions' tokens and cost and names them in its breakdown, keeps them after the reload, and the new session starts without them
