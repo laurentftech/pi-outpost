@@ -1,0 +1,4 @@
+- [x] Tie a message to the sub-agent whose transcript it names
+- [x] The button, while that sub-agent can be read
+- [x] Tests, and the running app driven with the real extension
+- [x] Documentation
