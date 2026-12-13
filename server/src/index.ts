@@ -3582,6 +3582,7 @@ function refreshExtensionRender(workspace: Workspace): void {
     // fall back to the built-in rendering rather than an extension-supplied one.
     getToolRenderers: (name) => renderers?.getToolRenderers(name) as never,
     getMessageRenderer: (customType) => renderers?.getMessageRenderer(customType) as never,
+    subAgentNamedIn: (details) => workspace.subAgents.namedIn(details),
     cwd: workspace.settings.cwd,
     themeName: "dark",
   });

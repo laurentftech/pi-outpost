@@ -1,9 +1,13 @@
 /** The roster of a conversation's sub-agents, on a session that says what a real one says (subAgentsWire.test.mjs has real ones). */
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
+import { customMessageToItem } from "../src/convert.ts";
+import { ExtensionRenderer } from "../src/extensionRender.ts";
 import { SubAgentRoster, type ChildSession } from "../src/subAgents.ts";
 
-function child(name?: string) {
+function child(name?: string, file?: string) {
   const listeners = new Set<(event: never) => void>();
   const messages: unknown[] = [{ role: "system" }, { role: "user", content: [{ type: "text", text: "\n  Survey the code\nand more" }] }];
   const state: { streamingMessage?: unknown } = {};
@@ -15,7 +19,7 @@ function child(name?: string) {
     dispose: () => listeners.clear(),
     messages,
     agent: { state },
-    sessionManager: { getSessionName: () => name },
+    sessionManager: { getSessionName: () => name, getSessionFile: () => file },
     model: { provider: "acme", id: "m" },
   };
   return { session, messages, state, emit: (event: object) => listeners.forEach((listener) => listener(event as never)) };
@@ -138,4 +142,44 @@ test("the finished are kept to twenty, the running all, and a new conversation s
   running.emit({ type: "tool_execution_start", toolName: "read", args: {} });
   assert.deepEqual(subAgents.list(), []);
   assert.equal(told.length, before, "one of the conversation left is heard of no more");
+});
+
+test("ANoticeOpensItsSubAgentsConversation: the sub-agent is known by its transcript, whose path is left out", () => {
+  const { subAgents } = roster();
+  const file = path.join(tmpdir(), "no-such-folder", "child.jsonl");
+  const { session, emit } = child("Explore", file);
+  subAgents.add(session);
+  emit({ type: "agent_start" });
+  const { id } = subAgents.list()[0]!;
+
+  const renderer = new ExtensionRenderer();
+  const drawn: unknown[] = [];
+  renderer.configure({
+    getToolRenderers: () => undefined,
+    getMessageRenderer: () => (message: { details?: unknown }) => {
+      drawn.push(message.details);
+      return { render: () => [JSON.stringify(message.details)], invalidate() {} } as never;
+    },
+    subAgentNamedIn: (details) => subAgents.namedIn(details),
+    cwd: tmpdir(),
+    themeName: "dark",
+  });
+  const details = { description: "Look", outputFile: file };
+  const item = (about: unknown) => customMessageToItem({ role: "custom", customType: "subagent-notification", content: "done", details: about } as never, renderer) as { subAgentId?: string; details?: unknown };
+
+  const notice = item(details);
+  assert.equal(notice.subAgentId, id);
+  assert.deepEqual(drawn, [{ description: "Look" }, { description: "Look" }]);
+  assert.deepEqual(notice.details, details, "what was recorded is still all there, unfolded");
+
+  // Another's transcript, or no longer in the roster: the message as its extension draws it.
+  const other = { description: "Look", outputFile: path.join(tmpdir(), "other.jsonl") };
+  drawn.length = 0;
+  assert.equal(item(other).subAgentId, undefined);
+  assert.deepEqual(drawn[0], other);
+  for (const odd of [undefined, null, "child.jsonl", [file], { outputFile: "child.jsonl" }, { outputFile: 3 }]) assert.equal(item(odd).subAgentId, undefined);
+  subAgents.clear();
+  drawn.length = 0;
+  assert.equal(item(details).subAgentId, undefined);
+  assert.deepEqual(drawn[0], details);
 });

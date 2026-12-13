@@ -1945,7 +1945,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                   );
                 }
                 if (item.kind === "custom") {
-                  return anchor(<CustomMessageCard item={item} />);
+                  const about = state.subAgents.find((agent) => agent.id === item.subAgentId);
+                  return anchor(<CustomMessageCard item={item} onOpenSubAgent={about && (() => readSubAgent(about.id))} />);
                 }
                 if (item.kind === "bash") {
                   return anchor(<BashExecutionCard item={item} onStop={abortUserBash} />, item.id ? `${state.sessionId}:bash:${item.id}` : key);

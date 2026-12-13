@@ -21,6 +21,12 @@ const turns = [
   { when: /^delegate/, steps: [JSON.parse(delegate)] },
 ];
 
+/** What a tool gave is repeated; what an extension tells the model about background work is not, as a real one would not. */
+const reply = (last) => {
+  const text = textOf(last?.content);
+  return last?.role === "toolResult" && !/in background/i.test(text) ? `REPORT ${text}` : "REPORT The sub-agents have their work, or have finished it.";
+};
+
 function streamSimple(model, context) {
   const out = createAssistantMessageEventStream();
   const messages = context.messages ?? [];
@@ -37,7 +43,7 @@ function streamSimple(model, context) {
       const part = { type: "text", text: "" };
       message.content.push(part);
       out.push({ type: "text_start", contentIndex: 0, partial: message });
-      for (const delta of `REPORT ${textOf(messages.at(-1)?.content)}`.match(/\S+\s*/g)) {
+      for (const delta of reply(messages.at(-1)).match(/\S+\s*/g)) {
         part.text += delta;
         out.push({ type: "text_delta", contentIndex: 0, delta, partial: message });
         await new Promise((resolve) => setTimeout(resolve, 15));

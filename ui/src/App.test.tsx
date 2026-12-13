@@ -268,6 +268,19 @@ describe("App — sub-agents", () => {
     expect(api.watchSubAgent).toHaveBeenLastCalledWith(null);
   });
 
+  it("ANoticeOpensItsSubAgentsConversation: from its card, while the sub-agent is there to be read", () => {
+    const notice = { kind: "custom" as const, customType: "subagent-notification", text: "Survey completed", subAgentId: "a" };
+    const api = agentApi(agentState({ subAgents: [{ ...agent, status: "done", endedAt: 1 }], items: [notice] }));
+    mockUseAgent.mockReturnValue(api);
+    const { rerender } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Open conversation" }));
+    expect(panel()).not.toBeNull();
+    expect(api.watchSubAgent).toHaveBeenLastCalledWith("a");
+    show(api, { subAgents: [], items: [notice] });
+    rerender(<App />);
+    expect(screen.queryByRole("button", { name: "Open conversation" })).toBeNull();
+  });
+
   it("the plan and a sub-agent's conversation take each other's place, and it goes with the session it belongs to", () => {
     const api = agentApi(agentState({ subAgents: [agent] }));
     mockUseAgent.mockReturnValue(api);

@@ -7,7 +7,9 @@
  * it or not. It only ever listens: steering and stopping a sub-agent stay the extension's.
  */
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import type { SubAgentInfo } from "@pi-outpost/shared";
+import { sameSessionFile } from "./workPlanStore.ts";
 
 /** What the roster needs of a child session. */
 export interface ChildSession {
@@ -15,7 +17,7 @@ export interface ChildSession {
   dispose(): void;
   readonly messages: readonly unknown[];
   readonly agent: { readonly state: { readonly streamingMessage?: unknown } };
-  readonly sessionManager: { getSessionName(): string | undefined };
+  readonly sessionManager: { getSessionName(): string | undefined; getSessionFile(): string | undefined };
   readonly model?: { provider: string; id: string } | undefined;
 }
 
@@ -159,6 +161,24 @@ export class SubAgentRoster {
     if (entry === undefined) return undefined;
     const writing = entry.session.agent.state.streamingMessage;
     return { messages: writing ? [...entry.session.messages, writing] : [...entry.session.messages], running: entry.info.status === "running" };
+  }
+
+  /**
+   * The sub-agent a message is about, where one of its `details` is the path of that one's transcript,
+   * and the details without it: a reader who can open the conversation has no use for its path.
+   */
+  namedIn(details: unknown): { id: string; details: Record<string, unknown> } | undefined {
+    if (this.entries.size === 0 || details === null || typeof details !== "object" || Array.isArray(details)) return undefined;
+    for (const [field, value] of Object.entries(details)) {
+      if (typeof value !== "string" || !value.endsWith(".jsonl") || !path.isAbsolute(value)) continue;
+      for (const { info, session } of this.entries.values()) {
+        const file = session.sessionManager.getSessionFile();
+        if (file === undefined || !sameSessionFile(file, value)) continue;
+        const { [field]: _transcript, ...rest } = details as Record<string, unknown>;
+        return { id: info.id, details: rest };
+      }
+    }
+    return undefined;
   }
 
   /** The conversation they belonged to is over. One still running is heard of no more. */

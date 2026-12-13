@@ -412,6 +412,9 @@ Click one to open its conversation beside yours: its prompt, its tool calls with
 reply as it is written. It is there to be read. Steering or stopping a sub-agent goes through the
 extension, or through the agent that started it.
 
+The notice `@gotgenes/pi-subagents` posts when a background one ends has an **Open conversation**
+button, in the place of the path of its transcript. The path is in the notice's details (▸).
+
 Finished sub-agents fold into the strip's count; **Show finished** lists the last twenty, still readable.
 They are held in memory: a new session, or a restart of the server, starts without them.
 
