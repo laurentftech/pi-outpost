@@ -89,11 +89,28 @@ that filters it.
 | `edit`, `write`, document tools | To `sandbox.writableRoot`, with `allowWrite` only. Never inside a `.pi` directory, where an extension's policy may live, and never pi-outpost's configuration file, which sets the sandbox. |
 | `bash` (`allowBash`) | **Only with `bashRunner`** — `"auto"` by default — or `bashFrom`. With `"none"`, or `allowBash` and no runner in a section of your own, it can do anything the server's user can. With a PowerShell `bashShell`, the agent's shell tool is `powershell` instead, confined the same way. |
 | The terminal panel (on by default), and commands typed with `!` while it is on | **Only with `terminal.sandbox`.** With the terminal off (`"terminal": { "enabled": false }`), `!` runs in the agent's `bash`, confined as it is. |
+| Sub-agents an extension runs in the server | Like the agent itself: the same tools, the same shell ([below](#sub-agents)). |
+| Sub-agents in a process of their own | **No** ([below](#sub-agents)). |
 | Extensions, MCP servers | **No.** They run with the server's rights, or their own process's. The project's own load only once you allow them ([below](#the-projects-extensions-allowed-one-by-one)). |
 
 Pi's own `bash`, `powershell`, `edit` and `write` are never registered in a sandbox, so nothing can
 switch them back on. The file tools' confinement is pi-outpost checking paths, not an operating-system
 boundary; the runner is one.
+
+### Sub-agents
+
+An extension may start agents of its own. Run in the server, as `@tintinweb/pi-subagents` does and
+`pi-subagents` for a foreground run, they get this project's confined tools: a command or a file refused
+to the agent is refused to them, and a tool the sandbox withholds is absent. What the project brings and
+you have not allowed ([next section](#the-projects-extensions-allowed-one-by-one)) is not loaded by them
+either; while one of the project's MCP servers waits for your answer, they get none of them.
+
+- **A sub-agent in a process of its own is not confined.** That is a background (`async`) run of
+  `pi-subagents`, which is its default, or an extension that starts `pi` itself. It has the rights of your
+  account, whatever the status bar says of the agent's shell.
+- A sub-agent started in another directory, a git worktree for instance, has its tools refused: they work
+  in the project's directory only.
+- A sub-agent cannot ask you for a wider access (`run_with_grant`): the agent can.
 
 ### The project's extensions: allowed one by one
 
