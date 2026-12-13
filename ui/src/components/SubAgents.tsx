@@ -215,7 +215,7 @@ export function SubAgentPanel({
           const element = event.currentTarget;
           following.current = element.scrollHeight - element.scrollTop - element.clientHeight < FOLLOWING_PX;
         }}
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-zinc-400"
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 [overflow-wrap:anywhere] focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-zinc-400"
       >
         {conversation === null && <p className="text-sm text-zinc-500 dark:text-zinc-400">Loading its conversation…</p>}
         {conversation !== null && conversation.omitted > 0 && (
