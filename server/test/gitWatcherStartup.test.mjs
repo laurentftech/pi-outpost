@@ -62,6 +62,7 @@ export default async () => {
         entryPoints: [fileURLToPath(new URL("../src/index.ts", import.meta.url))],
         outfile: entry, bundle: true, platform: "node", format: "esm", target: "node22",
         external: ["@earendil-works/pi-coding-agent", "@fastify/static", "@fastify/websocket", "fastify", "node-pty", "ws"],
+        define: { __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(await readFile(new URL("../src/childGuard.mjs", import.meta.url), "utf8")) },
         banner: { js: "import { createRequire as ___createRequire } from 'node:module'; const require = ___createRequire(import.meta.url);" },
       });
     }
