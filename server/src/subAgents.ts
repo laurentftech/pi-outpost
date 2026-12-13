@@ -1,7 +1,8 @@
 /**
  * What the sub-agents of a conversation are doing.
  *
- * An extension's sub-agent is a session of this process (childSessions.ts), and the extension tells the
+ * An extension's sub-agent is a session of this process (childSessions.ts), or of one it started
+ * (remoteChild.ts), and the extension tells the
  * parent as much or as little of it as it likes — often a count of tool calls. Its session tells
  * everything: the roster listens to it, whichever extension made it and whether the parent waits for
  * it or not. It only ever listens: steering and stopping a sub-agent stay the extension's.
@@ -15,13 +16,15 @@ import { sameSessionFile } from "./workPlanStore.ts";
 export interface ChildSession {
   subscribe(listener: (event: ChildEvent) => void): () => void;
   dispose(): void;
+  /** Stops it, so that whoever started it is told that the user did. */
+  stop(): Promise<void>;
   readonly messages: readonly unknown[];
   readonly agent: { readonly state: { readonly streamingMessage?: unknown } };
-  readonly sessionManager: { getSessionName(): string | undefined; getSessionFile(): string | undefined };
+  readonly sessionManager: { getSessionName(): string | undefined; getSessionFile(): string | undefined; getHeader(): { parentSession?: string } | null };
   readonly model?: { provider: string; id: string } | undefined;
 }
 
-interface ChildEvent {
+export interface ChildEvent {
   type: string;
   toolName?: string;
   args?: unknown;
@@ -153,6 +156,14 @@ export class SubAgentRoster {
 
   list(): SubAgentInfo[] {
     return [...this.entries.values()].map((entry) => entry.info).sort((a, b) => a.startedAt - b.startedAt);
+  }
+
+  /** False when there is none by that id at work. */
+  stop(id: string): boolean {
+    const entry = this.entries.get(id);
+    if (entry?.info.status !== "running") return false;
+    entry.session.stop().catch((error: unknown) => console.error("[sub-agents] stopping one failed:", error));
+    return true;
   }
 
   /** Its conversation so far, the message being written included; undefined when the roster has no such sub-agent. */

@@ -1857,7 +1857,7 @@ const makeCreateRuntime =
       cwd,
       tools: sandboxedTools,
       ...(sandboxedTools ? { withheld: unsuppliedBuiltIns(sandboxedTools, delegatedBuiltIns(projectSandbox)) } : {}),
-      ...(publishInto ? { onChild: (child) => adoptSubAgent(publishInto, child) } : {}),
+      ...(publishInto ? { onChild: (child, ofProject) => adoptSubAgent(publishInto, child, ofProject) } : {}),
     },
     AGENT_DIR,
   );
@@ -3518,20 +3518,22 @@ const SUB_AGENT_MESSAGES = 60;
 /**
  * Lists a session an extension made in `project`. Two conversations of one project share its
  * directory, so the parent the child names in its own header decides between them when it names one —
- * by its file, as pi does, or by its id, as `@gotgenes/pi-subagents` does.
+ * by its file, as pi does, or by its id, as `@gotgenes/pi-subagents` does. One that names none and is only
+ * known to be of the project (`ofProject`) goes to its main conversation, not to the last one opened.
  */
-function adoptSubAgent(project: Workspace, child: AgentSession): void {
+function adoptSubAgent(conversation: Workspace, child: ChildSession, ofProject: boolean): void {
   const parent = child.sessionManager.getHeader()?.parentSession;
+  const open = workspaces.sessionsOf(conversation.root);
   const owner =
-    parent === undefined
-      ? project
-      : (workspaces.sessionsOf(project.root).find((open) => {
-          if (!open.started) return false;
-          const { sessionFile, sessionId } = open.agent.snapshot();
+    (parent === undefined
+      ? undefined
+      : open.find((candidate) => {
+          if (!candidate.started) return false;
+          const { sessionFile, sessionId } = candidate.agent.snapshot();
           return sessionId === parent || sameSessionFile(sessionFile, parent);
-        }) ?? project);
+        })) ?? (ofProject ? (open[0] ?? conversation) : conversation);
   owner.onSubAgentChange ??= subAgentAnnouncer(owner);
-  owner.subAgents.add(child as unknown as ChildSession);
+  owner.subAgents.add(child);
 }
 
 /** Tells a workspace's clients what changed in its sub-agents, at most once per `SUB_AGENTS_MS`. */
@@ -7359,6 +7361,10 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
       if (message.id === null) break;
       watchedSubAgents.set(socket, message.id);
       sendSubAgentConversation(workspace, message.id, [socket]);
+      break;
+    case "stop_sub_agent":
+      // One that has just ended is no error: the list says so.
+      if (typeof message.id === "string") workspace.subAgents.stop(message.id);
       break;
     case "get_outcome":
       if (typeof message.requestId !== "string") return;

@@ -1,0 +1,5 @@
+- [x] Sessions of other processes told to the server, and listed
+- [x] Widgets written for programs left out
+- [x] A sub-agent without a parent goes to the main conversation
+- [x] Tests, and the running app with a real agent
+- [x] `docs/features.md`

@@ -17,9 +17,10 @@ function child(name?: string, file?: string) {
       return () => listeners.delete(listener as never);
     },
     dispose: () => listeners.clear(),
+    stop: async () => {},
     messages,
     agent: { state },
-    sessionManager: { getSessionName: () => name, getSessionFile: () => file },
+    sessionManager: { getHeader: () => null, getSessionName: () => name, getSessionFile: () => file },
     model: { provider: "acme", id: "m" },
   };
   return { session, messages, state, emit: (event: object) => listeners.forEach((listener) => listener(event as never)) };

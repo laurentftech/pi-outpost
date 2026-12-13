@@ -1881,6 +1881,8 @@ export type ServerMessage =
 export type ClientMessage =
   /** Show a sub-agent's conversation and keep it up to date, or (`null`) stop. One at a time per client. */
   | { type: "watch_sub_agent"; id: string | null }
+  /** Stops a sub-agent at work: whoever started it is told that the user did. */
+  | { type: "stop_sub_agent"; id: string }
   /**
    * Bind this connection to another open project.
    *

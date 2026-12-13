@@ -26,13 +26,14 @@
  * commands that are the extension's own code.
  */
 import { AgentSession, DefaultResourceLoader, type SettingsManager, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { confineSession, directoryOf, policyHolding, withholdFromSettings, withholdGivenPaths, type ChildTools, type ConfinableSession } from "./childGuard.mjs";
+import { confineSession, stopper, directoryOf, policyHolding, withholdFromSettings, withholdGivenPaths, type ChildTools, type ConfinableSession } from "./childGuard.mjs";
 import { approvalStoreFor, extensionGate, isGated, projectMcpCandidates, withheldFrom, type Withheld } from "./extensionApproval.ts";
+import type { ChildSession } from "./subAgents.ts";
 
 /** What the children of one project's sessions get. */
-interface ChildPolicy extends ChildTools {
-  /** Told of each child session as it is created. */
-  onChild?: (session: AgentSession) => void;
+export interface ChildPolicy extends ChildTools {
+  /** Told of each child session as it is created; `ofProject`, when only its directory says whose it is. */
+  onChild?: (session: ChildSession, ofProject: boolean) => void;
 }
 
 /** The parts of the SDK's session the guard reads and sets. */
@@ -83,7 +84,7 @@ export function governChildSessions(modelRuntime: object, policy: ChildPolicy, a
 }
 
 /** Each project with sessions, by its directory, and what its children get. */
-export function childPolicies(): ReadonlyMap<string, ChildTools> {
+export function childPolicies(): ReadonlyMap<string, ChildPolicy> {
   return byDirectory;
 }
 
@@ -146,7 +147,9 @@ function installChildSessionGuard(agentDir: string): void {
       confine(this);
       if (!announced.has(this)) {
         announced.add(this);
-        policyFor(this)?.onChild?.(this as unknown as AgentSession);
+        const child = this as unknown as ChildSession & AgentSession;
+        child.stop = stopper(child);
+        policyFor(this)?.onChild?.(child, !byModelRuntime.has(this._modelRuntime));
       }
     }
     return refresh.call(this, options);

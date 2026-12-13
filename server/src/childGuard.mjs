@@ -16,6 +16,7 @@
  * Plain JavaScript on Node's own modules only, as one file: it is loaded by Node itself, from a copy under
  * the agent directory, whichever way pi-outpost was installed. The server imports the parts both share.
  */
+import { randomUUID } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { createConnection } from "node:net";
@@ -134,6 +135,45 @@ export function withholdGivenPaths(loader, paths) {
   loader.additionalExtensionPaths = loader.additionalExtensionPaths.filter((given) => !withheld.has(directoryOf(path.resolve(loader.cwd, given))));
 }
 
+/** What whoever started a sub-agent is told when the user stops it. */
+export const STOPPED_BY_USER = "Stopped by the user before it had finished.";
+
+/**
+ * A way to stop `session` that its extension cannot take for an end: interrupted, a session's `prompt`
+ * returns as it does when the work is done, and extensions report it so. Stopped here, it fails.
+ */
+export function stopper(session) {
+  const stops = new Set();
+  // The message that was cut short says why too: some extensions report its error, not the prompt's.
+  session.subscribe(({ type, message }) => {
+    if (stopping && type === "message_end" && message?.role === "assistant" && message.stopReason === "aborted") message.errorMessage = STOPPED_BY_USER;
+  });
+  let stopping = false;
+  const prompt = session.prompt;
+  session.prompt = async function (...args) {
+    let stopped = false;
+    const stop = () => (stopped = true);
+    stops.add(stop);
+    try {
+      return await prompt.apply(this, args);
+    } finally {
+      stops.delete(stop);
+      // eslint-disable-next-line no-unsafe-finally -- whatever it returned or threw, this is why
+      if (stopped) throw new Error(STOPPED_BY_USER);
+    }
+  };
+  return async () => {
+    for (const stop of stops) stop();
+    stopping = true;
+    try {
+      session.clearQueue();
+      await session.abort();
+    } finally {
+      stopping = false;
+    }
+  };
+}
+
 /* ── The rest runs in the other process only ───────────────────────────────── */
 
 /** What the server says, read anew each time: projects open and close. Undefined when it is gone. */
@@ -152,6 +192,8 @@ function channel(file) {
   let connection;
   let next = 0;
   const pending = new Map();
+  /** How to stop each session told of, by the name it was told under. */
+  const stops = new Map();
 
   const open = () => {
     const state = serverState(file);
@@ -177,6 +219,10 @@ function channel(file) {
       buffered = lines.pop();
       for (const line of lines) {
         const message = JSON.parse(line);
+        if ("stop" in message) {
+          stops.get(message.stop)?.().catch(() => {});
+          continue;
+        }
         const waiting = pending.get(message.id);
         if (waiting === undefined) continue;
         if ("update" in message) {
@@ -193,7 +239,7 @@ function channel(file) {
     return own;
   };
 
-  return (request, { signal, onUpdate } = {}) =>
+  const ask = (request, { signal, onUpdate } = {}) =>
     new Promise((resolve, reject) => {
       signal?.throwIfAborted();
       const { socket } = connection ?? open();
@@ -208,6 +254,17 @@ function channel(file) {
       socket.ref();
       socket.write(`${JSON.stringify({ id, ...request })}\n`);
     });
+  /** Says something that has no answer, and that nothing here depends on. */
+  const tell = (notice) => {
+    try {
+      const { socket } = connection ?? open();
+      if (pending.size === 0) socket.unref();
+      socket.write(`${JSON.stringify(notice)}\n`);
+    } catch {
+      // The server is gone, and with it those who were watching.
+    }
+  };
+  return { ask, tell, stops };
 }
 
 /** What pi's own tools read of the session that calls them: its name for a command, and what its model can take. */
@@ -232,13 +289,73 @@ function remoteTool(tool, policy, own, ask) {
   };
 }
 
+/** How often a message being written is told again, whole. */
+const WRITING_MS = 250;
+
+/** Tells the server what `session` does, so that its clients can follow it as they follow those that run there. */
+function announce(session, { tell, stops }) {
+  const id = randomUUID();
+  stops.set(id, stopper(session));
+  const say = (event) =>
+    tell({
+      child: id,
+      cwd: session._cwd,
+      parentSession: session.sessionManager.getHeader()?.parentSession,
+      name: session.sessionManager.getSessionName(),
+      file: session.sessionManager.getSessionFile(),
+      model: session.model && { provider: session.model.provider, id: session.model.id },
+      event,
+    });
+  let writing;
+  let timer;
+  const settled = () => {
+    clearTimeout(timer);
+    timer = writing = undefined;
+  };
+  session.subscribe((event) => {
+    switch (event.type) {
+      case "agent_start":
+        // Everything before it, what a compaction has made of it included.
+        say({ type: event.type, messages: session.messages });
+        return;
+      case "message_update":
+        writing = event.message;
+        timer ??= setTimeout(() => {
+          const message = writing;
+          settled();
+          say({ type: "message_update", message });
+        }, WRITING_MS);
+        timer.unref();
+        return;
+      case "message_end":
+        settled();
+        say({ type: event.type, message: event.message });
+        return;
+      case "tool_execution_start":
+        say({ type: event.type, toolName: event.toolName, args: event.args });
+        return;
+      case "agent_end":
+        settled();
+        say({ type: event.type });
+    }
+  });
+  const dispose = session.dispose;
+  session.dispose = function (...args) {
+    settled();
+    stops.delete(id);
+    say({ type: "disposed" });
+    return dispose.apply(this, args);
+  };
+}
+
 const UNKNOWN_PI = "This version of Pi builds its sessions in a way pi-outpost does not know: its tools could not be confined. Refusing to start it.";
 
-function guardSessions(AgentSession, file, ask, mcpAllowed) {
+function guardSessions(AgentSession, file, server, mcpAllowed) {
   const prototype = AgentSession?.prototype;
   const refresh = prototype?._refreshToolRegistry;
   if (typeof refresh !== "function") throw new Error(UNKNOWN_PI);
   const heldRunners = new WeakSet();
+  const announced = new WeakSet();
   prototype._refreshToolRegistry = function (options) {
     if (!(this._baseToolDefinitions instanceof Map) || !Array.isArray(this._customTools)) throw new Error(UNKNOWN_PI);
     const runner = this._extensionRunner;
@@ -252,13 +369,18 @@ function guardSessions(AgentSession, file, ask, mcpAllowed) {
     // As in the server: no sandbox anywhere leaves pi its own tools. Not knowing is not that.
     if (state === undefined || (policy ? policy.tools !== undefined : state.sandboxed)) {
       const own = this._baseToolDefinitions;
-      confineSession(this, policy && { ...policy, tools: policy.tools.map((tool) => remoteTool(tool, policy, own.get(tool.name), ask)) });
+      confineSession(this, policy && { ...policy, tools: policy.tools.map((tool) => remoteTool(tool, policy, own.get(tool.name), server.ask)) });
+    }
+    // Once: a session builds its tools several times.
+    if (!announced.has(this)) {
+      announced.add(this);
+      announce(this, server);
     }
     return refresh.call(this, options);
   };
 }
 
-function guardLoaders(DefaultResourceLoader, ask, mcpAllowed) {
+function guardLoaders(DefaultResourceLoader, { ask }, mcpAllowed) {
   const prototype = DefaultResourceLoader?.prototype;
   const reload = prototype?.reload;
   if (typeof reload !== "function") throw new Error(UNKNOWN_PI);
@@ -291,16 +413,16 @@ const CALLS = {
 };
 
 function install(file) {
-  const ask = channel(file);
+  const server = channel(file);
   const mcpAllowed = new Map();
   const held = new Set();
   globalThis[Symbol.for(KEY)] = {
     sessions: (AgentSession) => {
-      guardSessions(AgentSession, file, ask, mcpAllowed);
+      guardSessions(AgentSession, file, server, mcpAllowed);
       held.add("sessions");
     },
     loaders: (DefaultResourceLoader) => {
-      guardLoaders(DefaultResourceLoader, ask, mcpAllowed);
+      guardLoaders(DefaultResourceLoader, server, mcpAllowed);
       held.add("loaders");
     },
     complete: () => {

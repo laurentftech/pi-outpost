@@ -2,7 +2,13 @@
  * An extension that runs a sub-agent in the background, as `@gotgenes/pi-subagents` does: a session of
  * its own on a model runtime of its own, naming its parent by id. `/delegate` starts one, whose scripted
  * model reads a file, writes a sentence slowly and stops; `/delegate nobody` names no parent.
+ * How it ended, as the extension was told, is left in `delegate.outcome`.
+ * `/delegate-apart` does the same in a process of its own, as the background runs of `pi-subagents`.
  */
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai/compat";
 import { createAgentSession, DefaultResourceLoader, getAgentDir, ModelRegistry, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 
@@ -13,7 +19,7 @@ const provider = {
   apiKey: "scripted",
   api: "scripted-api",
   models: [{ id: "scripted-model", name: "Scripted", reasoning: false, input: ["text"], cost: usage.cost, contextWindow: 200_000, maxTokens: 4_000 }],
-  streamSimple(model, context) {
+  streamSimple(model, context, options) {
     const out = createAssistantMessageEventStream();
     const first = !context.messages.some((message) => message.role === "assistant");
     const message = { role: "assistant", api: model.api, provider: model.provider, model: model.id, usage, timestamp: Date.now(), content: [], stopReason: first ? "toolUse" : "stop" };
@@ -28,6 +34,11 @@ const provider = {
           part.text += delta;
           out.push({ type: "text_delta", contentIndex: 0, delta, partial: message });
           await pause(600);
+          if (options?.signal?.aborted) {
+            message.stopReason = "aborted";
+            out.push({ type: "error", reason: "aborted", error: message });
+            return;
+          }
         }
         out.push({ type: "text_end", contentIndex: 0, content: part.text, partial: message });
       }
@@ -38,6 +49,13 @@ const provider = {
 };
 
 export default (pi) => {
+  pi.registerCommand("delegate-apart", {
+    description: "Start a sub-agent in a process of its own",
+    handler: async (args, ctx) => {
+      const program = fileURLToPath(new URL("./delegating-program.mjs", import.meta.url));
+      spawn(process.execPath, [program, args.trim(), ctx.sessionManager.getSessionId()], { cwd: ctx.cwd, detached: true, stdio: "ignore", windowsHide: true }).unref();
+    },
+  });
   pi.registerCommand("delegate", {
     description: "Start a sub-agent",
     handler: async (args, ctx) => {
@@ -51,7 +69,11 @@ export default (pi) => {
       sessionManager.newSession(args.trim() === "nobody" ? {} : { parentSession: ctx.sessionManager.getSessionId() });
       const { session } = await createAgentSession({ cwd: ctx.cwd, agentDir, modelRuntime, model: modelRuntime.getModel("scripted", "scripted-model"), settingsManager, resourceLoader, sessionManager });
       session.setSessionName("Reader#0123abcd");
-      void session.prompt("Read the README").finally(() => session.dispose());
+      const told = (how) => writeFileSync(path.join(ctx.cwd, "delegate.outcome"), how);
+      void session
+        .prompt("Read the README")
+        .then(() => told("finished"), (error) => told(`${error.message} | ${session.messages.at(-1).errorMessage}`))
+        .finally(() => session.dispose());
     },
   });
 };

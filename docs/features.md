@@ -404,13 +404,17 @@ panel.
 ## Sub-agents
 
 An extension can hand work to agents of its own: `@gotgenes/pi-subagents`, `@tintinweb/pi-subagents`, or
-`pi-subagents` for its foreground runs. While any is at work, a strip above the message box names each one
+`pi-subagents`. While any is at work, a strip above the message box names each one
 with what it was asked, the call it is on, how many it has made, the size of its context and how long it
 has run. Those running in the background are there too.
 
 Click one to open its conversation beside yours: its prompt, its tool calls with their output, and its
-reply as it is written. It is there to be read. Steering or stopping a sub-agent goes through the
+reply as it is written. It is there to be read. Steering a sub-agent goes through the
 extension, or through the agent that started it.
+
+**Stop**, on its row or in its conversation, interrupts one at once, with the command it is running. What it
+has already changed stays. The agent that started it is told that you stopped it, and may decide to start
+another: to stop everything, stop the agent too.
 
 The notice `@gotgenes/pi-subagents` posts when a background one ends has an **Open conversation**
 button, in the place of the path of its transcript. The path is in the notice's details (▸).
@@ -418,10 +422,8 @@ button, in the place of the path of its transcript. The path is in the notice's 
 Finished sub-agents fold into the strip's count; **Show finished** lists the last twenty, still readable.
 They are held in memory: a new session, or a restart of the server, starts without them.
 
-Two kinds are not shown: sub-agents that run in a process of their own, such as the background (`async`)
-runs of `pi-subagents`, and any of them when the agent itself runs over
-[RPC](configuration.md#agent-runtimes). How they are confined is in
-[Sandboxing](sandboxing.md#sub-agents).
+They are not shown when the agent itself runs over [RPC](configuration.md#agent-runtimes). How they are
+confined, and which are not, is in [Sandboxing](sandboxing.md#sub-agents).
 
 ## Workspace Outcome
 

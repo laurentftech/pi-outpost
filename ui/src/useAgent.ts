@@ -2475,6 +2475,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
   }, []);
 
   const watchSubAgent = useCallback((id: string | null) => sendMessage({ type: "watch_sub_agent", id }), [sendMessage]);
+  const stopSubAgent = useCallback((id: string) => sendMessage({ type: "stop_sub_agent", id }), [sendMessage]);
 
   const outcomeActiveRef = useRef(false);
   const outcomeInFlightRef = useRef<string | null>(null);
@@ -3238,6 +3239,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     refreshOutcome: requestOutcome,
     /** Have the server send a sub-agent's conversation and keep it up to date; `null` to stop. */
     watchSubAgent,
+    stopSubAgent,
     /** Current auth token (null when none) — for building /files/raw image URLs. */
     authToken: tokenRef.current,
     /**

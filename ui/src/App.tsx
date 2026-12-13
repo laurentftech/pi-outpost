@@ -275,6 +275,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     setOutcomeActive,
     refreshOutcome,
     watchSubAgent,
+    stopSubAgent,
     fileIo,
   } = useAgent(serverUrl, token, embedded, workspace);
   // Paths in the tree and in replies are relative to the project this connection is
@@ -1807,6 +1808,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               agent={openSubAgent}
               conversation={state.subAgentConversation?.id === openSubAgent.id ? state.subAgentConversation : null}
               onClose={() => setOpenSubAgentId(null)}
+              onStop={stopSubAgent}
               onOpenFile={(path) => {
                 setDiffOnOpen(false);
                 openInViewer(path);
@@ -2185,7 +2187,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               </div>
             )}
             {unavailableShell && shellNoticeOpen && <ShellUnavailableDialog verdict={unavailableShell} onClose={() => setShellNoticeOpen(false)} />}
-            <SubAgentStrip agents={state.subAgents} openId={watchedSubAgentId} onOpen={readSubAgent} />
+            <SubAgentStrip agents={state.subAgents} openId={watchedSubAgentId} onOpen={readSubAgent} onStop={stopSubAgent} />
             {/* Keep the composer mounted so an unanswered question cannot erase a draft. */}
             <div className="mx-auto max-w-3xl" hidden={!!(question || grant)}>
               <ExtensionWidgets widgets={state.widgets} placement="aboveEditor" controls={widgetControls} />

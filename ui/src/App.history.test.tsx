@@ -131,6 +131,7 @@ function agentApi(state: ReturnType<typeof agentState>, overrides: Record<string
     fetchGitDiff: vi.fn(),
     clearGitDiff: vi.fn(),
     watchSubAgent: vi.fn(),
+    stopSubAgent: vi.fn(),
     fetchGitLog: vi.fn(),
     fetchGitShow: vi.fn(),
     clearGitShow: vi.fn(),
