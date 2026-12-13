@@ -81,7 +81,7 @@ function Row({ agent, now, open, onOpen, onStop }: { agent: SubAgentInfo; now: n
   const status = STATUS[agent.status];
   const call = agent.lastCall;
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="flex min-w-0 shrink-0 items-center gap-1">
       <button
         type="button"
         data-sub-agent={agent.id}
@@ -155,7 +155,7 @@ export function SubAgentStrip({ agents, openId, onOpen, onStop }: { agents: SubA
         )}
       </div>
       {shown.length > 0 && (
-        <div className="max-h-[24vh] overflow-y-auto">
+        <div className="flex max-h-[24vh] flex-col gap-1 overflow-y-auto">
           {shown.map((agent) => (
             <Row key={agent.id} agent={agent} now={now} open={agent.id === openId} onOpen={() => onOpen(agent.id === openId ? null : agent.id)} onStop={onStop} />
           ))}
