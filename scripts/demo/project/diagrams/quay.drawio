@@ -1,0 +1,46 @@
+<mxfile host="pi-outpost">
+  <diagram id="quay" name="Quay">
+    <mxGraphModel grid="1" gridSize="10" guides="1" connect="1" arrows="1" page="1" pageWidth="1169" pageHeight="827">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="quay" value="On the quay" style="swimlane;startSize=30;html=1;rounded=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="220" height="430" as="geometry"/>
+        </mxCell>
+        <mxCell id="kiosk" value="Ticket kiosk" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="quay">
+          <mxGeometry x="30" y="90" width="160" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="gate" value="Boarding gate" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#6c8ebf;" vertex="1" parent="quay">
+          <mxGeometry x="30" y="300" width="160" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="office" value="Harbour office" style="swimlane;startSize=30;html=1;rounded=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="380" y="40" width="420" height="430" as="geometry"/>
+        </mxCell>
+        <mxCell id="server" value="Ticket server" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="office">
+          <mxGeometry x="30" y="90" width="140" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="sales" value="Sales" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="office">
+          <mxGeometry x="270" y="80" width="110" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="tides" value="Tide tables" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="office">
+          <mxGeometry x="270" y="290" width="110" height="80" as="geometry"/>
+        </mxCell>
+        <mxCell id="timetable" value="Timetable" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#82b366;" vertex="1" parent="office">
+          <mxGeometry x="30" y="300" width="140" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="sell" value="sells" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="kiosk" target="server">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="record" value="records" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="server" target="sales">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="follow" value="sets" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="tides" target="timetable">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="depart" value="departures" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="timetable" target="gate">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

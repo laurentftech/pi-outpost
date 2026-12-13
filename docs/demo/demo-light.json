@@ -1,0 +1,18 @@
+[
+  {
+    "at": 0,
+    "title": "Ask for a diagram of your code"
+  },
+  {
+    "at": 7.8,
+    "title": "The agent needs a folder outside the project: it asks"
+  },
+  {
+    "at": 20.5,
+    "title": "No permission, no access: the system refuses"
+  },
+  {
+    "at": 28.2,
+    "title": "Same session on your phone, and it can approve too"
+  }
+]
