@@ -267,6 +267,7 @@ import { EMBEDDED_WEB } from "./embedded-web.ts";
 import { listSessions as readSessionList } from "./sessionList.ts";
 import { cacheControlFor } from "./webAssetCache.ts";
 import { recordRunningVersion } from "./changelog.ts";
+import { governChildSessions, ownToolset } from "./childSessions.ts";
 
 // Replaced at bundle time; `typeof` on an undeclared name is safe, so a source run says "dev".
 declare const __PI_OUTPOST_VERSION__: string;
@@ -1833,6 +1834,16 @@ const makeCreateRuntime =
   } else {
     DEBUG("[pi-outpost] No extension errors. Loaded:", extResult.extensions.length, "extensions");
   }
+  // Before the session exists, so no child an extension creates from it is ever ungoverned.
+  governChildSessions(
+    services.modelRuntime,
+    {
+      cwd,
+      tools: sandboxedTools,
+      ...(sandboxedTools ? { withheld: unsuppliedBuiltIns(sandboxedTools, delegatedBuiltIns(projectSandbox)) } : {}),
+    },
+    AGENT_DIR,
+  );
   const created = await createAgentSessionFromServices({
       services,
       sessionManager,
@@ -1843,7 +1854,7 @@ const makeCreateRuntime =
       ...(sandboxedTools
         ? {
             noTools: "builtin" as const,
-            customTools: deferOnDemandTools(sandboxedTools),
+            customTools: ownToolset(deferOnDemandTools(sandboxedTools)),
             excludeTools: unsuppliedBuiltIns(sandboxedTools, delegatedBuiltIns(projectSandbox)),
           }
         : {}),
@@ -1854,7 +1865,7 @@ const makeCreateRuntime =
       ...(sandboxedTools
         ? {}
         : {
-            customTools: deferOnDemandTools([
+            customTools: ownToolset(deferOnDemandTools([
               createStructuredExchangeFigureToolDefinition({
                 cwd,
                 allowedRoots: [await fs.realpath(cwd)],
@@ -2012,7 +2023,7 @@ const makeCreateRuntime =
                 : []),
               // Published on demand too, when the conversation touches the project's model.
               createStructuredExchangeProjectModelToolDefinition({ projectRoot: cwd }),
-            ]),
+            ])),
           }),
     });
   if (sandboxedTools) {

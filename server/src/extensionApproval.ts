@@ -328,21 +328,23 @@ export interface ExtensionGate {
   loadMcpConfig(options: { agentDir: string; cwd: string; projectTrusted: boolean }): LoadedMcpConfig;
 }
 
-/** The settings pi is to read for this project: every file and package not allowed, left out. */
-export async function extensionGate(cwd: string, agentDir: string, store: ExtensionApprovalStore): Promise<ExtensionGate> {
-  const candidates = [...(await projectExtensionCandidates(cwd, agentDir)), ...projectMcpCandidates(cwd, agentDir)];
-  const undecided: ExtensionCandidate[] = [];
-  const excluded: ExtensionCandidate[] = [];
-  for (const candidate of candidates) {
-    const decision = await store.decisionFor(candidate);
-    if (decision === "allow") continue;
-    excluded.push(candidate);
-    if (decision === undefined) undecided.push(candidate);
-  }
+/** How each held settings manager reads the project's settings by itself. */
+const ownReads = new WeakMap<SettingsManager, SettingsManager["getProjectSettings"]>();
+
+/** The settings managers `extensionGate` made, for pi-outpost's own sessions. */
+const gates = new WeakSet<SettingsManager>();
+
+/** Whether `settingsManager` came from `extensionGate`. */
+export function isGated(settingsManager: SettingsManager): boolean {
+  return gates.has(settingsManager);
+}
+
+/** Has `settingsManager` read the project's settings without the `excluded` files and packages, in place of any named before. */
+export function withholdExtensions(settingsManager: SettingsManager, excluded: readonly ExtensionCandidate[]): void {
   const excludedFiles = excluded.filter((candidate) => candidate.kind === "file").map((candidate) => `-${candidate.key}`);
   const excludedPackages = new Set(excluded.filter((candidate) => candidate.kind === "package").map((candidate) => candidate.key));
-  const settingsManager = SettingsManager.create(cwd, agentDir);
-  const read = settingsManager.getProjectSettings.bind(settingsManager);
+  const read = ownReads.get(settingsManager) ?? settingsManager.getProjectSettings.bind(settingsManager);
+  ownReads.set(settingsManager, read);
   settingsManager.getProjectSettings = () => {
     const settings = read();
     return {
@@ -354,6 +356,22 @@ export async function extensionGate(cwd: string, agentDir: string, store: Extens
       }),
     };
   };
+}
+
+/** The settings pi is to read for this project: every file and package not allowed, left out. */
+export async function extensionGate(cwd: string, agentDir: string, store: ExtensionApprovalStore): Promise<ExtensionGate> {
+  const candidates = [...(await projectExtensionCandidates(cwd, agentDir)), ...projectMcpCandidates(cwd, agentDir)];
+  const undecided: ExtensionCandidate[] = [];
+  const excluded: ExtensionCandidate[] = [];
+  for (const candidate of candidates) {
+    const decision = await store.decisionFor(candidate);
+    if (decision === "allow") continue;
+    excluded.push(candidate);
+    if (decision === undefined) undecided.push(candidate);
+  }
+  const settingsManager = SettingsManager.create(cwd, agentDir);
+  withholdExtensions(settingsManager, excluded);
+  gates.add(settingsManager);
   const allowedMcp = new Map<string, string>();
   for (const candidate of candidates) {
     if (candidate.kind === "mcp" && !excluded.includes(candidate)) allowedMcp.set(candidate.key, candidate.hash);
