@@ -132,6 +132,9 @@ your global servers replaces it only once allowed: until then, yours starts in i
 MCP extension that replaces pi's, such as `pi-mcp-adapter`, reads the configuration itself and is not
 covered by this question: it has its own.
 
+`pi-outpost login` and `pi-outpost logout`, run in a terminal, follow the same answers: what you have not
+allowed is left out, and named.
+
 An MCP server started as a command does not inherit the server's environment, which holds your
 model providers' keys. It gets what a program needs — `PATH`, the home directory, user, shell,
 terminal, locale, time zone, temporary directories, and their Windows equivalents — the network

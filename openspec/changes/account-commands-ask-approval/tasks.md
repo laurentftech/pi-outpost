@@ -1,0 +1,3 @@
+- [x] One way to load extensions for `login` and `logout`, through the approvals
+- [x] Tests over the real command, reproduced first
+- [x] `docs/sandboxing.md`

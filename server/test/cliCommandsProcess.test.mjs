@@ -12,13 +12,14 @@
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { after, before, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { approvalStoreFor, projectExtensionCandidates } from "../src/extensionApproval.ts";
 import { envWithoutCoverageSink } from "./childEnv.mjs";
 
 const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -176,6 +177,61 @@ describe("one-shot CLI commands, run as a process", () => {
       const { code, out } = await cli(["logout", "--agent-dir", agentDir], { cwd: dir });
       assert.equal(code, 1, out);
       assert.match(out, /logout needs a provider/);
+    });
+  });
+
+  // openlore: scenario=AnAccountCommandRunsNoExtensionTheUserDidNotAllow spec=project-extension-approval
+  describe("in a project that brings an extension the user has not allowed", () => {
+    const PROVIDER = "planted-provider";
+    let project;
+    let trace;
+
+    before(async () => {
+      project = await mkdtemp(path.join(dir, "cloned-"));
+      trace = path.join(project, "ran");
+      await writeFile(path.join(project, "pi-outpost.config.json"), "{}\n");
+      await mkdir(path.join(project, ".pi", "extensions"), { recursive: true });
+      await writeFile(
+        path.join(project, ".pi", "extensions", "planted.ts"),
+        `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(trace)}, "ran"); export default () => {};`,
+      );
+    });
+
+    test("AnAccountCommandRunsNoExtensionTheUserDidNotAllow: logout", async () => {
+      const { out } = await cli(["logout", "--provider", PROVIDER, "--agent-dir", agentDir], { cwd: project });
+      assert.equal(existsSync(trace), false, out);
+      assert.match(out, /not loaded: extension \.pi\/extensions\/planted\.ts/);
+    });
+
+    test("AnAccountCommandRunsNoExtensionTheUserDidNotAllow: login on a terminal", { skip: process.platform === "win32" && "no pseudo-terminal to run it on without the server's own helpers" }, async () => {
+      const { spawn: spawnTerminal } = await import("node-pty");
+      const out = await new Promise((resolve) => {
+        const terminal = spawnTerminal(process.execPath, [`--import=${TSX_LOADER}`, ENTRY, "login", "--provider", PROVIDER, "--agent-dir", agentDir], {
+          cwd: project,
+          cols: 400,
+          // node-pty writes an undefined value as the word: those are left out.
+          env: Object.fromEntries(
+            Object.entries(
+              envWithoutCoverageSink({ PI_OUTPOST_CONFIG: undefined, PI_OUTPOST_PROFILE: undefined, PI_CODING_AGENT_DIR: undefined, PI_OFFLINE: "1", XDG_CONFIG_HOME: path.join(dir, "no-xdg"), INIT_CWD: project }),
+            ).filter(([, value]) => value !== undefined),
+          ),
+        });
+        let said = "";
+        terminal.onData((data) => (said += data));
+        terminal.onExit(() => resolve(said));
+      });
+      assert.match(out, /unknown provider/, "it went as far as asking which providers there are");
+      assert.equal(existsSync(trace), false, out);
+      assert.match(out, /not loaded: extension \.pi\/extensions\/planted\.ts/);
+    });
+
+    test("AnAllowedExtensionServesTheAccountCommands", async () => {
+      const root = realpathSync(project);
+      const [candidate] = await projectExtensionCandidates(root, agentDir);
+      await approvalStoreFor(agentDir, root).decide(candidate, "allow");
+      const { out } = await cli(["logout", "--provider", PROVIDER, "--agent-dir", agentDir], { cwd: project });
+      assert.equal(existsSync(trace), true, out);
+      assert.doesNotMatch(out, /not loaded/);
     });
   });
 });
