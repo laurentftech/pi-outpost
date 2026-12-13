@@ -57,6 +57,8 @@ function agentState(overrides: Record<string, unknown> = {}) {
     items: [] as ChatItem[],
     olderHistory: null,
     workPlan: null,
+    subAgents: [],
+    subAgentConversation: null,
     outcome: null,
     queue: [],
     queuedEditRefused: null,
@@ -135,6 +137,7 @@ function agentApi(state: ReturnType<typeof agentState>) {
     clearFileSearch: vi.fn(),
     fetchGitDiff: vi.fn(),
     clearGitDiff: vi.fn(),
+    watchSubAgent: vi.fn(),
     fetchGitLog: vi.fn(),
     closeGitLog: vi.fn(),
     fetchGitShow: vi.fn(),
@@ -232,6 +235,56 @@ describe("Workspace Outcome", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /src\/app.ts/ }));
     expect(api.readFile).toHaveBeenCalledWith("src/app.ts");
+  });
+});
+
+describe("App — sub-agents", () => {
+  const agent = { id: "a", name: "Explore", task: "Survey the code", status: "running" as const, startedAt: 0, toolCalls: 1 };
+  const conversation = { id: "a", items: [{ kind: "user", text: "Survey it all" }] as ChatItem[], omitted: 0 };
+  const panel = () => screen.queryByRole("complementary", { name: "Sub-agent: Explore" });
+  const show = (api: ReturnType<typeof agentApi>, over: Record<string, unknown>) => {
+    api.state = agentState(over);
+    mockUseAgent.mockReturnValue({ ...api });
+  };
+
+  it("AnOpenConversationSurvivesAReconnection: asked for on opening, again once reconnected, and no more once closed", () => {
+    const api = agentApi(agentState({ subAgents: [agent] }));
+    mockUseAgent.mockReturnValue(api);
+    const { rerender } = render(<App />);
+    expect(panel()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Explore/ }));
+    expect(panel()).toHaveTextContent("Loading its conversation…");
+    show(api, { subAgents: [agent], subAgentConversation: conversation });
+    rerender(<App />);
+    expect(panel()).toHaveTextContent("Survey it all");
+    show(api, { subAgents: [agent], connected: false });
+    rerender(<App />);
+    api.watchSubAgent.mockClear();
+    show(api, { subAgents: [agent] });
+    rerender(<App />);
+    expect(api.watchSubAgent.mock.calls).toEqual([["a"]]);
+    fireEvent.click(within(panel()!).getByRole("button", { name: "Close the sub-agent's conversation" }));
+    expect(panel()).toBeNull();
+    expect(api.watchSubAgent).toHaveBeenLastCalledWith(null);
+  });
+
+  it("the plan and a sub-agent's conversation take each other's place, and it goes with the session it belongs to", () => {
+    const api = agentApi(agentState({ subAgents: [agent] }));
+    mockUseAgent.mockReturnValue(api);
+    const { rerender } = render(<App />);
+    const plan = () => screen.queryByRole("complementary", { name: /Work Plan/ });
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+    expect(plan()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Explore/ }));
+    expect(plan()).toBeNull();
+    expect(panel()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+    expect(panel()).toBeNull();
+    expect(plan()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Explore/ }));
+    show(api, { subAgents: [], sessionId: "sess_2" });
+    rerender(<App />);
+    expect(panel()).toBeNull();
   });
 });
 

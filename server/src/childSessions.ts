@@ -38,6 +38,8 @@ interface ChildPolicy {
   tools: readonly ToolDefinition[] | undefined;
   /** The built-in names no tool may take, an extension's included: those the project's own session excludes. */
   withheld?: readonly string[];
+  /** Told of each child session as it is created. */
+  onChild?: (session: AgentSession) => void;
 }
 
 /** The parts of the SDK's session the guard reads and sets. */
@@ -71,6 +73,9 @@ const mcpAllowed = new Map<string, boolean>();
 
 /** Extension runners already held to `mayReadProjectMcp`. */
 const heldRunners = new WeakSet<object>();
+
+/** Child sessions already told to `onChild`: one builds its tools several times. */
+const announced = new WeakSet<object>();
 
 let installed = false;
 
@@ -185,6 +190,10 @@ function installChildSessionGuard(agentDir: string): void {
         runner.isProjectTrustedFn = () => trusted() && mayReadProjectMcp(this._cwd, agentDir);
       }
       confine(this);
+      if (!announced.has(this)) {
+        announced.add(this);
+        policyFor(this)?.onChild?.(this as unknown as AgentSession);
+      }
     }
     return refresh.call(this, options);
   };

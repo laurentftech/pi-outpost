@@ -23,6 +23,7 @@ import {
 import { analyzeSession } from "./util/sessionAnalysis";
 import { sessionUsage } from "./util/sessionUsage";
 import { repoForPath } from "./util/gitRepos";
+import { SubAgentPanel, SubAgentStrip } from "./components/SubAgents";
 import { ToolCard } from "./components/ToolCard";
 import { createActionDispatch } from "./presentations/actions";
 import { UserMessage } from "./components/UserMessage";
@@ -273,6 +274,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     subscribeTerminal,
     setOutcomeActive,
     refreshOutcome,
+    watchSubAgent,
     fileIo,
   } = useAgent(serverUrl, token, embedded, workspace);
   // Paths in the tree and in replies are relative to the project this connection is
@@ -598,7 +600,22 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   const [narrowWorkPlanOpen, setNarrowWorkPlanOpen] = useState(false);
   // With no plan the panel still has the changed files to show, but only to someone who asked.
   const [openedWithoutPlan, setOpenedWithoutPlan] = useState(false);
-  const planShown = phone ? surface === "plan" : isNarrowViewport ? narrowWorkPlanOpen : state.workPlan ? workPlanOpen : openedWithoutPlan;
+  // A sub-agent being read, where the plan stands otherwise. One the list no longer holds — another
+  // session, another project — closes by itself.
+  const [openSubAgentId, setOpenSubAgentId] = useState<string | null>(null);
+  const openSubAgent = state.subAgents.find((agent) => agent.id === openSubAgentId);
+  const watchedSubAgentId = openSubAgent?.id ?? null;
+  // Asked again after a reconnect: the server forgets what a closed connection was reading.
+  useEffect(() => {
+    if (watchedSubAgentId === null || !state.connected) return;
+    watchSubAgent(watchedSubAgentId);
+    return () => watchSubAgent(null);
+  }, [watchedSubAgentId, state.connected, watchSubAgent]);
+  function readSubAgent(id: string | null) {
+    setOpenSubAgentId(id);
+    if (id !== null) setAnalysisOpen(false);
+  }
+  const planShown = openSubAgent ? false : phone ? surface === "plan" : isNarrowViewport ? narrowWorkPlanOpen : state.workPlan ? workPlanOpen : openedWithoutPlan;
   const [terminalOpen, setTerminalOpen] = useState(false);
   const terminalEnabled = state.terminal?.enabled ?? false;
   const terminalShown = phone ? surface === "terminal" : terminalOpen;
@@ -629,12 +646,16 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   function toggleAnalysis() {
     const next = !analysisOpen;
     setAnalysisOpen(next);
-    if (next) closePlan();
+    if (next) {
+      closePlan();
+      setOpenSubAgentId(null);
+    }
   }
   // A file over the conversation covers the panel too: asking for the plan brings both forward.
   const planCovered = !phone && viewerOpen && !viewerBeside && !conversationPeek;
   function togglePlan() {
     if (planCovered) setConversationPeek(true);
+    setOpenSubAgentId(null);
     if (planShown && !planCovered) {
       // Closed before there is a plan, it still opens by itself when the agent makes one.
       if (isNarrowViewport) setNarrowWorkPlanOpen(false);
@@ -656,6 +677,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   useEffect(() => setOpenedWithoutPlan(false), [boundKey]);
   /** Back to the surface itself: everything opened over it goes, unsaved edits staying in their file. */
   function closeOverlays() {
+    setOpenSubAgentId(null);
     setPhoneSheet(null);
     setPhoneFileShown(false);
     setAnalysisOpen(false);
@@ -674,6 +696,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   }
   const phoneFileOpen = phone && viewerOpen && phoneFileShown;
   useLayerOf(phoneLayers, surface !== "chat", () => setSurface("chat"));
+  useLayerOf(phoneLayers, openSubAgent !== undefined, () => setOpenSubAgentId(null));
   useLayerOf(phoneLayers, analysisOpen, () => setAnalysisOpen(false));
   useLayerOf(phoneLayers, phoneFileOpen, leavePhoneFile);
   useLayerOf(phoneLayers, state.gitFileHistory !== null, closeGitFileHistory);
@@ -1778,6 +1801,21 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               }}
             />
           )}
+          {openSubAgent && (
+            <SubAgentPanel
+              key={openSubAgent.id}
+              agent={openSubAgent}
+              conversation={state.subAgentConversation?.id === openSubAgent.id ? state.subAgentConversation : null}
+              onClose={() => setOpenSubAgentId(null)}
+              onOpenFile={(path) => {
+                setDiffOnOpen(false);
+                openInViewer(path);
+              }}
+              serverUrl={serverUrl}
+              token={authToken}
+              workspace={rawWorkspace}
+            />
+          )}
           {state.gitFileHistory && (
             <GitFileHistory
               history={state.gitFileHistory}
@@ -1841,7 +1879,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                screen-reader-only text (`sr-only` is `position: absolute`) first. Without it
                such text is placed against the page, at its spot far down the conversation,
                outside this scroller's clipping, and the page grows a second scrollbar. */
-            className={`relative flex-1 overflow-y-auto transition-opacity duration-150 ${state.switching || state.sessionChange ? "opacity-40" : "opacity-100"} ${analysisOpen || planShown ? "md:pr-[26rem]" : ""}`}
+            className={`relative flex-1 overflow-y-auto transition-opacity duration-150 ${state.switching || state.sessionChange ? "opacity-40" : "opacity-100"} ${openSubAgent ? "md:pr-[34rem]" : analysisOpen || planShown ? "md:pr-[26rem]" : ""}`}
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 px-4 py-6">
               {state.items.length === 0 && (
@@ -2040,7 +2078,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               drawer, so the button centres on the conversation the reader can
               see rather than on the region the drawer is sitting in. */}
           <div
-            className={`pointer-events-none absolute inset-x-0 bottom-4 z-0 flex justify-center ${analysisOpen || planShown ? "md:pr-[26rem]" : ""}`}
+            className={`pointer-events-none absolute inset-x-0 bottom-4 z-0 flex justify-center ${openSubAgent ? "md:pr-[34rem]" : analysisOpen || planShown ? "md:pr-[26rem]" : ""}`}
           >
           {!atBottom && (
             <button
@@ -2141,6 +2179,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               </div>
             )}
             {unavailableShell && shellNoticeOpen && <ShellUnavailableDialog verdict={unavailableShell} onClose={() => setShellNoticeOpen(false)} />}
+            <SubAgentStrip agents={state.subAgents} openId={watchedSubAgentId} onOpen={readSubAgent} />
             {/* Keep the composer mounted so an unanswered question cannot erase a draft. */}
             <div className="mx-auto max-w-3xl" hidden={!!(question || grant)}>
               <ExtensionWidgets widgets={state.widgets} placement="aboveEditor" controls={widgetControls} />

@@ -995,6 +995,25 @@ describe("the prompt bubble, before the server has echoed it", () => {
   });
 });
 
+describe("Sub-agents", () => {
+  it("keeps the list and the conversation it is sent, and starts again from a snapshot's", async () => {
+    const result = await connected();
+    const agent = { id: "a", name: "Explore", task: "Survey", status: "running", startedAt: 1, toolCalls: 0 };
+    act(() => {
+      mockWs!.receive({ type: "sub_agents", agents: [agent] });
+      mockWs!.receive({ type: "sub_agent_conversation", id: "a", items: [{ kind: "user", text: "Survey" }], omitted: 3 });
+    });
+    await waitFor(() => expect(result.current.state.subAgents).toEqual([agent]));
+    expect(result.current.state.subAgentConversation).toEqual({ id: "a", items: [{ kind: "user", text: "Survey" }], omitted: 3 });
+    act(() => result.current.watchSubAgent("a"));
+    expect(JSON.parse(mockWs!.sent.at(-1)!)).toEqual({ type: "watch_sub_agent", id: "a" });
+    const snapshot = { sessionId: "s2", branding: {}, model: "", thinkingLevel: "off", models: [], commands: [], items: [], isStreaming: false, contextUsage: null, gitAvailable: false };
+    act(() => mockWs!.receive({ type: "session_replaced", ...snapshot }));
+    await waitFor(() => expect(result.current.state.subAgents).toEqual([]));
+    expect(result.current.state.subAgentConversation).toBeNull();
+  });
+});
+
 describe("Work Plan synchronization", () => {
   it("applies live changes and replaces the plan with the selected session snapshot", async () => {
     const result = await connected();

@@ -35,6 +35,8 @@
   conversation so far, in a side note above the composer, without interrupting the turn, reaching
   the agent or entering the conversation. Another `/btw` can follow up on it; × closes the note
   and forgets the side questions
+- See what an extension's sub-agents are doing, and read their conversation as it goes
+  ([Sub-agents](#sub-agents))
 - Model and thinking-level selectors; tokens and price per turn, plus a session-analysis
   panel — cost across turns, tool calls ranked by output size or failure, every row jumping
   back to the message that produced it
@@ -398,6 +400,25 @@ independent thereafter. Compaction summarizes conversational context only: it ne
 the plan or its evidence. Existing version-1 plans and task inputs without evidence remain valid
 and normalize to empty evidence collections. Sessions created before Work Plans open without a
 panel.
+
+## Sub-agents
+
+An extension can hand work to agents of its own: `@gotgenes/pi-subagents`, `@tintinweb/pi-subagents`, or
+`pi-subagents` for its foreground runs. While any is at work, a strip above the message box names each one
+with what it was asked, the call it is on, how many it has made, the size of its context and how long it
+has run. Those running in the background are there too.
+
+Click one to open its conversation beside yours: its prompt, its tool calls with their output, and its
+reply as it is written. It is there to be read. Steering or stopping a sub-agent goes through the
+extension, or through the agent that started it.
+
+Finished sub-agents fold into the strip's count; **Show finished** lists the last twenty, still readable.
+They are held in memory: a new session, or a restart of the server, starts without them.
+
+Two kinds are not shown: sub-agents that run in a process of their own, such as the background (`async`)
+runs of `pi-subagents`, and any of them when the agent itself runs over
+[RPC](configuration.md#agent-runtimes). How they are confined is in
+[Sandboxing](sandboxing.md#sub-agents).
 
 ## Workspace Outcome
 
