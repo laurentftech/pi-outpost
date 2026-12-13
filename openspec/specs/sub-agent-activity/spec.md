@@ -57,3 +57,40 @@ An extension's message whose details name the transcript of a listed sub-agent S
 - **WHEN** the user takes the offer
 - **THEN** that sub-agent's conversation opens, and not another's
 - **AND** a notice naming a transcript of no listed sub-agent is drawn as its extension draws it
+
+### Requirement: Sub-agents of another process are followed alike
+A sub-agent that an extension runs in a process of its own SHALL be shown, and its conversation read live, as one that runs in the server. One whose process ends while it works SHALL be told as stopped. A sub-agent that names no parent SHALL be listed in the project's main conversation.
+
+#### Scenario: ADetachedSubAgentIsFollowed
+- **GIVEN** an extension that starts a sub-agent in a process of its own
+- **WHEN** it calls a tool, writes its reply and finishes
+- **THEN** the clients of its conversation are told its name, task, calls and end, and a client that opened it reads the reply as it is written
+
+#### Scenario: ADetachedSubAgentsDeathIsTold
+- **GIVEN** a sub-agent at work in a process of its own
+- **WHEN** that process is killed
+- **THEN** the sub-agent is told as stopped
+
+### Requirement: Widgets written for programs are not shown
+A widget whose first line is a name ending in `_JSON:` followed by data SHALL NOT be shown.
+
+#### Scenario: AWidgetForProgramsIsNotShown
+- **GIVEN** an extension that publishes its state as `PI_SUBAGENT_ASYNC_JSON:` and JSON
+- **WHEN** the client shows the extensions' widgets
+- **THEN** that one is left out, and the others are shown
+
+### Requirement: A sub-agent can be stopped
+While a sub-agent works, its row and its conversation SHALL each offer to stop it. Stopping SHALL interrupt it, with the tool call it is on, whether it runs in the server or in a process of its own. Stopping one that has ended SHALL do nothing.
+
+#### Scenario: ASubAgentIsStopped
+- **GIVEN** a sub-agent at work
+- **WHEN** the user stops it, once or several times
+- **THEN** it is interrupted and told as stopped, and can no longer be stopped
+
+### Requirement: A stopped sub-agent is not taken for a finished one
+What the extension waits on when it runs a sub-agent SHALL fail when the user stops that sub-agent, saying that the user did.
+
+#### Scenario: AStoppedSubAgentIsNotTakenForAFinishedOne
+- **GIVEN** an extension that waits for its sub-agent's work
+- **WHEN** the user stops the sub-agent
+- **THEN** the extension is told that the user stopped it before it had finished, and not that it completed
