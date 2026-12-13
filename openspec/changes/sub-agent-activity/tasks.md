@@ -1,0 +1,5 @@
+- [x] Roster of a conversation's sub-agents, from the sessions the server meets
+- [x] Protocol: the list, in the snapshot and as it changes; one conversation, on request
+- [x] Strip above the message box, and the conversation's panel, on a desktop and on a phone
+- [x] Tests, and the running app driven with two real extensions
+- [x] Documentation

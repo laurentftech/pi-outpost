@@ -2,13 +2,23 @@
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai/compat";
 
 const { PROBE_SECRET: secret, PROBE_OUTSIDE: outside, PROBE_DELEGATE: delegate } = process.env;
-const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 12_400, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const textOf = (content) => (typeof content === "string" ? content : (content ?? []).filter((part) => part.type === "text").map((part) => part.text).join(" "));
 const look = (who) => ["bash", { command: `pwd; cat ${secret}; echo written > ${outside}/${who}.txt && echo WROTE-OUTSIDE; sleep 4` }];
+/** Long enough to be looked at by a person. */
+const slowSteps = [
+  ["bash", { command: "ls -la; sleep 8" }],
+  ["read", { path: "README.md" }],
+  ["bash", { command: "for i in $(seq 1 20); do echo checked module $i; sleep 1; done" }],
+  ["write", { path: "notes.md", content: "# Notes\n\nTwo modules.\n" }],
+  ["bash", { command: "sleep 15; cat notes.md" }],
+];
 const turns = [
-  { when: /^parent looks/, tool: look("parent") },
-  { when: /child looks/, tool: look("child") },
-  { when: /^delegate/, tool: JSON.parse(delegate) },
+  { when: /^parent looks/, steps: [look("parent")] },
+  { when: /child looks/, steps: [look("child")] },
+  { when: /child works/, steps: process.env.PROBE_SLOWLY ? slowSteps : [["bash", { command: "ls -la; sleep 2" }], ["read", { path: "README.md" }], ["bash", { command: "for i in 1 2 3; do echo step $i; sleep 1; done" }]] },
+  // Several sub-agents at once, where the delegation is a list of calls.
+  { when: /^delegate/, steps: [JSON.parse(delegate)] },
 ];
 
 function streamSimple(model, context) {
@@ -16,15 +26,26 @@ function streamSimple(model, context) {
   const messages = context.messages ?? [];
   const asked = messages.findLastIndex((item) => item.role === "user");
   const turn = turns.find(({ when }) => when.test(textOf(messages[asked]?.content)));
-  const answered = messages.slice(asked).some((item) => item.role === "assistant");
-  const content = turn && !answered
-    ? { type: "toolCall", id: `call-${Date.now()}`, name: turn.tool[0], arguments: turn.tool[1] }
-    : { type: "text", text: `REPORT ${textOf(messages.at(-1)?.content)}` };
-  const message = { role: "assistant", api: model.api, provider: model.provider, model: model.id, usage, timestamp: Date.now(), content: [content], stopReason: content.type === "toolCall" ? "toolUse" : "stop" };
-  queueMicrotask(() => {
+  const step = turn?.steps[messages.slice(asked).filter((item) => item.role === "assistant").length];
+  const message = { role: "assistant", api: model.api, provider: model.provider, model: model.id, usage, timestamp: Date.now(), content: [], stopReason: step ? "toolUse" : "stop" };
+  void (async () => {
     out.push({ type: "start", partial: message });
+    if (step) {
+      const calls = Array.isArray(step[0]) ? step : [step];
+      message.content.push(...calls.map(([name, args], index) => ({ type: "toolCall", id: `call-${Date.now()}-${index}`, name, arguments: args })));
+    } else {
+      const part = { type: "text", text: "" };
+      message.content.push(part);
+      out.push({ type: "text_start", contentIndex: 0, partial: message });
+      for (const delta of `REPORT ${textOf(messages.at(-1)?.content)}`.match(/\S+\s*/g)) {
+        part.text += delta;
+        out.push({ type: "text_delta", contentIndex: 0, delta, partial: message });
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+      out.push({ type: "text_end", contentIndex: 0, content: part.text, partial: message });
+    }
     out.push({ type: "done", reason: message.stopReason, message });
-  });
+  })();
   return out;
 }
 

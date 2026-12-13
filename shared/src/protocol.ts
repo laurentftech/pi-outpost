@@ -45,6 +45,26 @@ export interface ChatItemProvenance {
   readOnly?: boolean;
 }
 
+/** A sub-agent of the conversation: a session an extension started in the server. */
+export interface SubAgentInfo {
+  id: string;
+  /** What the extension calls it ("Explore"); empty when it gave no name. */
+  name: string;
+  /** The first line of what it was asked. */
+  task: string;
+  status: "running" | "done" | "failed" | "stopped";
+  /** Epoch milliseconds, the server's clock. */
+  startedAt: number;
+  endedAt?: number;
+  toolCalls: number;
+  /** The tool it is running or ran last, and on what. */
+  lastCall?: { tool: string; detail?: string };
+  /** The size of its context at its last reply, in tokens. */
+  contextTokens?: number;
+  /** `provider/id`. */
+  model?: string;
+}
+
 /** Chat item as displayed by the UI (also used to serialize history). */
 export type ChatItem = ChatItemProvenance &
   ({
@@ -1004,6 +1024,8 @@ export interface SessionSnapshot {
   contextUsage?: ContextUsage;
   /** Agent-owned, session-persistent plan; null when this session has none. */
   workPlan?: WorkPlan | null;
+  /** The sub-agents an extension started for this conversation, oldest first. Absent when there is none. */
+  subAgents?: SubAgentInfo[];
   /**
    * File-browser writable zone, relative to the browser root (posix separators):
    * absent when no sandbox is configured (nothing to distinguish), `null` when the
@@ -1644,6 +1666,13 @@ export type ServerMessage =
   /** An extension the user allowed: loaded now (the session was rebuilt), or with the next session while the agent works. */
   | { type: "extension_allowed"; label: string; loaded: boolean }
   | { type: "work_plan_changed"; workPlan: WorkPlan | null }
+  /** The conversation's sub-agents, all of them: replaces any list shown before. */
+  | { type: "sub_agents"; agents: SubAgentInfo[] }
+  /**
+   * The end of a watched sub-agent's conversation, restated each time it moves; `omitted` counts the
+   * older messages left out. Only to the clients that asked (`watch_sub_agent`).
+   */
+  | { type: "sub_agent_conversation"; id: string; items: ChatItem[]; omitted: number }
   | { type: "workspace_outcome"; requestId: string; outcome: WorkspaceOutcome }
   /**
    * Composing the Outcome failed. Every `get_outcome` is answered by exactly one
@@ -1848,6 +1877,8 @@ export type ServerMessage =
 
 /** Client -> server */
 export type ClientMessage =
+  /** Show a sub-agent's conversation and keep it up to date, or (`null`) stop. One at a time per client. */
+  | { type: "watch_sub_agent"; id: string | null }
   /**
    * Bind this connection to another open project.
    *

@@ -43,6 +43,7 @@ import type {
   WorkspaceInfo,
   WorkspaceOutcome,
   WireImage,
+  SubAgentInfo,
   WorkPlan,
 } from "@pi-outpost/shared";
 import { HISTORY_CHUNK } from "@pi-outpost/shared";
@@ -440,6 +441,10 @@ export interface AgentState {
    */
   pendingPrompt: { text: string; images?: WireImage[]; rewinding?: true } | null;
   workPlan: WorkPlan | null;
+  /** The sub-agents extensions started for this conversation, oldest first. */
+  subAgents: SubAgentInfo[];
+  /** The one being read, as the server last said it. */
+  subAgentConversation: { id: string; items: ChatItem[]; omitted: number } | null;
   /**
    * What the server established about structured-exchange documents written straight
    * into replies, by `replyBlockKey`. Emptied by every snapshot — the server restates
@@ -654,6 +659,8 @@ const initialState: AgentState = {
   olderHistory: null,
   pendingPrompt: null,
   workPlan: null,
+  subAgents: [],
+  subAgentConversation: null,
   replyConformance: {},
   structuredAppearance: null,
   outpostUpdate: null,
@@ -948,6 +955,8 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     // switch — either made it into these items or never landed at all.
     pendingPrompt: null,
     workPlan: message.workPlan ?? null,
+    subAgents: message.subAgents ?? [],
+    subAgentConversation: null,
     // An Outcome is a claim about one workspace and one session. Correlation
     // discards a late response; this discards one already on screen, which the
     // drawer would otherwise render under whichever session or workspace the
@@ -1671,6 +1680,10 @@ function reduce(state: AgentState, action: Action): AgentState {
       return { ...state, recordedUsage: message.recordedUsage };
     case "thinking_changed":
       return { ...state, thinkingLevel: message.level };
+    case "sub_agents":
+      return { ...state, subAgents: message.agents };
+    case "sub_agent_conversation":
+      return { ...state, subAgentConversation: { id: message.id, items: message.items, omitted: message.omitted } };
     case "work_plan_changed":
       return { ...state, workPlan: message.workPlan };
     case "workspace_outcome": {
@@ -2461,6 +2474,8 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     }
   }, []);
 
+  const watchSubAgent = useCallback((id: string | null) => sendMessage({ type: "watch_sub_agent", id }), [sendMessage]);
+
   const outcomeActiveRef = useRef(false);
   const outcomeInFlightRef = useRef<string | null>(null);
   const outcomeQueuedRef = useRef(false);
@@ -3221,6 +3236,8 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     /** Keep the server-derived Outcome fresh only while its drawer is visible. */
     setOutcomeActive,
     refreshOutcome: requestOutcome,
+    /** Have the server send a sub-agent's conversation and keep it up to date; `null` to stop. */
+    watchSubAgent,
     /** Current auth token (null when none) — for building /files/raw image URLs. */
     authToken: tokenRef.current,
     /**

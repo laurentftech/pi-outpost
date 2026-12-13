@@ -19,6 +19,7 @@ import fs from "node:fs/promises";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { AgentRuntime } from "./agentRuntime.ts";
 import type { PdfOcrMode, SandboxConfig } from "./config.ts";
+import { SubAgentRoster } from "./subAgents.ts";
 import { DOCUMENT_TOOLS } from "./documentTools.ts";
 import { PROJECT_MODEL_TOOL } from "./projectModelTool.ts";
 import { STRUCTURED_EXCHANGE_PROFILE_REGISTRY_PATH } from "@pi-outpost/shared/structured-exchange/profile";
@@ -256,6 +257,10 @@ export class Workspace {
   workPlanSync: Promise<void> = Promise.resolve();
   /** Session file a fork is inheriting its plan from, while that is in flight. */
   workPlanInheritanceSource: string | undefined;
+
+  /** The sub-agents extensions started for this conversation. */
+  readonly subAgents = new SubAgentRoster((id) => this.onSubAgentChange?.(id));
+  onSubAgentChange?: (id: string) => void;
 
   /**
    * The dialogs this project's turn is blocked on, by id.

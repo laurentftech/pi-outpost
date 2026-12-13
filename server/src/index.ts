@@ -268,6 +268,8 @@ import { listSessions as readSessionList } from "./sessionList.ts";
 import { cacheControlFor } from "./webAssetCache.ts";
 import { recordRunningVersion } from "./changelog.ts";
 import { governChildSessions, ownToolset } from "./childSessions.ts";
+import type { ChildSession } from "./subAgents.ts";
+import type { SubAgentInfo } from "@pi-outpost/shared";
 
 // Replaced at bundle time; `typeof` on an undeclared name is safe, so a source run says "dev".
 declare const __PI_OUTPOST_VERSION__: string;
@@ -1841,6 +1843,7 @@ const makeCreateRuntime =
       cwd,
       tools: sandboxedTools,
       ...(sandboxedTools ? { withheld: unsuppliedBuiltIns(sandboxedTools, delegatedBuiltIns(projectSandbox)) } : {}),
+      ...(publishInto ? { onChild: (child) => adoptSubAgent(publishInto, child) } : {}),
     },
     AGENT_DIR,
   );
@@ -2934,7 +2937,10 @@ function bindClient(socket: WebSocket, target: Workspace, kind: "hello" | "works
     return;
   }
   // A content search started under the project being left has no one to answer any more.
-  if (clients.get(socket) !== target) fileMessages.abortContentSearch(socket);
+  if (clients.get(socket) !== target) {
+    fileMessages.abortContentSearch(socket);
+    watchedSubAgents.delete(socket);
+  }
   clients.set(socket, target);
   // Its questions wait for an answer from here on: they are in the snapshot.
   target.grants.clientArrived();
@@ -3237,6 +3243,10 @@ function snapshot(workspace: Workspace): SessionSnapshot {
     // A runtime replacement is synchronous but its sidecar read is not. Never
     // combine the new transcript/session id with the previous session's plan.
     workPlan: sameSessionFile(state.sessionFile, workspace.workPlanSessionFile) ? workspace.workPlan : null,
+    ...((): { subAgents?: SubAgentInfo[] } => {
+      const subAgents = workspace.subAgents.list();
+      return subAgents.length > 0 ? { subAgents } : {};
+    })(),
     credentials: credentialStatus(workspace),
     // Omitted, not emptied, when the runtime cannot report an inventory: "none
     // loaded" and "this runtime never sees them" are different facts, and only one
@@ -3479,6 +3489,77 @@ function send(socket: WebSocket, message: ServerMessage): void {
     fs.appendFile(WS_LOG_PATH, data + "\n").catch(() => {});
   }
   if (socket.readyState === socket.OPEN) socket.send(data);
+}
+
+// --- Sub-agents ----------------------------------------------------------------
+
+/** The sub-agent each client is looking at. */
+const watchedSubAgents = new Map<WebSocket, string>();
+
+/** How long changes are gathered: a reply being written is one change per token. */
+const SUB_AGENTS_MS = 250;
+/** The messages of a sub-agent's conversation a client is shown, from its end. */
+const SUB_AGENT_MESSAGES = 60;
+
+/**
+ * Lists a session an extension made in `project`. Two conversations of one project share its
+ * directory, so the parent the child names in its own header decides between them when it names one —
+ * by its file, as pi does, or by its id, as `@gotgenes/pi-subagents` does.
+ */
+function adoptSubAgent(project: Workspace, child: AgentSession): void {
+  const parent = child.sessionManager.getHeader()?.parentSession;
+  const owner =
+    parent === undefined
+      ? project
+      : (workspaces.sessionsOf(project.root).find((open) => {
+          if (!open.started) return false;
+          const { sessionFile, sessionId } = open.agent.snapshot();
+          return sessionId === parent || sameSessionFile(sessionFile, parent);
+        }) ?? project);
+  owner.onSubAgentChange ??= subAgentAnnouncer(owner);
+  owner.subAgents.add(child as unknown as ChildSession);
+}
+
+/** Tells a workspace's clients what changed in its sub-agents, at most once per `SUB_AGENTS_MS`. */
+function subAgentAnnouncer(workspace: Workspace): (id: string) => void {
+  const changed = new Set<string>();
+  let told = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tell = () => {
+    timer = undefined;
+    const agents = workspace.subAgents.list();
+    const list = JSON.stringify(agents);
+    if (list !== told) {
+      told = list;
+      broadcast(workspace, { type: "sub_agents", agents });
+    }
+    for (const id of changed) {
+      const watching = [...watchedSubAgents].filter(([socket, watched]) => watched === id && clients.get(socket) === workspace).map(([socket]) => socket);
+      if (watching.length > 0) sendSubAgentConversation(workspace, id, watching);
+    }
+    changed.clear();
+  };
+  return (id) => {
+    changed.add(id);
+    timer ??= setTimeout(tell, SUB_AGENTS_MS);
+  };
+}
+
+/** Sends the end of a sub-agent's conversation. Nothing for one that is gone: the list has already said so. */
+function sendSubAgentConversation(workspace: Workspace, id: string, sockets: WebSocket[]): void {
+  const conversation = workspace.subAgents.conversation(id);
+  if (conversation === undefined) return;
+  const messages = conversation.messages as Parameters<typeof historyToItems>[0];
+  let start = Math.max(0, messages.length - SUB_AGENT_MESSAGES);
+  // A result is shown with its call, which is in the message before.
+  while (start > 0 && messages[start]?.role === "toolResult") start -= 1;
+  const omitted = messages.slice(0, start).filter((message) => (message as { role?: string }).role !== "system").length;
+  sendToSockets(sockets, {
+    type: "sub_agent_conversation",
+    id,
+    items: historyToItems(messages.slice(start), conversation.running, [], workspace.browserRoot),
+    omitted,
+  });
 }
 
 // --- Extension "Custom UI" bridge -----------------------------------------------
@@ -3793,6 +3874,8 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       }
       break;
     case "dialogs_cancelled":
+      // The session is being replaced: its sub-agents belong to the one being left.
+      workspace.subAgents.clear();
       // The replaced session's questions were cancelled; only the new session's remain.
       workspace.pendingDialogs.clear();
       // What its extensions showed goes with it; the new session's say theirs as they bind.
@@ -7255,6 +7338,13 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
       editPrompt(workspace, socket, message.entryId, editText || "(see attached images)", editImages).catch(reportError);
       break;
     }
+    case "watch_sub_agent":
+      if (message.id !== null && typeof message.id !== "string") return;
+      watchedSubAgents.delete(socket);
+      if (message.id === null) break;
+      watchedSubAgents.set(socket, message.id);
+      sendSubAgentConversation(workspace, message.id, [socket]);
+      break;
     case "get_outcome":
       if (typeof message.requestId !== "string") return;
       handleGetOutcome(workspace, socket, message.requestId).catch(reportError);
@@ -7569,6 +7659,7 @@ handleWsConnection = (socket, workspaceRoot, resume) => {
     loginRelay.cancel(socket);
     const bound = clients.get(socket);
     clients.delete(socket);
+    watchedSubAgents.delete(socket);
     // The idle clock starts when the last watcher leaves, not at the next sweep.
     if (bound && ![...clients.values()].includes(bound)) bound.lastUsedAt = Date.now();
     // A sleeping/offline browser can return. Keep unanswered extension requests

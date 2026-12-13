@@ -72,6 +72,7 @@ const MALFORMED = [
   { type: "git_status", requestId: 1 },
   { type: "git_status", requestId: "r", repo: 1 },
   { type: "get_outcome", requestId: 1 },
+  { type: "watch_sub_agent", id: 1 },
   { type: "git_diff", path: 1, requestId: "r" },
   { type: "git_log", requestId: "r" },
   { type: "git_log", requestId: "r", repo: ".", limit: "5" },

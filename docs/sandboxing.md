@@ -99,8 +99,8 @@ boundary; the runner is one.
 
 ### Sub-agents
 
-An extension may start agents of its own. Run in the server, as `@tintinweb/pi-subagents` does and
-`pi-subagents` for a foreground run, they get this project's confined tools: a command or a file refused
+An extension may start agents of its own. Run in the server, as `@gotgenes/pi-subagents` and
+`@tintinweb/pi-subagents` do, and `pi-subagents` for a foreground run, they get this project's confined tools: a command or a file refused
 to the agent is refused to them, and a tool the sandbox withholds is absent. What the project brings and
 you have not allowed ([next section](#the-projects-extensions-allowed-one-by-one)) is not loaded by them
 either; while one of the project's MCP servers waits for your answer, they get none of them.

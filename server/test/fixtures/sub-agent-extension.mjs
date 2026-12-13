@@ -1,0 +1,57 @@
+/**
+ * An extension that runs a sub-agent in the background, as `@gotgenes/pi-subagents` does: a session of
+ * its own on a model runtime of its own, naming its parent by id. `/delegate` starts one, whose scripted
+ * model reads a file, writes a sentence slowly and stops; `/delegate nobody` names no parent.
+ */
+import { createAssistantMessageEventStream } from "@earendil-works/pi-ai/compat";
+import { createAgentSession, DefaultResourceLoader, getAgentDir, ModelRegistry, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 321, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+const provider = {
+  baseUrl: "http://127.0.0.1",
+  apiKey: "scripted",
+  api: "scripted-api",
+  models: [{ id: "scripted-model", name: "Scripted", reasoning: false, input: ["text"], cost: usage.cost, contextWindow: 200_000, maxTokens: 4_000 }],
+  streamSimple(model, context) {
+    const out = createAssistantMessageEventStream();
+    const first = !context.messages.some((message) => message.role === "assistant");
+    const message = { role: "assistant", api: model.api, provider: model.provider, model: model.id, usage, timestamp: Date.now(), content: [], stopReason: first ? "toolUse" : "stop" };
+    void (async () => {
+      out.push({ type: "start", partial: message });
+      if (first) message.content.push({ type: "toolCall", id: "call-1", name: "read", arguments: { path: "README.md" } });
+      else {
+        const part = { type: "text", text: "" };
+        message.content.push(part);
+        out.push({ type: "text_start", contentIndex: 0, partial: message });
+        for (const delta of ["The ", "README ", "is ", "short."]) {
+          part.text += delta;
+          out.push({ type: "text_delta", contentIndex: 0, delta, partial: message });
+          await pause(600);
+        }
+        out.push({ type: "text_end", contentIndex: 0, content: part.text, partial: message });
+      }
+      out.push({ type: "done", reason: message.stopReason, message });
+    })();
+    return out;
+  },
+};
+
+export default (pi) => {
+  pi.registerCommand("delegate", {
+    description: "Start a sub-agent",
+    handler: async (args, ctx) => {
+      const agentDir = getAgentDir();
+      const modelRuntime = await ModelRuntime.create({ allowModelNetwork: false });
+      new ModelRegistry(modelRuntime).registerProvider("scripted", provider);
+      const settingsManager = SettingsManager.create(ctx.cwd, agentDir);
+      const resourceLoader = new DefaultResourceLoader({ cwd: ctx.cwd, agentDir, settingsManager, noExtensions: true, noSkills: true });
+      await resourceLoader.reload();
+      const sessionManager = SessionManager.inMemory(ctx.cwd);
+      sessionManager.newSession(args.trim() === "nobody" ? {} : { parentSession: ctx.sessionManager.getSessionId() });
+      const { session } = await createAgentSession({ cwd: ctx.cwd, agentDir, modelRuntime, model: modelRuntime.getModel("scripted", "scripted-model"), settingsManager, resourceLoader, sessionManager });
+      session.setSessionName("Reader#0123abcd");
+      void session.prompt("Read the README").finally(() => session.dispose());
+    },
+  });
+};
