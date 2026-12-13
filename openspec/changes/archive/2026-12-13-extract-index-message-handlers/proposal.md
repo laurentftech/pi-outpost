@@ -1,3 +1,5 @@
+> **Archived unfinished, on 2026-12-13.** The unticked tasks were not done.
+
 # Proposal
 
 ## Why

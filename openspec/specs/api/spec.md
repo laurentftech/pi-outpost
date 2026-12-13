@@ -234,12 +234,16 @@ The server SHALL accept a navigation target only if it is one of the entry ids t
 
 ### Requirement: SessionChangeSerialization
 
-While a session change is in flight (tree navigation, prompt editing, fork, session switch), the server SHALL refuse prompts and further session changes with an explicit error. A prompt landing during a navigation would be appended under the old leaf and then have its run's message state overwritten when the navigation completes.
+While a session change is in flight (tree navigation, prompt editing, fork, session switch, a
+resource reload), the server SHALL hold a prompt until the change finishes, then handle it in the
+session the change landed on, and SHALL refuse a further session change with an explicit error. A
+prompt run during a navigation would be appended under the old leaf and then have its run's
+message state overwritten when the navigation completes.
 
 #### Scenario: PromptDuringNavigation
-- **GIVEN** a tree navigation in progress (its extension hooks are still awaiting)
-- **WHEN** any client sends a prompt
-- **THEN** the server refuses it with an error and the running navigation completes intact
+- **GIVEN** a session switch in flight, its `session_replaced` already sent
+- **WHEN** a client sends a prompt on reading that event
+- **THEN** the prompt is not refused, and it runs once the switch has finished, in the session switched to
 
 #### Scenario: ConcurrentEdits
 - **GIVEN** two clients editing a past prompt at the same time
@@ -380,7 +384,7 @@ size limits, confinement and token checks are unchanged.
 
 An origin is accepted here on exactly the terms the WebSocket upgrade already uses:
 local development origins, plus the exact origins listed in
-`server.allowedOrigins`. There SHALL be one predicate answering "is this origin
+`server.allowedOrigins`, plus the tailnet origin the user chose to share. There SHALL be one predicate answering "is this origin
 allowed", not two — a route that answered differently from the WebSocket would be a
 difference nobody could explain and everybody would eventually rely on.
 
@@ -427,6 +431,12 @@ server had already decided to send.
 - **GIVEN** a server with an empty `server.allowedOrigins`
 - **WHEN** a page served from a localhost dev server requests a route
 - **THEN** the response carries the CORS headers, as the WebSocket already accepts that origin
+
+#### Scenario: SharedTailnetOriginReadsTheResponse
+- **GIVEN** a server shared on the tailnet
+- **WHEN** a page at the shared origin requests any HTTP route
+- **THEN** the response carries that exact origin in its CORS headers
+- **AND** it no longer does once sharing is turned off
 
 ### Requirement: PreflightRequests
 

@@ -1357,6 +1357,22 @@ A file dropped in the composer or on the file tree SHALL be sent to `POST /files
 - **WHEN** a 30 MB file is dropped on a folder, then in the composer, of the running app
 - **THEN** both land whole, the composer attaches the written path, and no `upload_file` message is sent
 
+### Requirement: AgentWritesToProjectAutomationNameTheGrant
+
+The agent's file-writing tools SHALL refuse a write to a path held as project automation
+(`ProjectAutomationIsReadOnlyToAConfinedCommand` in `sandbox-runner-bash`), through a symbolic link
+too, unless `sandbox.automationWritable: true` is configured. The reason SHALL name the path as run
+by an editor or tool, and `run_with_grant` as the way to change it once the user approves. Reading
+SHALL remain allowed; the file browser is not held.
+
+#### Scenario: WriteToAutomationNamesTheGrant
+- **WHEN** the agent writes `.vscode/tasks.json` or edits `.claude/settings.json` with the file tools
+- **THEN** each is refused, the reason names `run_with_grant`, and nothing changes on disk
+
+#### Scenario: AutomationStaysReadableToTheFileTools
+- **WHEN** the agent reads `.vscode/settings.json`
+- **THEN** it gets its content
+
 ## Technical Notes
 
 - **Dependencies**: fs, pi SDK `ToolDefinition`, `AppConfig`

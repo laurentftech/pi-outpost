@@ -4,12 +4,13 @@
 
 ### Requirement: ProtectedSurfaces
 
-When a token is configured, the system SHALL require it on the WebSocket (via `?token=`
-query parameter) and on `/branding` (via `Authorization: Bearer`), comparing timing-safely.
-Static assets stay public; `/health` stays public but MUST NOT expose the session id while
-auth is enabled. A paired device's own token SHALL be accepted wherever the shared token is,
-except where `phone-access` reserves an action to the shared token. The WS handshake completes before an auth failure closes the socket with
-code 4401, so the client can distinguish bad credentials from an unreachable server.
+The system SHALL require the token on the WebSocket (via `?token=` query parameter or `Authorization:
+Bearer`) and on `/branding` (via `Authorization: Bearer`), comparing timing-safely, whatever the
+client's `Origin` — a client sending none is not trusted for being local. Static assets stay public;
+`/health` stays public but MUST NOT expose the session id. The WS handshake completes before an auth
+failure closes the socket with code 4401, so the client can distinguish bad credentials from an
+unreachable server. A paired device's own token SHALL be accepted wherever the shared token is, except
+where `phone-access` reserves an action to the shared token.
 
 #### Scenario: WsWithValidToken
 - **WHEN** a WS connection includes the correct ?token=
@@ -20,12 +21,17 @@ code 4401, so the client can distinguish bad credentials from an unreachable ser
 - **THEN** The handshake completes and the socket closes immediately with code 4401
 - **AND** no snapshot or agent data is sent
 
+#### Scenario: WsWithoutOriginNeedsTheToken
+- **GIVEN** a loopback server with no configured token
+- **WHEN** a native client connects to the WebSocket without an Origin header and without the token
+- **THEN** the socket closes with code 4401 and no agent data is sent
+
 #### Scenario: BrandingRequiresBearer
 - **WHEN** GET /branding lacks a valid Authorization: Bearer header
 - **THEN** 401 is returned
 
 #### Scenario: HealthRedacted
-- **WHEN** GET /health is called while auth is enabled
+- **WHEN** GET /health is called
 - **THEN** 200 with ok status but without the session id
 
 #### Scenario: DeviceTokenAccepted

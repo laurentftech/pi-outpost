@@ -1,3 +1,5 @@
+> **Archived without being started, on 2026-12-13.** None of it is implemented, and its specifications were not applied to `openspec/specs`.
+
 # Proposal
 
 ## Why
