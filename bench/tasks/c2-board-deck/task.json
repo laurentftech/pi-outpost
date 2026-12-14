@@ -1,0 +1,13 @@
+{
+  "id": "c2-board-deck",
+  "criterion": "C2",
+  "level": 3,
+  "tags": ["hard"],
+  "requires": ["node"],
+  "timeoutSeconds": 1800,
+  "prompt": "Prépare la présentation PowerPoint comite-atlas.pptx pour le comité du programme Atlas, à partir des documents de ce dossier et en suivant consignes.docx à la lettre. Vérifie chaque chiffre avant de conclure.",
+  "checks": [
+    { "kind": "pptx", "path": "comite-atlas.pptx", "slides": 6, "includes": ["Atlas"] },
+    { "kind": "program", "copy": ["check-deck.mjs", "office.mjs"], "steps": [{ "run": "node", "args": ["check-deck.mjs"] }] }
+  ]
+}

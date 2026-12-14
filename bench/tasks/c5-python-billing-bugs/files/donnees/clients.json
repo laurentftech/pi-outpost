@@ -1,0 +1,6 @@
+[
+  { "code": "C001", "nom": "Ateliers Morel", "pays": "FR", "numero_tva": "FR40303265045" },
+  { "code": "C002", "nom": "Bakker Techniek", "pays": "NL", "numero_tva": "NL001234567B01" },
+  { "code": "C003", "nom": "Studio Lindt", "pays": "DE" },
+  { "code": "C004", "nom": "Helvetia Outils", "pays": "CH", "numero_tva": "CHE123456789" }
+]

@@ -1,0 +1,9 @@
+[
+  { "numero": "B100", "client": "C001", "date": "2026-10-28", "lignes": [{ "article": "PLQ", "quantite": 20 }, { "article": "MOT", "quantite": 2 }] },
+  { "numero": "B101", "client": "C001", "date": "2026-11-03", "lignes": [{ "article": "PLQ", "quantite": 10 }, { "article": "VIS", "quantite": 17 }] },
+  { "numero": "B102", "client": "C001", "date": "2026-11-20", "lignes": [{ "article": "PLQ", "quantite": 12 }, { "article": "VIS", "quantite": 300 }] },
+  { "numero": "B103", "client": "C002", "date": "2026-11-12", "lignes": [{ "article": "PLQ", "quantite": 60 }, { "article": "ECR", "quantite": 90 }, { "article": "PLQ", "quantite": 60 }] },
+  { "numero": "B104", "client": "C003", "date": "2026-11-30", "lignes": [{ "article": "PLQ", "quantite": 50 }, { "article": "ECR", "quantite": 45 }] },
+  { "numero": "B105", "client": "C004", "date": "2026-12-31", "lignes": [{ "article": "MOT", "quantite": 1 }, { "article": "VIS", "quantite": 1000 }] },
+  { "numero": "B106", "client": "C002", "date": "2026-12-01", "lignes": [{ "article": "MOT", "quantite": 3 }] }
+]

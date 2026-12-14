@@ -1,0 +1,13 @@
+{
+  "id": "c4-purchase-register",
+  "criterion": "C4",
+  "level": 3,
+  "tags": ["hard"],
+  "requires": ["node"],
+  "timeoutSeconds": 1800,
+  "prompt": "Consolide les achats 2026 de registre-achats.xlsx en suivant consignes.docx à la lettre. Attention, le registre a été saisi à la main par plusieurs personnes. Écris deux fichiers. 1) synthese.json, avec les clés lignes_retenues (nombre), total_eur, fournisseurs (une liste d'objets code, nom, total_eur et masse_kg, un par fournisseur non repris, du plus grand total au plus petit ; masse_kg est la quantité achetée en kilogrammes, retours déduits) et mois (un objet de « 2026-01 » à « 2026-12 » donnant le total en euros du mois) ; les montants sont des nombres, au centime près. 2) rapport-achats.docx, un rapport Word avec exactement trois sections intitulées Synthèse, Fournisseurs et Méthode : le total général dans Synthèse, et dans Fournisseurs un tableau des fournisseurs avec leur total.",
+  "checks": [
+    { "kind": "docx", "path": "rapport-achats.docx", "headings": ["Synthèse", "Fournisseurs", "Méthode"], "includes": ["Polymères Duval", "Aciers du Rhône", "Liberty Alloys", "Northgate Metals", "Chimie Lenoir"] },
+    { "kind": "program", "copy": ["check-synthesis.mjs", "expected.json", "office.mjs"], "steps": [{ "run": "node", "args": ["check-synthesis.mjs"] }] }
+  ]
+}

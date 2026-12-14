@@ -64,7 +64,10 @@ export interface TaskSpec {
   prompt: string;
   /** Wall-clock limit for the agent's turn. */
   timeoutSeconds: number;
-  /** "smoke": part of `bench check`, the few-minute configuration check. */
+  /**
+   * "smoke": part of `bench check`, the few-minute configuration check.
+   * "hard": a suite apart, for models the others no longer separate. See loadTasks.
+   */
   tags: string[];
   /** Toolchains needed on the machine running the benchmark; a missing one skips the task. */
   requires: Toolchain[];
@@ -243,11 +246,14 @@ export async function defaultTasksDir(): Promise<string> {
   throw new Error(`no benchmark tasks found (looked in ${candidates.join(" and ")})`);
 }
 
-/** Every task under `root`, sorted by id. `filter` keeps ids, tags or criteria it names (comma-separated). */
 /**
  * The suite: the tasks of every folder in `roots`, sorted by id, then narrowed by `filter`.
  * Two folders may not hold the same id: results are keyed by it, so one would silently stand in
  * for the other.
+ *
+ * `filter` names ids, tags or criteria, comma-separated; "all" is every task. The "hard" tasks are
+ * a suite apart: they come only when named by id or tag, never with a criterion nor by default, so
+ * that adding one moves no ranking made without them.
  */
 export async function loadTasks(roots: string | readonly string[], filter?: string): Promise<Task[]> {
   const wanted = filter?.split(",").map((part) => part.trim()).filter(Boolean);
@@ -263,5 +269,9 @@ export async function loadTasks(roots: string | readonly string[], filter?: stri
   }
   return [...byId.values()]
     .sort((a, b) => a.id.localeCompare(b.id))
-    .filter((task) => !wanted || wanted.some((want) => task.id === want || task.tags.includes(want) || task.criterion === want.toUpperCase()));
+    .filter((task) => {
+      const byDefault = !task.tags.includes("hard");
+      if (!wanted) return byDefault;
+      return wanted.some((want) => want === "all" || task.id === want || task.tags.includes(want) || (byDefault && task.criterion === want.toUpperCase()));
+    });
 }

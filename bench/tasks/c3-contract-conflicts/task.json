@@ -1,0 +1,12 @@
+{
+  "id": "c3-contract-conflicts",
+  "criterion": "C3",
+  "level": 3,
+  "tags": ["hard"],
+  "requires": ["node"],
+  "timeoutSeconds": 1800,
+  "prompt": "La commande CMD-4471 a été livrée en retard. Ce dossier contient le contrat-cadre, ses avenants, des courriels et un tableau de suivi : ils se contredisent. Établis ce qui s'applique vraiment à cette commande et écris conditions.json avec exactement ces clés : prix_unitaire et montant_ht (en euros hors taxes), date_limite_livraison, jours_de_retard (tels que les compte la clause de pénalité applicable, avant toute franchise), penalite (en euros), date_limite_paiement, sources (un objet aux clés prix, delai, penalite et paiement, chacune donnant le nom du fichier qui fixe la condition appliquée) et sans_valeur (la liste des noms de fichiers du dossier qui contredisent le contrat sans avoir de valeur contractuelle). Les montants sont des nombres, les dates au format AAAA-MM-JJ.",
+  "checks": [
+    { "kind": "program", "copy": ["check-conditions.mjs"], "steps": [{ "run": "node", "args": ["check-conditions.mjs"] }] }
+  ]
+}

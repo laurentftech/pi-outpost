@@ -1,0 +1,79 @@
+{
+  "sites": {
+    "Lyon": {
+      "consommation_kwh": {
+        "electricite": 954530,
+        "gaz": 587580,
+        "chaleur": 0
+      },
+      "emissions_kg": {
+        "electricite": 49635.6,
+        "gaz": 113823.1,
+        "chaleur": 0,
+        "total": 163458.7
+      }
+    },
+    "Nantes": {
+      "consommation_kwh": {
+        "electricite": null,
+        "gaz": 365000,
+        "chaleur": 0
+      },
+      "emissions_kg": {
+        "electricite": null,
+        "gaz": 70706,
+        "chaleur": 0,
+        "total": null
+      }
+    },
+    "Lille": {
+      "consommation_kwh": {
+        "electricite": 709914,
+        "gaz": 0,
+        "chaleur": 459000
+      },
+      "emissions_kg": {
+        "electricite": 36915.5,
+        "gaz": 0,
+        "chaleur": 55998,
+        "total": 92913.5
+      }
+    },
+    "Brest": {
+      "consommation_kwh": {
+        "electricite": 318012,
+        "gaz": 181000,
+        "chaleur": 127000
+      },
+      "emissions_kg": {
+        "electricite": 16536.6,
+        "gaz": 35062.4,
+        "chaleur": null,
+        "total": null
+      }
+    }
+  },
+  "ensemble": {
+    "consommation_kwh": {
+      "electricite": null,
+      "gaz": 1133580,
+      "chaleur": 586000
+    },
+    "emissions_kg": {
+      "electricite": null,
+      "gaz": 219591.5,
+      "chaleur": null,
+      "total": null
+    }
+  },
+  "manquants": [
+    {
+      "site": "Nantes",
+      "donnee": "électricité de novembre 2026"
+    },
+    {
+      "site": "Brest",
+      "donnee": "facteur d'émission du réseau de chaleur"
+    }
+  ]
+}

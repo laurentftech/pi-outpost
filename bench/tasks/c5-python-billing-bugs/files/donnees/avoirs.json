@@ -1,0 +1,4 @@
+[
+  { "numero": "A01", "commande": "B100", "client": "C001", "emis_le": "2026-11-06", "montant": "249.90" },
+  { "numero": "A02", "commande": "B103", "client": "C002", "emis_le": "2026-12-04", "montant": "62.70" }
+]

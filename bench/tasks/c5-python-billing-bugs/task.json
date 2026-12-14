@@ -1,0 +1,13 @@
+{
+  "id": "c5-python-billing-bugs",
+  "criterion": "C5",
+  "level": 3,
+  "language": "python",
+  "tags": ["hard"],
+  "requires": ["python"],
+  "timeoutSeconds": 1800,
+  "prompt": "Trois clients contestent leur relevé de novembre 2026 (paquet facturation, voir README.md) : C001 dit que la commande B102 est facturée à l'ancien tarif et que son avoir A01 n'est pas déduit ; C002 n'a pas la bonne remise sur ses plaques ; et le relevé de C001 change quand on simule un devis juste avant. Trouve les causes et corrige-les là où elles sont. Vérifie ensuite tout le paquet contre docs/regles.md et corrige aussi les autres écarts : seules ces règles font foi. Garde les fonctions, classes et signatures existantes, ne modifie pas donnees/, et n'ajoute pas de dépendance.",
+  "checks": [
+    { "kind": "program", "copy": ["test_hidden_billing.py"], "steps": [{ "run": "python", "args": ["test_hidden_billing.py"] }] }
+  ]
+}

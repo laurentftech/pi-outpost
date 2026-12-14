@@ -129,6 +129,21 @@ Runs every task until it has `--trials` results (5 by default) for the current v
 that task. Interrupted, it resumes where it stopped; run again with `--trials 10`, it adds
 five more. `--tasks C5,c1-mail-total` limits it to tasks by criterion, tag or id.
 
+### Hard tasks
+
+When your best models pass everything, eight longer tasks set them apart: a bug spread over a Python package, a
+feature added to a Java project under its written rules, a Fortran library to make precise, a C++ migration, a
+contract whose documents contradict each other, a register of 600 lines to consolidate, a balance with missing
+data, and a deck from sources that disagree.
+
+```bash
+pi-outpost bench run my-model.json --tasks hard --trials 10
+pi-outpost bench report --tasks hard --out hard-ranking.md
+```
+
+They are a suite apart: `run`, `report` and `compare` leave them out unless `--tasks` names them, so they change
+no ranking made without them. Count up to 30 minutes a trial. Small models are not expected to pass any.
+
 ```bash
 pi-outpost bench report --out ranking.md
 pi-outpost bench report --html --out ranking.html
@@ -151,7 +166,7 @@ a difference shows with far fewer trials than by comparing overall rates.
 | Flag | Effect |
 |---|---|
 | `--results <dir>` | Where results are kept (default `./bench-results`) |
-| `--tasks <list>` | Only these task ids, tags or criteria, comma-separated |
+| `--tasks <list>` | Only these task ids, tags or criteria, comma-separated; `hard` for the [hard tasks](#hard-tasks), `all` for every task |
 | `--trials <n>` | Results wanted per task, with `run` (default 5) |
 | `--pi-config <file>` | The pi-outpost configuration each trial starts from: use production's. Its sandbox is the agent's, and its `agentDir` holds the `models.json` a `production` configuration names. Default: the one `pi-outpost init --global` writes |
 | `--tasks-dir <dir>` | Add your own tasks from that folder to the shipped ones; repeatable. Give `report` and `compare` the same folders |
@@ -245,7 +260,7 @@ bench/tasks/c3-offers-table/
 ```
 
 The id starts with its criterion (`c1-` … `c6-`). Optional fields: `tags` (`smoke` puts a task
-in `bench check`), `requires` (toolchains: `python`, `node`, `java`, `cpp`, `fortran`),
+in `bench check`, `hard` keeps it [apart](#hard-tasks)), `requires` (toolchains: `python`, `node`, `java`, `cpp`, `fortran`),
 `language` (required for C5, the column it is reported under), `timeoutSeconds` (default 600).
 A `program` check runs only the toolchains above: a language they cannot build needs a change to
 pi-outpost.
