@@ -14,4 +14,4 @@ On Windows, two sandboxed commands running at once stopped the server from readi
 
 ## Impact
 
-`server/src/threadPool.ts`, imported first by `server/src/index.ts`; `docs/sandboxing.md`. Windows commits 8 MB for each thread, 160 MB more in all. No limit is put on the commands themselves: a dozen at once fill the pool again, until the SDK reads without holding a thread.
+`server/src/threadPool.mjs`, imported first by `server/src/index.ts`, and before `tsx` where the server runs from source; `docs/sandboxing.md`. Windows commits 8 MB for each thread, 160 MB more in all. No limit is put on the commands themselves: a dozen at once fill the pool again, until the SDK reads without holding a thread.

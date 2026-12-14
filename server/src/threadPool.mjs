@@ -7,18 +7,19 @@
  * sub-agents, two projects — left the page unserved and the next command unstarted. Elsewhere the SDK
  * reads from sockets, and a terminal's confinement is a process of its own.
  *
- * libuv sizes the pool once, at its first use. `index.ts` imports this file before any other: its static
- * imports are loaded without the pool (an `import()` is not), and running them may use it.
+ * libuv sizes the pool once, at its first use, so this must come before any. In the npm package and the
+ * executable, being the first import of `index.ts` is enough. Run from source, `tsx` uses the pool while it
+ * compiles what it has no cache of: there, `--import` names this file before `tsx`. Hence plain JavaScript.
  */
 import { stat } from "node:fs";
 
 /** Ten commands at once, and room left for the files. Not more: Windows commits 8 MB of memory for each thread. */
-export const WINDOWS_POOL_SIZE = 24;
+const WINDOWS_POOL_SIZE = 24;
 
 const VARIABLE = "UV_THREADPOOL_SIZE";
 
-/** Sizes the pool of this process, unless whoever started it chose a size. Nothing started from here inherits it. */
-export function sizeThreadPool(platform: NodeJS.Platform = process.platform): void {
+/** Sizes this process's pool, unless whoever started it chose a size. Nothing started from here inherits it. */
+export function sizeThreadPool(platform) {
   if (platform !== "win32" || process.env[VARIABLE] !== undefined) return;
   process.env[VARIABLE] = String(WINDOWS_POOL_SIZE);
   // Any use of the pool creates it, at once, with the size just named.
@@ -26,4 +27,4 @@ export function sizeThreadPool(platform: NodeJS.Platform = process.platform): vo
   delete process.env[VARIABLE];
 }
 
-sizeThreadPool();
+sizeThreadPool(process.platform);

@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
+import { sizeThreadPool } from "../src/threadPool.mjs";
 import { envWithoutCoverageSink } from "./childEnv.mjs";
 
-const module = new URL("../src/threadPool.ts", import.meta.url).href;
+const module = new URL("../src/threadPool.mjs", import.meta.url).href;
 
 /**
  * In a process of its own, as the size is set once: six jobs of about a second, then one file read.
@@ -57,4 +58,19 @@ test("AThreadPoolSizeOfTheUsersIsKept: named in the environment, it is the one i
   const { order, inherited } = await orderOn("win32", { UV_THREADPOOL_SIZE: "2" });
   assert.notEqual(order[0], "file", order.join(" "));
   assert.equal(inherited, "2");
+});
+
+test("the size is named only for as long as it takes to create the pool", () => {
+  const own = process.env.UV_THREADPOOL_SIZE;
+  try {
+    delete process.env.UV_THREADPOOL_SIZE;
+    sizeThreadPool("win32");
+    assert.equal(process.env.UV_THREADPOOL_SIZE, undefined);
+    process.env.UV_THREADPOOL_SIZE = "7";
+    sizeThreadPool("win32");
+    assert.equal(process.env.UV_THREADPOOL_SIZE, "7");
+  } finally {
+    if (own === undefined) delete process.env.UV_THREADPOOL_SIZE;
+    else process.env.UV_THREADPOOL_SIZE = own;
+  }
 });

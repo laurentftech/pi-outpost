@@ -7,7 +7,7 @@
  * The agent has bash/edit/write tools: never weaken either check.
  */
 // First: it must run before anything uses the thread pool it sizes.
-import "./threadPool.ts";
+import "./threadPool.mjs";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import fs from "node:fs/promises";
 import rateLimit from "@fastify/rate-limit";

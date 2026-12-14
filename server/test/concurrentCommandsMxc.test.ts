@@ -21,7 +21,8 @@ test("FilesAreReadWhateverTheCommandsRunning: five commands run together under M
       noExtensions: false,
       sandbox: { root, allowWrite: true, writableRoot: root, allowBash: true, bashRunner: "mxc", bashShell: POWERSHELL },
     },
-    { env: { UV_THREADPOOL_SIZE: undefined } },
+    // As a first run from source finds it: with everything still to compile.
+    { env: { UV_THREADPOOL_SIZE: undefined, TSX_DISABLE_CACHE: "1" } },
   );
   const started = () => Array.from({ length: COMMANDS }, (_, index) => existsSync(path.join(root, `started-${index}`))).filter(Boolean).length;
   try {
