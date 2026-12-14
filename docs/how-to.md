@@ -202,8 +202,9 @@ Locally declared models are unaffected.
 
 The agent's `grep` tool runs [ripgrep](https://github.com/BurntSushi/ripgrep/releases), which pi downloads on first
 use. Where it cannot, copy `rg` (`rg.exe` on Windows) to the `PATH` or to `<agentDir>/bin`, by default
-`~/.pi/agent/bin`. `pi-outpost doctor` says whether it is found. `find` uses fd the same way, but needs nothing: with a
-`sandbox` configured, as `pi-outpost init` does, pi-outpost searches by itself when fd is missing.
+`~/.pi/agent/bin`. `pi-outpost doctor` says whether it is found. `find` uses fd the same way, but needs nothing:
+pi-outpost searches by itself when fd is missing. Only a sub-agent that an extension starts as a separate `pi`
+program, without a sandbox, still needs fd, in the same folder.
 
 ## Reach it from your phone or another machine
 

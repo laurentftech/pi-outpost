@@ -111,9 +111,8 @@ export function forgetFdMissing(): void {
  * pi's `find`, which does without fd. fd stays the first choice, and pi may still download it: only once it has
  * said that it cannot does the search become ours, and stays so, rather than trying the network on each call.
  */
-export function createFindTool(cwd: string): ToolDefinition {
-  const withFd = createFindToolDefinition(cwd) as ToolDefinition;
-  return {
+export function createFindTool(cwd: string, withFd = createFindToolDefinition(cwd) as ToolDefinition): ToolDefinition {
+  const tool: ToolDefinition = {
     ...withFd,
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       if (!fdMissing) {
@@ -134,4 +133,17 @@ export function createFindTool(cwd: string): ToolDefinition {
       return without.execute(toolCallId, params, signal, onUpdate, ctx);
     },
   };
+  ours.add(tool);
+  return tool;
+}
+
+const ours = new WeakSet<ToolDefinition>();
+
+/**
+ * Puts it in place of pi's own `find` among a session's built-in tools. There, rather than as a tool of
+ * ours beside them, nothing else changes: whether `find` is active, and an extension's own `find`, which still wins.
+ */
+export function replaceBuiltInFind(builtIns: Map<string, ToolDefinition>, cwd: string): void {
+  const own = builtIns.get("find");
+  if (own !== undefined && !ours.has(own)) builtIns.set("find", createFindTool(cwd, own));
 }

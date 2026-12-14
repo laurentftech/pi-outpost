@@ -8,12 +8,12 @@ seen searching the user's whole home directory. `grep` has the same need of ripg
 
 ## What Changes
 
-- In the sandboxed toolset, `find` searches by itself once pi has said it has no fd, under the same rules.
+- `find`, in every session and with every runtime, searches by itself once pi has said it has no fd, under the same rules.
 - `pi-outpost doctor` says whether ripgrep is found, and where to put it.
 
-Not covered: the RPC runtime, and a configuration without `sandbox`, where the tool is pi's own.
+Not covered: a sub-agent an extension starts as a separate `pi` program, in a project without a sandbox.
 
 ## Impact
 
-- `server/src/findFiles.ts`, `sandbox.ts`, `doctor.ts`; `ignore` and `minimatch`, which pi already brings, become
+- `server/src/findFiles.ts`, `sandbox.ts`, `childSessions.ts`, `piOutpostTools.ts`, `doctor.ts`; `ignore` and `minimatch`, which pi already brings, become
   dependencies of the server, bundled in the package.

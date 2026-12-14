@@ -21,6 +21,8 @@
  * childSessions.test.ts holds real sessions to the outcome, so an SDK that moves one is noticed and
  * never silently leaves children unconfined.
  *
+ * Every session, the server's own included, also gets the `find` that works without fd in place of Pi's.
+ *
  * A child in another process is held by `childGuard.mjs`, which that process loads, and gets its tools from
  * here through `childChannel.ts`. Not covered, like everything else an extension runs itself: tools or
  * commands that are the extension's own code.
@@ -28,6 +30,7 @@
 import { AgentSession, DefaultResourceLoader, type SettingsManager, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { confineSession, stopper, directoryOf, policyHolding, withholdFromSettings, withholdGivenPaths, type ChildTools, type ConfinableSession } from "./childGuard.mjs";
 import { approvalStoreFor, extensionGate, isGated, projectMcpCandidates, withheldFrom, type Withheld } from "./extensionApproval.ts";
+import { replaceBuiltInFind } from "./findFiles.ts";
 import type { ChildSession } from "./subAgents.ts";
 
 /** What the children of one project's sessions get. */
@@ -136,6 +139,7 @@ function installChildSessionGuard(agentDir: string): void {
     throw new Error("This version of Pi builds its sessions in a way pi-outpost does not know: sub-agents could not be confined. Refusing to start the session.");
   }
   prototype._refreshToolRegistry = function (this: SessionInternals, options?: unknown) {
+    replaceBuiltInFind(this._baseToolDefinitions, this._cwd);
     if (!ownToolsets.has(this._customTools)) {
       // Built anew with the session's extensions, so set once for each runner.
       const runner = this._extensionRunner;

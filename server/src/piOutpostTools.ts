@@ -57,6 +57,7 @@ import { createDocxCompareToolDefinition } from "./docxCompare.ts";
 import { createStructuredExchangeFigureToolDefinition } from "./structuredExchangeFigureTool.ts";
 import { createTimelineComparisonToolDefinition } from "./timelineComparisonTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
+import { createFindTool } from "./findFiles.ts";
 import { createStructuredExchangeToolDefinition } from "./structuredExchangeTool.ts";
 import { createStructuredExchangeProjectModelToolDefinition } from "./structuredExchangeProjectModelTool.ts";
 import { createXlsxExtractToolDefinition } from "./xlsxTool.ts";
@@ -205,6 +206,12 @@ export default async function (pi: ExtensionAPI): Promise<void> {
     const active = pi.getActiveTools();
     if (active.includes(TOOL_SEARCH_TOOL) || !pi.getAllTools().some((tool) => tool.name === TOOL_SEARCH_TOOL)) return;
     pi.setActiveTools([...active, TOOL_SEARCH_TOOL]);
+  });
+  // pi's own `find` needs fd; this one does without. Registered once the session says whose `find` it has, so
+  // that an extension's own stays, and inactive, so that it is active only where pi's was.
+  pi.on("session_start", () => {
+    if (!pi.getAllTools().some((tool) => tool.name === "find" && tool.sourceInfo.source === "builtin")) return;
+    pi.registerTool({ ...createFindTool(process.cwd()), defaultActive: false });
   });
   // As the embedded runtime does through its extension factories (index.ts).
   registerPosterPictureHooks(pi);

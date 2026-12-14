@@ -1,4 +1,4 @@
-- [x] 1 `find` without fd, in the sandboxed toolset
+- [x] 1 `find` without fd, in every session and runtime
 - [x] 2 `doctor` names a missing ripgrep
 - [x] 3 Guides
 - [x] 4 Checked with a real model in a session without fd

@@ -285,8 +285,9 @@ describe("default export (extension entry)", () => {
       // switches tool_search on as a session starts, offers /btw, which closes its panel
       // when the session changes, tracks the writes in flight so drawio_check waits for them,
       // keeps each request within the images the model accepts (`context`, #526), and has a
-      // search name the matching tools already loaded (the second `tool_result`).
-      assert.deepEqual(events.sort(), ["context", "session_shutdown", "session_start", "session_start", "tool_call", "tool_execution_end", "tool_execution_start", "tool_result", "tool_result"]);
+      // search name the matching tools already loaded (the second `tool_result`), and puts a `find` that
+      // needs no fd in place of pi's as a session starts.
+      assert.deepEqual(events.sort(), ["context", "session_shutdown", "session_start", "session_start", "session_start", "tool_call", "tool_execution_end", "tool_execution_start", "tool_result", "tool_result"]);
       assert.deepEqual(commands, ["btw"]);
       // The on-demand tools are registered deferred: the child cannot withdraw them, so
       // they stay undeclared until the agent loads one with tool_search. All but the
