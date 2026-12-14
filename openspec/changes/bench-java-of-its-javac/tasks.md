@@ -1,0 +1,4 @@
+- [x] Detect the mismatch, and take the JDK's own `java`
+- [x] The agent's `PATH` and the hidden tests
+- [x] Skip with the reason where none will do
+- [x] `docs/local-model-bench.md`

@@ -7,6 +7,7 @@
  * which would charge the model for the machine.
  */
 import { spawn } from "node:child_process";
+import path from "node:path";
 import type { Program, Toolchain } from "./tasks.ts";
 
 export interface Command {
@@ -81,6 +82,8 @@ export interface FoundToolchain {
   command: Command;
   /** First line of its version output, recorded with each result. */
   version: string;
+  /** A folder that must come first on the PATH, for the agent too, so that the toolchain's programs go together. */
+  pathFirst?: string;
 }
 
 export type Toolchains = Partial<Record<Toolchain, FoundToolchain>>;
@@ -92,8 +95,51 @@ const firstLine = (result: RunResult) =>
     .map((line) => line.trim())
     .find((line) => line !== "" && !line.startsWith("Picked up ")) ?? "";
 
-/** `probe` is a parameter so tests can stand in for the machine. */
-export async function detectToolchains(cwd: string, probe = runProgram): Promise<Toolchains> {
+/** `javac 27`, `java version "1.8.0_431"`: 27 and 8. Undefined when it says neither. */
+function javaRelease(version: string): number | undefined {
+  const release = /^javac (?:1\.)?(\d+)/.exec(version)?.[1] ?? /version "(?:1\.)?(\d+)/.exec(version)?.[1];
+  return release === undefined ? undefined : Number(release);
+}
+
+/**
+ * The folder to put first on the PATH so that `java` runs what `javac` compiles: none when it does already.
+ * A machine may have the `java` of an old JRE first (Java 8 in Program Files) and the `javac` of a newer JDK:
+ * everything compiled then fails to start. The JDK's own `java` is beside its `javac`, which is asked where
+ * it is, as what the PATH names may be a shim (scoop's).
+ */
+async function matchingJava(compiler: string, cwd: string, probe: typeof runProgram): Promise<{ pathFirst?: string } | { problem: string }> {
+  const needed = javaRelease(compiler);
+  const release = async (command: string) => {
+    const result = await probe({ command, prefix: [] }, ["-version"], { cwd, timeoutMs: 15_000 });
+    return result.code === 0 ? { line: firstLine(result), release: javaRelease(firstLine(result)) } : undefined;
+  };
+  const runs = (found: { release?: number }) => needed === undefined || found.release === undefined || found.release >= needed;
+  const onPath = await release("java");
+  // A JDK without its java on the PATH, or a JRE alone, is no Java toolchain: the agent would not find it either.
+  if (onPath === undefined) return { problem: "java is not installed" };
+  if (runs(onPath)) return {};
+  const settings = await probe({ command: "javac", prefix: [] }, ["-J-XshowSettings:properties", "-version"], { cwd, timeoutMs: 15_000 });
+  const home = /^\s*java\.home = (.+?)\s*$/m.exec(`${settings.stdout}\n${settings.stderr}`)?.[1];
+  const bin = home === undefined ? undefined : path.join(home, "bin");
+  const own = bin === undefined ? undefined : await release(path.join(bin, "java"));
+  if (bin !== undefined && own !== undefined && runs(own)) return { pathFirst: bin };
+  return { problem: `${compiler} compiles what the java first on the PATH cannot run (${onPath.line})` };
+}
+
+/** `env` with the folders the toolchains need first on its PATH. */
+export function toolchainEnvironment(env: NodeJS.ProcessEnv, toolchains: Toolchains): NodeJS.ProcessEnv {
+  const first = Object.values(toolchains).flatMap((toolchain) => toolchain?.pathFirst ?? []);
+  if (first.length === 0) return env;
+  // `Path` on Windows, where a second `PATH` beside it would leave which one wins to chance.
+  const name = Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+  return { ...env, [name]: [...first, env[name]].filter(Boolean).join(path.delimiter) };
+}
+
+/**
+ * `probe` is a parameter so tests can stand in for the machine. `unusable` hears why a toolchain that is
+ * there is left out all the same.
+ */
+export async function detectToolchains(cwd: string, probe = runProgram, unusable: (toolchain: Toolchain, why: string) => void = () => {}): Promise<Toolchains> {
   const found: Toolchains = {};
   for (const name of Object.keys(CANDIDATES) as Toolchain[]) {
     for (const candidate of CANDIDATES[name].probe) {
@@ -105,9 +151,11 @@ export async function detectToolchains(cwd: string, probe = runProgram): Promise
     }
   }
   if (found.java) {
-    // javac compiles and java runs: a JRE without a JDK, or the reverse, is no Java toolchain.
-    const runtime = await probe({ command: "java", prefix: [] }, ["-version"], { cwd, timeoutMs: 15_000 });
-    if (runtime.code !== 0) delete found.java;
+    const java = await matchingJava(found.java.version, cwd, probe);
+    if ("problem" in java) {
+      delete found.java;
+      unusable("java", java.problem);
+    } else found.java = { ...found.java, ...java };
   }
   return found;
 }
@@ -122,7 +170,7 @@ export function programCommand(program: Program, toolchains: Toolchains): Comman
     case "javac":
       return toolchains.java ? { command: "javac", prefix: [] } : undefined;
     case "java":
-      return toolchains.java ? { command: "java", prefix: [] } : undefined;
+      return toolchains.java ? { command: toolchains.java.pathFirst === undefined ? "java" : path.join(toolchains.java.pathFirst, "java"), prefix: [] } : undefined;
     case "g++":
       return toolchains.cpp?.command;
     case "gfortran":
