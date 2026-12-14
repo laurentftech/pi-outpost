@@ -14,6 +14,12 @@ export interface Rate {
   trials: number;
 }
 
+/** How many replies of the model a task took, over the trials it passed. */
+export interface Turns extends Rate {
+  /** Undefined when no trial passed: a quick failure is no sign of efficiency. */
+  median?: number;
+}
+
 export interface ConfigSummary {
   id: string;
   record: ResultRecord["config"];
@@ -23,6 +29,12 @@ export interface ConfigSummary {
   byLanguage: Record<string, Rate>;
   /** Pass rate of each task over its trials. */
   taskRates: Map<string, number>;
+  /** The model's replies on each task it was given. */
+  taskTurns: Map<string, Turns>;
+  /** Its replies over every trial, passed or not. */
+  turns: number;
+  /** The tokens it wrote over every trial, its reasoning included. */
+  outputTokens: number;
   /** Tasks with at least one trial, and those where every trial passed. */
   tasks: number;
   consistent: number;
@@ -31,6 +43,39 @@ export interface ConfigSummary {
   medianDurationMs: number;
   outdated: number;
 }
+
+function median(values: number[]): number | undefined {
+  if (values.length === 0) return undefined;
+  const sorted = [...values].sort((a, b) => a - b);
+  return (sorted[(sorted.length - 1) >> 1]! + sorted[sorted.length >> 1]!) / 2;
+}
+
+/** `8`, `5.5 (4/5)` where a trial failed, `✗ (0/5)` where all did, `—` where none ran. */
+export function formatTurns(turns: Turns | undefined): string {
+  if (!turns || turns.trials === 0) return "—";
+  const passed = turns.passes === turns.trials ? "" : ` (${turns.passes}/${turns.trials})`;
+  return `${turns.median ?? "✗"}${passed}`;
+}
+
+/**
+ * What a success costs: `spent` over every trial, the failed ones included, shared over those passed, to one
+ * decimal. A plain sum would make a model that gives up early look sparing.
+ */
+function perPass(summary: ConfigSummary, spent: number): Turns {
+  const { passes, trials } = Object.values(summary.byCriterion).reduce<Rate>((sum, rate) => ({ passes: sum.passes + rate!.passes, trials: sum.trials + rate!.trials }), { passes: 0, trials: 0 });
+  return { passes, trials, ...(passes ? { median: Math.round((spent / passes) * 10) / 10 } : {}) };
+}
+
+export const turnsPerPass = (summary: ConfigSummary): Turns => perPass(summary, summary.turns);
+/** In thousands. Few turns may hide much writing: one model thinks at length then acts, another goes by small steps. */
+export const outputPerPass = (summary: ConfigSummary): Turns => perPass(summary, summary.outputTokens / 1000);
+
+/** Every task one of these was given, in order. */
+export const tasksOf = (summaries: ConfigSummary[]): string[] => [...new Set(summaries.flatMap((s) => [...s.taskTurns.keys()]))].sort();
+
+/** What a table of turns shows, said above it. */
+export const TURNS_NOTE =
+  "How many replies each model needed: the median over the trials it passed, with how many it passed when not all. Unlike the time, it does not depend on the server or the machine. A turn or two apart says nothing over a few trials.";
 
 /** Records of the current task versions, by configuration. */
 export function summarize(records: ResultRecord[], current: Map<string, string>): ConfigSummary[] {
@@ -43,16 +88,22 @@ export function summarize(records: ResultRecord[], current: Map<string, string>)
     const byCriterion: ConfigSummary["byCriterion"] = {};
     const byLanguage: Record<string, Rate> = {};
     const perTask = new Map<string, Rate>();
+    const repliesWhenPassed = new Map<string, number[]>();
     let toolCalls = 0;
     let toolErrors = 0;
+    let turns = 0;
+    let outputTokens = 0;
     for (const record of live) {
       const pass = record.status === "pass" ? 1 : 0;
       const add = (rate: Rate | undefined): Rate => ({ passes: (rate?.passes ?? 0) + pass, trials: (rate?.trials ?? 0) + 1 });
       byCriterion[record.criterion] = add(byCriterion[record.criterion]);
       if (record.language) byLanguage[record.language] = add(byLanguage[record.language]);
       perTask.set(record.task, add(perTask.get(record.task)));
+      if (pass) repliesWhenPassed.set(record.task, [...(repliesWhenPassed.get(record.task) ?? []), record.assistantMessages]);
       toolCalls += record.tools.calls;
       toolErrors += record.tools.errors;
+      turns += record.assistantMessages;
+      outputTokens += record.usage.output;
     }
     const durations = live.map((record) => record.durationMs).sort((a, b) => a - b);
     const taskRates = new Map([...perTask].map(([task, rate]) => [task, rate.passes / rate.trials]));
@@ -64,6 +115,9 @@ export function summarize(records: ResultRecord[], current: Map<string, string>)
       byCriterion,
       byLanguage,
       taskRates,
+      taskTurns: new Map([...perTask].map(([task, rate]) => [task, { ...rate, median: median(repliesWhenPassed.get(task) ?? []) }])),
+      turns,
+      outputTokens,
       tasks: perTask.size,
       consistent: [...perTask.values()].filter((rate) => rate.passes === rate.trials).length,
       toolCalls,
@@ -91,20 +145,26 @@ export function renderReport(summaries: ConfigSummary[], suiteSize: number): str
   const lines = [
     "# Local model benchmark",
     "",
-    `Pass rate per criterion, with its 95 % interval, over the ${suiteSize} current tasks. "Consistent": tasks passed on every trial.`,
+    `Pass rate per criterion, with its 95 % interval, over the ${suiteSize} current tasks. "Consistent": tasks passed on every trial. "Turns per pass": the model's replies over every trial, failed ones included, for each trial passed; the same for the tokens it wrote, reasoning included.`,
     "",
-    `| Configuration | Model | Quantization | Hardware | ${criteria.map((c) => `${c} ${CRITERIA[c]}`).join(" | ")} | Tasks | Consistent | Tool errors | Median time |`,
-    `| --- | --- | --- | --- | ${criteria.map(() => "---").join(" | ")} | --- | --- | --- | --- |`,
+    `| Configuration | Model | Quantization | Hardware | ${criteria.map((c) => `${c} ${CRITERIA[c]}`).join(" | ")} | Tasks | Consistent | Tool errors | Turns per pass | Output tokens per pass | Median time |`,
+    `| --- | --- | --- | --- | ${criteria.map(() => "---").join(" | ")} | --- | --- | --- | --- | --- | --- |`,
   ];
   for (const s of summaries) {
+    const output = outputPerPass(s).median;
     lines.push(
-      `| ${s.id} | ${s.record.model} | ${s.record.quantization} | ${s.record.serving?.hardware ?? "—"} | ${criteria.map((c) => formatRate(s.byCriterion[c])).join(" | ")} | ${s.tasks}/${suiteSize} | ${s.tasks ? percent(s.consistent / s.tasks) : "—"} | ${s.toolCalls ? percent(s.toolErrors / s.toolCalls) : "—"} | ${seconds(s.medianDurationMs)} |`,
+      `| ${s.id} | ${s.record.model} | ${s.record.quantization} | ${s.record.serving?.hardware ?? "—"} | ${criteria.map((c) => formatRate(s.byCriterion[c])).join(" | ")} | ${s.tasks}/${suiteSize} | ${s.tasks ? percent(s.consistent / s.tasks) : "—"} | ${s.toolCalls ? percent(s.toolErrors / s.toolCalls) : "—"} | ${turnsPerPass(s).median ?? "—"} | ${output === undefined ? "—" : `${output}k`} | ${seconds(s.medianDurationMs)} |`,
     );
   }
   const languages = [...new Set(summaries.flatMap((s) => Object.keys(s.byLanguage)))].sort();
   if (languages.length > 0) {
     lines.push("", "## C5 Code, by language", "", `| Configuration | ${languages.join(" | ")} |`, `| --- | ${languages.map(() => "---").join(" | ")} |`);
     for (const s of summaries) lines.push(`| ${s.id} | ${languages.map((language) => formatRate(s.byLanguage[language])).join(" | ")} |`);
+  }
+  const tasks = tasksOf(summaries);
+  if (tasks.length > 0) {
+    lines.push("", "## Turns", "", TURNS_NOTE, "", `| Task | ${summaries.map((s) => s.id).join(" | ")} |`, `| --- | ${summaries.map(() => "---").join(" | ")} |`);
+    for (const task of tasks) lines.push(`| ${task} | ${summaries.map((s) => formatTurns(s.taskTurns.get(task))).join(" | ")} |`);
   }
   lines.push(
     "",
@@ -148,6 +208,16 @@ export function renderComparison(a: ConfigSummary, b: ConfigSummary, records: Re
     `| Scope | Common tasks | ${a.id} better | ${b.id} better | Equal | p | Verdict |`,
     "| --- | --- | --- | --- | --- | --- | --- |",
     ...rows,
+    "",
+    "## Turns",
+    "",
+    TURNS_NOTE,
+    "",
+    `| Task | ${a.id} | ${b.id} |`,
+    "| --- | --- | --- |",
+    ...tasksOf([a, b])
+      .filter((task) => a.taskTurns.has(task) && b.taskTurns.has(task))
+      .map((task) => `| ${task} | ${formatTurns(a.taskTurns.get(task))} | ${formatTurns(b.taskTurns.get(task))} |`),
     "",
   ].join("\n");
 }
