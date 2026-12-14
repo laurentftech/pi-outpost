@@ -976,7 +976,7 @@ describe("bench HTML report", () => {
 
   // openlore: scenario=TheHtmlReportSurvivesARedirection spec=local-model-bench
   test("TheHtmlReportSurvivesARedirection: the page is ASCII alone, and says the same once read", () => {
-    const summaries = summarize([{ ...record({}), config: { ...record({}).config, id: "modèle-é", model: "Modèle 🚀" } }], new Map([["c1-mail-total", "f"]]));
+    const summaries = summarize([{ ...record({}), config: { ...record({}).config, id: "modèle-é", model: "Modèle 🚀" } }], new Map([["c1-a", "f1"]]));
     const html = renderHtmlReport(summaries, 1, "now");
     assert.doesNotMatch(html, /\P{ASCII}/u);
     const read = decoded(html);
