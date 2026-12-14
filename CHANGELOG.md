@@ -7,6 +7,17 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.78.1] - 2026-12-14
+
+### Changed
+
+- **The guide says how to give sub-agents a shell on Windows.** Where the project's shell is PowerShell, those the extensions provide have none, as their lists of tools name `bash`. An agent of your own that names `powershell` has one: see [Sub-agents](https://github.com/laurentftech/pi-outpost/blob/main/docs/sandboxing.md#sub-agents). ([#716](https://github.com/laurentftech/pi-outpost/pull/716))
+
+### Fixed
+
+- **On Windows, the page no longer freezes while several sandboxed commands run.** Two commands at once, such as two sub-agents at work, were enough to stop the page from loading and the next command from starting. There is now room for about ten at once; beyond a dozen it can still happen, and a larger `UV_THREADPOOL_SIZE` in the server's environment makes more room. ([#715](https://github.com/laurentftech/pi-outpost/pull/715))
+- **On Windows, a background sub-agent of `pi-subagents` that has finished is shown as finished.** It was shown as stopped, and its last reply was missing from its conversation. ([#716](https://github.com/laurentftech/pi-outpost/pull/716))
+
 ## [0.78.0] - 2026-12-13
 
 ### Added
