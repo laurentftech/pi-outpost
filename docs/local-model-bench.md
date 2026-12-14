@@ -182,6 +182,9 @@ repository, and copy in the files measured elsewhere: one file per configuration
 never collide. The report is always rebuilt from all of them. Transcripts can be large; share
 them only when someone needs to read one.
 
+Published results, to set beside yours: [seven models served by Mistral, December 2026](../bench/results/2026-12-mistral/README.md),
+with the conditions they were measured in and how to add your own.
+
 What keeps results comparable:
 
 - **A task's fingerprint** covers every file of the task. A changed task is a new task: older
