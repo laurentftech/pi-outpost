@@ -1,0 +1,3 @@
+- [x] Write the page in ASCII
+- [x] Test, and a real redirection by PowerShell
+- [x] `docs/local-model-bench.md`
