@@ -7,6 +7,13 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.78.2] - 2026-12-14
+
+### Fixed
+
+- **`pi-outpost bench` no longer fails a right Java answer because of the machine.** Two causes, both met on Windows: an old `java` (Java 8) ahead of the one that goes with `javac`, and a `CLASSPATH` set on the machine. The benchmark now runs the `java` of that `javac`, for the model and for the hidden tests, and leaves `CLASSPATH` out of the latter. Where no `java` fits, the task is skipped and says why. **Java failures you recorded on such a machine may be wrong:** remove those whose detail says `UnsupportedClassVersionError` or `ClassNotFoundException: RomanHiddenTest` from the results, and run the task again. See [Running from Windows](https://github.com/laurentftech/pi-outpost/blob/main/docs/local-model-bench.md#running-from-windows). ([#720](https://github.com/laurentftech/pi-outpost/pull/720), [#721](https://github.com/laurentftech/pi-outpost/pull/721))
+- **The benchmark's HTML report comes out right when redirected with `>` in Windows PowerShell.** Each dash had turned into three odd characters. For the Markdown report, use `--out`. ([#723](https://github.com/laurentftech/pi-outpost/pull/723))
+
 ## [0.78.1] - 2026-12-14
 
 ### Changed
