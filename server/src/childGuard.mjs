@@ -187,6 +187,9 @@ function serverState(file) {
 
 const GONE = "The pi-outpost server that confines this agent's tools is not reachable: it was stopped or restarted. Nothing was run.";
 
+/** How long the end of a run waits for the server to have been told of it. */
+const TOLD_MS = 2000;
+
 /** One connection to the server, opened when first needed and kept from holding the process open. */
 function channel(file) {
   let connection;
@@ -264,7 +267,17 @@ function channel(file) {
       // The server is gone, and with it those who were watching.
     }
   };
-  return { ask, tell, stops };
+  /** Once all that was told is out of this process, or the server has had its time to take it. */
+  const told = () =>
+    new Promise((resolve) => {
+      if (connection === undefined) return resolve();
+      const timer = setTimeout(resolve, TOLD_MS);
+      connection.socket.write("", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+  return { ask, tell, told, stops };
 }
 
 /** What pi's own tools read of the session that calls them: its name for a command, and what its model can take. */
@@ -293,9 +306,19 @@ function remoteTool(tool, policy, own, ask) {
 const WRITING_MS = 250;
 
 /** Tells the server what `session` does, so that its clients can follow it as they follow those that run there. */
-function announce(session, { tell, stops }) {
+function announce(session, { tell, told, stops }) {
   const id = randomUUID();
   stops.set(id, stopper(session));
+  // Whoever ran it may end this process as soon as it has its answer, and on Windows what is still being
+  // written to a pipe is lost with it: the last reply, and that the work was done.
+  const prompt = session.prompt;
+  session.prompt = async function (...args) {
+    try {
+      return await prompt.apply(this, args);
+    } finally {
+      await told();
+    }
+  };
   const say = (event) =>
     tell({
       child: id,
