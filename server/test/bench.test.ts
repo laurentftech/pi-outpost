@@ -903,6 +903,17 @@ describe("bench turns", () => {
     assert.match(a.slow!.said, /^—/, "not run");
   });
 
+  // openlore: scenario=AFailureCostsTurnsToo spec=local-model-bench
+  test("AFailureCostsTurnsToo: overall, the turns of every trial are shared over those passed", () => {
+    // steady: 8 + 2 + 5 + 4 + 5 + 1 = 25 replies for 5 passes; quick: 3 + 1 + 2 + 6 = 12 for 2, though its passes took 9.
+    const overall = marksOf(decoded(renderHtmlReport(summaries, 3, "now")), "Turns per passed trial");
+    assert.match(overall.steady!.said, /^5\|5\/6/);
+    assert.match(overall.quick!.said, /^6\|2\/4/);
+    assert.match(renderHtmlReport(summaries, 3, "now"), /data-tip="6 turns\|quick\|2 of 4 trials passed\|12 turns in all"/);
+    const row = (id: string) => renderReport(summaries, 3).split("\n").find((line) => line.startsWith(`| ${id} |`))!.split(" | ");
+    assert.deepEqual([row("steady").at(-2), row("quick").at(-2)], ["5", "6"]);
+  });
+
   // openlore: scenario=AnUnfinishedRunIsSaid spec=local-model-bench
   test("AnUnfinishedRunIsSaid: configurations that did not run every task are named, and not when all did", () => {
     assert.match(decoded(renderHtmlReport(summaries, 3, "now")), /Not every task run:<\/strong> steady \(2 of 3\)\. /);
@@ -940,8 +951,8 @@ describe("bench HTML report", () => {
     const summaries = summarize(records, new Map([["c1-a", "f1"], ["c5-b", "f1"]]));
     const html = decoded(renderHtmlReport(summaries, 2, "2026-12-11 08:00 UTC"));
     // Seven panels — all tasks, then C1 to C6 — and one per language, each with its table twin; then the
-    // turns, one per task, with one table for them all.
-    assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1 + 2);
+    // turns, overall and one per task, with one table for the tasks.
+    assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1 + 1 + 2);
     assert.equal((html.match(/<details><summary>Table<\/summary>/g) ?? []).length, 8 + 1);
     assert.match(html, /<figcaption>fortran<\/figcaption>/);
     // Best overall first in every panel; a criterion without trials shows a dash, not a bar.
@@ -969,7 +980,7 @@ describe("bench HTML report", () => {
     const html = renderHtmlReport(summaries, 1, "now");
     assert.doesNotMatch(html, /\P{ASCII}/u);
     const read = decoded(html);
-    for (const said of ["modèle-é", "Modèle 🚀", "95 % interval —", "“structured”"]) assert.ok(read.includes(said), said);
+    for (const said of ["modèle-é", "Modèle 🚀", "95 % interval 21–100 %", "“structured”"]) assert.ok(read.includes(said), said);
     // Not decoded in the style nor in the script: no code may land there.
     for (const element of ["style", "script"]) {
       const raw = html.slice(html.indexOf(`<${element}>`), html.indexOf(`</${element}>`));

@@ -14,6 +14,11 @@ The reports, and a comparison of two configurations, SHALL show for each task th
 - **WHEN** the HTML report is built
 - **THEN** each task has a panel with a bar per configuration, all panels on the same scale, and a task never passed has no bar and says so
 
+#### Scenario: AFailureCostsTurnsToo
+- **GIVEN** a configuration that passed two trials of four, with 12 replies over the four
+- **WHEN** the reports are built
+- **THEN** beside its overall pass rate, each shows 6 turns per passed trial, not the fewer its successes alone took
+
 ### Requirement: TheReportSaysWhichRunsAreUnfinished
 
 The HTML report SHALL name the configurations that did not run every current task, with how many they ran.

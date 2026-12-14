@@ -8,7 +8,7 @@
  * number of them. Every panel lists the configurations in the same order (best overall first),
  * and hovering one lights it in every panel. Each panel has its table twin.
  */
-import { type ConfigSummary, formatTurns, type Rate, tasksOf, type Turns, TURNS_NOTE } from "./report.ts";
+import { type ConfigSummary, formatTurns, type Rate, tasksOf, type Turns, TURNS_NOTE, turnsPerPass } from "./report.ts";
 import { pairedComparison, wilson } from "./stats.ts";
 import { CRITERIA, type Criterion } from "./tasks.ts";
 
@@ -66,13 +66,13 @@ function ticksFor(max: number): number[] {
  * The turns one task took, a bar per configuration, on a scale that is the same for every task: 32 replies
  * stand out beside 8, and 2 beside 3 do not. A task never passed has no bar, which would read as quick.
  */
-function turnsPanel(task: string, rows: { id: string; turns: Turns | undefined }[], ticks: number[]): string {
+function turnsPanel(title: string, rows: { id: string; turns: Turns | undefined; note?: string }[], ticks: number[]): string {
   const bottom = TOP + rows.length * ROW;
   const height = bottom + AXIS;
   const max = ticks.at(-1)!;
   const grid = ticks.map((tick) => `<line class="grid" x1="${x(tick / max)}" x2="${x(tick / max)}" y1="${TOP}" y2="${bottom}"/><text class="tick" x="${x(tick / max)}" y="${height - 6}" text-anchor="middle">${tick}</text>`).join("");
   const marks = rows
-    .map(({ id, turns }, index) => {
+    .map(({ id, turns, note }, index) => {
       const top = TOP + index * ROW;
       const middle = top + ROW / 2;
       const label = `<text class="name" x="${LABEL - 8}" y="${middle + 4}" text-anchor="end">${escape(fitted(id))}</text>`;
@@ -85,12 +85,12 @@ function turnsPanel(task: string, rows: { id: string; turns: Turns | undefined }
           ? `<text class="value failed" x="${LABEL + 6}" y="${middle + 4}">✗ never passed</text>`
           : `<text class="value" x="${end + 6}" y="${middle + 4}">${turns.median}${turns.passes < turns.trials ? `<tspan class="part" dx="4">${turns.passes}/${turns.trials}</tspan>` : ""}</text>`;
       return (
-        `<g class="row" data-config="${escape(id)}" data-tip="${escape(`${said}|${id}|${passed}`)}" tabindex="0" role="img" aria-label="${escape(`${id}: ${said}, ${passed}`)}">` +
+        `<g class="row" data-config="${escape(id)}" data-tip="${escape(`${said}|${id}|${passed}${note ? `|${note}` : ""}`)}" tabindex="0" role="img" aria-label="${escape(`${id}: ${said}, ${passed}`)}">` +
         `<rect class="hit" x="0" y="${top}" width="${WIDTH}" height="${ROW}"/>${label}${barTo(end, middle)}${value}</g>`
       );
     })
     .join("");
-  return `<figure class="panel"><figcaption>${escape(task)}</figcaption><svg viewBox="0 0 ${WIDTH} ${height}" role="group" aria-label="${escape(`Turns, ${task}`)}">${grid}<line class="axis" x1="${LABEL}" x2="${LABEL}" y1="${TOP}" y2="${bottom}"/>${marks}</svg></figure>`;
+  return `<figure class="panel"><figcaption>${escape(title)}</figcaption><svg viewBox="0 0 ${WIDTH} ${height}" role="group" aria-label="${escape(`Turns, ${title}`)}">${grid}<line class="axis" x1="${LABEL}" x2="${LABEL}" y1="${TOP}" y2="${bottom}"/>${marks}</svg></figure>`;
 }
 
 function panel(title: string, rows: { id: string; rate: Rate | undefined }[]): string {
@@ -144,7 +144,7 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:32px 0 4px}
 .lede,.note{color:var(--text-secondary);margin:0 0 12px;max-width:72ch}
 .grid-panels{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
 .panel{margin:0;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:12px 12px 8px}
-figcaption{font-weight:600;margin-bottom:4px}
+figcaption{font-weight:600;margin-bottom:4px}.legend{margin-top:12px}
 svg{width:100%;height:auto;display:block;overflow:visible}
 .grid{stroke:var(--grid);stroke-width:1}.axis{stroke:var(--axis);stroke-width:1}
 .tick{fill:var(--text-secondary);font-size:10px;font-variant-numeric:tabular-nums}
@@ -184,6 +184,8 @@ export function renderHtmlReport(summaries: ConfigSummary[], suiteSize: number, 
     return (rb.trials ? rb.passes / rb.trials : -1) - (ra.trials ? ra.passes / ra.trials : -1) || a.id.localeCompare(b.id);
   });
   const criteria = Object.keys(CRITERIA) as Criterion[];
+  const effort = ordered.map((s) => ({ id: s.id, turns: turnsPerPass(s), note: `${s.turns} turns in all` }));
+  const effortPanel = turnsPanel("Turns per passed trial", effort, ticksFor(Math.max(1, ...effort.map(({ turns }) => turns.median ?? 0))));
   const overall = panel("All tasks", ordered.map((s) => ({ id: s.id, rate: total(s) })));
   const byCriterion = criteria.map((c) => panel(`${c} ${CRITERIA[c]}`, ordered.map((s) => ({ id: s.id, rate: s.byCriterion[c] })))).join("");
   const languages = [...new Set(summaries.flatMap((s) => Object.keys(s.byLanguage)))].sort();
@@ -221,10 +223,11 @@ export function renderHtmlReport(summaries: ConfigSummary[], suiteSize: number, 
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Model benchmark</title><style>${STYLE}</style></head>
 <body><main class="viz-root">
 <h1>Model benchmark</h1>
-<p class="lede">${summaries.length} configuration${summaries.length === 1 ? "" : "s"}, ${suiteSize} current tasks. Generated ${escape(generatedAt)}. Bars: share of trials passed; the line across each bar's end is its 95 % interval — two configurations whose intervals overlap widely are not told apart. Configurations keep the same row in every panel, best overall first.</p>
+<p class="lede">${summaries.length} configuration${summaries.length === 1 ? "" : "s"}, ${suiteSize} current tasks. Generated ${escape(generatedAt)}. Configurations keep the same row in every panel, best overall first.</p>
 ${summaries.length === 0 ? `<p class="note">No results yet.</p>` : `
 ${partial.length ? `<p class="note"><strong>Not every task run:</strong> ${escape(partial.map((s) => `${s.id} (${s.tasks} of ${suiteSize})`).join(", "))}. Their rates are over fewer tasks: compare them task by task, not overall.</p>` : ""}
-<div class="grid-panels">${overall}</div>
+<div class="grid-panels">${overall}${effortPanel}</div>
+<p class="note legend"><strong>All tasks:</strong> the bar is the share of trials passed, and the line across its end the margin of uncertainty: the shorter, the surer. Two models whose lines overlap widely are not told apart. <strong>Turns per passed trial:</strong> what a success costs, every reply of the model, failed trials included, for each trial it passed. Shorter is better.</p>
 <h2>By criterion</h2>
 <div class="grid-panels">${byCriterion}</div>
 ${languages.length ? `<h2>C5 Code, by language</h2><div class="grid-panels">${byLanguage}</div>` : ""}
