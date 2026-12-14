@@ -26,6 +26,13 @@ export interface RunResult {
 const KEEP = 1_000_000;
 
 /**
+ * This process's environment without `CLASSPATH`, which the agent's confined shell does not get either. Set on the
+ * machine (old Java installers do it), it replaces the current folder, and `java` no longer finds the class
+ * just compiled there.
+ */
+const withoutClassPath = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "CLASSPATH"));
+
+/**
  * Runs a program without a shell: the arguments are an argv vector, so nothing is parsed as a
  * command line, on Windows as elsewhere. Each stream keeps its first megabyte.
  */
@@ -36,7 +43,7 @@ export function runProgram(command: Command, args: string[], options: { cwd: str
     let timedOut = false;
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(command.command, [...command.prefix, ...args], { cwd: options.cwd, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(command.command, [...command.prefix, ...args], { cwd: options.cwd, env: withoutClassPath(), shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       resolve({ code: null, stdout: "", stderr: error instanceof Error ? error.message : String(error), timedOut: false });
       return;

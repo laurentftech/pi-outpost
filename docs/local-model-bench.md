@@ -195,6 +195,8 @@ The benchmark runs where you launch it; only the model is remote.
   run what a newer `javac` compiles. The benchmark then puts the folder of that `javac`'s own JDK
   first, for the agent and for the hidden tests, and says so as it starts; your machine is not
   changed. Where that JDK has no `java` either, the task is skipped, naming both versions.
+- A `CLASSPATH` set on the machine is left out of the hidden tests: with it, `java` would not find
+  the classes compiled in the workspace.
 - Pass the pi-outpost configuration the office uses with `--pi-config`: the agent's sandbox is
   then the one it has in real use, and a `production` configuration finds the models it declares.
   Where this machine cannot confine the agent's shell, that configuration says so as it would
