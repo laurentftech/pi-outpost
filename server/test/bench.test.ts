@@ -852,6 +852,9 @@ describe("bench check and run", () => {
   });
 });
 
+/** A page as a browser reads it: the characters its codes stand for. */
+const decoded = (html: string) => html.replace(/&#(\d+);/g, (_code, point: string) => String.fromCodePoint(Number(point)));
+
 describe("bench HTML report", () => {
   test("the HTML report draws one panel per criterion and language, each with its table, and fetches nothing", () => {
     const hostile = "<img src=x onerror=alert(1)>";
@@ -863,7 +866,7 @@ describe("bench HTML report", () => {
       record({ task, config: other, status: "fail", ...(index ? { criterion: "C5" as const, language: "fortran" } : {}) }),
     ]);
     const summaries = summarize(records, new Map([["c1-a", "f1"], ["c5-b", "f1"]]));
-    const html = renderHtmlReport(summaries, 2, "2026-12-11 08:00 UTC");
+    const html = decoded(renderHtmlReport(summaries, 2, "2026-12-11 08:00 UTC"));
     // Seven panels — all tasks, then C1 to C6 — and one per language, each with its table twin.
     assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1);
     assert.equal((html.match(/<details><summary>Table<\/summary>/g) ?? []).length, 8);
@@ -882,9 +885,19 @@ describe("bench HTML report", () => {
     // A configuration with nothing run yet, and one served without a known context, still get a row.
     const empty = { ...summaries[1], id: "nothing-yet", tasks: 0, toolCalls: 0, byCriterion: {}, byLanguage: {} };
     const unknown = { ...summaries[0], id: "unknown-context", served: { model: "office/x", observed: { toolCalls: "none" as const } } };
-    const sparse = renderHtmlReport([...summaries, empty, unknown] as typeof summaries, 2, "now");
+    const sparse = decoded(renderHtmlReport([...summaries, empty, unknown] as typeof summaries, 2, "now"));
     assert.match(sparse, /<td>nothing-yet<\/td>(?:<td>[^<]*<\/td>){6}<td>0 \/ 2<\/td><td>—<\/td><td>—<\/td>/);
     assert.match(sparse, /<td>— \/ unknown<\/td><td>none<\/td>/);
+  });
+
+  // openlore: scenario=TheHtmlReportSurvivesARedirection spec=local-model-bench
+  test("TheHtmlReportSurvivesARedirection: the page is ASCII alone, and says the same once read", () => {
+    const summaries = summarize([{ ...record({}), config: { ...record({}).config, id: "modèle-é", model: "Modèle 🚀" } }], new Map([["c1-mail-total", "f"]]));
+    const html = renderHtmlReport(summaries, 1, "now");
+    assert.doesNotMatch(html, /\P{ASCII}/u);
+    const read = decoded(html);
+    for (const said of ["modèle-é", "Modèle 🚀", "95 % interval —", "“structured”"]) assert.ok(read.includes(said), said);
+    for (const [, raw] of html.matchAll(/<(?:style|script)>([\s\S]*?)<\/(?:style|script)>/g)) assert.doesNotMatch(raw, /&#\d+;/, "not decoded there");
   });
 
   test("bench report --html writes the page", async () => {

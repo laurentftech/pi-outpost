@@ -135,6 +135,9 @@ pi-outpost bench report --html --out ranking.html
 pi-outpost bench compare gemma-4-31b-awq qwen-3-8-27b-fp8
 ```
 
+Write to a file with `--out` rather than `>`: Windows PowerShell 5.1 re-encodes what a program prints, and
+the Markdown's dashes and accents come out wrong.
+
 `report` ranks every configuration in the results folder, per criterion and per language.
 With `--html`, `report` writes one self-contained page instead, readable offline and fit to
 attach or share: a panel per criterion and per language, each a bar per configuration with its
