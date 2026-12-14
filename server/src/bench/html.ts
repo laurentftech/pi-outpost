@@ -22,7 +22,7 @@ function escape(text: string): string {
  * reads a program's output in the console's old code page before `>` writes it, which turned each dash into
  * three odd characters. The page's own style and script are ASCII: a code there would not be read as one.
  */
-const ascii = (html: string) => html.replace(/[^\x00-\x7F]/gu, (char) => `&#${char.codePointAt(0)};`);
+const ascii = (html: string) => html.replace(/\P{ASCII}/gu, (char) => `&#${char.codePointAt(0)};`);
 
 const percent = (value: number) => `${Math.round(value * 100)} %`;
 

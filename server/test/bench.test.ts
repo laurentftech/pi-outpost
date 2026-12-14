@@ -868,7 +868,7 @@ describe("bench HTML report", () => {
   test("TheHtmlReportSurvivesARedirection: the page is ASCII alone, and says the same once read", () => {
     const summaries = summarize([{ ...record({}), config: { ...record({}).config, id: "modèle-é", model: "Modèle 🚀" } }], new Map([["c1-mail-total", "f"]]));
     const html = renderHtmlReport(summaries, 1, "now");
-    assert.doesNotMatch(html, /[^\x00-\x7F]/);
+    assert.doesNotMatch(html, /\P{ASCII}/u);
     const read = decoded(html);
     for (const said of ["modèle-é", "Modèle 🚀", "95 % interval —", "“structured”"]) assert.ok(read.includes(said), said);
     for (const [, raw] of html.matchAll(/<(?:style|script)>([\s\S]*?)<\/(?:style|script)>/g)) assert.doesNotMatch(raw, /&#\d+;/, "not decoded there");
