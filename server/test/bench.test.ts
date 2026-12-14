@@ -21,6 +21,7 @@ import { publicConfig, readResults, appendResult, type ResultRecord } from "../s
 import { pairedComparison, signTest, wilson } from "../src/bench/stats.ts";
 import { fingerprintDir, loadTask, loadTasks, parseCheck, parseTaskSpec, type Task } from "../src/bench/tasks.ts";
 import { detectToolchains, programCommand, runProgram, type RunResult, toolchainEnvironment, type Toolchains } from "../src/bench/toolchains.ts";
+import { findSearchTools } from "../src/bench/searchTools.ts";
 import { lineSplitter, readTurn, runTrial, trialConfig } from "../src/bench/trial.ts";
 import { starterConfig } from "../src/cli.ts";
 
@@ -692,7 +693,7 @@ describe("bench trial against an endpoint", () => {
       const jdk = path.join(dir, "jdk", "bin");
       const toolchains: Toolchains = { java: { command: { command: "javac", prefix: [] }, version: "javac 27", pathFirst: jdk } };
       const target = { model: "x/y", modelId: "y", agentFiles: {} };
-      await runTrial(await loadTask(path.join(TASKS, "c5-java-roman")), 1, { configId: "fake", target, baseConfig: starterConfig(true), self: { command: process.execPath, prefix: [script] }, toolchains, transcriptsDir: path.join(dir, "transcripts"), keep: false });
+      await runTrial(await loadTask(path.join(TASKS, "c5-java-roman")), 1, { configId: "fake", target, baseConfig: starterConfig(true), self: { command: process.execPath, prefix: [script] }, toolchains, searchTools: { files: [], missing: [] }, transcriptsDir: path.join(dir, "transcripts"), keep: false });
       assert.deepEqual((await fs.readFile(said, "utf8")).split(path.delimiter), [jdk, ...process.env.PATH!.split(path.delimiter)]);
     } finally {
       await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
@@ -718,7 +719,7 @@ describe("bench trial against an endpoint", () => {
       const task = await loadTask(path.join(TASKS, "c1-mail-total"));
       // This pi-outpost, from source, as `pi-outpost bench` starts itself in a checkout.
       const self = { command: process.execPath, prefix: [...childExecArgv(["--import", "tsx"], (specifier) => import.meta.resolve(specifier)), path.join(REPO, "server", "src", "index.ts")] };
-      const outcome = await runTrial(task, 1, { configId: config.id, target: prepared.target!, baseConfig: starterConfig(true), self, toolchains: {}, transcriptsDir: path.join(results, "transcripts"), keep: false });
+      const outcome = await runTrial(task, 1, { configId: config.id, target: prepared.target!, baseConfig: starterConfig(true), self, toolchains: {}, searchTools: { files: [], missing: [] }, transcriptsDir: path.join(results, "transcripts"), keep: false });
       assert.equal(outcome.turn.error, undefined, outcome.turn.error);
       assert.equal(outcome.status, "pass", JSON.stringify(outcome.checks));
       assert.deepEqual(outcome.turn.toolCalls, [{ name: "read", isError: false }]);
@@ -736,6 +737,51 @@ describe("bench trial against an endpoint", () => {
       await endpoint.close();
       await fs.rm(results, { recursive: true, force: true, maxRetries: 3 });
       await fs.rm(agentDir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+});
+
+// openlore: scenario=FindWorksInATrial spec=local-model-bench
+describe("the agent's find and grep in a trial", () => {
+  const exe = (name: string) => (process.platform === "win32" ? `${name}.exe` : name);
+
+  test("FindWorksInATrial: a trial's agent directory holds the fd and rg this machine's pi has", async () => {
+    const dir = await tempDir();
+    try {
+      const pi = path.join(dir, "pi");
+      await fs.mkdir(path.join(pi, "bin"), { recursive: true });
+      for (const name of ["fd", "rg"]) await fs.writeFile(path.join(pi, "bin", exe(name)), `the ${name} of this machine`);
+      const searchTools = await findSearchTools([path.join(dir, "none"), pi], () => false);
+      assert.deepEqual(searchTools.missing, []);
+      // Stands in for pi-outpost: answers with what its agent directory's bin holds.
+      const script = path.join(dir, "self.mjs");
+      await fs.writeFile(
+        script,
+        `import fs from "node:fs"; import path from "node:path";
+const bin = path.join(process.argv[process.argv.indexOf("--agent-dir") + 1], "bin");
+const text = fs.readdirSync(bin).map((name) => name + "=" + fs.readFileSync(path.join(bin, name), "utf8")).join("; ");
+console.log(JSON.stringify({ type: "assistant_end", item: { kind: "assistant", blocks: [{ type: "text", text }], usage: { input: 1, output: 1, totalTokens: 2 } } }));
+console.log(JSON.stringify({ type: "agent_end" }));`,
+      );
+      const target = { model: "fake/m", modelId: "m", agentFiles: {} };
+      const outcome = await runTrial(await loadTask(path.join(TASKS, "c1-mail-total")), 1, { configId: "fake", target, baseConfig: starterConfig(true), self: { command: process.execPath, prefix: [script] }, toolchains: {}, searchTools, transcriptsDir: path.join(dir, "transcripts"), keep: false });
+      assert.equal(outcome.turn.answer, `${exe("fd")}=the fd of this machine; ${exe("rg")}=the rg of this machine`);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+
+  test("FindWorksInATrial: on the PATH nothing is copied; found nowhere, the run says which tool will fail", async () => {
+    const dir = await tempDir();
+    try {
+      assert.deepEqual(await findSearchTools([dir], (program) => program === "fdfind" || program === "rg"), { files: [], missing: [] });
+      const { files, missing } = await findSearchTools([dir], (program) => program === "rg");
+      assert.deepEqual(files, []);
+      assert.equal(missing.length, 1);
+      assert.match(missing[0]!, /^fd is not installed: the agent's "find" tool will fail on every call/);
+      assert.ok(missing[0]!.endsWith(path.join(dir, "bin")), missing[0]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
     }
   });
 });

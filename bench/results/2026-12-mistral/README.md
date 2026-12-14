@@ -63,6 +63,10 @@ Three things were done around `bench run`:
 - Five trials per task: a rate of 5/5 is compatible with a model that fails two times in five. Read the
   intervals, not the percentages alone.
 - **Durations are not comparable**: several models ran at once, on a shared service, with retries.
+- **The agent's `find` tool failed on every call** (106 times, over six of the seven models): the benchmark of 0.78.2 gave
+  trials no fd, the program it needs. Every model was measured that way, so they compare with one another, but their
+  turns and tool errors are higher than they should be, above all for Large 4, which called it 62 times. A version
+  where `find` works may give a few turns fewer.
 - This says how these models do *these tasks in pi-outpost*. It is not a general ranking.
 
 ## Adding your own models

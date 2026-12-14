@@ -14,6 +14,7 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { Target } from "./target.ts";
 import { grade, type CheckResult, type ToolCall } from "./grading.ts";
+import { installSearchTools, type SearchTools } from "./searchTools.ts";
 import type { Task } from "./tasks.ts";
 import { type Command, toolchainEnvironment, type Toolchains } from "./toolchains.ts";
 
@@ -127,6 +128,8 @@ export interface TrialSetup {
   /** How to start this same pi-outpost: node and its entry point, or the executable. */
   self: Command;
   toolchains: Toolchains;
+  /** fd and ripgrep, for the agent's find and grep. */
+  searchTools: SearchTools;
   /** Where the raw stream of each trial is kept. */
   transcriptsDir: string;
   /** Keep the trial's temporary folder for inspection. */
@@ -153,6 +156,7 @@ export async function runTrial(task: Task, trial: number, setup: TrialSetup): Pr
   if (await fs.stat(files).then((stat) => stat.isDirectory(), () => false)) await fs.cp(files, workspace, { recursive: true });
   // models.json and auth.json may hold keys: readable by this account alone, removed with the trial.
   for (const [name, content] of Object.entries(setup.target.agentFiles)) await fs.writeFile(path.join(agentDir, name), content, { mode: 0o600 });
+  await installSearchTools(setup.searchTools, agentDir);
   await fs.writeFile(configFile, JSON.stringify(trialConfig(setup.baseConfig, workspace), null, 2));
 
   const transcriptDir = path.join(setup.transcriptsDir, setup.configId, task.id);
