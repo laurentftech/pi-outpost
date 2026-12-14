@@ -8,7 +8,7 @@
  * number of them. Every panel lists the configurations in the same order (best overall first),
  * and hovering one lights it in every panel. Each panel has its table twin.
  */
-import type { ConfigSummary, Rate } from "./report.ts";
+import { type ConfigSummary, formatTurns, type Rate, tasksOf, TURNS_NOTE } from "./report.ts";
 import { pairedComparison, wilson } from "./stats.ts";
 import { CRITERIA, type Criterion } from "./tasks.ts";
 
@@ -160,6 +160,9 @@ export function renderHtmlReport(summaries: ConfigSummary[], suiteSize: number, 
     }
   }
   const outdated = summaries.filter((s) => s.outdated > 0);
+  const turns = tasksOf(ordered)
+    .map((task) => `<tr><td>${escape(task)}</td>${ordered.map((s) => `<td>${escape(formatTurns(s.taskTurns.get(task)))}</td>`).join("")}</tr>`)
+    .join("");
 
   return ascii(`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local model benchmark</title><style>${STYLE}</style></head>
@@ -171,6 +174,7 @@ ${summaries.length === 0 ? `<p class="note">No results yet.</p>` : `
 <h2>By criterion</h2>
 <div class="grid-panels">${byCriterion}</div>
 ${languages.length ? `<h2>C5 Code, by language</h2><div class="grid-panels">${byLanguage}</div>` : ""}
+${turns ? `<h2>Turns</h2><p class="note">${escape(TURNS_NOTE)}</p><div class="wide"><table><thead><tr><th>Task</th>${ordered.map((s) => `<th>${escape(s.id)}</th>`).join("")}</tr></thead><tbody>${turns}</tbody></table></div>` : ""}
 <h2>As served</h2>
 <p class="note">What each server showed of itself before its latest run, and how steady each configuration was. Context: what pi planned with / what the server accepts. Tool calls: “structured” is what an agent needs.</p>
 <div class="wide"><table><thead><tr><th>Configuration</th><th>Model</th><th>Quantization</th><th>Hardware</th><th>Model as run</th><th>Context</th><th>Tool calls</th><th>Tasks</th><th>Consistent</th><th>Tool errors</th></tr></thead><tbody>${served}</tbody></table></div>

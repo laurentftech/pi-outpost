@@ -852,6 +852,40 @@ describe("bench check and run", () => {
   });
 });
 
+describe("bench turns", () => {
+  const as = (id: string, task: string, ...trials: [status: "pass" | "fail", replies: number][]) =>
+    trials.map(([status, assistantMessages], index) => record({ config: { ...record({}).config, id }, task, trial: index + 1, status, assistantMessages }));
+  const records = [
+    ...as("steady", "c1-a", ["pass", 8], ["pass", 2], ["pass", 5]),
+    ...as("steady", "c1-b", ["pass", 4], ["pass", 5], ["fail", 1]),
+    ...as("quick", "c1-a", ["pass", 3]),
+    ...as("quick", "c1-b", ["fail", 1], ["fail", 2]),
+    ...as("quick", "c1-c", ["pass", 6]),
+  ];
+  const current = new Map([["c1-a", "f1"], ["c1-b", "f1"], ["c1-c", "f1"]]);
+  const summaries = summarize(records, current);
+
+  // openlore: scenario=TurnsAreCountedOnPassedTrials spec=local-model-bench
+  test("TurnsAreCountedOnPassedTrials: the median of those passed, with how many; a task never passed has none", () => {
+    const rows = renderReport(summaries, 3).split("\n").filter((line) => line.startsWith("| c1-"));
+    assert.deepEqual(rows, ["| c1-a | 3 | 5 |", "| c1-b | ✗ (0/2) | 4.5 (2/3) |", "| c1-c | 6 | — |"]);
+    const html = decoded(renderHtmlReport(summaries, 3, "now"));
+    assert.match(html, /<th>Task<\/th><th>steady<\/th><th>quick<\/th>/, "in the page's order, best first");
+    assert.match(html, /<td>c1-b<\/td><td>4\.5 \(2\/3\)<\/td><td>✗ \(0\/2\)<\/td>/);
+  });
+
+  test("TurnsAreCountedOnPassedTrials: a comparison shows them on the tasks both were given", () => {
+    const [quick, steady] = summaries;
+    const rows = renderComparison(quick!, steady!, records).split("\n").filter((line) => line.startsWith("| c1-"));
+    assert.deepEqual(rows, ["| c1-a | 3 | 5 |", "| c1-b | ✗ (0/2) | 4.5 (2/3) |"]);
+  });
+
+  test("a report with no result has no table of turns", () => {
+    assert.doesNotMatch(renderReport([], 3), /## Turns/);
+    assert.doesNotMatch(renderHtmlReport([], 3, "now"), /<h2>Turns/);
+  });
+});
+
 /** A page as a browser reads it: the characters its codes stand for. */
 const decoded = (html: string) => html.replace(/&#(\d+);/g, (_code, point: string) => String.fromCodePoint(Number(point)));
 
