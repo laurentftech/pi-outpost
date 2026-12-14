@@ -22,6 +22,8 @@ const ENTRY = path.join(SERVER_DIR, "src", "index.ts");
 // Use node directly with a loader flag instead of the tsx binary; the .cmd
 // wrapper on Windows combined with `detached: true` produces spawn EINVAL.
 const TSX_LOADER = "--import=tsx/esm";
+// Before the loader, as in the package scripts: compiling what it has not cached uses the pool this sizes.
+const THREAD_POOL = `--import=${pathToFileURL(path.join(SERVER_DIR, "src", "threadPool.mjs")).href}`;
 
 /**
  * A port nothing else is on, from the OS.
@@ -174,7 +176,7 @@ async function startServerOn(root, config, options, port) {
   // In a coverage run, dependencies' source maps are kept out of the server's coverage file
   // from the start (stripDependencySourceMaps.mjs); the filter in stop() does the rest.
   const coverageImports = serverCoverageSink() ? [`--import=${pathToFileURL(path.join(SERVER_DIR, "test", "stripDependencySourceMaps.mjs")).href}`] : [];
-  const argv = options.entry ? [options.entry] : [TSX_LOADER, ...coverageImports, ENTRY];
+  const argv = options.entry ? [options.entry] : [THREAD_POOL, TSX_LOADER, ...coverageImports, ENTRY];
   // `options.executable` runs a standalone executable instead, with the same configuration and
   // environment: what a user who downloaded it runs.
   const child = spawn(options.executable ?? process.execPath, options.executable ? [] : argv, {

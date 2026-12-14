@@ -52,4 +52,8 @@ $tests = @(
   'test/projectAutomationHeldRunners.test.ts'
 )
 node --import tsx/esm --test @tests
+$failed = $LASTEXITCODE
+# Alone: its five commands at once need processors that eleven other files would keep busy.
+node --import tsx/esm --test test/concurrentCommandsMxc.test.ts
+if ($failed -ne 0) { exit $failed }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
