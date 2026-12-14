@@ -15,7 +15,7 @@ import { StringDecoder } from "node:string_decoder";
 import type { Target } from "./target.ts";
 import { grade, type CheckResult, type ToolCall } from "./grading.ts";
 import type { Task } from "./tasks.ts";
-import type { Command, Toolchains } from "./toolchains.ts";
+import { type Command, toolchainEnvironment, type Toolchains } from "./toolchains.ts";
 
 export interface TrialUsage {
   input: number;
@@ -190,7 +190,7 @@ export async function runTrial(task: Task, trial: number, setup: TrialSetup): Pr
         shell: false,
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
-        env: { ...env, PI_OFFLINE: "1" },
+        env: { ...toolchainEnvironment(env, setup.toolchains), PI_OFFLINE: "1" },
       });
       const split = lineSplitter((line) => lines.push(line));
       const writes: Promise<unknown>[] = [];

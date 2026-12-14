@@ -21,7 +21,7 @@ import { renderHtmlReport } from "./html.ts";
 import { renderComparison, renderReport, summarize } from "./report.ts";
 import { appendResult, publicConfig, readResults, type ResultRecord } from "./results.ts";
 import { CRITERIA, defaultTasksDir, loadTasks, type Task } from "./tasks.ts";
-import { type Command, detectToolchains, type Toolchains } from "./toolchains.ts";
+import { type Command, detectToolchains, runProgram, type Toolchains } from "./toolchains.ts";
 import { runTrial } from "./trial.ts";
 
 export interface BenchContext {
@@ -112,9 +112,13 @@ async function runTasks(
   options: { trials: number; topUp: boolean; resultsDir: string; baseConfig: Record<string, unknown>; keep: boolean },
   context: BenchContext,
 ): Promise<{ passes: number; fails: number; skipped: number }> {
-  const toolchains = await (context.detectToolchains ?? detectToolchains)(context.launchDir);
+  const unusable = new Map<string, string>();
+  const toolchains = await (context.detectToolchains?.(context.launchDir) ?? detectToolchains(context.launchDir, runProgram, (name, why) => void unusable.set(name, why)));
   const found = Object.entries(toolchains).map(([name, toolchain]) => `${name} (${toolchain!.version})`);
   context.err(`[bench] toolchains: ${found.join(", ") || "none"}\n`);
+  for (const toolchain of Object.values(toolchains)) {
+    if (toolchain?.pathFirst) context.err(`[bench] ${toolchain.version}: ${toolchain.pathFirst} goes first on the PATH, whose java is older\n`);
+  }
   const existing = await readResults(options.resultsDir, (message) => context.err(`[bench] ${message}\n`));
   const counts = { passes: 0, fails: 0, skipped: 0 };
   for (const task of tasks) {
@@ -143,13 +147,14 @@ async function runTasks(
     };
     const absent = missingToolchain(task, toolchains);
     if (absent) {
-      context.err(`[bench] ${task.id}: skipped, ${absent} is not installed on this machine\n`);
+      const reason = unusable.get(absent) ?? `${absent} is not installed`;
+      context.err(`[bench] ${task.id}: skipped, ${reason} on this machine\n`);
       await appendResult(options.resultsDir, {
         ...base,
         at: new Date().toISOString(),
         trial: done + 1,
         status: "skipped",
-        reason: `${absent} is not installed`,
+        reason,
         checks: [],
         durationMs: 0,
         tools: { calls: 0, errors: 0, names: [] },

@@ -20,7 +20,7 @@ import { renderComparison, renderReport, summarize } from "../src/bench/report.t
 import { publicConfig, readResults, appendResult, type ResultRecord } from "../src/bench/results.ts";
 import { pairedComparison, signTest, wilson } from "../src/bench/stats.ts";
 import { fingerprintDir, loadTask, loadTasks, parseCheck, parseTaskSpec, type Task } from "../src/bench/tasks.ts";
-import { detectToolchains, type RunResult, type Toolchains } from "../src/bench/toolchains.ts";
+import { detectToolchains, programCommand, type RunResult, toolchainEnvironment, type Toolchains } from "../src/bench/toolchains.ts";
 import { lineSplitter, readTurn, runTrial, trialConfig } from "../src/bench/trial.ts";
 import { starterConfig } from "../src/cli.ts";
 
@@ -473,6 +473,46 @@ describe("bench endpoint and machine", () => {
     assert.equal(found.cpp?.version, "g++ 13.3.0");
     assert.equal(found.fortran, undefined);
   });
+
+  describe("a java older than javac", () => {
+    const ok = (stderr: string): RunResult => ({ code: 0, stdout: "", stderr, timedOut: false });
+    const no: RunResult = { code: 1, stdout: "", stderr: "", timedOut: false };
+    const home = path.join(os.tmpdir(), "scoop", "openjdk", "27");
+    const own = path.join(home, "bin", "java");
+    /** javac 27 by scoop, behind the java of `onPath`; `beside` is what the JDK's own java says. */
+    const machine = (onPath: string, beside = ok('openjdk version "27" 2026-09-15')) => async (command: { command: string }, args: string[]) => {
+      if (command.command === "javac") return args.length > 1 ? ok(`Property settings:\n    java.class.version = 71.0\n    java.home = ${home}\n    java.io.tmpdir = x\njavac 27`) : ok("javac 27");
+      if (command.command === "java") return ok(onPath);
+      return command.command === own ? beside : no;
+    };
+
+    // openlore: scenario=JavaRunsWhatJavacCompiles spec=local-model-bench
+    test("JavaRunsWhatJavacCompiles: the JDK's own java is taken, first on the PATH of the agent and of the hidden tests", async () => {
+      const found = await detectToolchains(REPO, machine('java version "1.8.0_431"'));
+      assert.equal(found.java?.pathFirst, path.join(home, "bin"));
+      assert.deepEqual(programCommand("java", found), { command: own, prefix: [] });
+      assert.deepEqual(toolchainEnvironment({ Path: "old", OTHER: "1" }, found), { Path: `${path.join(home, "bin")}${path.delimiter}old`, OTHER: "1" });
+    });
+
+    test("JavaRunsWhatJavacCompiles: a java as recent, or newer, is left where it is", async () => {
+      for (const version of ['openjdk version "27" 2026-09-15', 'openjdk version "28-ea" 2027-03-16', "a java that says nothing of its version"]) {
+        const found = await detectToolchains(REPO, machine(version));
+        assert.equal(found.java?.version, "javac 27");
+        assert.equal(found.java?.pathFirst, undefined, version);
+        assert.deepEqual(programCommand("java", found), { command: "java", prefix: [] });
+        const env = { PATH: "old" };
+        assert.equal(toolchainEnvironment(env, found), env);
+      }
+    });
+
+    // openlore: scenario=AnUnusableJavaIsSkippedWithItsReason spec=local-model-bench
+    test("AnUnusableJavaIsSkippedWithItsReason: with no java to run it, Java is absent, and both versions are named", async () => {
+      const said: string[] = [];
+      const found = await detectToolchains(REPO, machine('java version "1.8.0_431"', no), (name, why) => void said.push(`${name}: ${why}`));
+      assert.equal(found.java, undefined);
+      assert.deepEqual(said, ['java: javac 27 compiles what the java first on the PATH cannot run (java version "1.8.0_431")']);
+    });
+  });
 });
 
 describe("bench command", () => {
@@ -617,6 +657,22 @@ async function fakeVllm(): Promise<{ baseUrl: string; requests: { tools: string[
 }
 
 describe("bench trial against an endpoint", () => {
+  test("JavaRunsWhatJavacCompiles: the agent is started with the JDK's folder first on its PATH", async () => {
+    const dir = await tempDir();
+    try {
+      const said = path.join(dir, "path.txt");
+      const script = path.join(dir, "agent.mjs");
+      await fs.writeFile(script, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(said)}, process.env.PATH);`);
+      const jdk = path.join(dir, "jdk", "bin");
+      const toolchains: Toolchains = { java: { command: { command: "javac", prefix: [] }, version: "javac 27", pathFirst: jdk } };
+      const target = { model: "x/y", modelId: "y", agentFiles: {} };
+      await runTrial(await loadTask(path.join(TASKS, "c5-java-roman")), 1, { configId: "fake", target, baseConfig: starterConfig(true), self: { command: process.execPath, prefix: [script] }, toolchains, transcriptsDir: path.join(dir, "transcripts"), keep: false });
+      assert.deepEqual((await fs.readFile(said, "utf8")).split(path.delimiter), [jdk, ...process.env.PATH!.split(path.delimiter)]);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+
   test("a trial is a real pi-outpost turn with production's declaration: the model's tool call runs in the task's workspace and the answer is graded", async () => {
     const endpoint = await fakeVllm();
     const results = await tempDir();

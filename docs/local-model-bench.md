@@ -191,6 +191,10 @@ The benchmark runs where you launch it; only the model is remote.
 - The code tasks need, on the `PATH`: Python 3 (`python` or `py -3`), a JDK (`javac` and
   `java`), `g++` and `gfortran` (for example from MSYS2's UCRT64 toolchain). Node is
   pi-outpost's own. A toolchain that is missing skips its task.
+- With several Javas installed, an old `java` first on the `PATH` (Java 8 in Program Files) cannot
+  run what a newer `javac` compiles. The benchmark then puts the folder of that `javac`'s own JDK
+  first, for the agent and for the hidden tests, and says so as it starts; your machine is not
+  changed. Where that JDK has no `java` either, the task is skipped, naming both versions.
 - Pass the pi-outpost configuration the office uses with `--pi-config`: the agent's sandbox is
   then the one it has in real use, and a `production` configuration finds the models it declares.
   Where this machine cannot confine the agent's shell, that configuration says so as it would
