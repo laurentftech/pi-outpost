@@ -142,7 +142,13 @@ pi-outpost bench report --tasks hard --out hard-ranking.md
 ```
 
 They are a suite apart: `run`, `report` and `compare` leave them out unless `--tasks` names them, so they change
-no ranking made without them. Count up to 30 minutes a trial. Small models are not expected to pass any.
+no ranking made without them. Count up to 30 minutes a trial, and a separate results folder if you keep the
+two suites apart.
+
+They need Python 3.10, Java 17, `g++` with C++17 and `gfortran`, as far as you run the code tasks. Four of them — the
+deck, the contract, the register and the C++ migration — were tried on four large models and told one of them from
+the others. The other four have only been checked against their reference answers: if every model fails one, read a
+transcript before blaming the models.
 
 ```bash
 pi-outpost bench report --out ranking.md

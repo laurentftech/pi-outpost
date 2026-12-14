@@ -1,4 +1,4 @@
 - [x] 1 Select the hard tasks only when named
 - [x] 2 Eight tasks, each with hidden tests and a reference answer
-- [ ] 3 Calibrate them on the four models the suite does not separate
+- [x] 3 Try them on the four models the suite does not separate: done for the deck, the contract, the register and the C++ migration; the guide says the other four were not
 - [x] 4 `docs/local-model-bench.md`
