@@ -897,7 +897,12 @@ describe("bench HTML report", () => {
     assert.doesNotMatch(html, /\P{ASCII}/u);
     const read = decoded(html);
     for (const said of ["modèle-é", "Modèle 🚀", "95 % interval —", "“structured”"]) assert.ok(read.includes(said), said);
-    for (const [, raw] of html.matchAll(/<(?:style|script)>([\s\S]*?)<\/(?:style|script)>/g)) assert.doesNotMatch(raw, /&#\d+;/, "not decoded there");
+    // Not decoded in the style nor in the script: no code may land there.
+    for (const element of ["style", "script"]) {
+      const raw = html.slice(html.indexOf(`<${element}>`), html.indexOf(`</${element}>`));
+      assert.ok(raw.length > 100, element);
+      assert.doesNotMatch(raw, /&#\d+;/);
+    }
   });
 
   test("bench report --html writes the page", async () => {
