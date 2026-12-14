@@ -9,7 +9,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { childExecArgv, runBenchCommand } from "../src/bench/command.ts";
 import { endpointModelsJson, parseConfig, type BenchConfig } from "../src/bench/config.ts";
@@ -20,7 +20,7 @@ import { renderComparison, renderReport, summarize } from "../src/bench/report.t
 import { publicConfig, readResults, appendResult, type ResultRecord } from "../src/bench/results.ts";
 import { pairedComparison, signTest, wilson } from "../src/bench/stats.ts";
 import { fingerprintDir, loadTask, loadTasks, parseCheck, parseTaskSpec, type Task } from "../src/bench/tasks.ts";
-import { detectToolchains, programCommand, type RunResult, toolchainEnvironment, type Toolchains } from "../src/bench/toolchains.ts";
+import { detectToolchains, programCommand, runProgram, type RunResult, toolchainEnvironment, type Toolchains } from "../src/bench/toolchains.ts";
 import { lineSplitter, readTurn, runTrial, trialConfig } from "../src/bench/trial.ts";
 import { starterConfig } from "../src/cli.ts";
 
@@ -221,6 +221,32 @@ describe("bench grading", () => {
       } finally {
         await fs.rm(workspace, { recursive: true, force: true, maxRetries: 3 });
       }
+    }
+  });
+});
+
+// openlore: scenario=TheMachinesClassPathIsLeftOut spec=local-model-bench
+describe("a CLASSPATH set on the machine", () => {
+  const own = process.env.CLASSPATH;
+  before(() => void (process.env.CLASSPATH = path.join(os.tmpdir(), "old.jar")));
+  after(() => void (own === undefined ? delete process.env.CLASSPATH : (process.env.CLASSPATH = own)));
+
+  test("TheMachinesClassPathIsLeftOut: a check's program does not get it, and gets the rest", async () => {
+    const { stdout } = await runProgram({ command: process.execPath, prefix: [] }, ["-p", "JSON.stringify([process.env.CLASSPATH ?? null, Boolean(process.env.PATH)])"], { cwd: REPO, timeoutMs: 30_000 });
+    assert.deepEqual(JSON.parse(stdout), [null, true]);
+  });
+
+  test("TheMachinesClassPathIsLeftOut: the Java task's reference solution passes", async (t) => {
+    const toolchains = await detectToolchains(REPO);
+    if (!toolchains.java) return t.skip("no JDK on this machine");
+    const task = await loadTask(path.join(TASKS, "c5-java-roman"));
+    const workspace = await tempDir();
+    try {
+      await fs.cp(path.join(REFERENCES, task.id), workspace, { recursive: true });
+      const [hidden] = await grade(task, { answer: "", workspace, toolCalls: [] }, toolchains);
+      assert.ok(hidden.ok, hidden.detail);
+    } finally {
+      await fs.rm(workspace, { recursive: true, force: true, maxRetries: 3 });
     }
   });
 });

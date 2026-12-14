@@ -1,0 +1,3 @@
+- [x] Leave `CLASSPATH` out of what the checks run
+- [x] Tests, with the real Java where there is one
+- [x] `docs/local-model-bench.md`
