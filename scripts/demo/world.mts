@@ -32,7 +32,8 @@ const FERRY: World = {
 /** A server on a small project (by default a ferry line's ticket shop), and a home directory that is nobody's. */
 export async function startDemoWorld({ name, files, outside, agent, commit }: World = FERRY) {
   // A short, fixed path: it is read on screen. Created, never reused: something else may live there.
-  const home = path.join(await realpath("/tmp"), "sam");
+  const windows = process.platform === "win32";
+  const home = windows ? "C:\\sam" : path.join(await realpath("/tmp"), "sam");
   await mkdir(home);
   const root = path.join(home, name);
   const write = async (directory: string, contents: Record<string, string>) => {
@@ -47,6 +48,7 @@ export async function startDemoWorld({ name, files, outside, agent, commit }: Wo
   await mkdir(path.join(home, ".ssh"), { recursive: true });
   await writeFile(path.join(home, ".ssh/id_ed25519"), "not a key\n");
   await writeFile(path.join(home, ".gitconfig"), "[user]\n\tname = Demo\n\temail = demo@example.com\n");
+  // Not USERPROFILE: the sandbox keeps the real home out by it, where the PATH may lead.
   const env = { HOME: home, ANTHROPIC_API_KEY: "sk-ant-not-a-real-key" };
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, env: { ...process.env, ...env } });
   git("init", "-q", "-b", "main");
@@ -59,7 +61,7 @@ export async function startDemoWorld({ name, files, outside, agent, commit }: Wo
       noExtensions: false,
       allowedModels: [{ provider: "demo", id: "scripted-model" }],
       // The shell is confined by default; naming the hosts it may reach is what makes the network ask too.
-      sandbox: { root, allowWrite: true, writableRoot: root, allowBash: true, bashRunner: "auto", allowedHosts: [] },
+      sandbox: { root, allowWrite: true, writableRoot: root, allowBash: true, bashRunner: "auto", ...(windows ? { bashShell: "powershell.exe" } : {}), allowedHosts: [] },
       updateCheck: false,
       changelogNotice: false,
     },

@@ -466,9 +466,10 @@ choice of tools are written in advance, in `scripts/demo/agent.mjs`. It needs a 
 runner works, ffmpeg, network access (one scene asks a public sea forecast) and a current build:
 `npm run build --workspace web`.
 
-`npm run demo:engineering -- <directory> [light|dark]` records another demo, without the phone,
-to share at work: a draw.io diagram drawn from requirements, touched up by hand, and what the
-sandbox asks or refuses. It writes a GIF and an MP4 into the directory you name, not into the repository.
+`npm run demo:engineering` records another demo, without the phone, to share at work: a draw.io
+diagram drawn from requirements, touched up by hand, and what the sandbox asks or refuses. It writes
+`demo-engineering-light.gif` and `.mp4` into `docs/demo/`; `-- <directory> [light|dark]` names another
+directory and the theme. On Windows it runs too, with PowerShell and MXC, over `C:\sam`.
 
 ## Releasing
 
