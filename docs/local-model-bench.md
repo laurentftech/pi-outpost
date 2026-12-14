@@ -173,6 +173,10 @@ Its transcript is kept under `<results>/transcripts/<config>/<task>/`.
 The agent's `find` and `grep` tools need fd and ripgrep. Each trial gets them from your pi agent directory
 (`~/.pi/agent/bin`) or finds them on the `PATH`; `run` and `check` say when one is missing.
 
+When the server refuses to serve — a wrong key, no credit left, a model it does not have, or no answer at all —
+`run` stops, records nothing for that trial and says why. Once that is fixed, the same command resumes there. A server
+that is busy or fails (429, 5xx) counts as a failure: it is part of the deployment you measure.
+
 ## Results and comparability
 
 Results are one JSON line per trial, in `<results>/<config id>.jsonl`, appended and never

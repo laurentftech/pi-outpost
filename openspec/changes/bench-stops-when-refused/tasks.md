@@ -1,0 +1,3 @@
+- [x] 1 Tell a refusal from a failure
+- [x] 2 Stop, say why, and resume
+- [x] 3 `docs/local-model-bench.md`

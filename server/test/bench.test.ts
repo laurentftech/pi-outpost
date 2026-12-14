@@ -22,7 +22,7 @@ import { pairedComparison, signTest, wilson } from "../src/bench/stats.ts";
 import { fingerprintDir, loadTask, loadTasks, parseCheck, parseTaskSpec, type Task } from "../src/bench/tasks.ts";
 import { detectToolchains, programCommand, runProgram, type RunResult, toolchainEnvironment, type Toolchains } from "../src/bench/toolchains.ts";
 import { findSearchTools } from "../src/bench/searchTools.ts";
-import { lineSplitter, readTurn, runTrial, trialConfig } from "../src/bench/trial.ts";
+import { isRefusal, lineSplitter, readTurn, runTrial, trialConfig } from "../src/bench/trial.ts";
 import { starterConfig } from "../src/cli.ts";
 
 const REPO = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
@@ -643,7 +643,7 @@ describe("bench command", () => {
  * A stand-in for vLLM: OpenAI chat completions, streamed. Asked anything, it reads devis.eml with
  * pi's `read` tool, then answers with the total it holds.
  */
-async function fakeVllm(): Promise<{ baseUrl: string; requests: { tools: string[]; stream: boolean; authorization?: string }[]; close(): Promise<void> }> {
+async function fakeVllm(refuseAfter: { turns: number; status: number; body: string } | undefined = undefined): Promise<{ baseUrl: string; requests: { tools: string[]; stream: boolean; authorization?: string }[]; close(): Promise<void> }> {
   const requests: { tools: string[]; stream: boolean; authorization?: string }[] = [];
   const server = http.createServer(async (req, res) => {
     let body = "";
@@ -663,6 +663,11 @@ async function fakeVllm(): Promise<{ baseUrl: string; requests: { tools: string[
       // The benchmark's own probe: does this deployment return structured tool calls?
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: null, tool_calls: [{ id: "p", type: "function", function: { name: "get_time", arguments: '{"city":"Paris"}' } }] } }] }));
+      return;
+    }
+    if (refuseAfter && requests.filter((entry) => entry.stream).length > refuseAfter.turns) {
+      res.writeHead(refuseAfter.status, { "content-type": "application/json" });
+      res.end(refuseAfter.body);
       return;
     }
     res.writeHead(200, { "content-type": "text/event-stream" });
@@ -841,6 +846,46 @@ describe("bench check and run", () => {
       await endpoint.close();
       await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
     }
+  });
+
+  // openlore: scenario=ARefusalIsNotAFailure spec=local-model-bench
+  test("ARefusalIsNotAFailure: the run stops at once, records nothing for that trial, and resumes there", async () => {
+    // Two replies make a trial. The credit runs out in the middle of the second one.
+    const broke = await fakeVllm({ turns: 3, status: 402, body: JSON.stringify({ object: "error", message: "Monthly API limit reached." }) });
+    const dir = await office(broke.baseUrl);
+    const results = path.join(dir, "results");
+    const base = [path.join(dir, "fake.json"), "--pi-config", path.join(dir, "pi-outpost.json"), "--results", results];
+    try {
+      const stopped = await run(["run", ...base, "--tasks", "c1-mail-total,c1-word-deadline", "--trials", "3"]);
+      assert.equal(stopped.code, 1, stopped.err);
+      assert.match(stopped.err, /stopped, the server no longer serves this model: c1-mail-total trial 2: .*402.*Monthly API limit reached/);
+      assert.match(stopped.err, /1 passed, 0 failed, 0 skipped/);
+      assert.doesNotMatch(stopped.err, /trial 3|c1-word-deadline/);
+      assert.deepEqual((await readResults(results)).map((entry) => [entry.task, entry.trial, entry.status]), [["c1-mail-total", 1, "pass"]]);
+    } finally {
+      await broke.close();
+    }
+    // The credit is back: the same command takes up the trial that was refused.
+    const back = await fakeVllm();
+    try {
+      const models = path.join(dir, "agent", "models.json");
+      await fs.writeFile(models, (await fs.readFile(models, "utf8")).replace(broke.baseUrl, back.baseUrl));
+      const resumed = await run(["run", ...base, "--tasks", "c1-mail-total", "--trials", "2"]);
+      assert.equal(resumed.code, 0, resumed.err);
+      assert.deepEqual((await readResults(results)).map((entry) => [entry.trial, entry.status]), [[1, "pass"], [2, "pass"]]);
+    } finally {
+      await back.close();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  });
+
+  test("ARefusalIsNotAFailure: what is a refusal, and what stays the deployment's own failure", () => {
+    for (const error of ['Mistral API error (402): {"message":"Monthly API limit reached."}', "401: Incorrect API key provided", "403 status code (no body)", "404: The model `x` does not exist", "Connection error.", "fetch failed", "connect ECONNREFUSED 127.0.0.1:8000"]) assert.ok(isRefusal(error), error);
+    for (const error of ["Mistral API error (429): slow down", "500: out of memory near 402", "503 status code (no body)", "400: maximum context length is 32768 tokens", "terminated", "no answer within 900 s"]) assert.ok(!isRefusal(error), error);
+    const said = (errorMessage?: string) => JSON.stringify({ type: "assistant_end", item: { kind: "assistant", blocks: [{ type: "text", text: "Oui." }], ...(errorMessage ? { errorMessage } : {}) } });
+    // One the agent got over is not how the turn ended.
+    assert.equal(readTurn([said("Connection error."), said()]).refused, undefined);
+    assert.equal(readTurn([said(), said("402: no credit")]).refused, "402: no credit");
   });
 
   test("check stops before any task when nothing could run", async () => {

@@ -33,11 +33,25 @@ export interface TurnResult {
   usage: TrialUsage;
   /** The provider's or the server's own failure, when the turn failed. */
   error?: string;
+  /** The server's refusal the turn ended on: this trial says nothing of the model. */
+  refused?: string;
 }
 
 interface Message {
   type: string;
   [key: string]: unknown;
+}
+
+/**
+ * Whether `error` says the server would not serve this account or model, or is not there: no key, no credit, no
+ * right, no such model, no answer. Every later trial would end the same way, and none would say anything of the
+ * model. A busy or failing server (429, 5xx) is not that: it is how the deployment serves.
+ */
+export function isRefusal(error: string): boolean {
+  // Pi writes "Mistral API error (402): …", "402: …" or "402 status code (no body)": the status comes first.
+  const status = /^(?:[^(:\n]{0,60}\((\d{3})\)|(\d{3})\b)/.exec(error.trim());
+  if (status) return ["401", "402", "403", "404"].includes(status[1] ?? status[2]!);
+  return /^(?:connection error|fetch failed)|\b(?:ECONNREFUSED|ENOTFOUND|EHOSTUNREACH)\b/i.test(error.trim());
 }
 
 /**
@@ -52,6 +66,8 @@ export function readTurn(lines: Iterable<string>): TurnResult {
   let answer = "";
   let assistantMessages = 0;
   let error: string | undefined;
+  /** The error the turn ended on, rather than one it got over. */
+  let last: string | undefined;
   for (const line of lines) {
     if (line.trim() === "") continue;
     let message: Message;
@@ -72,6 +88,7 @@ export function readTurn(lines: Iterable<string>): TurnResult {
       // tool call, or an error, does not erase it.
       if (text.trim() !== "") answer = text;
       if (item.errorMessage) error = item.errorMessage;
+      last = item.errorMessage;
       usage.input += item.usage?.input ?? 0;
       usage.output += item.usage?.output ?? 0;
       usage.totalTokens += item.usage?.totalTokens ?? 0;
@@ -79,7 +96,7 @@ export function readTurn(lines: Iterable<string>): TurnResult {
       error ??= message.message;
     }
   }
-  return { answer, toolCalls, assistantMessages, usage, ...(error === undefined ? {} : { error }) };
+  return { answer, toolCalls, assistantMessages, usage, ...(error === undefined ? {} : { error }), ...(last !== undefined && isRefusal(last) ? { refused: last } : {}) };
 }
 
 /** Splits a byte stream into lines on LF alone, as print mode's JSON is framed. */

@@ -113,7 +113,7 @@ async function runTasks(
   prepared: { target: Target; observed: Prepared["observed"] },
   options: { trials: number; topUp: boolean; resultsDir: string; baseConfig: Record<string, unknown>; searchTools: SearchTools; keep: boolean },
   context: BenchContext,
-): Promise<{ passes: number; fails: number; skipped: number }> {
+): Promise<{ passes: number; fails: number; skipped: number; refused?: string }> {
   const unusable = new Map<string, string>();
   const toolchains = await (context.detectToolchains?.(context.launchDir) ?? detectToolchains(context.launchDir, runProgram, (name, why) => void unusable.set(name, why)));
   const found = Object.entries(toolchains).map(([name, toolchain]) => `${name} (${toolchain!.version})`);
@@ -179,6 +179,10 @@ async function runTasks(
         transcriptsDir: path.join(options.resultsDir, "transcripts"),
         keep: options.keep,
       });
+      if (outcome.turn.refused !== undefined) {
+        // Not recorded: a refusal is neither a pass nor a failure of the model, and the next run takes it up again.
+        return { ...counts, refused: `${task.id} trial ${trial}: ${outcome.turn.refused.split("\n")[0]!.slice(0, 300)}` };
+      }
       const toolchain = task.requires.map((name) => toolchains[name]?.version).filter(Boolean).join("; ");
       const record: ResultRecord = {
         ...base,
@@ -308,6 +312,10 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
       for (const line of searchTools.missing) context.err(`[bench] ${line}\n`);
       const counts = await runTasks(tasks, config, { target: prepared.target, observed: prepared.observed }, { trials, topUp: command === "run", resultsDir, baseConfig, searchTools, keep: values.keep }, context);
       context.err(`[bench] ${counts.passes} passed, ${counts.fails} failed, ${counts.skipped} skipped — results in ${resultsDir}\n`);
+      if (counts.refused !== undefined) {
+        context.err(`[bench] stopped, the server no longer serves this model: ${counts.refused}\n[bench] that trial is not recorded. Check the key, the credit, the model's name and the server, then run the same command: it resumes there\n`);
+        return 1;
+      }
       if (command === "check") {
         context.err(
           counts.fails === 0
