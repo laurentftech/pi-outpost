@@ -926,6 +926,103 @@ describe("bench check and run", () => {
   });
 });
 
+describe("bench turns", () => {
+  const as = (id: string, task: string, ...trials: [status: "pass" | "fail", replies: number][]) =>
+    trials.map(([status, assistantMessages], index) => record({ config: { ...record({}).config, id }, task, trial: index + 1, status, assistantMessages }));
+  const records = [
+    ...as("steady", "c1-a", ["pass", 8], ["pass", 2], ["pass", 5]),
+    ...as("steady", "c1-b", ["pass", 4], ["pass", 5], ["fail", 1]),
+    ...as("quick", "c1-a", ["pass", 3]),
+    ...as("quick", "c1-b", ["fail", 1], ["fail", 2]),
+    ...as("quick", "c1-c", ["pass", 6]),
+  ];
+  const current = new Map([["c1-a", "f1"], ["c1-b", "f1"], ["c1-c", "f1"]]);
+  const summaries = summarize(records, current);
+
+  // openlore: scenario=TurnsAreCountedOnPassedTrials spec=local-model-bench
+  test("TurnsAreCountedOnPassedTrials: the median of those passed, with how many; a task never passed has none", () => {
+    const rows = renderReport(summaries, 3).split("\n").filter((line) => line.startsWith("| c1-"));
+    assert.deepEqual(rows, ["| c1-a | 3 | 5 |", "| c1-b | ✗ (0/2) | 4.5 (2/3) |", "| c1-c | 6 | — |"]);
+    const html = decoded(renderHtmlReport(summaries, 3, "now"));
+    assert.match(html, /<th>Task<\/th><th>steady<\/th><th>quick<\/th>/, "in the page's order, best first");
+    assert.match(html, /<td>c1-b<\/td><td>4\.5 \(2\/3\)<\/td><td>✗ \(0\/2\)<\/td>/);
+  });
+
+  test("TurnsAreCountedOnPassedTrials: a comparison shows them on the tasks both were given", () => {
+    const [quick, steady] = summaries;
+    const rows = renderComparison(quick!, steady!, records).split("\n").filter((line) => line.startsWith("| c1-"));
+    assert.deepEqual(rows, ["| c1-a | 3 | 5 |", "| c1-b | ✗ (0/2) | 4.5 (2/3) |"]);
+  });
+
+  /** The marks of one task's panel, by configuration: how long its bar is, and what is written beside it. */
+  const marksOf = (html: string, task: string) => {
+    const svg = html.slice(html.indexOf(`aria-label="Turns, ${task}"`)).split("</svg>")[0]!;
+    return Object.fromEntries(svg.split('<g class="row"').slice(1).map((row) => {
+      const end = /class="bar" d="M150 [\d.]+H([\d.]+)a([\d.]+)/.exec(row);
+      return [/data-config="([^"]+)"/.exec(row)![1], { bar: end ? Math.round(Number(end[1]) + Number(end[2]) - 150) : 0, said: row.slice(row.indexOf('class="value')).replace(/^[^>]*>/, "").replace(/<[^>]*>/g, "|") }];
+    }));
+  };
+
+  // openlore: scenario=TurnsAreDrawnOnOneScale spec=local-model-bench
+  test("TurnsAreDrawnOnOneScale: a bar as long as its turns in every panel, none for a task never passed", () => {
+    const html = decoded(renderHtmlReport(summarize([...records, ...as("slow", "c1-c", ["pass", 30])], current), 3, "now"));
+    const a = marksOf(html, "c1-a");
+    const b = marksOf(html, "c1-b");
+    const c = marksOf(html, "c1-c");
+    // 164 units hold 0 to 30.
+    assert.deepEqual([a.steady!.bar, a.quick!.bar, c.quick!.bar, c.slow!.bar], [27, 16, 33, 164]);
+    assert.equal(b.quick!.bar, 0);
+    assert.match(b.quick!.said, /^✗ never passed/);
+    assert.match(b.steady!.said, /^4\.5\|2\/3/);
+    assert.match(a.slow!.said, /^—/, "not run");
+  });
+
+  // openlore: scenario=AFailureCostsTurnsToo spec=local-model-bench
+  test("AFailureCostsTurnsToo: overall, the turns of every trial are shared over those passed", () => {
+    // steady: 8 + 2 + 5 + 4 + 5 + 1 = 25 replies for 5 passes; quick: 3 + 1 + 2 + 6 = 12 for 2, though its passes took 9.
+    const overall = marksOf(decoded(renderHtmlReport(summaries, 3, "now")), "Turns per passed trial");
+    assert.match(overall.steady!.said, /^5\|5\/6/);
+    assert.match(overall.quick!.said, /^6\|2\/4/);
+    assert.match(renderHtmlReport(summaries, 3, "now"), /data-tip="6 turns\|quick\|2 of 4 trials passed\|12 turns in all"/);
+    const row = (id: string) => renderReport(summaries, 3).split("\n").find((line) => line.startsWith(`| ${id} |`))!.split(" | ");
+    assert.deepEqual([row("steady").at(-3), row("quick").at(-3)], ["5", "6"]);
+  });
+
+  // openlore: scenario=WhatAModelWritesIsShownBesideItsTurns spec=local-model-bench
+  test("WhatAModelWritesIsShownBesideItsTurns: few turns and much writing, against many turns and little", () => {
+    const wrote = (id: string, replies: number, ...output: number[]) =>
+      output.map((tokens, index) => record({ config: { ...record({}).config, id }, task: "c1-a", trial: index + 1, status: index === 0 ? "pass" : "fail", assistantMessages: replies, usage: { input: 1, output: tokens, totalTokens: tokens + 1 } }));
+    const both = summarize([...wrote("thinker", 2, 20_000, 1_500), ...wrote("stepper", 9, 3_000, 250)], current);
+    const html = decoded(renderHtmlReport(both, 3, "now"));
+    const written = marksOf(html, "Thousand tokens written per passed trial");
+    assert.match(written.thinker!.said, /^21\.5\|/);
+    assert.match(written.stepper!.said, /^3\.3\|/);
+    assert.match(html, /data-tip="21\.5k tokens\|thinker\|1 of 2 trials passed\|22k tokens in all"/);
+    const cells = renderReport(both, 3).split("\n").filter((line) => /^\| (?:stepper|thinker) \|/.test(line)).slice(0, 2).map((line) => line.split(" | ").slice(-3, -1));
+    assert.deepEqual(cells, [["18", "3.3k"], ["4", "21.5k"]]);
+  });
+
+  // openlore: scenario=AnUnfinishedRunIsSaid spec=local-model-bench
+  test("AnUnfinishedRunIsSaid: configurations that did not run every task are named, and not when all did", () => {
+    assert.match(decoded(renderHtmlReport(summaries, 3, "now")), /Not every task run:<\/strong> steady \(2 of 3\)\. /);
+    assert.doesNotMatch(renderHtmlReport(summaries.filter((s) => s.id === "quick"), 3, "now"), /Not every task run/);
+  });
+
+  test("pairs the sign test tells apart come first, the others folded", () => {
+    const tasks = Array.from({ length: 6 }, (_, index) => `t${index}`);
+    const of = (id: string, status: "pass" | "fail") => tasks.flatMap((task) => as(id, task, [status, 2]));
+    const html = renderHtmlReport(summarize([...of("good", "pass"), ...of("fine", "pass"), ...of("poor", "fail")], new Map(tasks.map((task) => [task, "f1"]))), 6, "now");
+    const [open, folded] = html.slice(html.indexOf("<h2>Task by task")).split("<details>");
+    assert.equal(open!.match(/ ahead<\/td>/g)?.length, 2);
+    assert.match(folded!, /1 pair with no significant difference/);
+  });
+
+  test("a report with no result has no table of turns", () => {
+    assert.doesNotMatch(renderReport([], 3), /## Turns/);
+    assert.doesNotMatch(renderHtmlReport([], 3, "now"), /<h2>Turns/);
+  });
+});
+
 /** A page as a browser reads it: the characters its codes stand for. */
 const decoded = (html: string) => html.replace(/&#(\d+);/g, (_code, point: string) => String.fromCodePoint(Number(point)));
 
@@ -941,9 +1038,10 @@ describe("bench HTML report", () => {
     ]);
     const summaries = summarize(records, new Map([["c1-a", "f1"], ["c5-b", "f1"]]));
     const html = decoded(renderHtmlReport(summaries, 2, "2026-12-11 08:00 UTC"));
-    // Seven panels — all tasks, then C1 to C6 — and one per language, each with its table twin.
-    assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1);
-    assert.equal((html.match(/<details><summary>Table<\/summary>/g) ?? []).length, 8);
+    // Seven panels — all tasks, then C1 to C6 — and one per language, each with its table twin; then the
+    // turns and the tokens overall, and the turns one per task, with one table for the tasks.
+    assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1 + 2 + 2);
+    assert.equal((html.match(/<details><summary>Table<\/summary>/g) ?? []).length, 8 + 1);
     assert.match(html, /<figcaption>fortran<\/figcaption>/);
     // Best overall first in every panel; a criterion without trials shows a dash, not a bar.
     assert.ok(html.indexOf('data-config="gemma-4-31b-awq"') < html.indexOf('data-config="qwen-3-8-27b-fp8"'));
@@ -966,11 +1064,11 @@ describe("bench HTML report", () => {
 
   // openlore: scenario=TheHtmlReportSurvivesARedirection spec=local-model-bench
   test("TheHtmlReportSurvivesARedirection: the page is ASCII alone, and says the same once read", () => {
-    const summaries = summarize([{ ...record({}), config: { ...record({}).config, id: "modèle-é", model: "Modèle 🚀" } }], new Map([["c1-mail-total", "f"]]));
+    const summaries = summarize([{ ...record({}), config: { ...record({}).config, id: "modèle-é", model: "Modèle 🚀" } }], new Map([["c1-a", "f1"]]));
     const html = renderHtmlReport(summaries, 1, "now");
     assert.doesNotMatch(html, /\P{ASCII}/u);
     const read = decoded(html);
-    for (const said of ["modèle-é", "Modèle 🚀", "95 % interval —", "“structured”"]) assert.ok(read.includes(said), said);
+    for (const said of ["modèle-é", "Modèle 🚀", "95 % interval 21–100 %", "“structured”"]) assert.ok(read.includes(said), said);
     // Not decoded in the style nor in the script: no code may land there.
     for (const element of ["style", "script"]) {
       const raw = html.slice(html.indexOf(`<${element}>`), html.indexOf(`</${element}>`));

@@ -159,6 +159,13 @@ attach or share: a panel per criterion and per language, each a bar per configur
 95 % interval drawn across the bar's end, configurations in the same order in every panel (best
 overall first) and lit together on hover; a table under each panel; what each server showed of
 itself; and every pair of configurations compared task by task.
+Both also show the model's **turns** on each task: how many replies it needed, as the median over the
+trials it passed. Two models that pass alike may differ there, and unlike the time it depends on neither
+the server nor the machine. A task never passed has none: giving up early is not being quick. The HTML page draws them, a panel per task on one scale.
+Overall, **turns per pass** is what a success costs: the replies of every trial, failed ones included, shared
+over the trials passed. Beside it, the same for the **tokens written**, reasoning included: of two models that
+pass alike, one may think at length and act in few turns, the other go by many small steps.
+
 `compare` puts two configurations side by side, task by task: on how many tasks each did
 better, and whether that difference could be chance (an exact sign test). Paired this way,
 a difference shows with far fewer trials than by comparing overall rates.
@@ -189,6 +196,9 @@ To build the benchmark over months, keep the results folder in a shared place or
 repository, and copy in the files measured elsewhere: one file per configuration means they
 never collide. The report is always rebuilt from all of them. Transcripts can be large; share
 them only when someone needs to read one.
+
+Published results, to set beside yours: [seven models served by Mistral, December 2026](../bench/results/2026-12-mistral/README.md),
+with the conditions they were measured in and how to add your own.
 
 What keeps results comparable:
 

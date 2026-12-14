@@ -1,0 +1,3 @@
+- [x] The median over passed trials, per task
+- [x] Both reports and the comparison
+- [x] `docs/local-model-bench.md`
