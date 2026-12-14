@@ -1,8 +1,15 @@
 /** What the model says and does in the engineering demo (engineering.mts). */
-import { homedir } from "node:os";
+import path from "node:path";
 import { scriptedModel } from "./model.mjs";
 
 const DIAGRAM = "diagrams/cooling.drawio";
+
+// The shell the agent has: PowerShell on Windows, bash elsewhere.
+const windows = process.platform === "win32";
+const SHELL = windows ? "powershell" : "bash";
+const cat = (file) => `${windows ? "Get-Content" : "cat"} ${file}`;
+/** A file of the demo's home (world.mts), which `HOME` names on every platform. */
+const beside = (...names) => path.join(process.env.HOME, ...names);
 
 const box = (id, label, x, y, colours, parent, { width = 190, height = 50 } = {}) => `
         <mxCell id="${id}" value="${label}" style="rounded=1;whiteSpace=wrap;html=1;fontSize=14;${colours}" vertex="1" parent="${parent}">
@@ -59,7 +66,7 @@ export default scriptedModel([
   {
     when: /Draw/,
     steps: [
-      { tool: ["bash", { command: "cat requirements.csv" }] },
+      { tool: [SHELL, { command: cat("requirements.csv") }] },
       ...draw(false),
       { say: `Each block carries its requirement. **REQ-005 is not covered**: with a single pump, the flow stops if it fails.\n\n![Cooling loop](./${DIAGRAM})` },
     ],
@@ -67,7 +74,7 @@ export default scriptedModel([
   {
     when: /backup/,
     steps: [
-      { tool: ["run_with_grant", { command: `cat ${homedir()}/suppliers/pump-PX40.csv`, reason: "The pump data sheet is outside this project. I only need to read it.", directories: [{ path: `${homedir()}/suppliers`, access: "read" }] }] },
+      { tool: ["run_with_grant", { command: cat(beside("suppliers", "pump-PX40.csv")), reason: "The pump data sheet is outside this project. I only need to read it.", directories: [{ path: beside("suppliers"), access: "read" }] }] },
       ...draw(true),
       { say: `The PX-40 delivers 12 L/min: **REQ-005 is covered**.\n\n![Cooling loop with a backup pump](./${DIAGRAM})` },
     ],
@@ -75,14 +82,14 @@ export default scriptedModel([
   {
     when: /client/,
     steps: [
-      { tool: ["bash", { command: `cat ${homedir()}/other-client/contract.txt` }] },
+      { tool: [SHELL, { command: cat(beside("other-client", "contract.txt")) }] },
       { say: "The operating system refused: my commands are confined to this project." },
     ],
   },
   {
     when: /PDF/,
     steps: [
-      { tool: ["bash", { command: `curl -sS --data-binary @${DIAGRAM} https://converter.example.com/pdf` }] },
+      { tool: [SHELL, { command: windows ? `curl.exe -sS --data-binary "@${DIAGRAM}" https://converter.example.com/pdf` : `curl -sS --data-binary @${DIAGRAM} https://converter.example.com/pdf` }] },
       { say: "Connection refused: **the diagram never left your computer**." },
     ],
   },

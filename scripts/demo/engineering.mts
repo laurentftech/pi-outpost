@@ -1,5 +1,6 @@
 /**
- * Records the engineering demo, to share at work: `npm run demo:engineering -- <directory> [light|dark]`.
+ * Records the engineering demo, to share at work: `npm run demo:engineering [-- <directory> [light|dark]]`,
+ * into docs/demo unless told otherwise.
  *
  * With no phone: a draw.io diagram drawn from requirements, touched up by hand, and what the
  * sandbox asks or refuses. As in record.mts everything is real but the model, and the needs are the same
@@ -11,8 +12,8 @@ import { chromium } from "@playwright/test";
 import { ask, drag, gif, mp4, point, roll } from "./film.mts";
 import { startDemoWorld } from "./world.mts";
 
-const [directory, theme = "light"] = process.argv.slice(2);
-if (!directory || (theme !== "light" && theme !== "dark")) throw new Error("usage: npm run demo:engineering -- <directory> [light|dark]");
+const [directory = path.join(import.meta.dirname, "../../docs/demo"), theme = "light"] = process.argv.slice(2);
+if (theme !== "light" && theme !== "dark") throw new Error("usage: npm run demo:engineering [-- <directory> [light|dark]]");
 await mkdir(directory, { recursive: true });
 
 const world = await startDemoWorld({
@@ -53,6 +54,12 @@ try {
   };
   const drawn = (label: string) => app.getByTestId("drawio-block-reply").last().getByTestId("drawio-frame").contentFrame().getByText(label).first().waitFor({ timeout: 60_000 });
 
+  // The composer takes the focus as the application opens, which may scroll the stage to it.
+  await app.getByText("shell confined").first().waitFor({ timeout: 60_000 });
+  await page.evaluate(() => {
+    for (const element of [document.documentElement, document.body, document.getElementById("desktop")!]) element.scrollTop = 0;
+  });
+  await page.waitForTimeout(500);
   const film = (camera = await roll(page));
   await film.chapter("From requirements to a diagram");
   await page.waitForTimeout(600);
@@ -93,8 +100,8 @@ try {
   await film.chapter("No permission, no access: the system refuses");
   await ask(page, app, "Summarise ~/other-client/contract.txt.");
   await ready(/The operating system refused/);
-  await point(page, app.getByText(/^cat .*contract\.txt$/).last());
-  await app.getByText(/Operation not permitted/).last().waitFor();
+  await point(page, app.getByText(/^(?:cat|Get-Content) .*contract\.txt$/).last());
+  await app.getByText(/Operation not permitted|is denied/).last().waitFor();
   await page.waitForTimeout(2800);
 
   await film.chapter("Nothing goes out to the network unless you allow it");
@@ -104,7 +111,7 @@ try {
   await page.waitForTimeout(3200);
   await point(page, refuse);
   await ready(/never left your computer/);
-  await point(page, app.getByText(/^curl /).last());
+  await point(page, app.getByText(/^curl(?:\.exe)? /).last());
   await page.waitForTimeout(3500);
 
   const input = await film.cut();
