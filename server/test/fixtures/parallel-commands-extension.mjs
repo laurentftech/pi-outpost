@@ -12,7 +12,9 @@ export default (pi) =>
         await resourceLoader.reload();
         const { session } = await createAgentSession({ cwd, agentDir, settingsManager, resourceLoader, sessionManager: SessionManager.inMemory(cwd), tools: ["powershell"] });
         const shell = session.agent.state.tools.find((tool) => tool.name === "powershell");
-        void shell.execute("call", { command }).catch(() => {});
+        const asked = Date.now();
+        const ended = (how) => console.log(`[together] ended after ${Date.now() - asked} ms: ${command.slice(0, 24)}: ${how}`);
+        void shell.execute("call", { command }).then(() => ended("done"), (error) => ended(error.message));
       }
     },
   });

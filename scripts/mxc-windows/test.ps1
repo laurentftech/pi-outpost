@@ -49,8 +49,11 @@ $tests = @(
   'test/confinementCanary.test.ts',
   # What a confined command may read and not write inside its zone: .git, the project's automation.
   'test/gitDirReadOnlyRunners.test.ts',
-  'test/projectAutomationHeldRunners.test.ts',
-  'test/concurrentCommandsMxc.test.ts'
+  'test/projectAutomationHeldRunners.test.ts'
 )
 node --import tsx/esm --test @tests
+$failed = $LASTEXITCODE
+# Alone: its five commands at once need processors that eleven other files would keep busy.
+node --import tsx/esm --test test/concurrentCommandsMxc.test.ts
+if ($failed -ne 0) { exit $failed }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
