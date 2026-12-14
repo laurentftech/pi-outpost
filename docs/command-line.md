@@ -112,6 +112,7 @@ problem:
   by something else
 - **web UI** — whether this installation actually has an interface to serve
 - **git**, and **node-pty** when the terminal is enabled
+- **ripgrep** — the program behind the agent's `grep`, and where to put it when it is missing
 - **shell sandbox** and **terminal sandbox**, when a runner confines them — a canary run through
   the runner tries to read the agent directory, write beside the root, signal another process and
   more; any attempt that gets through is a failure (see

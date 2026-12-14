@@ -200,6 +200,11 @@ On a machine that cannot reach the public model catalogs, add `"offline": true` 
 otherwise every credential change waits 20 s for a fetch that will never arrive.
 Locally declared models are unaffected.
 
+The agent's `grep` tool runs [ripgrep](https://github.com/BurntSushi/ripgrep/releases), which pi downloads on first
+use. Where it cannot, copy `rg` (`rg.exe` on Windows) to the `PATH` or to `<agentDir>/bin`, by default
+`~/.pi/agent/bin`. `pi-outpost doctor` says whether it is found. `find` uses fd the same way, but needs nothing: with a
+`sandbox` configured, as `pi-outpost init` does, pi-outpost searches by itself when fd is missing.
+
 ## Reach it from your phone or another machine
 
 ### Connect a phone
@@ -1023,6 +1028,7 @@ conversation tree as a single branch. See [Agent runtimes](configuration.md#agen
 | A bare `fetch failed` | A TLS-inspecting proxy. `export NODE_EXTRA_CA_CERTS=/path/to/corp-ca.pem` |
 | Every turn fails on your own endpoint | The compatibility flags. Untick both, or set `compat` in `models.json` |
 | `At most N image(s) may be provided in one prompt` | The model takes few images per request and does not say so. Declare `inputLimits.images.maxPerRequest` on it ([how](#use-a-local-or-self-hosted-model)) |
+| `ripgrep (rg) is not available and could not be downloaded` | The agent's `grep` needs ripgrep, and this machine cannot fetch it. [Copy it there](#use-a-local-or-self-hosted-model) |
 | Each credential change hangs ~20 s | Remote model catalogs are unreachable. `"offline": true` |
 | Starting, **+ new**, or opening another session takes a long time | Each builds the agent again: extensions loaded, MCP servers restarted — the more extensions, the longer. The page says so while it waits ("Opening “…”… extensions reload with it") and sends no second change meanwhile; clicking the session already open does nothing. Past 2 s the server log says where the time went — `session switch took 8.3s — previous session shutdown 2.1s, session and extension load 6.2s, extension bind 1.0s` (`new session took …` for **+ new**, `agent runtime built in …` at startup). A late `extensions bound after …` names the extensions' own start |
 | A remote browser cannot connect | The origin is not allowed. Add the exact origin you type to `server.allowedOrigins`; the log line names it |
