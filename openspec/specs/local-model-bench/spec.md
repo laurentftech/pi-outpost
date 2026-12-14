@@ -229,3 +229,35 @@ task whose results they left out because the suite does not hold it.
 - **GIVEN** a folder holding a task whose id is already shipped
 - **WHEN** `bench list` runs with `--tasks-dir` on that folder
 - **THEN** it exits 1 naming both folders
+
+### Requirement: TheJavaThatRunsGoesWithTheOneThatCompiles
+
+When the `java` first on the `PATH` is older than `javac`, the benchmark SHALL put the folder of that `javac`'s own JDK first on the `PATH` of the agent, SHALL run the hidden tests with that JDK's `java`, and SHALL say so. It SHALL change nothing on the machine, nor anything when `java` is as recent. Where no `java` can run what `javac` compiles, the tasks that need Java SHALL be skipped with a reason naming both versions.
+
+#### Scenario: JavaRunsWhatJavacCompiles
+- **GIVEN** a `PATH` with the `java` of Java 8 first, and the `javac` of a JDK 27
+- **WHEN** a Java task is run
+- **THEN** the agent finds the JDK's `java` first, and the hidden tests run with it; with a `java` as recent as `javac`, the `PATH` is left as it is
+
+#### Scenario: AnUnusableJavaIsSkippedWithItsReason
+- **GIVEN** the same `PATH`, and a JDK whose own `java` does not start
+- **WHEN** toolchains are detected
+- **THEN** Java is absent, and the reason names both versions
+
+### Requirement: HiddenTestsIgnoreTheMachinesClassPath
+
+The programs a check runs SHALL NOT be given the `CLASSPATH` of the machine, and SHALL be given the rest of its environment.
+
+#### Scenario: TheMachinesClassPathIsLeftOut
+- **GIVEN** a machine with a `CLASSPATH` that does not hold the current folder
+- **WHEN** the hidden tests of a Java task run on a right solution
+- **THEN** they pass
+
+### Requirement: TheHtmlReportIsAscii
+
+The HTML report SHALL hold ASCII characters alone, every other one written as a character reference, so that a shell that re-encodes what it redirects leaves it as it is.
+
+#### Scenario: TheHtmlReportSurvivesARedirection
+- **GIVEN** results whose configuration and model have accents
+- **WHEN** the HTML report is written to the standard output, and redirected by a shell that re-encodes it
+- **THEN** the page shows the same text as one written with `--out`
