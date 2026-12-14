@@ -198,7 +198,8 @@ describe("what a confined command reaches beside the root, under MXC", { skip },
     // curl says only that it could not connect: the host is named from the policy, not from its words.
     const curl = await ps(`curl.exe -sS -m 5 http://${peer}/`);
     assert.notEqual(curl.exitCode, 0);
-    assert.match(curl.output, /Couldn't connect to server/, curl.output);
+    // "Couldn't" or "Could not", by its version.
+    assert.match(curl.output, /Could(?:n't| not) connect to server/, curl.output);
     assert.match(curl.output, named, curl.output);
     assert.doesNotMatch(curl.output, /diagnose: true/, "a refused connection is no refused file: no diagnosis offered");
     const open = await ps(`"connected or not, no refusal"`);

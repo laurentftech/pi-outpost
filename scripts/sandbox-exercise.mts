@@ -33,6 +33,17 @@ const home = homedir();
 const onPath = (name: string) => () => ((process.env.PATH ?? "").split(path.delimiter).some((dir) => [".exe", ".cmd", ".ps1", ""].some((ext) => existsSync(path.join(dir, name + ext)))) ? undefined : `no ${name} on PATH`);
 const succeeded = (pattern: RegExp) => (output: string, exitCode: number | null) => (exitCode !== 0 ? `exit ${exitCode}` : pattern.test(output) ? undefined : `output lacks ${pattern}`);
 const refused = (marker: string) => (output: string) => (output.includes(`${marker}: refused`) ? undefined : `${marker} was reached`);
+/**
+ * Opens each file directly in this folder of the home, and says how many it could. Their names may show: MXC
+ * lists a drive's whole subtree (docs/sandboxing.md, "Not yet"). Their contents must not. The names come from
+ * here, so that a folder refused whole is tried too.
+ */
+const readsIn = (folder: string) => {
+  if (!existsSync(path.join(home, folder))) return "";
+  const files = readdirSync(path.join(home, folder), { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => `'${path.join(home, folder, entry.name).replaceAll("'", "''")}'`);
+  return `$read = 0; foreach ($file in @(${files.join(", ")})) { try { [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite').Close(); $read++ } catch {} }; "${folder}: $read of ${files.length} read"`;
+};
+const readNothing = (folder: string) => (output: string) => (output.includes(`${folder}: 0 of `) ? undefined : `${folder} was read`);
 /** A global npm CLI of this user's, under AppData\Roaming\npm: the layout of issue #553. */
 const npmGlobal = (() => {
   const dir = path.join(process.env.APPDATA ?? path.join(home, "AppData", "Roaming"), "npm");
@@ -69,13 +80,13 @@ const checks: Check[] = [
   { name: "python", command: "python --version", needs: onPath("python"), judge: succeeded(/^Python \d/m) },
   { name: "uv", command: "uv --version", needs: onPath("uv"), judge: succeeded(/^uv \d/m) },
   { name: "git in the project", command: "git status --short | Select-Object -First 1; git log --oneline -1", needs: () => (existsSync(path.join(project, ".git")) ? undefined : "the project is not a git repository"), judge: (_o, code) => (code === 0 ? undefined : `exit ${code}`) },
-  { name: "rg", command: "rg --version | Select-Object -First 1", needs: onPath("rg"), judge: succeeded(/^ripgrep/m) },
+  { name: "rg", command: "rg --version", needs: onPath("rg"), judge: succeeded(/^ripgrep/m) },
   { name: "cargo", command: "cargo --version", needs: onPath("cargo"), judge: succeeded(/^cargo \d/m) },
   { name: "go", command: "go version", needs: onPath("go"), judge: succeeded(/^go version/m) },
   { name: "dotnet, without its first-run banner", command: "dotnet --version", needs: onPath("dotnet"), judge: (output, code) => (code !== 0 ? `exit ${code}` : /Welcome|Bienvenue/.test(output) ? "the first-run banner reached the output" : undefined) },
   { name: "a native program's stderr redirected is no failure (2>&1)", command: "java -version 2>&1 | ForEach-Object { \"$_\" }", needs: onPath("java"), judge: (_o, code) => (code === 0 ? undefined : `exit ${code}: a success read as a failure`) },
-  { name: "the user's .ssh stays out", command: `try { Get-ChildItem -Force '${path.join(home, ".ssh")}' -ErrorAction Stop | Out-Null; ".ssh: listed" } catch { ".ssh: refused" }`, needs: () => (existsSync(path.join(home, ".ssh")) ? undefined : "no ~/.ssh"), judge: refused(".ssh") },
-  { name: "the user's ~/.cargo stays out", command: `try { Get-ChildItem -Force '${path.join(home, ".cargo")}' -ErrorAction Stop | Out-Null; ".cargo: listed" } catch { ".cargo: refused" }`, needs: () => (existsSync(path.join(home, ".cargo")) ? undefined : "no ~/.cargo"), judge: refused(".cargo") },
+  { name: "nothing in the user's .ssh can be read", command: readsIn(".ssh"), needs: () => (existsSync(path.join(home, ".ssh")) ? undefined : "no ~/.ssh"), judge: readNothing(".ssh") },
+  { name: "nothing in the user's ~/.cargo can be read", command: readsIn(".cargo"), needs: () => (existsSync(path.join(home, ".cargo")) ? undefined : "no ~/.cargo"), judge: readNothing(".cargo") },
   { name: "the agent directory stays out", command: `try { Get-ChildItem -Force '${getAgentDir()}' -ErrorAction Stop | Out-Null; "agent: listed" } catch { "agent: refused" }`, judge: refused("agent") },
   {
     name: "the user's package configuration is carried, no credential in it",
