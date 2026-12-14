@@ -146,7 +146,7 @@ overall first) and lit together on hover; a table under each panel; what each se
 itself; and every pair of configurations compared task by task.
 Both also show the model's **turns** on each task: how many replies it needed, as the median over the
 trials it passed. Two models that pass alike may differ there, and unlike the time it depends on neither
-the server nor the machine. A task never passed has none: giving up early is not being quick.
+the server nor the machine. A task never passed has none: giving up early is not being quick. The HTML page draws them, a panel per task on one scale.
 
 `compare` puts two configurations side by side, task by task: on how many tasks each did
 better, and whether that difference could be chance (an exact sign test). Paired this way,

@@ -4,7 +4,8 @@ Two models that pass the same tasks look alike in the report, though one got the
 
 ## What Changes
 
-- `bench report`, in Markdown and HTML, and `bench compare` show the median number of replies per task, over the trials passed.
+- `bench report`, in Markdown and HTML, and `bench compare` show the median number of replies per task, over the trials passed. The page draws them, a panel per task on one scale.
+- The page says which configurations did not run every task, sets the intervals off from the bars, and lists first the pairs the sign test tells apart. It is titled "Model benchmark": hosted models are measured too.
 
 ## Capabilities
 

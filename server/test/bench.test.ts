@@ -880,6 +880,44 @@ describe("bench turns", () => {
     assert.deepEqual(rows, ["| c1-a | 3 | 5 |", "| c1-b | ✗ (0/2) | 4.5 (2/3) |"]);
   });
 
+  /** The marks of one task's panel, by configuration: how long its bar is, and what is written beside it. */
+  const marksOf = (html: string, task: string) => {
+    const svg = html.slice(html.indexOf(`aria-label="Turns, ${task}"`)).split("</svg>")[0]!;
+    return Object.fromEntries(svg.split('<g class="row"').slice(1).map((row) => {
+      const end = /class="bar" d="M150 [\d.]+H([\d.]+)a([\d.]+)/.exec(row);
+      return [/data-config="([^"]+)"/.exec(row)![1], { bar: end ? Math.round(Number(end[1]) + Number(end[2]) - 150) : 0, said: row.slice(row.indexOf('class="value')).replace(/^[^>]*>/, "").replace(/<[^>]*>/g, "|") }];
+    }));
+  };
+
+  // openlore: scenario=TurnsAreDrawnOnOneScale spec=local-model-bench
+  test("TurnsAreDrawnOnOneScale: a bar as long as its turns in every panel, none for a task never passed", () => {
+    const html = decoded(renderHtmlReport(summarize([...records, ...as("slow", "c1-c", ["pass", 30])], current), 3, "now"));
+    const a = marksOf(html, "c1-a");
+    const b = marksOf(html, "c1-b");
+    const c = marksOf(html, "c1-c");
+    // 164 units hold 0 to 30.
+    assert.deepEqual([a.steady!.bar, a.quick!.bar, c.quick!.bar, c.slow!.bar], [27, 16, 33, 164]);
+    assert.equal(b.quick!.bar, 0);
+    assert.match(b.quick!.said, /^✗ never passed/);
+    assert.match(b.steady!.said, /^4\.5\|2\/3/);
+    assert.match(a.slow!.said, /^—/, "not run");
+  });
+
+  // openlore: scenario=AnUnfinishedRunIsSaid spec=local-model-bench
+  test("AnUnfinishedRunIsSaid: configurations that did not run every task are named, and not when all did", () => {
+    assert.match(decoded(renderHtmlReport(summaries, 3, "now")), /Not every task run:<\/strong> steady \(2 of 3\)\. /);
+    assert.doesNotMatch(renderHtmlReport(summaries.filter((s) => s.id === "quick"), 3, "now"), /Not every task run/);
+  });
+
+  test("pairs the sign test tells apart come first, the others folded", () => {
+    const tasks = Array.from({ length: 6 }, (_, index) => `t${index}`);
+    const of = (id: string, status: "pass" | "fail") => tasks.flatMap((task) => as(id, task, [status, 2]));
+    const html = renderHtmlReport(summarize([...of("good", "pass"), ...of("fine", "pass"), ...of("poor", "fail")], new Map(tasks.map((task) => [task, "f1"]))), 6, "now");
+    const [open, folded] = html.slice(html.indexOf("<h2>Task by task")).split("<details>");
+    assert.equal(open!.match(/ ahead<\/td>/g)?.length, 2);
+    assert.match(folded!, /1 pair with no significant difference/);
+  });
+
   test("a report with no result has no table of turns", () => {
     assert.doesNotMatch(renderReport([], 3), /## Turns/);
     assert.doesNotMatch(renderHtmlReport([], 3, "now"), /<h2>Turns/);
@@ -901,9 +939,10 @@ describe("bench HTML report", () => {
     ]);
     const summaries = summarize(records, new Map([["c1-a", "f1"], ["c5-b", "f1"]]));
     const html = decoded(renderHtmlReport(summaries, 2, "2026-12-11 08:00 UTC"));
-    // Seven panels — all tasks, then C1 to C6 — and one per language, each with its table twin.
-    assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1);
-    assert.equal((html.match(/<details><summary>Table<\/summary>/g) ?? []).length, 8);
+    // Seven panels — all tasks, then C1 to C6 — and one per language, each with its table twin; then the
+    // turns, one per task, with one table for them all.
+    assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1 + 2);
+    assert.equal((html.match(/<details><summary>Table<\/summary>/g) ?? []).length, 8 + 1);
     assert.match(html, /<figcaption>fortran<\/figcaption>/);
     // Best overall first in every panel; a criterion without trials shows a dash, not a bar.
     assert.ok(html.indexOf('data-config="gemma-4-31b-awq"') < html.indexOf('data-config="qwen-3-8-27b-fp8"'));

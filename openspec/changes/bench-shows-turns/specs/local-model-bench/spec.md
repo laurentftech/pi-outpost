@@ -8,3 +8,17 @@ The reports, and a comparison of two configurations, SHALL show for each task th
 - **GIVEN** results where a configuration passed a task twice of three trials, and another failed it each time after one or two replies
 - **WHEN** the Markdown report, the HTML report and the comparison are built
 - **THEN** each shows the first one's median over its two passed trials and "2/3", and no number for the second
+
+#### Scenario: TurnsAreDrawnOnOneScale
+- **GIVEN** results where one task took a configuration 30 replies and others took 3 to 6
+- **WHEN** the HTML report is built
+- **THEN** each task has a panel with a bar per configuration, all panels on the same scale, and a task never passed has no bar and says so
+
+### Requirement: TheReportSaysWhichRunsAreUnfinished
+
+The HTML report SHALL name the configurations that did not run every current task, with how many they ran.
+
+#### Scenario: AnUnfinishedRunIsSaid
+- **GIVEN** a configuration with results for two tasks of three
+- **WHEN** the HTML report is built
+- **THEN** it is named with "2 of 3"; with every task run, nothing is said
