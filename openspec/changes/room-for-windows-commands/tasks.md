@@ -1,0 +1,4 @@
+- [x] Size the pool before anything uses it
+- [x] Tests: the pool observed on every platform, and five commands at once under the real MXC, which failed before the change
+- [x] The real-MXC test in CI's Windows list
+- [x] `docs/sandboxing.md`
