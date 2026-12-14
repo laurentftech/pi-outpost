@@ -116,6 +116,19 @@ pi-outpost.
 - A sub-agent started in another directory, a git worktree for instance, has its tools refused: they work
   in the project's directory only.
 - A sub-agent cannot ask you for a wider access (`run_with_grant`): the agent can.
+- **Where the project's shell is PowerShell, the default sub-agents have none.** These extensions give them a
+  fixed list of tools that names `bash`, which such a project does not have; `pi-subagents` refuses to start
+  some of its agents for that. Define an agent that names `powershell`, and have the agent use it. For instance,
+  in `~/.pi/agent/agents/winworker.md`:
+
+  ```markdown
+  ---
+  name: winworker
+  description: General work, with PowerShell
+  tools: read, powershell, edit, write, grep, find, ls
+  ---
+  You do the task you are given. Your shell is PowerShell.
+  ```
 
 ### The project's extensions: allowed one by one
 

@@ -3,7 +3,8 @@
  * its own on a model runtime of its own, naming its parent by id. `/delegate` starts one, whose scripted
  * model reads a file, writes a sentence slowly and stops; `/delegate nobody` names no parent.
  * How it ended, as the extension was told, is left in `delegate.outcome`.
- * `/delegate-apart` does the same in a process of its own, as the background runs of `pi-subagents`.
+ * `/delegate-apart` does the same in a process of its own, as the background runs of `pi-subagents`;
+ * `/delegate-apart leaving` works without a pause and ends that process the moment it is done, as those do.
  */
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -13,6 +14,8 @@ import { createAssistantMessageEventStream } from "@earendil-works/pi-ai/compat"
 import { createAgentSession, DefaultResourceLoader, getAgentDir, ModelRegistry, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Between two words of the reply. */
+let beat = 600;
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 321, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const provider = {
   baseUrl: "http://127.0.0.1",
@@ -33,7 +36,7 @@ const provider = {
         for (const delta of ["The ", "README ", "is ", "short."]) {
           part.text += delta;
           out.push({ type: "text_delta", contentIndex: 0, delta, partial: message });
-          await pause(600);
+          if (beat > 0) await pause(beat);
           if (options?.signal?.aborted) {
             message.stopReason = "aborted";
             out.push({ type: "error", reason: "aborted", error: message });
@@ -59,6 +62,7 @@ export default (pi) => {
   pi.registerCommand("delegate", {
     description: "Start a sub-agent",
     handler: async (args, ctx) => {
+      if (args.trim() === "leaving") beat = 0;
       const agentDir = getAgentDir();
       const modelRuntime = await ModelRuntime.create({ allowModelNetwork: false });
       new ModelRegistry(modelRuntime).registerProvider("scripted", provider);
@@ -73,7 +77,7 @@ export default (pi) => {
       void session
         .prompt("Read the README")
         .then(() => told("finished"), (error) => told(`${error.message} | ${session.messages.at(-1).errorMessage}`))
-        .finally(() => session.dispose());
+        .finally(() => (args.trim() === "leaving" ? process.exit(0) : session.dispose()));
     },
   });
 };

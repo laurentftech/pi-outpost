@@ -1,0 +1,3 @@
+- [x] The end of a run waits until it is told
+- [x] A test that failed before the change; `pi-subagents` itself checked, six background runs of six
+- [x] `docs/sandboxing.md`: a shell for sub-agents on Windows

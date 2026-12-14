@@ -123,6 +123,20 @@ for (const [where, command] of [
   });
 }
 
+// openlore: scenario=ADetachedSubAgentsLastWordIsKept spec=sub-agent-activity
+test("ADetachedSubAgentsLastWordIsKept: done, with its whole reply, for one whose process ends with its work", async () => {
+  const client = connect(server.wsUrl());
+  await client.waitFor("hello");
+  client.send({ type: "prompt", text: "/delegate-apart leaving" });
+  const { agents } = await client.waitFor((message) => message.type === "sub_agents" && message.agents[0]?.endedAt !== undefined);
+  assert.equal(agents[0].status, "done");
+  client.send({ type: "watch_sub_agent", id: agents[0].id });
+  assert.equal(textOf(await client.waitFor("sub_agent_conversation")), "The README is short.");
+  client.send({ type: "new_session" });
+  await client.waitFor("session_replaced");
+  client.close();
+});
+
 // openlore: scenario=ADetachedSubAgentsDeathIsTold spec=sub-agent-activity
 test("ASubAgentsEndIsTold: stopped, for one whose process died while it wrote", async () => {
   const client = connect(server.wsUrl());
