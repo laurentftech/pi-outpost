@@ -911,7 +911,21 @@ describe("bench turns", () => {
     assert.match(overall.quick!.said, /^6\|2\/4/);
     assert.match(renderHtmlReport(summaries, 3, "now"), /data-tip="6 turns\|quick\|2 of 4 trials passed\|12 turns in all"/);
     const row = (id: string) => renderReport(summaries, 3).split("\n").find((line) => line.startsWith(`| ${id} |`))!.split(" | ");
-    assert.deepEqual([row("steady").at(-2), row("quick").at(-2)], ["5", "6"]);
+    assert.deepEqual([row("steady").at(-3), row("quick").at(-3)], ["5", "6"]);
+  });
+
+  // openlore: scenario=WhatAModelWritesIsShownBesideItsTurns spec=local-model-bench
+  test("WhatAModelWritesIsShownBesideItsTurns: few turns and much writing, against many turns and little", () => {
+    const wrote = (id: string, replies: number, ...output: number[]) =>
+      output.map((tokens, index) => record({ config: { ...record({}).config, id }, task: "c1-a", trial: index + 1, status: index === 0 ? "pass" : "fail", assistantMessages: replies, usage: { input: 1, output: tokens, totalTokens: tokens + 1 } }));
+    const both = summarize([...wrote("thinker", 2, 20_000, 1_500), ...wrote("stepper", 9, 3_000, 250)], current);
+    const html = decoded(renderHtmlReport(both, 3, "now"));
+    const written = marksOf(html, "Thousand tokens written per passed trial");
+    assert.match(written.thinker!.said, /^21\.5\|/);
+    assert.match(written.stepper!.said, /^3\.3\|/);
+    assert.match(html, /data-tip="21\.5k tokens\|thinker\|1 of 2 trials passed\|22k tokens in all"/);
+    const cells = renderReport(both, 3).split("\n").filter((line) => /^\| (?:stepper|thinker) \|/.test(line)).slice(0, 2).map((line) => line.split(" | ").slice(-3, -1));
+    assert.deepEqual(cells, [["18", "3.3k"], ["4", "21.5k"]]);
   });
 
   // openlore: scenario=AnUnfinishedRunIsSaid spec=local-model-bench
@@ -951,8 +965,8 @@ describe("bench HTML report", () => {
     const summaries = summarize(records, new Map([["c1-a", "f1"], ["c5-b", "f1"]]));
     const html = decoded(renderHtmlReport(summaries, 2, "2026-12-11 08:00 UTC"));
     // Seven panels — all tasks, then C1 to C6 — and one per language, each with its table twin; then the
-    // turns, overall and one per task, with one table for the tasks.
-    assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1 + 1 + 2);
+    // turns and the tokens overall, and the turns one per task, with one table for the tasks.
+    assert.equal((html.match(/<figure class="panel">/g) ?? []).length, 1 + 6 + 1 + 2 + 2);
     assert.equal((html.match(/<details><summary>Table<\/summary>/g) ?? []).length, 8 + 1);
     assert.match(html, /<figcaption>fortran<\/figcaption>/);
     // Best overall first in every panel; a criterion without trials shows a dash, not a bar.

@@ -19,6 +19,11 @@ The reports, and a comparison of two configurations, SHALL show for each task th
 - **WHEN** the reports are built
 - **THEN** beside its overall pass rate, each shows 6 turns per passed trial, not the fewer its successes alone took
 
+#### Scenario: WhatAModelWritesIsShownBesideItsTurns
+- **GIVEN** a configuration that passes in few replies and writes much, and one that takes many and writes little
+- **WHEN** the reports are built
+- **THEN** each shows the tokens written per passed trial, failed trials included, beside the turns
+
 ### Requirement: TheReportSaysWhichRunsAreUnfinished
 
 The HTML report SHALL name the configurations that did not run every current task, with how many they ran.

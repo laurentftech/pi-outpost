@@ -8,7 +8,7 @@
  * number of them. Every panel lists the configurations in the same order (best overall first),
  * and hovering one lights it in every panel. Each panel has its table twin.
  */
-import { type ConfigSummary, formatTurns, type Rate, tasksOf, type Turns, TURNS_NOTE, turnsPerPass } from "./report.ts";
+import { type ConfigSummary, formatTurns, outputPerPass, type Rate, tasksOf, type Turns, TURNS_NOTE, turnsPerPass } from "./report.ts";
 import { pairedComparison, wilson } from "./stats.ts";
 import { CRITERIA, type Criterion } from "./tasks.ts";
 
@@ -66,7 +66,7 @@ function ticksFor(max: number): number[] {
  * The turns one task took, a bar per configuration, on a scale that is the same for every task: 32 replies
  * stand out beside 8, and 2 beside 3 do not. A task never passed has no bar, which would read as quick.
  */
-function turnsPanel(title: string, rows: { id: string; turns: Turns | undefined; note?: string }[], ticks: number[]): string {
+function turnsPanel(title: string, rows: { id: string; turns: Turns | undefined; note?: string }[], ticks: number[], unit = (value: number) => `${value} turn${value === 1 ? "" : "s"}`): string {
   const bottom = TOP + rows.length * ROW;
   const height = bottom + AXIS;
   const max = ticks.at(-1)!;
@@ -78,7 +78,7 @@ function turnsPanel(title: string, rows: { id: string; turns: Turns | undefined;
       const label = `<text class="name" x="${LABEL - 8}" y="${middle + 4}" text-anchor="end">${escape(fitted(id))}</text>`;
       if (!turns || turns.trials === 0) return `<g class="row" data-config="${escape(id)}">${label}<text class="value" x="${LABEL + 6}" y="${middle + 4}">—</text></g>`;
       const passed = `${turns.passes} of ${turns.trials} trials passed`;
-      const said = turns.median === undefined ? "never passed" : `${turns.median} turn${turns.median === 1 ? "" : "s"}`;
+      const said = turns.median === undefined ? "never passed" : unit(turns.median);
       const end = turns.median === undefined ? LABEL : x(turns.median / max);
       const value =
         turns.median === undefined
@@ -186,6 +186,8 @@ export function renderHtmlReport(summaries: ConfigSummary[], suiteSize: number, 
   const criteria = Object.keys(CRITERIA) as Criterion[];
   const effort = ordered.map((s) => ({ id: s.id, turns: turnsPerPass(s), note: `${s.turns} turns in all` }));
   const effortPanel = turnsPanel("Turns per passed trial", effort, ticksFor(Math.max(1, ...effort.map(({ turns }) => turns.median ?? 0))));
+  const written = ordered.map((s) => ({ id: s.id, turns: outputPerPass(s), note: `${Math.round(s.outputTokens / 1000)}k tokens in all` }));
+  const writtenPanel = turnsPanel("Thousand tokens written per passed trial", written, ticksFor(Math.max(1, ...written.map(({ turns }) => turns.median ?? 0))), (value) => `${value}k tokens`);
   const overall = panel("All tasks", ordered.map((s) => ({ id: s.id, rate: total(s) })));
   const byCriterion = criteria.map((c) => panel(`${c} ${CRITERIA[c]}`, ordered.map((s) => ({ id: s.id, rate: s.byCriterion[c] })))).join("");
   const languages = [...new Set(summaries.flatMap((s) => Object.keys(s.byLanguage)))].sort();
@@ -226,8 +228,8 @@ export function renderHtmlReport(summaries: ConfigSummary[], suiteSize: number, 
 <p class="lede">${summaries.length} configuration${summaries.length === 1 ? "" : "s"}, ${suiteSize} current tasks. Generated ${escape(generatedAt)}. Configurations keep the same row in every panel, best overall first.</p>
 ${summaries.length === 0 ? `<p class="note">No results yet.</p>` : `
 ${partial.length ? `<p class="note"><strong>Not every task run:</strong> ${escape(partial.map((s) => `${s.id} (${s.tasks} of ${suiteSize})`).join(", "))}. Their rates are over fewer tasks: compare them task by task, not overall.</p>` : ""}
-<div class="grid-panels">${overall}${effortPanel}</div>
-<p class="note legend"><strong>All tasks:</strong> the bar is the share of trials passed, and the line across its end the margin of uncertainty: the shorter, the surer. Two models whose lines overlap widely are not told apart. <strong>Turns per passed trial:</strong> what a success costs, every reply of the model, failed trials included, for each trial it passed. Shorter is better.</p>
+<div class="grid-panels">${overall}${effortPanel}${writtenPanel}</div>
+<p class="note legend"><strong>All tasks:</strong> the bar is the share of trials passed, and the line across its end the margin of uncertainty: the shorter, the surer. Two models whose lines overlap widely are not told apart. <strong>Turns per passed trial:</strong> what a success costs, every reply of the model, failed trials included, for each trial it passed. <strong>Thousand tokens written per passed trial:</strong> the same for what it wrote, its reasoning included: few turns may hide much writing. For both, shorter is better.</p>
 <h2>By criterion</h2>
 <div class="grid-panels">${byCriterion}</div>
 ${languages.length ? `<h2>C5 Code, by language</h2><div class="grid-panels">${byLanguage}</div>` : ""}
