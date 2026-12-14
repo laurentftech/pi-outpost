@@ -17,6 +17,13 @@ function escape(text: string): string {
   return text.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
+/**
+ * `html` in ASCII alone, every other character as its code. Windows PowerShell (5.1)
+ * reads a program's output in the console's old code page before `>` writes it, which turned each dash into
+ * three odd characters. The page's own style and script are ASCII: a code there would not be read as one.
+ */
+const ascii = (html: string) => html.replace(/[^\x00-\x7F]/gu, (char) => `&#${char.codePointAt(0)};`);
+
 const percent = (value: number) => `${Math.round(value * 100)} %`;
 
 function total(summary: ConfigSummary): Rate {
@@ -154,7 +161,7 @@ export function renderHtmlReport(summaries: ConfigSummary[], suiteSize: number, 
   }
   const outdated = summaries.filter((s) => s.outdated > 0);
 
-  return `<!DOCTYPE html>
+  return ascii(`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local model benchmark</title><style>${STYLE}</style></head>
 <body><main class="viz-root">
 <h1>Local model benchmark</h1>
@@ -171,5 +178,5 @@ ${pairs.length ? `<h2>Task by task</h2><p class="note">Each pair compared on the
 ${outdated.length ? `<p class="note">Left out, measured on an earlier version of a task: ${escape(outdated.map((s) => `${s.id} (${s.outdated})`).join(", "))}.</p>` : ""}`}
 <div id="tip" role="tooltip"></div>
 </main><script>${SCRIPT}</script></body></html>
-`;
+`);
 }
