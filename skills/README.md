@@ -14,6 +14,10 @@ Point `skillPaths` at it in your configuration:
 
 Or copy the directory into `.agents/skills/`, which the agent discovers on its own.
 
+For another agent, `pi-outpost mcp office --write-skills <folder>` copies `pptx-from-template/` and
+`docx-from-template/`, which go with the tools that command serves: see
+[`docs/opencode.md`](../docs/opencode.md).
+
 ## What is here
 
 - **`structured-exchange/`** — authoring a structured-exchange document: the envelope,

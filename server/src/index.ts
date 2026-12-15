@@ -318,6 +318,29 @@ if (process.argv[2] === "bench") {
   await new Promise(() => {});
 }
 
+// `pi-outpost mcp office`: the Word and PowerPoint tools as an MCP server over stdio, for another
+// agent. Like bench it needs no configuration and no server; stdout carries MCP messages only.
+if (process.argv[2] === "mcp") {
+  const { runOfficeMcpCommand } = await import("./officeMcp.ts");
+  const skillsDir = await (async () => {
+    // Where the bundled skills are: beside the bundle when installed, at the repository root in development.
+    const roots = [path.resolve(import.meta.dirname, "./skills"), path.resolve(import.meta.dirname, "../../skills")];
+    for (const root of roots) {
+      if (await fs.stat(path.join(root, "pptx-from-template", "SKILL.md")).then((file) => file.isFile(), () => false)) return root;
+    }
+    return roots[0];
+  })();
+  const code = await runOfficeMcpCommand(process.argv.slice(3), {
+    version: VERSION,
+    cwd: process.cwd(),
+    skillsDir,
+    out: (text) => process.stdout.write(text),
+    err: (text) => process.stderr.write(text),
+  });
+  process.stdout.write("", () => process.exit(code));
+  await new Promise(() => {});
+}
+
 const cli = await (async () => {
   try {
     return parseCli(process.argv.slice(2));

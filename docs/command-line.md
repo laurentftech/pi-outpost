@@ -29,6 +29,9 @@ pi-outpost logout --provider <name>
                               remove this server's stored credential
 pi-outpost bench <command>    rank local models on office and code tasks: list, check, run,
                               report, compare (see local-model-bench.md)
+pi-outpost mcp office [options]
+                              the Word and PowerPoint tools as an MCP server over stdio, for
+                              opencode or another agent (see opencode.md)
 pi-outpost build-exe [options]
                               build a standalone executable from this installation
 pi-outpost pair               connect a phone: a QR code from the running server, once it is shared
@@ -95,6 +98,14 @@ each said on stderr. `--json` prints the turn's events instead of its text.
 Ranks self-hosted models as they are deployed — a model production already declares to pi, or
 any OpenAI-compatible endpoint — on office and code tasks, each a real agent turn run through `pi-outpost -p --json`, and keeps every result
 so the ranking grows as models arrive. See [Benchmarking local models](local-model-bench.md).
+
+### `pi-outpost mcp office`
+
+Serves the Word and PowerPoint tools, `pptx_*` and `docx_*`, to another agent as a local MCP
+server over stdio, confined to the folder it starts in (`--root` to choose another).
+`--docx-template` and `--pptx-template` set the templates used when the agent names none,
+`--renderer` what draws the pages, and `--write-skills <folder>` copies the two skills that go
+with the tools. See [Word and PowerPoint in opencode](opencode.md).
 
 ### `pi-outpost doctor`
 
