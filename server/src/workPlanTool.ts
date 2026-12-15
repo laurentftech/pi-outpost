@@ -166,7 +166,10 @@ export const WORK_PLAN_EXTENDED_ACTIONS = [
 ] as const satisfies readonly WorkPlanAction[];
 
 export const WORK_PLAN_TOOL = "work_plan";
-export const WORK_PLAN_EXTENDED_TOOL = "work_plan_extended";
+// Defined in documentToolNames.ts, where skill texts can read the name without this module's
+// implementation; re-exported here so existing imports of "./workPlanTool.ts" keep working.
+import { WORK_PLAN_EXTENDED_TOOL } from "./documentToolNames.ts";
+export { WORK_PLAN_EXTENDED_TOOL };
 
 /** Which tool an action belongs to, so a refusal can say where to find it. */
 export function workPlanToolFor(action: string): string | undefined {

@@ -28,6 +28,7 @@ import { normalizeCommandPattern } from "./commandPolicy.ts";
 import { isAllowedHostPattern } from "./egressProxy.ts";
 import { AUTO_RUNNER, NO_RUNNER, platformRunner } from "./autoRunner.ts";
 import { BUNDLED_MXC, isMxcExecutorPath, mxcInstalled, mxcNotInstalledReason, mxcRunsInProcess } from "./mxcExecutor.ts";
+import { DEFAULT_DOCX_MAX_BYTES, DEFAULT_PPTX_MAX_BYTES, DEFAULT_RENDER_TIMEOUT_MS, OFFICE_RENDERERS, type RendererChoice } from "./officeDefaults.ts";
 
 /** The value of `sandbox.bashRunner` and `terminal.sandbox` that names macOS' `sandbox-exec`. */
 const SEATBELT = "seatbelt";
@@ -233,12 +234,11 @@ export interface DocxConfig {
   template?: string;
 }
 
-/**
- * Default Word ceiling — 512 MiB. Pictures make a document large without making its text so:
- * `docx_extract` reads the parts it needs in place, so a document's size costs it little. The
- * tools that rewrite or render a document still load all of it.
- */
-export const DEFAULT_DOCX_MAX_BYTES = 536_870_912;
+// The Office defaults (size ceilings, renderers, render timeout) are imported above from
+// officeDefaults.ts, where the standalone MCP servers get them without this configuration
+// loader. Re-exported here: existing imports of "./config.ts" keep working unchanged.
+export { DEFAULT_DOCX_MAX_BYTES, DEFAULT_PPTX_MAX_BYTES, DEFAULT_RENDER_TIMEOUT_MS, OFFICE_RENDERERS };
+export type { RendererChoice };
 
 export interface XlsxConfig {
   /**
@@ -293,9 +293,6 @@ export interface OfficeConfig {
   renderTimeoutMs: number;
 }
 
-/** Default presentation ceiling — 512 MiB, for the same reason as Word's (`DEFAULT_DOCX_MAX_BYTES`). */
-export const DEFAULT_PPTX_MAX_BYTES = 536_870_912;
-
 export interface MailConfig {
   /**
    * Largest email message the extraction tool will open, in bytes. Default: 25 MiB.
@@ -320,11 +317,6 @@ export interface UploadsConfig {
 
 /** Default upload ceiling — 512 MiB: a document heavy with pictures must get in. */
 export const DEFAULT_UPLOADS_MAX_BYTES = 536_870_912;
-
-/** The office applications the render tools can draw with, and `auto`. */
-export const OFFICE_RENDERERS = ["auto", "word", "powerpoint", "libreoffice", "onlyoffice"] as const;
-export type RendererChoice = (typeof OFFICE_RENDERERS)[number];
-export const DEFAULT_RENDER_TIMEOUT_MS = 120_000;
 
 export interface FilesConfig {
   /**

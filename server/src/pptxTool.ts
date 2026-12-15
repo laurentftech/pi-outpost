@@ -15,7 +15,7 @@ import { picturesPerResult } from "./modelImageLimit.ts";
 import { assertWritableDestination, excerptOf, extractionSummary, writeExtraction } from "./extractionOutput.ts";
 import { PptxError, extractPptx } from "./pptx.ts";
 import { rasterizeSvg } from "./presentationRender.ts";
-import { isWithinAny, realResolve } from "./sandbox.ts";
+import { isWithinAny, realResolve } from "./pathConfinement.ts";
 import { fileZipSource } from "@pi-outpost/office/zip.ts";
 import { openFileSafely } from "./readFileSafely.ts";
 

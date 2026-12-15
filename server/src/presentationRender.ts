@@ -30,10 +30,10 @@ import { pathToFileURL } from "node:url";
 import { loadCanvas } from "./canvas.ts";
 import { loadPdfjs, pdfjsAssetDirs } from "./pdf.ts";
 
-import type { RendererChoice } from "./config.ts";
+import type { RendererChoice } from "./officeDefaults.ts";
 
-export type { RendererChoice } from "./config.ts";
-export { DEFAULT_RENDER_TIMEOUT_MS } from "./config.ts";
+export type { RendererChoice } from "./officeDefaults.ts";
+export { DEFAULT_RENDER_TIMEOUT_MS } from "./officeDefaults.ts";
 export type RendererName = Exclude<RendererChoice, "auto">;
 export const RENDERER_NAMES: RendererName[] = ["word", "powerpoint", "libreoffice", "onlyoffice"];
 

@@ -149,9 +149,9 @@ jobs:
       # The MCP App for Claude Desktop: its tools, then the .mcpb a person installs,
       # unpacked and started over stdio as the host starts it — on both platforms it
       # declares.
-      - run: npm test --workspace @pi-outpost/mcp
-      - run: npm run pack --workspace @pi-outpost/mcp
-      - run: npm run test:bundle --workspace @pi-outpost/mcp
+      - run: npm test --workspace @pi-outpost/mcp-apps
+      - run: npm run pack --workspace @pi-outpost/mcp-apps
+      - run: npm run test:bundle --workspace @pi-outpost/mcp-apps
 
       # pi-outpost's Open WebUI server as deployments run it: the image, its volume,
       # its refusal to start without a secret.
@@ -232,7 +232,7 @@ jobs:
       - run: npm test --workspace @pi-outpost/openwebui
       - run: npm test --workspace @pi-outpost/office
       - run: npm test --workspace @pi-outpost/posters
-      - run: npm test --workspace @pi-outpost/mcp
+      - run: npm test --workspace @pi-outpost/mcp-apps
       # The package as a person on Node 24 installs it, started.
       - run: npm run build --workspace cli
       - run: npm run test:npm-install

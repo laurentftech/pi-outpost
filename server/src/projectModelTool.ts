@@ -14,8 +14,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { STRUCTURED_EXCHANGE_PROFILE_REGISTRY_PATH } from "@pi-outpost/shared/structured-exchange/profile";
-
-export const PROJECT_MODEL_TOOL = "present_project_model";
+// Defined in documentToolNames.ts, where skill texts can read the name without this module's
+// implementation; re-exported here so existing imports of "./projectModelTool.ts" keep working.
+import { PROJECT_MODEL_TOOL } from "./documentToolNames.ts";
+export { PROJECT_MODEL_TOOL };
 
 /** The setup skill, however the agent reaches it: bundled, copied into a project, or a user's own. */
 const SETUP_SKILL = /(?:^|[/\\])structured-exchange-project[/\\]SKILL\.md$/i;

@@ -21,7 +21,7 @@ import { McpServer, fromJsonSchema, type CallToolResult, type JsonSchemaType, ty
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { SkillCatalog, memorySkillFiles } from "@modelcontextprotocol/server/ext/skills";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { DEFAULT_DOCX_MAX_BYTES, DEFAULT_PPTX_MAX_BYTES, DEFAULT_RENDER_TIMEOUT_MS, OFFICE_RENDERERS } from "./config.ts";
+import { DEFAULT_DOCX_MAX_BYTES, DEFAULT_PPTX_MAX_BYTES, DEFAULT_RENDER_TIMEOUT_MS, OFFICE_RENDERERS } from "./officeDefaults.ts";
 import { createDocxCompareToolDefinition } from "./docxCompare.ts";
 import { createDocxExtractToolDefinition } from "./docxTool.ts";
 import { PRESENTATION_SKILL, WORD_SKILL } from "./documentTools.ts";
@@ -183,11 +183,17 @@ export async function writeOfficeSkills(skillsDir: string, target: string): Prom
   return written;
 }
 
-export const OFFICE_MCP_HELP = `Usage
-  pi-outpost mcp office [options]
+/**
+ * The `--help` text. `program` is the command as the user types it ("pi-outpost mcp" inside
+ * pi-outpost, "pi-outpost-mcp" for the standalone @pi-outpost/mcp package); `npx` is what
+ * installs it for an MCP client's config.
+ */
+export function officeMcpHelp(program: string, npx: string): string {
+  return `Usage
+  ${program} office [options]
       Serve pi-outpost's Word and PowerPoint tools to another agent (opencode, Claude Code, any
       MCP client) as a local MCP server over stdio. The client starts it; it is not run by hand.
-  pi-outpost mcp office --write-skills <folder>
+  ${program} office --write-skills <folder>
       Copy the two skills that go with the tools, ${OFFICE_SKILLS.join(" and ")}, into
       <folder> (for opencode: .opencode/skills or ~/.config/opencode/skills), and exit.
 
@@ -201,8 +207,12 @@ Options
   -h, --help               show this help
 
 opencode
-  opencode mcp add office -- npx -y pi-outpost mcp office
+  opencode mcp add office -- npx -y ${npx} office
 `;
+}
+
+/** The help text of `pi-outpost mcp office`. */
+export const OFFICE_MCP_HELP = officeMcpHelp("pi-outpost mcp", "pi-outpost mcp");
 
 export class OfficeMcpUsageError extends Error {}
 
@@ -211,11 +221,11 @@ export type OfficeMcpCommand =
   | { kind: "write-skills"; target: string }
   | { kind: "serve"; root: string; renderer: RenderSettings["renderer"]; docxTemplate?: string; pptxTemplate?: string };
 
-/** Parse what follows `pi-outpost mcp`. Paths come back absolute, resolved against `cwd`. */
-export function parseOfficeMcpArgs(argv: readonly string[], cwd: string): OfficeMcpCommand {
+/** Parse what follows the program (`pi-outpost mcp` in pi-outpost, `pi-outpost-mcp` standalone). Paths come back absolute, resolved against `cwd`. */
+export function parseOfficeMcpArgs(argv: readonly string[], cwd: string, program = "pi-outpost mcp"): OfficeMcpCommand {
   const [server, ...rest] = argv;
   if (server === "-h" || server === "--help" || server === undefined) {
-    if (server === undefined) throw new OfficeMcpUsageError(`"pi-outpost mcp" takes the server to start: "pi-outpost mcp office" — see "pi-outpost mcp --help"`);
+    if (server === undefined) throw new OfficeMcpUsageError(`"${program}" takes the server to start: "${program} office" — see "${program} --help"`);
     return { kind: "help" };
   }
   if (server !== "office") throw new OfficeMcpUsageError(`no MCP server named "${server}": the one there is is "office"`);
@@ -239,7 +249,7 @@ export function parseOfficeMcpArgs(argv: readonly string[], cwd: string): Office
         if (!(OFFICE_RENDERERS as readonly string[]).includes(value)) throw new OfficeMcpUsageError(`--renderer must be one of ${OFFICE_RENDERERS.join(", ")}`);
         renderer = value as RenderSettings["renderer"];
         break;
-      default: throw new OfficeMcpUsageError(`unknown option "${flag}" — see "pi-outpost mcp office --help"`);
+      default: throw new OfficeMcpUsageError(`unknown option "${flag}" — see "${program} office --help"`);
     }
   }
   if (writeSkills !== undefined) return { kind: "write-skills", target: writeSkills };
@@ -252,6 +262,10 @@ export interface OfficeMcpIo {
   skillsDir: string;
   out: (text: string) => void;
   err: (text: string) => void;
+  /** The command as the user types it: "pi-outpost mcp" in pi-outpost, "pi-outpost-mcp" for the standalone @pi-outpost/mcp package. */
+  program?: string;
+  /** What an MCP client's config puts after `npx -y` to start this server. */
+  npx?: string;
 }
 
 /**
@@ -259,16 +273,18 @@ export interface OfficeMcpIo {
  * form returns its exit code. Nothing but MCP messages goes to stdout while serving.
  */
 export async function runOfficeMcpCommand(argv: readonly string[], io: OfficeMcpIo): Promise<number> {
+  const program = io.program ?? "pi-outpost mcp";
+  const label = program.split(" ")[0]!;
   let command: OfficeMcpCommand;
   try {
-    command = parseOfficeMcpArgs(argv, io.cwd);
+    command = parseOfficeMcpArgs(argv, io.cwd, program);
   } catch (error) {
     if (!(error instanceof OfficeMcpUsageError)) throw error;
-    io.err(`pi-outpost: ${error.message}\n`);
+    io.err(`${label}: ${error.message}\n`);
     return 2;
   }
   if (command.kind === "help") {
-    io.out(OFFICE_MCP_HELP);
+    io.out(officeMcpHelp(program, io.npx ?? "pi-outpost mcp"));
     return 0;
   }
   if (command.kind === "write-skills") {
@@ -277,7 +293,7 @@ export async function runOfficeMcpCommand(argv: readonly string[], io: OfficeMcp
   }
   for (const [flag, file] of [["--docx-template", command.docxTemplate], ["--pptx-template", command.pptxTemplate]] as const) {
     if (file !== undefined && !(await fs.stat(file).then((stat) => stat.isFile(), () => false))) {
-      io.err(`pi-outpost: ${flag}: no such file: ${file}\n`);
+      io.err(`${label}: ${flag}: no such file: ${file}\n`);
       return 2;
     }
   }
@@ -288,7 +304,7 @@ export async function runOfficeMcpCommand(argv: readonly string[], io: OfficeMcp
     ...(command.pptxTemplate !== undefined ? { pptxTemplate: command.pptxTemplate } : {}),
     skillsDir: io.skillsDir,
     version: io.version,
-    warn: (message) => io.err(`pi-outpost: ${message}\n`),
+    warn: (message) => io.err(`${label}: ${message}\n`),
   });
   const transport = new StdioServerTransport();
   const closed = new Promise<void>((resolve) => {

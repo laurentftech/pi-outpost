@@ -3,7 +3,7 @@
  * `ui://` resource in a sandboxed frame, and a host page on the SDK's `AppBridge` that
  * relays the view's tool calls to that server and records everything else the view asks.
  *
- * Needs the view built (`npm run build:viewer --workspace @pi-outpost/mcp`).
+ * Needs the view built (`npm run build:viewer --workspace @pi-outpost/mcp-apps`).
  */
 import fs from "node:fs/promises";
 import os from "node:os";
