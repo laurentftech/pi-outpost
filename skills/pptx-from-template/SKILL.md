@@ -115,7 +115,8 @@ since. Read the deck with `pptx_extract` first to know its slides.
   diagram the audience must open and edit, write a `.drawio` file with the file tools and check
   it with `drawio_check` after every write — then embed the exported SVG as the slide's `image`.
   Never type SVG or mermaid into a title, bullet or text box: the code would show where the
-  diagram belongs.
+  diagram belongs. (A user or project skill may still prescribe another diagram format for a
+  special case — e.g. structured-exchange figures — the same way; nothing here forbids it.)
 - **One picture, table or chart per slide.** Two of them is two slides.
 - **The template's own sample slides are not carried over.** Only its layouts, masters, theme
   and fonts are.
