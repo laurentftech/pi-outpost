@@ -1066,7 +1066,7 @@ function pwshInProgramFiles(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 /** A bare program name found in a folder of the search path (with Windows' executable extensions), or undefined. */
-function findOnPath(shell: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | undefined {
+export function findOnPath(shell: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | undefined {
   const flavour = platform === "win32" ? path.win32 : path.posix;
   const searchPath = env.PATH ?? env.Path ?? "";
   const extensions =

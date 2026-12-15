@@ -14,6 +14,7 @@ import {
   diagnose,
   exitCodeFor,
   gitCheck,
+  ripgrepCheck,
   installationCheck,
   probeAddress,
   renderReport,
@@ -55,6 +56,7 @@ function healthy(overrides: Partial<Diagnosis> = {}): Diagnosis {
     hasIndexHtml: () => false,
     git: async () => ({ executable: "C:\\Program Files\\Git\\cmd\\git.exe" }),
     loadPty: async () => ({ ok: true }),
+    ripgrep: () => ({ executable: "C:\\Users\\lf\\.pi\\agent\\bin\\rg.exe" }),
     ...overrides,
   };
 }
@@ -364,6 +366,23 @@ describe("gitCheck", () => {
   });
 });
 
+// openlore: scenario=DoctorNamesAMissingRipgrep spec=cli
+describe("ripgrepCheck", () => {
+  test("DoctorNamesAMissingRipgrep: a warning naming the file and its folder, on each platform", async () => {
+    assert.equal(ripgrepCheck(healthy(), undefined).status, "ok");
+    const asked: (string | undefined)[] = [];
+    const missing = (platform: NodeJS.Platform) =>
+      ripgrepCheck(healthy({ platform, ripgrep: (agentDir) => (asked.push(agentDir), { folder: "/agent/bin" }) }), "/agent");
+    assert.equal(missing("win32").status, "warn");
+    assert.match(text(missing("win32")), /put rg\.exe on the PATH or in \/agent\/bin/);
+    assert.match(text(missing("linux")), /put rg on the PATH or in \/agent\/bin/);
+    assert.ok(asked.every((dir) => dir === "/agent"));
+    // It is in the report, and a warning does not make the command fail.
+    const report = await diagnose(healthy({ ripgrep: () => ({ folder: "/agent/bin" }) }));
+    assert.equal(report.find((check) => check.name === "ripgrep")?.status, "warn");
+  });
+});
+
 describe("terminalCheck", () => {
   test("a disabled terminal produces no line at all", async () => {
     assert.equal(await terminalCheck(healthy(), false), undefined);
@@ -436,7 +455,7 @@ describe("diagnose", () => {
       }),
     );
     const names = checks.map((check) => check.name);
-    assert.deepEqual(names, ["installation", "configuration", "web UI", "git"]);
+    assert.deepEqual(names, ["installation", "configuration", "web UI", "git", "ripgrep"]);
     assert.equal(checks.filter((check) => check.status === "fail").length, 2);
   });
 
@@ -456,7 +475,7 @@ describe("diagnose", () => {
       "settings",
       "address",
       "web UI",
-      "git",
+      "git", "ripgrep",
       "terminal",
     ]);
   });

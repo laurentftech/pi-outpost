@@ -9,6 +9,7 @@
 // First: it must run before anything uses the thread pool it sizes.
 import "./threadPool.mjs";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
@@ -142,6 +143,7 @@ import {
   collectionSkillDir,
   type SandboxConfig,
   type SkillCollection,
+  findOnPath,
 } from "./config.ts";
 import {
   carriesIndexHtml,
@@ -522,6 +524,13 @@ if (cli.command === "doctor") {
       }
     },
     loadPty: probePty,
+    ripgrep: (agentDir) => {
+      const folder = path.join(agentDir ?? getAgentDir(), "bin");
+      const own = path.join(folder, process.platform === "win32" ? "rg.exe" : "rg");
+      if (existsSync(own)) return { executable: own };
+      const onPath = findOnPath("rg");
+      return onPath === undefined ? { folder } : { executable: onPath };
+    },
     confinement: async (loaded) => {
       const agentDir = loaded.agentDir ?? getAgentDir();
       const neverReadable = { agentDir, ...(loaded.configFile ? { configFile: loaded.configFile } : {}) };

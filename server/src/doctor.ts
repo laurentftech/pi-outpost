@@ -89,6 +89,8 @@ export interface Diagnosis {
   git: () => Promise<{ executable: string } | { error: string }>;
   /** Whether the optional PTY binding can actually be loaded here. */
   loadPty: () => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Where pi would find ripgrep, which the agent's `grep` runs, or the folder it would have to be in. */
+  ripgrep: (agentDir: string | undefined) => { executable: string } | { folder: string };
   /** The confinement canary, run for each surface the configuration confines. */
   confinement?: (config: AppConfig) => Promise<Array<{ surface: "shell" | "terminal"; verdict: ConfinementVerdict }>>;
 }
@@ -296,6 +298,23 @@ export async function gitCheck(d: Diagnosis): Promise<Check> {
 }
 
 /**
+ * The agent's `grep` runs ripgrep. pi downloads it on first use, so its absence only matters where
+ * the download cannot happen: an air-gapped machine, whose `grep` then fails on every call. `find`
+ * needs no such line: it does without fd (findFiles.ts).
+ */
+export function ripgrepCheck(d: Diagnosis, agentDir: string | undefined): Check {
+  const found = d.ripgrep(agentDir);
+  if ("executable" in found) return ok("ripgrep", found.executable);
+  const file = d.platform === "win32" ? "rg.exe" : "rg";
+  return {
+    name: "ripgrep",
+    status: "warn",
+    detail: ["not installed: the agent's grep needs it. pi downloads it on first use, and grep fails where it cannot."],
+    remedy: [`On a machine without internet access, put ${file} on the PATH or in ${found.folder}`, "(https://github.com/BurntSushi/ripgrep/releases)."],
+  };
+}
+
+/**
  * The optional PTY binding, asked only when the terminal is switched on.
  *
  * `node-pty` is an optional dependency and its absence is a supported state: the
@@ -394,6 +413,7 @@ export async function diagnose(d: Diagnosis): Promise<Check[]> {
 
   checks.push(webUiCheck(d));
   checks.push(await gitCheck(d));
+  checks.push(ripgrepCheck(d, config?.agentDir));
 
   const terminal = await terminalCheck(d, config?.terminal.enabled === true);
   if (terminal !== undefined) checks.push(terminal);

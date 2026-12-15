@@ -22,7 +22,6 @@ import {
   createBashToolDefinition,
   createPowerShellToolDefinition,
   createEditToolDefinition,
-  createFindToolDefinition,
   createGrepToolDefinition,
   createLsToolDefinition,
   createReadToolDefinition,
@@ -43,6 +42,7 @@ import {
   type SandboxConfig,
 } from "./config.ts";
 import { createDocxExtractToolDefinition } from "./docxTool.ts";
+import { createFindTool } from "./findFiles.ts";
 import { createXlsxExtractToolDefinition } from "./xlsxTool.ts";
 import { createPptxExtractToolDefinition } from "./pptxTool.ts";
 import { createMailExtractToolDefinition } from "./mailTool.ts";
@@ -315,7 +315,7 @@ export async function createSandboxedTools(
     (cwd) => createReadToolDefinition(cwd) as ToolDefinition,
     (cwd) => createLsToolDefinition(cwd) as ToolDefinition,
     (cwd) => createGrepToolDefinition(cwd) as ToolDefinition,
-    (cwd) => createFindToolDefinition(cwd) as ToolDefinition,
+    (cwd) => createFindTool(cwd),
   ];
   const readExceptions: string[] | undefined =
     sandbox.readExceptions.length > 0
