@@ -4,6 +4,7 @@
 
 - [pi-outpost in Open WebUI](#pi-outpost-in-open-webui)
 - [Plannings in Claude Desktop](#plannings-in-claude-desktop)
+- [Word and PowerPoint in opencode](#word-and-powerpoint-in-opencode)
 - [Embedding](#embedding)
 
 ## pi-outpost in Open WebUI
@@ -31,6 +32,16 @@ The planning timelines also run in Claude Desktop, free plan included, as an
 
 Download `pi-outpost-plannings.mcpb` from the [latest release](https://github.com/laurentftech/pi-outpost/releases/latest).
 See [docs/claude-desktop.md](claude-desktop.md).
+
+## Word and PowerPoint in opencode
+
+`pi-outpost mcp office` serves pi-outpost's Word and PowerPoint tools to
+[opencode](https://opencode.ai), or to any agent that starts a local MCP server:
+- decks and documents built into your template's styles, updated slide by slide or section by section;
+- each one rendered by an office application and checked before it is handed over;
+- the two skills that teach that loop, copied where opencode looks for skills.
+
+Every path stays inside the project. See [docs/opencode.md](opencode.md).
 
 ## Embedding
 

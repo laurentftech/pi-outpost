@@ -1,0 +1,5 @@
+- [x] 1 `pi-outpost mcp office`: the tools over MCP, confined to one folder
+- [x] 2 The two skills: served through the skills extension, and copied by `--write-skills`
+- [x] 3 Options: templates, renderer, root; usage errors
+- [x] 4 Guides: `docs/opencode.md`, command line, integrations, skills README
+- [x] 5 Checked in opencode 1.19.6 with the built package: server connected, skills listed, `office_pptx_create` called by the agent and the deck written

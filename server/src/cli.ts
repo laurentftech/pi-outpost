@@ -75,6 +75,8 @@ Usage
                                  (Settings > Connect a phone)
   pi-outpost bench <command>     rank local models on office and code tasks: list, check, run, report,
                                  compare — see "pi-outpost bench --help"
+  pi-outpost mcp office [options] the Word and PowerPoint tools as an MCP server over stdio, for
+                                 opencode or another agent — see "pi-outpost mcp office --help"
   pi-outpost build-exe [options] build a standalone executable from this installation
   pi-outpost update [--check]    move to the newest published version, or just look
   pi-outpost update --extensions [--check]
