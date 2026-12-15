@@ -12,7 +12,8 @@
     "office",
     "posters",
     "openwebui",
-    "mcp"
+    "mcp",
+    "mcp-server"
   ],
   "scripts": {
     "postinstall": "node scripts/ensure-embedded-web.mjs",

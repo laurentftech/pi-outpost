@@ -40,14 +40,28 @@ application they did not find.
 
 ## Install
 
-The server is part of the pi-outpost npm package (Node.js 24.21 or later):
+The server also ships as its own small package, `@pi-outpost/mcp` — the tools, the skills and
+nothing else, a few MB instead of the whole pi-outpost package (~190 MB). Node.js 24.21 or
+later:
+
+```bash
+npx -y @pi-outpost/mcp office
+```
+
+For opencode, point the server at it (the first start downloads just this package):
+
+```json
+{ "mcp": { "office": { "type": "local", "command": ["npx", "-y", "@pi-outpost/mcp", "office"] } } }
+```
+
+With all of pi-outpost installed, the same server runs as `pi-outpost mcp office`:
 
 ```bash
 npm install -g --allow-scripts=node-pty,koffi pi-outpost
 ```
 
 `npx -y pi-outpost mcp office` works without installing, but the first start downloads the
-package, which can take longer than a client waits for a server to connect.
+whole package, which can take longer than a client waits for a server to connect.
 
 ## Add the server to opencode
 

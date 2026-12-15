@@ -5,7 +5,7 @@
  * must reach), and the SDK's AppBridge relaying the view's tool calls and recording what it
  * asks the host.
  *
- * Needs the view built (`npm run build:viewer-poster --workspace @pi-outpost/mcp`).
+ * Needs the view built (`npm run build:viewer-poster --workspace @pi-outpost/mcp-apps`).
  */
 import fs from "node:fs/promises";
 import os from "node:os";

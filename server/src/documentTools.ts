@@ -14,8 +14,7 @@
  * which is exactly where every session starts today.
  */
 
-import { PROJECT_MODEL_TOOL } from "./projectModelTool.ts";
-import { WORK_PLAN_EXTENDED_TOOL } from "./workPlanTool.ts";
+import { PROJECT_MODEL_TOOL, WORK_PLAN_EXTENDED_TOOL } from "./documentToolNames.ts";
 
 /**
  * The tools that make, update and check a PowerPoint deck. Published together: each is

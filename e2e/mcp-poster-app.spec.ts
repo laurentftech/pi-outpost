@@ -3,7 +3,7 @@
  * the text, styles and layout the model wrote. Pictures, shapes and text boxes the person adds
  * are in mcp-poster-elements.spec.ts.
  *
- * Needs the view built (`npm run build:viewer-poster --workspace @pi-outpost/mcp`).
+ * Needs the view built (`npm run build:viewer-poster --workspace @pi-outpost/mcp-apps`).
  */
 import fs from "node:fs/promises";
 import path from "node:path";

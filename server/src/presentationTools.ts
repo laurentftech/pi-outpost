@@ -43,7 +43,7 @@ import {
   type RendererChoice,
   type RenderSettings,
 } from "./presentationRender.ts";
-import { isWithinAny, realResolve } from "./sandbox.ts";
+import { isWithinAny, realResolve } from "./pathConfinement.ts";
 import { readFileSafely } from "./readFileSafely.ts";
 
 export interface PresentationToolOptions {

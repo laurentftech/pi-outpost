@@ -154,8 +154,8 @@ Desktop asked of it to `.posters/debug.log` in your folder.
 ---
 
 For developers: the server is `mcp/` in this repository, an [MCP Apps](https://github.com/modelcontextprotocol/ext-apps)
-server over stdio. `npm run pack --workspace @pi-outpost/mcp` builds `mcp/dist/pi-outpost-plannings.mcpb` and
-`mcp/dist/pi-outpost-posters.mcpb`, and `npm run test:bundle --workspace @pi-outpost/mcp` starts both
+server over stdio. `npm run pack --workspace @pi-outpost/mcp-apps` builds `mcp/dist/pi-outpost-plannings.mcpb` and
+`mcp/dist/pi-outpost-posters.mcpb`, and `npm run test:bundle --workspace @pi-outpost/mcp-apps` starts both
 packed servers over stdio. The posters editor, format, guide and Word/PowerPoint export are
 `posters/` (`@pi-outpost/posters`), shared with pi-outpost and the Open WebUI server. It shares
 its planning gate, update operations, guide and tool descriptions with the

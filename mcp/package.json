@@ -1,5 +1,5 @@
 {
-  "name": "@pi-outpost/mcp",
+  "name": "@pi-outpost/mcp-apps",
   "private": true,
   "type": "module",
   "description": "A local MCP App: plannings kept in a folder the person picks, shown as pi-outpost's interactive timeline in Claude Desktop and other MCP Apps hosts.",

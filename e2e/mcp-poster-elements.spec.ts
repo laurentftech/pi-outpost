@@ -9,7 +9,7 @@
  * since it intercepts native drags; what can be observed here is that the editor default-prevents
  * the press on a picture, so no native drag can start.
  *
- * Needs the view built (`npm run build:viewer-poster --workspace @pi-outpost/mcp`).
+ * Needs the view built (`npm run build:viewer-poster --workspace @pi-outpost/mcp-apps`).
  */
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { expect, test, type FrameLocator, type Page } from "@playwright/test";

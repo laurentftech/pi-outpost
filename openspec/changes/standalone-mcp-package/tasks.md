@@ -1,0 +1,6 @@
+- [x] 1 Extract path confinement, Office defaults and deferred tool names into small modules; `sandbox.ts` / `config.ts` / the tool modules re-export or import them, pi-outpost unchanged
+- [x] 2 `mcp-server/` workspace: `@pi-outpost/mcp`, bin `pi-outpost-mcp`, dispatch on the server name, `office` delegating to `server/src/officeMcp.ts`
+- [x] 3 Build: esbuild bundle + mermaid worker + skills + pdf.js assets into `dist/`; fail if the bundle references the agent runtime
+- [x] 4 Rename the private MCP Apps workspace to `@pi-outpost/mcp-apps`; update CI, release, docs, e2e references
+- [x] 5 `release.yml` publishes `mcp-server`; `docs/development.md` release steps include its version bump
+- [x] 6 Verified: `pi-outpost-mcp office --help` / `--write-skills`, MCP handshake over stdio lists the 11 office tools, a `tools/call` executes; `pi-outpost mcp office --help` unchanged; server tests pass

@@ -15,7 +15,7 @@ import { MAX_PICTURES_PER_CALL, imagesParameter, pictureContentFor, type Picture
 import { picturesPerResult } from "./modelImageLimit.ts";
 import { rasterizeSvg } from "./presentationRender.ts";
 import { assertWritableDestination, excerptOf, extractionSummary, writeExtraction } from "./extractionOutput.ts";
-import { isWithinAny, realResolve } from "./sandbox.ts";
+import { isWithinAny, realResolve } from "./pathConfinement.ts";
 import { fileZipSource } from "@pi-outpost/office/zip.ts";
 import { openFileSafely } from "./readFileSafely.ts";
 

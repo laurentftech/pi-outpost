@@ -502,14 +502,14 @@ by hand, on `main`.
    builds them from GitHub's generated list, so a PR title is what readers see there.
    `npm run test:scripts` fails while the version the packages are at has no section, and
    the release workflow refuses to publish without one.
-4. **Bump both packages.** Set the same version in `cli/package.json` and
-   `embed/package.json`. Leave `web/`, `server/`, `ui/` and `shared/` alone: they are not
-   published.
+4. **Bump the published packages.** Set the same version in `cli/package.json`,
+   `embed/package.json` and `mcp-server/package.json`. Leave `web/`, `server/`, `ui/`,
+   `shared/` and the other private workspaces alone: they are not published.
 5. **Update the lockfile with npm 12.2.3**, the npm CI runs:
 
    ```bash
    npx -y npm@12.2.3 install --package-lock-only
-   git diff package-lock.json   # only the two workspace versions
+   git diff package-lock.json   # only the three workspace versions
    ```
 
    Inspect the diff: a release-only version bump changes only the two workspace
@@ -521,7 +521,7 @@ by hand, on `main`.
 
    ```bash
    git switch -c release/vX.Y.Z
-   git add CHANGELOG.md cli/package.json embed/package.json package-lock.json
+   git add CHANGELOG.md cli/package.json embed/package.json mcp-server/package.json package-lock.json
    git commit -m "chore(release): vX.Y.Z"
    git push -u origin release/vX.Y.Z
    gh pr create --base main --title "chore(release): vX.Y.Z" --body "…"

@@ -13,7 +13,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { isWithin, piConfigWriteRefusal, realResolve } from "./sandbox.ts";
+import { isWithin, piConfigWriteRefusal, realResolve } from "./pathConfinement.ts";
 
 /** How much of the extraction reached the file, for the summary that replaces it. */
 export interface ExtractionCoverage {
