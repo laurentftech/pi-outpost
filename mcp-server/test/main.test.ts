@@ -24,6 +24,7 @@ const TSX_LOADER = pathToFileURL(path.join(PKG_DIR, "..", "node_modules", "tsx",
 const OFFICE_TOOLS = [
   "pptx_extract", "pptx_layouts", "pptx_create", "pptx_update", "pptx_render",
   "docx_extract", "docx_styles", "docx_create", "docx_update", "docx_restyle", "docx_render",
+  "drawio_check",
 ];
 
 // openlore: scenario=NpxStartsTheOfficeServer spec=standalone-mcp-package
@@ -51,7 +52,8 @@ describe("pi-outpost-mcp office, over stdio", () => {
     const serverInfo = client.getServerVersion();
     assert.equal(serverInfo?.name, "pi-outpost-office");
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((tool) => tool.name).sort(), [...OFFICE_TOOLS].sort());
+    const expected = process.platform === "win32" ? [...OFFICE_TOOLS, "docx_compare"] : OFFICE_TOOLS;
+    assert.deepEqual(tools.map((tool) => tool.name).sort(), [...expected].sort());
   });
 });
 

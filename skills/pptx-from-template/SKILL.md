@@ -109,10 +109,12 @@ since. Read the deck with `pptx_extract` first to know its slides.
   diagrams and logos: it stays sharp at any size. A picture is fitted inside its box without
   being stretched. On a layout with one content placeholder, bullets and a picture share it —
   text on the left, picture on the right; a two-content layout gives each its own box.
-- **A diagram is not drawn by hand.** Write the thing it describes as a structured-exchange
-  document and turn that into the picture with `write_structure_figure`, then put the `.svg`
-  on the slide. Do not type SVG, and do not type mermaid: mermaid arrives as its own source
-  text, which is a slide showing code where a diagram belongs. The `structured-exchange` skill
+- **A diagram is not drawn by hand.** In pi-outpost, write the thing it describes as a
+  structured-exchange document and turn that into the picture with `write_structure_figure`,
+  then put the `.svg` on the slide. On the standalone MCP server (`@pi-outpost/mcp`), where
+  `write_structure_figure` does not exist, give the slide's `mermaid` field the diagram source
+  instead — it is drawn as the slide's picture. Never type SVG or mermaid as slide text: the
+  code would show where a diagram belongs. The `structured-exchange` skill
   holds the document shape — read it before writing the first one rather than guessing, since
   the schema is checked and a near miss is refused. Briefly: `{"schema":
   "urn:structured-exchange:1", "kind": "graph", "data": {"nodes": [{"id": "a", "label": "A"},
