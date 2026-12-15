@@ -170,6 +170,9 @@ Each trial runs [`pi-outpost -p --json`](command-line.md#pi-outpost--p) in a fre
 folder holding the task's files, with grants refused and nothing fetched from the network.
 Its transcript is kept under `<results>/transcripts/<config>/<task>/`.
 
+The agent's `find` and `grep` tools need fd and ripgrep. Each trial gets them from your pi agent directory
+(`~/.pi/agent/bin`) or finds them on the `PATH`; `run` and `check` say when one is missing.
+
 ## Results and comparability
 
 Results are one JSON line per trial, in `<results>/<config id>.jsonl`, appended and never

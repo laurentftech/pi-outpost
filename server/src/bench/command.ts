@@ -14,12 +14,14 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { starterConfig } from "../cli.ts";
 import { type BenchConfig, loadConfig } from "./config.ts";
 import { prepareTarget, type Prepared, type Target } from "./target.ts";
 import { renderHtmlReport } from "./html.ts";
 import { renderComparison, renderReport, summarize } from "./report.ts";
 import { appendResult, publicConfig, readResults, type ResultRecord } from "./results.ts";
+import { findSearchTools, type SearchTools } from "./searchTools.ts";
 import { CRITERIA, defaultTasksDir, loadTasks, type Task } from "./tasks.ts";
 import { type Command, detectToolchains, runProgram, type Toolchains } from "./toolchains.ts";
 import { runTrial } from "./trial.ts";
@@ -109,7 +111,7 @@ async function runTasks(
   tasks: Task[],
   config: BenchConfig,
   prepared: { target: Target; observed: Prepared["observed"] },
-  options: { trials: number; topUp: boolean; resultsDir: string; baseConfig: Record<string, unknown>; keep: boolean },
+  options: { trials: number; topUp: boolean; resultsDir: string; baseConfig: Record<string, unknown>; searchTools: SearchTools; keep: boolean },
   context: BenchContext,
 ): Promise<{ passes: number; fails: number; skipped: number }> {
   const unusable = new Map<string, string>();
@@ -173,6 +175,7 @@ async function runTasks(
         baseConfig: options.baseConfig,
         self: context.self ?? self(),
         toolchains,
+        searchTools: options.searchTools,
         transcriptsDir: path.join(options.resultsDir, "transcripts"),
         keep: options.keep,
       });
@@ -301,7 +304,9 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
       const prepared = await prepareTarget(config, { agentDir });
       for (const line of prepared.lines) context.err(`[bench] ${line}\n`);
       if (!prepared.ok || !prepared.target) return 1;
-      const counts = await runTasks(tasks, config, { target: prepared.target, observed: prepared.observed }, { trials, topUp: command === "run", resultsDir, baseConfig, keep: values.keep }, context);
+      const searchTools = await findSearchTools([config.production?.agentDir, agentDir, getAgentDir()].filter((dir) => dir !== undefined));
+      for (const line of searchTools.missing) context.err(`[bench] ${line}\n`);
+      const counts = await runTasks(tasks, config, { target: prepared.target, observed: prepared.observed }, { trials, topUp: command === "run", resultsDir, baseConfig, searchTools, keep: values.keep }, context);
       context.err(`[bench] ${counts.passes} passed, ${counts.fails} failed, ${counts.skipped} skipped — results in ${resultsDir}\n`);
       if (command === "check") {
         context.err(

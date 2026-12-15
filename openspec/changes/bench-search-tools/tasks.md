@@ -1,0 +1,3 @@
+- [x] 1 Give each trial fd and ripgrep, and say what is missing
+- [x] 2 Check `find` in trials with a real model
+- [x] 3 Say in the published results that `find` did not work
