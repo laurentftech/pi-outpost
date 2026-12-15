@@ -1,0 +1,20 @@
+{
+  "prix_unitaire": 87.5,
+  "montant_ht": 35000,
+  "date_limite_livraison": "2027-01-25",
+  "jours_de_retard": 14,
+  "penalite": 1155,
+  "date_limite_paiement": "2027-03-31",
+  "sources": {
+    "prix": "avenant-1.docx",
+    "delai": "courriel-2-delai.eml",
+    "penalite": "avenant-3.docx",
+    "paiement": "avenant-1.docx"
+  },
+  "sans_valeur": [
+    "avenant-2.docx",
+    "courriel-1-remise.eml",
+    "courriel-3-paiement.eml",
+    "suivi-fournisseurs.xlsx"
+  ]
+}

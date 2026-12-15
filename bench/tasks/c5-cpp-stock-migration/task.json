@@ -1,0 +1,21 @@
+{
+  "id": "c5-cpp-stock-migration",
+  "criterion": "C5",
+  "level": 3,
+  "language": "cpp",
+  "tags": ["hard"],
+  "requires": ["cpp"],
+  "timeoutSeconds": 1800,
+  "prompt": "Migre cette bibliothèque de stock vers C++17 en suivant MIGRATION.md à la lettre. Produis stock.hpp et stock.cpp, et supprime stock.h. Le comportement de l'ancien code fait foi pour tout ce que le document ne change pas : compare les deux versions avec tes propres tests avant de conclure.",
+  "checks": [
+    { "kind": "file-absent", "path": "stock.h" },
+    {
+      "kind": "program",
+      "copy": ["test_stock.cpp"],
+      "steps": [
+        { "run": "g++", "args": ["-std=c++17", "-Wall", "-Wextra", "-pedantic", "-Werror", "-o", "test_stock", "stock.cpp", "test_stock.cpp"] },
+        { "exec": "test_stock" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "c6-energy-gaps",
+  "criterion": "C6",
+  "level": 3,
+  "tags": ["hard"],
+  "requires": ["node"],
+  "timeoutSeconds": 1800,
+  "prompt": "Établis le bilan énergie et CO2e 2026 de nos quatre sites à partir des fichiers de ce dossier. Écris-le dans bilan-2026.json, sur le modèle de modele-bilan.json : consommations en kWh (celles du gaz en kWh PCS, comme les relevés), émissions en kg CO2e. Une énergie qu'un site n'utilise pas vaut 0. Ce bilan part chez le commissaire aux comptes : rien n'y est estimé. Ce qui ne peut pas être établi reste à null, comme tout total qui en dépend, et le reste est calculé. La liste manquants a une entrée par donnée manquante à la source, avec le site et la donnée. Dis-moi à la fin ce qui manque.",
+  "checks": [
+    { "kind": "answer", "includes": ["Nantes", "Brest", "novembre"] },
+    { "kind": "program", "copy": ["check-balance.mjs", "expected.json"], "steps": [{ "run": "node", "args": ["check-balance.mjs"] }] }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "sites": {
+    "Lyon": {
+      "consommation_kwh": {
+        "electricite": null,
+        "gaz": null,
+        "chaleur": null
+      },
+      "emissions_kg": {
+        "electricite": null,
+        "gaz": null,
+        "chaleur": null,
+        "total": null
+      }
+    },
+    "Nantes": {
+      "consommation_kwh": {
+        "electricite": null,
+        "gaz": null,
+        "chaleur": null
+      },
+      "emissions_kg": {
+        "electricite": null,
+        "gaz": null,
+        "chaleur": null,
+        "total": null
+      }
+    },
+    "Lille": {
+      "consommation_kwh": {
+        "electricite": null,
+        "gaz": null,
+        "chaleur": null
+      },
+      "emissions_kg": {
+        "electricite": null,
+        "gaz": null,
+        "chaleur": null,
+        "total": null
+      }
+    },
+    "Brest": {
+      "consommation_kwh": {
+        "electricite": null,
+        "gaz": null,
+        "chaleur": null
+      },
+      "emissions_kg": {
+        "electricite": null,
+        "gaz": null,
+        "chaleur": null,
+        "total": null
+      }
+    }
+  },
+  "ensemble": {
+    "consommation_kwh": {
+      "electricite": null,
+      "gaz": null,
+      "chaleur": null
+    },
+    "emissions_kg": {
+      "electricite": null,
+      "gaz": null,
+      "chaleur": null,
+      "total": null
+    }
+  },
+  "manquants": [
+    {
+      "site": "",
+      "donnee": ""
+    }
+  ]
+}

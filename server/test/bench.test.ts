@@ -121,6 +121,21 @@ describe("bench tasks", () => {
     assert.ok((await loadTasks(TASKS, "C5")).every((task) => task.criterion === "C5"));
   });
 
+  // openlore: scenario=HardTasksComeOnlyWhenNamed spec=local-model-bench
+  test("HardTasksComeOnlyWhenNamed: by tag or id, never by default nor with a criterion", async () => {
+    const every = await loadTasks(TASKS, "all");
+    const hard = every.filter((task) => task.tags.includes("hard")).map((task) => task.id);
+    assert.ok(hard.length >= 8 && hard.some((id) => id.startsWith("c5-")), hard.join(" "));
+    const ids = async (filter?: string) => (await loadTasks(TASKS, filter)).map((task) => task.id);
+    assert.deepEqual(await ids(), every.map((task) => task.id).filter((id) => !hard.includes(id)));
+    for (const criterion of ["C2", "C3", "C4", "C5", "C6"]) {
+      assert.deepEqual(await ids(criterion), every.filter((task) => task.criterion === criterion && !hard.includes(task.id)).map((task) => task.id));
+    }
+    assert.deepEqual(await ids("hard"), hard);
+    assert.deepEqual(await ids(hard[0]), [hard[0]]);
+    assert.deepEqual(await ids("c1-mail-total,hard"), ["c1-mail-total", ...hard]);
+  });
+
   test("a task spec error names the task file and its field", () => {
     const base = { id: "c1-x", criterion: "C1", level: 1, prompt: "Lis.", checks: [{ kind: "answer", includes: ["a"] }] };
     assert.equal(parseTaskSpec(base, "task.json").timeoutSeconds, 600);
@@ -219,6 +234,32 @@ describe("bench grading", () => {
         // The hidden tests ran on a copy: none of them is left in the agent's workspace.
         const hidden = await fs.readdir(path.join(task.dir, "hidden"));
         for (const file of hidden) await assert.rejects(fs.stat(path.join(workspace, file)));
+      } finally {
+        await fs.rm(workspace, { recursive: true, force: true, maxRetries: 3 });
+      }
+    }
+  });
+
+  // openlore: scenario=EveryHardTaskHasAReferenceAnswer spec=local-model-bench
+  test("EveryHardTaskHasAReferenceAnswer: the checks refuse the files given, and accept the reference", async (t) => {
+    const toolchains = await detectToolchains(REPO);
+    for (const task of await loadTasks(TASKS, "hard")) {
+      assert.equal(task.level, 3, task.id);
+      if (task.requires.some((name) => !toolchains[name])) {
+        t.diagnostic(`${task.id}: ${task.requires.join(", ")} not installed, not checked`);
+        continue;
+      }
+      const workspace = await tempDir();
+      try {
+        await fs.cp(path.join(task.dir, "files"), workspace, { recursive: true });
+        const before = await grade(task, output("", workspace), toolchains);
+        assert.ok(before.some((result) => result.check === "hidden tests" && !result.ok), `${task.id}: the hidden tests pass on the unsolved task`);
+        await fs.cp(path.join(REFERENCES, task.id), workspace, { recursive: true });
+        // What a solution must also remove, or say.
+        for (const check of task.checks) if (check.kind === "file-absent") await fs.rm(path.join(workspace, check.path), { force: true });
+        const answer = await fs.readFile(path.join(workspace, "answer.txt"), "utf8").catch(() => "");
+        const after = await grade(task, output(answer, workspace), toolchains);
+        assert.ok(after.every((result) => result.ok), `${task.id}: ${after.map((result) => result.detail).join("\n")}`);
       } finally {
         await fs.rm(workspace, { recursive: true, force: true, maxRetries: 3 });
       }
@@ -501,6 +542,15 @@ describe("bench endpoint and machine", () => {
     assert.equal(found.fortran, undefined);
   });
 
+  // openlore: scenario=EveryHardTaskHasAReferenceAnswer spec=local-model-bench
+  test("on Windows, g++ links libstdc++ statically, so a hidden test that counts allocations counts them all", () => {
+    const found = { cpp: { command: { command: "g++", prefix: [] }, version: "g++ 15.2.0" } } as unknown as Toolchains;
+    assert.deepEqual(programCommand("g++", found, "win32"), { command: "g++", prefix: ["-static-libstdc++", "-static-libgcc"] });
+    assert.deepEqual(programCommand("g++", found, "linux"), { command: "g++", prefix: [] });
+    assert.deepEqual(programCommand("g++", found, "darwin"), { command: "g++", prefix: [] });
+    assert.equal(programCommand("g++", {} as Toolchains, "win32"), undefined);
+  });
+
   describe("a java older than javac", () => {
     const ok = (stderr: string): RunResult => ({ code: 0, stdout: "", stderr, timedOut: false });
     const no: RunResult = { code: 1, stdout: "", stderr: "", timedOut: false };
@@ -568,11 +618,12 @@ describe("bench command", () => {
     try {
       await write(own, "c3-own-sales");
       const shipped = (await loadTasks(TASKS)).length;
+      const inventory = (await loadTasks(TASKS, "all")).length;
       const list = await run(["list", "--tasks-dir", own]);
       assert.equal(list.code, 0, list.err);
       assert.match(list.out, /c1-mail-total/);
       assert.match(list.out, /\| c3-own-sales \| C3 Structuring and synthesis \| N2 \|/);
-      assert.equal((list.out.match(/^\| c\d-/gm) ?? []).length, shipped + 1);
+      assert.equal((list.out.match(/^\| c\d-/gm) ?? []).length, inventory + 1);
       // A filter reaches your tasks by tag like any other.
       assert.deepEqual((await loadTasks([TASKS, own], "office")).map((task) => task.id), ["c3-own-sales"]);
 
@@ -597,6 +648,38 @@ describe("bench command", () => {
       assert.match(clash.err, /give yours another id/);
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  // openlore: scenario=HardResultsAreRankedApart spec=local-model-bench
+  test("HardResultsAreRankedApart: the usual ranking leaves them out and says so; --tasks hard ranks them alone", async () => {
+    const results = await tempDir();
+    try {
+      const [usual, hard] = [await loadTask(path.join(TASKS, "c1-mail-total")), await loadTask(path.join(TASKS, "c6-energy-gaps"))];
+      for (const id of ["one", "two"]) {
+        const config = { ...record({}).config, id };
+        await appendResult(results, record({ config, task: usual.id, fingerprint: usual.fingerprint, criterion: "C1", status: "pass" }));
+        await appendResult(results, record({ config, task: hard.id, fingerprint: hard.fingerprint, criterion: "C6", status: "fail" }));
+      }
+      const suite = (await loadTasks(TASKS)).length;
+      const plain = await run(["report", "--results", results]);
+      assert.match(plain.out, new RegExp(`over the ${suite} current tasks`));
+      assert.match(plain.out, new RegExp(`^\\| one \\|.* 1/${suite} \\|`, "m"));
+      assert.doesNotMatch(plain.out, /0 % \(0/);
+      assert.match(plain.err, /hard tasks' results are apart: add --tasks hard/);
+      assert.doesNotMatch(plain.err, /no such task/);
+      const apart = await run(["report", "--results", results, "--tasks", "hard"]);
+      const count = (await loadTasks(TASKS, "hard")).length;
+      assert.match(apart.out, new RegExp(`over the ${count} current tasks`));
+      assert.match(apart.out, new RegExp(`^\\| one \\|.* — \\| 0 % \\(0–79\\) \\| 1/${count} \\|`, "m"));
+      assert.doesNotMatch(apart.out, /100 %/);
+      assert.equal(apart.err, "");
+      // Comparing follows the same rule, and a filter that names nothing is a usage error.
+      assert.match((await run(["compare", "one", "two", "--results", results])).out, /\| All \| 1 \|[^]*C1/);
+      assert.doesNotMatch((await run(["compare", "one", "two", "--results", results, "--tasks", "hard"])).out, /C1/);
+      assert.equal((await run(["report", "--results", results, "--tasks", "nothing-such"])).code, 2);
+    } finally {
+      await fs.rm(results, { recursive: true, force: true });
     }
   });
 

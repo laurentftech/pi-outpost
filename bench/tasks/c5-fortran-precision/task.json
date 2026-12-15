@@ -1,0 +1,20 @@
+{
+  "id": "c5-fortran-precision",
+  "criterion": "C5",
+  "level": 3,
+  "language": "fortran",
+  "tags": ["hard"],
+  "requires": ["fortran"],
+  "timeoutSeconds": 1800,
+  "prompt": "Le programme bilan.f90 donne des résultats aberrants sur nos relevés : la pente attendue est de 0,5 Pa par minute et la variance de 0,625. Corrige les modules precision, statistiques et algebre pour que chaque procédure respecte PRECISION.md, y compris celles que bilan n'utilise pas. Garde les noms, les arguments et les fichiers. Compile avec gfortran -std=f2008 -Wall et vérifie chaque exigence avec tes propres tests.",
+  "checks": [
+    {
+      "kind": "program",
+      "copy": ["test_precision.f90"],
+      "steps": [
+        { "run": "gfortran", "args": ["-std=f2008", "-o", "test_precision", "precision.f90", "statistiques.f90", "algebre.f90", "test_precision.f90"] },
+        { "exec": "test_precision" }
+      ]
+    }
+  ]
+}

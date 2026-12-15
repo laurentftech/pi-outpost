@@ -49,7 +49,9 @@ Usage
 
 Options
   --results <dir>      where results are kept (default: ./bench-results)
-  --tasks <list>       only these task ids, tags or criteria, comma-separated (C5,smoke,c1-mail-total)
+  --tasks <list>       only these task ids, tags or criteria, comma-separated (C5,smoke,c1-mail-total).
+                       The "hard" tasks are a suite apart: run, report and compare leave them out
+                       unless told --tasks hard. "all" is every task.
   --trials <n>         results wanted per task (run; default 5)
   --pi-config <file>   the pi-outpost configuration each trial starts from: use production's.
                        Its sandbox decides what the agent's shell may do, and its agentDir holds
@@ -269,9 +271,13 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
   // The results, ranked against the suite. A result for a task the suite does not hold would be
   // dropped without a word: say so, since it usually means a --tasks-dir was forgotten.
   const measured = async () => {
-    const tasks = await loadTasks(tasksDir);
+    const tasks = await loadTasks(tasksDir, values.tasks);
+    if (tasks.length === 0) throw new UsageError(`no task matches "${values.tasks}"`);
     const records = await readResults(resultsDir, (message) => context.err(`[bench] ${message}\n`));
-    const known = new Set(tasks.map((task) => task.id));
+    const every = await loadTasks(tasksDir, "all");
+    const known = new Set(every.map((task) => task.id));
+    const hard = new Set(every.filter((task) => task.tags.includes("hard")).map((task) => task.id));
+    if (values.tasks === undefined && records.some((record) => hard.has(record.task))) context.err("[bench] the hard tasks' results are apart: add --tasks hard\n");
     const unknown = [...new Set(records.filter((record) => !known.has(record.task)).map((record) => record.task))].sort();
     if (unknown.length > 0) {
       context.err(`[bench] left out, no such task here: ${unknown.join(", ")} — give the --tasks-dir they were measured with\n`);
@@ -282,7 +288,7 @@ async function bench(argv: string[], context: BenchContext): Promise<number> {
   switch (command) {
     case "list": {
       expect(0, "list");
-      const tasks = await loadTasks(tasksDir, values.tasks);
+      const tasks = await loadTasks(tasksDir, values.tasks ?? "all");
       context.out("| Task | Criterion | Level | Needs | Tags | Fingerprint |\n| --- | --- | --- | --- | --- | --- |\n");
       for (const task of tasks) {
         context.out(`| ${task.id} | ${task.criterion} ${CRITERIA[task.criterion]}${task.language ? ` (${task.language})` : ""} | N${task.level} | ${task.requires.join(", ") || "—"} | ${task.tags.join(", ") || "—"} | ${task.fingerprint} |\n`);
