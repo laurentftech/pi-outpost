@@ -175,7 +175,7 @@ describe("pi-outpost mcp office, the command", () => {
   });
 
   test("options resolve against the folder the command runs in", () => {
-    const cwd = path.resolve(os.tmpdir(), "somewhere");
+    const cwd = path.resolve("somewhere");
     assert.deepEqual(parseOfficeMcpArgs(["office"], cwd), { kind: "serve", root: cwd, renderer: "auto" });
     assert.deepEqual(parseOfficeMcpArgs(["office", "--root", "proj", "--docx-template", "brand.dotx", "--pptx-template", "brand.potx", "--renderer", "libreoffice"], cwd), {
       kind: "serve",
@@ -189,14 +189,20 @@ describe("pi-outpost mcp office, the command", () => {
 
   // openlore: scenario=MistakesStartNothing spec=office-mcp-server
   test("a mistake is named, exits 2, and starts nothing", async () => {
-    for (const argv of [[], ["excel"], ["office", "--renderer", "paint"], ["office", "--root"], ["office", "--colour", "red"]]) {
-      const run = io(os.tmpdir());
-      assert.equal(await runOfficeMcpCommand(argv, run.io), 2, argv.join(" "));
-      assert.match(run.err.join(""), /^pi-outpost: /);
-      assert.deepEqual(run.out, []);
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "office-mcp-mistakes-"));
+    try {
+      for (const argv of [[], ["excel"], ["office", "--renderer", "paint"], ["office", "--root"], ["office", "--colour", "red"]]) {
+        const run = io(dir);
+        assert.equal(await runOfficeMcpCommand(argv, run.io), 2, argv.join(" "));
+        assert.match(run.err.join(""), /^pi-outpost: /);
+        assert.deepEqual(run.out, []);
+      }
+      const run = io(dir);
+      assert.equal(await runOfficeMcpCommand(["office", "--docx-template", "missing.dotx"], run.io), 2);
+      assert.match(run.err.join(""), /--docx-template: no such file/);
+      assert.deepEqual(await fs.readdir(dir), []);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
     }
-    const run = io(os.tmpdir());
-    assert.equal(await runOfficeMcpCommand(["office", "--docx-template", "missing.dotx"], run.io), 2);
-    assert.match(run.err.join(""), /--docx-template: no such file/);
   });
 });
