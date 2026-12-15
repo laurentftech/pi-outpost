@@ -7,6 +7,23 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.79.0] - 2026-12-15
+
+### Added
+
+- **Eight hard tasks for `pi-outpost bench`, a suite apart.** The fifteen tasks no longer told the best models apart. These eight add a deck from sources that disagree, contracts with one set of conditions that applies, a 615-line purchase register, a C to C++17 migration, numerical precision in Fortran, a Java feature under two documents of rules, bugs spread over a Python package, and figures that must be reported missing rather than estimated. They change no existing ranking: `run`, `report` and `compare` take them only with `--tasks hard`, and `--tasks all` is every task. `--tasks` now narrows `report` and `compare` too. See [Hard tasks](https://github.com/laurentftech/pi-outpost/blob/main/docs/local-model-bench.md#hard-tasks). ([#729](https://github.com/laurentftech/pi-outpost/pull/729))
+- **The benchmark shows what a success costs.** Beside the pass rate, reports give the turns and the tokens written per passed trial, failed trials counted in, so that giving up early does not look sparing. The HTML page draws the turns task by task, and says which runs are not complete. Results already recorded with 0.78.2 show them at once. The results of seven models served by Mistral are published in [`bench/results/2026-12-mistral`](https://github.com/laurentftech/pi-outpost/blob/main/bench/results/2026-12-mistral/README.md). ([#726](https://github.com/laurentftech/pi-outpost/pull/726))
+
+### Changed
+
+- **The agent's `find` works without fd.** On a machine that cannot download fd, `find` failed on every call, and the model fell back on the shell. pi-outpost now searches by itself once pi says it has no fd, with the same rules: `.gitignore` respected, hidden files included, links not followed, nothing outside the sandbox. `pi-outpost doctor` gains a `ripgrep` line, which the agent's `grep` still needs, naming the file to download and where to put it. ([#728](https://github.com/laurentftech/pi-outpost/pull/728))
+- **The benchmark stops when the server refuses**, rather than recording failures. No key, no credit, no right or no such model (401, 402, 403, 404), or no server at all: the run says which trial and why, and the same command resumes there once fixed. A busy or failing server (429, 5xx) still counts, as part of the deployment measured. ([#730](https://github.com/laurentftech/pi-outpost/pull/730))
+
+### Fixed
+
+- **The agent's `find` works in a benchmark trial.** Each trial had a fresh agent directory without fd, so every `find` call failed and models spent turns on the shell. Each trial now gets the fd and ripgrep of your pi agent directory, and `bench run` and `bench check` say when one is missing. **The December results were measured without `find`**: their summary says what that changes. ([#727](https://github.com/laurentftech/pi-outpost/pull/727))
+- **The C++ tasks of the benchmark grade right on Windows.** g++ now links its standard library into the hidden tests there, so a test that counts allocations counts them all. ([#729](https://github.com/laurentftech/pi-outpost/pull/729))
+
 ## [0.78.2] - 2026-12-14
 
 ### Fixed
