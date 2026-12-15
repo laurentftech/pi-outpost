@@ -26,6 +26,7 @@ const TSX_LOADER = pathToFileURL(path.join(SERVER_DIR, "..", "node_modules", "ts
 const OFFICE_TOOLS = [
   "pptx_extract", "pptx_layouts", "pptx_create", "pptx_update", "pptx_render",
   "docx_extract", "docx_styles", "docx_create", "docx_update", "docx_restyle", "docx_render",
+  "drawio_check",
 ];
 
 function text(result: { content: unknown }): string {
@@ -76,11 +77,32 @@ describe("pi-outpost mcp office, over stdio", () => {
   test("a deck and a document are written in the project, and read back", async () => {
     const deck = await client.callTool({
       name: "pptx_create",
-      arguments: { output_path: "deck.pptx", slides: [{ layout: "Title Slide", title: "Quarterly review", subtitle: "December" }] },
+      arguments: {
+        output_path: "deck.pptx",
+        slides: [
+          { layout: "Title Slide", title: "Quarterly review", subtitle: "December" },
+          { layout: "Title and Content", title: "Flow", mermaid: "flowchart LR; A-->B" },
+        ],
+      },
     });
     assert.equal(deck.isError, undefined, text(deck));
     const pptx = await JSZip.loadAsync(await fs.readFile(path.join(project, "deck.pptx")));
     assert.match(await pptx.file("ppt/slides/slide1.xml")!.async("string"), /Quarterly review/);
+    // The mermaid slide carried a drawn picture, not the source text.
+    const slide2 = await pptx.file("ppt/slides/slide2.xml")!.async("string");
+    assert.match(slide2, /Flow/);
+    assert.ok(
+      Object.keys(pptx.files).some((name) => name.startsWith("ppt/media/") && /\.(svg|png)$/.test(name)),
+      "slide 2 has a drawn diagram",
+    );
+    assert.doesNotMatch(slide2, /flowchart/);
+
+    const check = await client.callTool({
+      name: "drawio_check",
+      arguments: { path: "diagram.drawio" },
+    });
+    assert.equal(check.isError, true);
+    assert.match(text(check), /No such file/);
 
     const doc = await client.callTool({
       name: "docx_create",

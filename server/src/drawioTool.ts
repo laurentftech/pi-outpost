@@ -14,7 +14,7 @@ import { Type } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { checkDrawio, describeDrawioReport, DrawioReadError } from "./drawio.ts";
 import { writesSettled } from "./pendingWrites.ts";
-import { isWithinAny, realResolve } from "./sandbox.ts";
+import { isWithinAny, realResolve } from "./pathConfinement.ts";
 import { readFileSafely } from "./readFileSafely.ts";
 
 /** Largest diagram this tool opens. draw.io files are text; a bigger one is not a diagram anyone reads. */

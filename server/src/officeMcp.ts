@@ -24,6 +24,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_DOCX_MAX_BYTES, DEFAULT_PPTX_MAX_BYTES, DEFAULT_RENDER_TIMEOUT_MS, OFFICE_RENDERERS } from "./officeDefaults.ts";
 import { createDocxCompareToolDefinition } from "./docxCompare.ts";
 import { createDocxExtractToolDefinition } from "./docxTool.ts";
+import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { PRESENTATION_SKILL, WORD_SKILL } from "./documentTools.ts";
 import type { RenderSettings } from "./presentationRender.ts";
 import {
@@ -93,6 +94,8 @@ export async function createOfficeTools(settings: Pick<OfficeMcpSettings, "root"
     createDocxRenderToolDefinition(word),
     // Comparing two versions drives Word itself: Windows only, as in pi-outpost.
     ...((settings.platform ?? process.platform) === "win32" ? [createDocxCompareToolDefinition(word)] : []),
+    // A draw.io diagram is written as XML with the ordinary file tools, then checked before handover.
+    createDrawioCheckToolDefinition({ cwd: root, allowedRoots: [root] }),
   ];
 }
 
@@ -120,7 +123,8 @@ function toolResult(result: Awaited<ReturnType<ToolDefinition["execute"]>>): Cal
     if (part.type === "text") content.push({ type: "text", text: part.text });
     else if (part.type === "image") content.push({ type: "image", data: part.data, mimeType: part.mimeType });
   }
-  return { content };
+  // A refusal the tool returned (rather than threw) must reach the client as an error too.
+  return { content, ...(result.isError === true ? { isError: true } : {}) };
 }
 
 /** A JSON Schema with TypeBox's symbol-keyed markers taken off: what goes over the wire. */

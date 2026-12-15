@@ -57,11 +57,13 @@ gives you: an example they attached is exactly the template to use.
 2. **Write the content as Markdown.** `#` is a chapter, `##` a section, `###` a subsection — the
    heading levels become the document's outline. Use real lists, tables and `**bold**`; LaTeX
    (`$…$`, `$$…$$`) becomes native Word equations. Reference pictures by workspace path
-   (`![Architecture](figures/architecture.svg)`); prefer SVG for diagrams. Mermaid is written as
-   code, not drawn — a page showing source where a diagram belongs. To get the `.svg`, write what
-   the diagram describes as a structured-exchange document and turn it into the picture with
-   `write_structure_figure`; the `structured-exchange` skill holds the document shape, and is
-   worth reading before the first one, since the schema is checked and a near miss is refused.
+   (`![Architecture](figures/architecture.svg)`); prefer SVG for diagrams. A ```mermaid fence is
+   drawn as a picture in place (SVG, with a PNG behind it for other readers) when the
+   installation can draw Mermaid — pi-outpost and the `@pi-outpost/mcp` server both bundle the
+   renderer, with `jsdom`/`@napi-rs/canvas`/`@resvg/resvg-js` as optional dependencies; without
+   them the fence stays its source text with a note. For a diagram the reader must open and
+   edit, write a `.drawio` file with the file tools, check it with `drawio_check`, and reference
+   the exported `.svg`. Never leave diagram source code where a picture belongs.
 3. **Create** with `docx_create`: `template_path` (left out for the default), `output_path` (a `.docx`), and `markdown` (or
    `markdown_path` for a file, whose pictures then resolve against its folder). Pass
    `keep: ["cover", "toc"]` when the template has them and the document should — Word fills the
@@ -130,7 +132,6 @@ application is available, say so: without a render, the document was not checked
 
 ## What it does not do
 
-Footnotes, comments, text boxes and section changes (landscape pages, columns) are not written;
-a mermaid diagram is written as its source. Headers, footers and the cover page come from the
-template, not from the Markdown. If the user needs one of these, write the rest and say what is
-missing rather than faking it.
+Footnotes, comments, text boxes and section changes (landscape pages, columns) are not written.
+Headers, footers and the cover page come from the template, not from the Markdown. If the user
+needs one of these, write the rest and say what is missing rather than faking it.

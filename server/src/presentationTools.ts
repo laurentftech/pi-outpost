@@ -45,6 +45,8 @@ import {
 } from "./presentationRender.ts";
 import { isWithinAny, realResolve } from "./pathConfinement.ts";
 import { readFileSafely } from "./readFileSafely.ts";
+import type { MermaidRenderer } from "@pi-outpost/office/mermaidRender.ts";
+import { serverMermaidRenderer } from "./mermaid.ts";
 
 export interface PresentationToolOptions {
   /** Paths the model gives are resolved against this. */
@@ -60,6 +62,8 @@ export interface PresentationToolOptions {
   environment?: RenderEnvironment;
   /** `pptx.template`: what `pptx_create` and `pptx_layouts` use when no template is named. */
   defaultTemplate?: ConfiguredTemplate;
+  /** Draws a slide's `mermaid` source into its picture; `null` when this installation cannot draw Mermaid. Defaults to the server's shared renderer. */
+  mermaid?: MermaidRenderer | null;
 }
 
 /** Largest picture a slide may carry. */
@@ -239,6 +243,12 @@ const slideSchema = Type.Object({
       alt: Type.Optional(Type.String({ description: "Alternative text read by screen readers." })),
     }),
   ),
+  mermaid: Type.Optional(
+    Type.String({
+      description:
+        "Mermaid diagram source (the content of a ```mermaid fence), drawn as this slide's picture. Give either image or mermaid, not both; mermaid needs no file in the workspace.",
+    }),
+  ),
   table: Type.Optional(
     Type.Object(
       {
@@ -291,6 +301,7 @@ interface SlideParam {
   subtitle?: string;
   bullets?: string[];
   image?: { path: string; alt?: string };
+  mermaid?: string;
   table?: { rows: string[][]; header?: boolean };
   chart?: {
     type: ChartType;
@@ -325,7 +336,24 @@ async function toSlideSpec(slide: SlideParam, options: PresentationToolOptions, 
         }
       : {}),
   };
-  if (slide.image !== undefined) {
+  if (slide.image !== undefined && slide.mermaid !== undefined) throw new Error(`${label}: give either image or mermaid, not both.`);
+  if (slide.mermaid !== undefined) {
+    const mermaid = options.mermaid === undefined ? serverMermaidRenderer() : options.mermaid;
+    if (mermaid === null) throw new Error(`${label}: this installation cannot draw Mermaid diagrams.`);
+    let drawn: Awaited<ReturnType<MermaidRenderer["render"]>>;
+    try {
+      drawn = await mermaid.render(slide.mermaid);
+    } catch (error) {
+      throw new Error(`${label}: the mermaid diagram could not be drawn: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const bytes = Buffer.from(drawn.svg, "utf8");
+    try {
+      spec.image = { name: "diagram.svg", bytes, info: readImageInfo(bytes, "diagram.svg"), alt: "Mermaid diagram" };
+    } catch (error) {
+      if (error instanceof ImageError) throw new Error(`${label}: ${error.message}`);
+      throw error;
+    }
+  } else if (slide.image !== undefined) {
     const image = await readSource(slide.image.path, options, MAX_IMAGE_BYTES, "picture");
     try {
       spec.image = { name: slide.image.path, bytes: image.bytes, info: readImageInfo(image.bytes, slide.image.path), ...(slide.image.alt !== undefined ? { alt: slide.image.alt } : {}) };

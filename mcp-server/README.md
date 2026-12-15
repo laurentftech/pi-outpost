@@ -53,9 +53,18 @@ confinement the tools have inside pi-outpost's workspace.
 
 ## Mermaid diagrams
 
-Documents can carry Mermaid diagrams, drawn without a browser. That needs `jsdom`,
-`@napi-rs/canvas` and `@resvg/resvg-js`, installed with this package as optional
-dependencies. Without them, a diagram stays its source text with a note.
+Documents can carry Mermaid diagrams, drawn without a browser: a ```mermaid fence in
+docx_create/docx_update markdown, or a `mermaid` field on a slide of pptx_create/pptx_update
+(drawn as that slide's picture, instead of `image`). That needs `jsdom`, `@napi-rs/canvas`
+and `@resvg/resvg-js`, installed with this package as optional dependencies. Without them,
+a diagram stays its source text with a note.
+
+## draw.io diagrams
+
+`drawio_check` checks a `.drawio` file the agent has written — the errors draw.io would
+refuse or mis-draw and the layout warnings a reader would trip on — since the agent cannot
+see the rendered diagram. Write the diagram as XML with the ordinary file tools, then run
+`drawio_check` after every write or edit and fix what it reports.
 
 ## In pi-outpost
 
