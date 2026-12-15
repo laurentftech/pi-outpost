@@ -167,8 +167,15 @@ export async function detectToolchains(cwd: string, probe = runProgram, unusable
   return found;
 }
 
-/** The command a check step names, or undefined when its toolchain is missing. */
-export function programCommand(program: Program, toolchains: Toolchains): Command | undefined {
+/**
+ * The command a check step names, or undefined when its toolchain is missing.
+ *
+ * On Windows, MinGW's g++ links libstdc++ as a DLL by default, and what that DLL allocates (a
+ * string's buffer from `ostringstream::str()`, say) never goes through an `operator new` the
+ * hidden tests replace to count allocations, while its release in the test program does: the
+ * count went below zero on a correct answer. Linked statically, libstdc++ uses the test's own.
+ */
+export function programCommand(program: Program, toolchains: Toolchains, platform: NodeJS.Platform = process.platform): Command | undefined {
   switch (program) {
     case "python":
       return toolchains.python?.command;
@@ -178,8 +185,11 @@ export function programCommand(program: Program, toolchains: Toolchains): Comman
       return toolchains.java ? { command: "javac", prefix: [] } : undefined;
     case "java":
       return toolchains.java ? { command: toolchains.java.pathFirst === undefined ? "java" : path.join(toolchains.java.pathFirst, "java"), prefix: [] } : undefined;
-    case "g++":
-      return toolchains.cpp?.command;
+    case "g++": {
+      const cpp = toolchains.cpp?.command;
+      if (cpp === undefined || platform !== "win32") return cpp;
+      return { ...cpp, prefix: [...cpp.prefix, "-static-libstdc++", "-static-libgcc"] };
+    }
     case "gfortran":
       return toolchains.fortran?.command;
   }

@@ -541,6 +541,15 @@ describe("bench endpoint and machine", () => {
     assert.equal(found.fortran, undefined);
   });
 
+  // openlore: scenario=EveryHardTaskHasAReferenceAnswer spec=local-model-bench
+  test("on Windows, g++ links libstdc++ statically, so a hidden test that counts allocations counts them all", () => {
+    const found = { cpp: { command: { command: "g++", prefix: [] }, version: "g++ 15.2.0" } } as unknown as Toolchains;
+    assert.deepEqual(programCommand("g++", found, "win32"), { command: "g++", prefix: ["-static-libstdc++", "-static-libgcc"] });
+    assert.deepEqual(programCommand("g++", found, "linux"), { command: "g++", prefix: [] });
+    assert.deepEqual(programCommand("g++", found, "darwin"), { command: "g++", prefix: [] });
+    assert.equal(programCommand("g++", {} as Toolchains, "win32"), undefined);
+  });
+
   describe("a java older than javac", () => {
     const ok = (stderr: string): RunResult => ({ code: 0, stdout: "", stderr, timedOut: false });
     const no: RunResult = { code: 1, stdout: "", stderr: "", timedOut: false };
