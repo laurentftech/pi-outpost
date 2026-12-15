@@ -12,5 +12,5 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "../server/src/pdfjs-worker.d.ts"]
+  "include": ["src", "test", "../server/src/pdfjs-worker.d.ts"]
 }

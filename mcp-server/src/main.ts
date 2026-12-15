@@ -10,7 +10,7 @@
  * sources (../../server/src/officeMcp.ts); each new server joins this dispatch as it is added.
  * Only MCP messages go to stdout while serving.
  */
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -47,8 +47,15 @@ async function main(): Promise<void> {
   }
   if (server === "office") {
     const { runOfficeMcpCommand } = await import("../../server/src/officeMcp.ts");
-    // The skills ship beside the bundle (dist/skills), copied there by the build.
-    const skillsDir = path.resolve(HERE, "skills");
+    // The skills ship beside the bundle (dist/skills), copied there by the build; run from
+    // source (tsx), they are the repository's skills/.
+    const skillsDir = await (async () => {
+      const roots = [path.resolve(HERE, "skills"), path.resolve(HERE, "..", "..", "skills")];
+      for (const root of roots) {
+        if (await stat(path.join(root, "pptx-from-template", "SKILL.md")).then((file) => file.isFile(), () => false)) return root;
+      }
+      return roots[0];
+    })();
     const code = await runOfficeMcpCommand(argv, {
       version,
       cwd: process.cwd(),
