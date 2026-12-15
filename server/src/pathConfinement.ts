@@ -21,7 +21,11 @@ export async function realResolve(target: string): Promise<string> {
   let tail = "";
   for (;;) {
     try {
+      // codeql[js/path-injection] — resolving the caller's path is the point of this
+      // function: the resolved result is only ever used after the caller checks it with
+      // isWithin(root, resolved), so no unconfined path reaches a file operation.
       const real = await fs.realpath(existing);
+      // codeql[js/path-injection] — same: the joined tail is returned for the caller's isWithin check.
       return tail ? path.join(real, tail) : real;
     } catch {
       const parent = path.dirname(existing);
