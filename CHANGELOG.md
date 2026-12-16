@@ -7,6 +7,12 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.80.0] - 2026-12-15
+
+### Added
+
+- **Mermaid diagrams and draw.io checks in the standalone MCP server.** `@pi-outpost/mcp`'s `office` server now exposes `drawio_check` (check a `.drawio` file for the errors draw.io would hit, after every write), and `pptx_create`/`pptx_update` slides accept a `mermaid` field drawn as the slide's picture — the Mermaid worker was already bundled, now a tool uses it. The office skills stay neutral on how diagrams are drawn: mermaid, draw.io, or user-provided images. ([#734](https://github.com/laurentftech/pi-outpost/pull/734))
+
 ## [0.79.0] - 2026-12-15
 
 ### Added
