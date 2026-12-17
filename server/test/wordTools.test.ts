@@ -106,7 +106,8 @@ describe("Word tools", () => {
   test("AnUndrawableMermaidIsNamed: a fence Mermaid cannot parse stays its source, and the answer says which and why", async () => {
     const create = createDocxCreateToolDefinition(options);
     const answer = firstText(await call(create, { template_path: "brand.dotx", output_path: "broken.docx", markdown: "```mermaid\nflowchart LR\n  A -->\n```\n", overwrite: true }));
-    assert.match(answer, /- Note: mermaid diagram 1 could not be drawn \(Parse error[^)]*\); its source was written as code/);
+    // Mermaid 12 said "Parse error on line …"; Mermaid 13 says "Error at line …, column …".
+    assert.match(answer, /- Note: mermaid diagram 1 could not be drawn \((?:Parse error|Error at line \d+)[^)]*\); its source was written as code/);
     assert.match(unzipDocx(await readFile(path.join(root, "broken.docx"))).get("word/document.xml")!.toString("utf8"), /flowchart LR/);
   });
 
