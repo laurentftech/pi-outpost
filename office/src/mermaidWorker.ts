@@ -54,8 +54,8 @@ function mermaid(font: string): Promise<Mermaid> {
   return ready;
 }
 
-/** A CSS custom property's definition, `--name: value`, as written in a style attribute. */
-const DEFINITION = /(--[\w-]+)\s*:\s*([^;"]+)/g;
+/** A CSS custom property's definition, `--name: value`, as written in a style attribute. The value may hold HTML entities (`&quot;` carries its own `;`), so a `;` ends it only outside one. */
+const DEFINITION = /(--[\w-]+)\s*:\s*((?:&[a-zA-Z#]+;|[^;"])+)/g;
 /** Color functions no office reader parses; their resolved value is replaced by this. */
 const UNSUPPORTED_COLOR = /\b(?:color|oklab|oklch|lab|lch|hsl|hwb)\s*\(/i;
 
@@ -103,15 +103,21 @@ function resolveCssVariables(svg: string): string {
       const name = (comma === -1 ? reference.inner : reference.inner.slice(0, comma)).trim();
       const fallback = comma === -1 ? undefined : reference.inner.slice(comma + 1);
       const defined = definitions.get(name);
-      out += resolve(defined ?? fallback ?? `var(${reference.inner})`, depth + 1);
+      // A reference that resolves to a modern color function becomes a plain dark ink —
+      // per reference, never the whole attribute: the style attribute holds the
+      // definitions themselves and must survive intact.
+      const resolved = resolve(defined ?? fallback ?? `var(${reference.inner})`, depth + 1);
+      out += UNSUPPORTED_COLOR.test(resolved) ? "#333333" : resolved;
       at = reference.end;
     }
   };
-  // Only inside tags: text content may quote CSS without being CSS.
+  // Only inside tags: text content may quote CSS without being CSS. A literal (non-var)
+  // modern color in a paint attribute is replaced as a whole; style is never touched.
   return svg.replace(/<[^>]*>/g, (tag) =>
-    tag.replace(/="([^"]*)"/g, (attribute, value: string) => {
+    tag.replace(/([\w-]+)="([^"]*)"/g, (attribute, name: string, value: string) => {
       const resolved = resolve(value, 0);
-      return UNSUPPORTED_COLOR.test(resolved) ? attribute.replace(value, "#333333") : `="${resolved}"`;
+      if (name !== "style" && UNSUPPORTED_COLOR.test(resolved)) return `${name}="#333333"`;
+      return `${name}="${resolved}"`;
     }),
   );
 }
