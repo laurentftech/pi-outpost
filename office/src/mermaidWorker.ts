@@ -54,10 +54,25 @@ function mermaid(font: string): Promise<Mermaid> {
   return ready;
 }
 
-/** A CSS custom property's definition, `--name: value`, as written in a style attribute. The value may hold HTML entities (`&quot;` carries its own `;`), so a `;` ends it only outside one. */
-const DEFINITION = /(--[\w-]+)\s*:\s*((?:&[a-zA-Z#]+;|[^;"])+)/g;
 /** Color functions no office reader parses; their resolved value is replaced by this. */
 const UNSUPPORTED_COLOR = /\b(?:color|oklab|oklch|lab|lch|hsl|hwb)\s*\(/i;
+
+/**
+ * Parse the CSS custom property definitions `--name: value` from every
+ * `style="…"` attribute in the SVG. The value may hold HTML entities
+ * (`&quot;` carries its own `;`), so a `;` ends it only outside one.
+ */
+function parseDefinitions(svg: string): Map<string, string> {
+  const definitions = new Map<string, string>();
+  const styleRegex = /style="([^"]*)"/g;
+  const defRegex = /(--[\w-]+)\s*:\s*((?:&[a-zA-Z#][a-zA-Z0-9#]*;|[^;"])+)/g;
+  for (const styleMatch of svg.matchAll(styleRegex)) {
+    for (const defMatch of styleMatch[1].matchAll(defRegex)) {
+      definitions.set(defMatch[1], defMatch[2].trim());
+    }
+  }
+  return definitions;
+}
 
 /**
  * One `var(--name)` or `var(--name, fallback)` reference, from `at`: the reference's
@@ -83,14 +98,19 @@ function readReference(value: string, at: number): { inner: string; end: number 
  * Definitions come from the root `<svg style="…">` (that is where v13 writes them); a
  * reference to an undefined name takes the reference's own fallback, as CSS does.
  * Values that still hold a modern color function after resolution — the auto-contrast
- * text color is one — become a plain dark ink, which is what they compute to on the
- * default theme anyway.
+ * text color is one — are left as-is in definitions; paint attributes that end up with
+ * one are replaced by a plain dark ink, which is what they compute to on the default
+ * theme anyway.
  */
 function resolveCssVariables(svg: string): string {
-  const definitions = new Map<string, string>();
-  for (const match of svg.matchAll(DEFINITION)) definitions.set(match[1], match[2].trim());
+  const definitions = parseDefinitions(svg);
   const resolve = (value: string, depth: number): string => {
-    if (depth > 10) return value;
+    if (depth > 20) {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(`[mermaidWorker] CSS variable resolution exceeded depth 20 for: ${value.substring(0, 100)}...`);
+      }
+      return value;
+    }
     let out = "";
     let at = 0;
     for (;;) {
@@ -103,17 +123,15 @@ function resolveCssVariables(svg: string): string {
       const name = (comma === -1 ? reference.inner : reference.inner.slice(0, comma)).trim();
       const fallback = comma === -1 ? undefined : reference.inner.slice(comma + 1);
       const defined = definitions.get(name);
-      // A reference that resolves to a modern color function becomes a plain dark ink —
-      // per reference, never the whole attribute: the style attribute holds the
-      // definitions themselves and must survive intact.
       const resolved = resolve(defined ?? fallback ?? `var(${reference.inner})`, depth + 1);
-      out += UNSUPPORTED_COLOR.test(resolved) ? "#333333" : resolved;
+      out += resolved;
       at = reference.end;
     }
   };
   // Only inside tags: text content may quote CSS without being CSS. A literal (non-var)
   // modern color in a paint attribute is replaced as a whole; style is never touched.
-  return svg.replace(/<[^>]*>/g, (tag) =>
+  // The tag regex respects quoted attribute values so `>` inside them does not end the tag.
+  return svg.replace(/<([^>"']|"[^"]*"|'[^']*')*>/g, (tag) =>
     tag.replace(/([\w-]+)="([^"]*)"/g, (attribute, name: string, value: string) => {
       const resolved = resolve(value, 0);
       if (name !== "style" && UNSUPPORTED_COLOR.test(resolved)) return `${name}="#333333"`;
