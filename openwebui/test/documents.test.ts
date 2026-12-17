@@ -195,7 +195,8 @@ describe("create_document", () => {
     const answer = response.json();
     assert.equal(answer.mermaid.length, 1);
     assert.equal(answer.mermaid[0].position, 2);
-    assert.match(answer.mermaid[0].reason, /parse error/i);
+    // Mermaid 12 said "Parse error on line …"; Mermaid 13 says "Error at line …, column …".
+    assert.match(answer.mermaid[0].reason, /parse error|error at line \d+/i);
     assert.match(answer.error, /Mermaid diagram 2/);
   });
 

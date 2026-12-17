@@ -87,7 +87,8 @@ describe("pictures and Mermaid given in the call", () => {
     assert.equal(refusals.length, 1);
     assert.equal(refusals[0].kind, "mermaid");
     assert.equal(refusals[0].position, 2);
-    assert.match(refusals[0].reason, /parse error/i);
+    // Mermaid 12 said "Parse error on line …"; Mermaid 13 says "Error at line …, column …".
+    assert.match(refusals[0].reason, /parse error|error at line \d+/i);
   });
 
   test("ADataUriPictureIsEmbedded: the PNG given is the PNG in the file", async () => {
