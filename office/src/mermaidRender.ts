@@ -1,12 +1,13 @@
 /**
  * Mermaid diagrams as pictures, drawn without a browser.
  *
- * Mermaid runs in a worker thread (`mermaidWorker.ts`), which gives it a jsdom window
- * and text measured with a canvas; this side keeps that worker, hands it one diagram
- * at a time, and draws the raster behind the vector.
+ * Mermaid 13 runs in a worker thread (`mermaidWorker.ts`) and renders SVG natively in
+ * Node — no DOM; the worker only isolates a hanging diagram and resolves the theme's CSS
+ * variables, which no office reader resolves. This side keeps that worker, hands it one
+ * diagram at a time, and draws the raster behind the vector.
  *
- * The raster is drawn from Mermaid's styled SVG (see `svgRaster.ts`): resvg applies its
- * stylesheet, markers and baselines, where a canvas lost every arrowhead.
+ * The raster is drawn with resvg (see `svgRaster.ts`): it applies markers and baselines,
+ * where a canvas lost every arrowhead.
  *
  * A diagram that does not parse, does not finish in time, or cannot be drawn is an
  * error, never a blank picture: the caller decides what the document does about it.
@@ -47,8 +48,8 @@ export function defaultMermaidWorkerUrl(): URL {
   return new URL("./mermaidWorker.ts", import.meta.url);
 }
 
-/** What the worker loads that cannot be bundled: two native packages and jsdom. */
-const RUNTIME_PACKAGES = ["jsdom", "@napi-rs/canvas", "@resvg/resvg-js"];
+/** What the worker loads that cannot be bundled: resvg, the raster's native renderer. */
+const RUNTIME_PACKAGES = ["@resvg/resvg-js"];
 
 /**
  * Why Mermaid cannot be drawn by this installation, or `undefined` when it can.
@@ -108,7 +109,7 @@ export function createMermaidRenderer(options: MermaidRendererOptions = {}): Mer
     return created;
   };
 
-  const draw = (source: string): Promise<{ svg: string; styled: string; width: number; height: number }> => {
+  const draw = (source: string): Promise<{ svg: string; width: number; height: number }> => {
     const id = ++nextId;
     const current = spawn();
     return new Promise((resolve, reject) => {
@@ -147,9 +148,9 @@ export function createMermaidRenderer(options: MermaidRendererOptions = {}): Mer
     });
   };
 
-  const rasterize = (styled: string): Uint8Array => {
+  const rasterize = (svg: string): Uint8Array => {
     try {
-      return rasterizeSvg(styled, font);
+      return rasterizeSvg(svg, font);
     } catch (error) {
       if (error instanceof RasterError) throw new MermaidError(`the diagram's ${error.message.replace(/^the /, "")}`);
       throw error;
@@ -162,7 +163,7 @@ export function createMermaidRenderer(options: MermaidRendererOptions = {}): Mer
       if (source.length > MAX_MERMAID_CHARS) return Promise.reject(new MermaidError(`the diagram is longer than ${MAX_MERMAID_CHARS} characters`));
       const result = queue.then(async () => {
         const drawn = await draw(source);
-        return { svg: drawn.svg, png: rasterize(drawn.styled), width: drawn.width, height: drawn.height } satisfies DiagramImage;
+        return { svg: drawn.svg, png: rasterize(drawn.svg), width: drawn.width, height: drawn.height } satisfies DiagramImage;
       });
       queue = result.catch(() => undefined);
       return result;

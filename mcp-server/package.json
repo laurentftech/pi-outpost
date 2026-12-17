@@ -48,9 +48,7 @@
     "lint": "oxlint"
   },
   "optionalDependencies": {
-    "@napi-rs/canvas": "^1.0.11",
-    "@resvg/resvg-js": "^2.6.2",
-    "jsdom": "~30.0.1"
+    "@resvg/resvg-js": "^2.6.2"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.3.1",

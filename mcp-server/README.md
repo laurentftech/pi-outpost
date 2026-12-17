@@ -55,9 +55,10 @@ confinement the tools have inside pi-outpost's workspace.
 
 Documents can carry Mermaid diagrams, drawn without a browser: a ```mermaid fence in
 docx_create/docx_update markdown, or a `mermaid` field on a slide of pptx_create/pptx_update
-(drawn as that slide's picture, instead of `image`). That needs `jsdom`, `@napi-rs/canvas`
-and `@resvg/resvg-js`, installed with this package as optional dependencies. Without them,
-a diagram stays its source text with a note.
+(drawn as that slide's picture, instead of `image`). Mermaid 13 renders the SVG in plain
+Node; drawing the PNG raster behind it needs `@resvg/resvg-js` and a system font, installed
+with this package as an optional dependency. Without them, a diagram stays its source
+text with a note.
 
 ## draw.io diagrams
 
