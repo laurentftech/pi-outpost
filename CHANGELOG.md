@@ -7,6 +7,12 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.81.0] - 2026-12-18
+
+### Changed
+
+- **Mermaid 13 draws diagrams natively in Node.** The Mermaid worker no longer installs a jsdom window or measures text with a canvas: v13 renders SVG in plain Node and measures text from its own font tables. The worker now resolves the theme's CSS variables into plain attributes, which Word, LibreOffice and resvg all read — v12 shipped a `<style>` block for this, v13 puts everything in attributes. The MCP package's only remaining optional native dependency is `@resvg/resvg-js` (the raster); jsdom and `@napi-rs/canvas` are gone from the worker. Diagram parse errors read "Error at line X, column Y" instead of "Parse error on line …". ([#739](https://github.com/laurentftech/pi-outpost/pull/739), [#737](https://github.com/laurentftech/pi-outpost/pull/737))
+
 ## [0.80.0] - 2026-12-15
 
 ### Added
