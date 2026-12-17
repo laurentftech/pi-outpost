@@ -80,7 +80,8 @@ describe("createMermaidRenderer", () => {
   });
 
   test("refuses a source Mermaid cannot parse, with Mermaid's message", async () => {
-    await assert.rejects(renderer.render("flowchart LR\n  A --> "), (error: unknown) => error instanceof MermaidError && /parse error/i.test(error.message));
+    // Mermaid 12 said "Parse error on line …"; Mermaid 13 says "Error at line …, column …".
+    await assert.rejects(renderer.render("flowchart LR\n  A --> "), (error: unknown) => error instanceof MermaidError && /parse error|error at line \d+/i.test(error.message));
     // And the next diagram still draws: a refusal does not cost the renderer.
     const image = await renderer.render("flowchart LR\n  X --> Y");
     assert.ok(image.svg.includes("X"));
