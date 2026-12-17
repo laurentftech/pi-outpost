@@ -9,7 +9,8 @@
  *   mcp-server/dist/pdfjs/              pdf.js's fonts, cMaps and decoders, beside the bundle
  *
  * What no bundle can carry stays external and is an optional dependency: the Mermaid runtime
- * (jsdom, @napi-rs/canvas, @resvg/resvg-js). Without them, Mermaid diagrams stay their source
+ * (@resvg/resvg-js, the raster's native renderer — Mermaid 13 itself renders SVG in plain Node).
+ * Without it, Mermaid diagrams stay their source
  * text. The agent runtime (@earendil-works/pi-coding-agent) is a type-only import everywhere
  * in the servers' sources; it is external as a seatbelt, and the build fails if the bundle
  * still references it — a value import sneaking in would drag the whole agent into a
@@ -27,8 +28,8 @@ const REPO_ROOT = resolve(PKG_DIR, "..");
 const OUT_DIR = resolve(PKG_DIR, "dist");
 const BUNDLE = resolve(OUT_DIR, "mcp.mjs");
 
-/** Loaded at run time through createRequire, next to wherever the package is installed. */
-const MERMAID_RUNTIME = ["jsdom", "@napi-rs/canvas", "@resvg/resvg-js"];
+/** Loaded at run time through createRequire, next to wherever the package is installed. Mermaid 13 renders SVG in plain Node; only the raster's native renderer stays external. */
+const MERMAID_RUNTIME = ["@resvg/resvg-js"];
 /** Type-only in the servers' sources; must stay that way (see header). */
 const AGENT_SDK = "@earendil-works/pi-coding-agent";
 

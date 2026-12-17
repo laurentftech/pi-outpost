@@ -39,10 +39,11 @@ describe("createMermaidRenderer", () => {
     for (const label of ["Start here", "Clear?", "yes", "no", "Write the", "document"]) assert.ok(text.includes(label), `the vector carries "${label}"`);
     assert.ok(image.width > 100 && image.height > 50, `a real size: ${image.width}×${image.height}`);
     assert.match(image.svg, /^<svg\b[^>]*\bwidth="[\d.]+"[^>]*\bheight="[\d.]+"/, "the root carries its own size");
-    // Styled for a reader that runs no CSS (LibreOffice): no stylesheet, no classes,
-    // and the node shapes carry their own fill.
+    // Styled for a reader that runs no CSS (LibreOffice): no stylesheet, every colour a
+    // plain attribute (v13 themes through CSS variables, resolved by the worker), and the
+    // node shapes carry their own fill. Classes stay — inert without a stylesheet.
     assert.doesNotMatch(image.svg, /<style/);
-    assert.doesNotMatch(image.svg, /\sclass="/);
+    assert.doesNotMatch(image.svg, /var\(--/);
     assert.match(image.svg, /<(rect|polygon|path)\b[^>]*\bfill="(?!none)[^"]+"/);
     assert.deepEqual([...image.png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], "a PNG");
     assert.ok((await inkedPixels(image.png)) > 500, "the raster shows the diagram");
@@ -62,7 +63,7 @@ describe("createMermaidRenderer", () => {
     }
   });
 
-  test("places every line of text in pixels, for readers that ignore em, dy and central baselines (ONLYOFFICE)", async () => {
+  test("places every line of text in pixels, for readers that ignore em, dy and central baselines (ONLYOFFICE — v13 emits px natively)", async () => {
     for (const source of [FLOWCHART, "sequenceDiagram\n  participant U as User one\n  U->>U: Hello there"]) {
       const { svg } = await renderer.render(source);
       assert.doesNotMatch(svg, /\s(x|y|dx|dy)="-?[\d.]+em"/, "no position in em");
