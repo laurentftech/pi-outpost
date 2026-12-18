@@ -3,9 +3,9 @@
  *
  * A user message holding `STEPS:[{"tool":…,"args":…},…]` is played one step per request:
  * the step to emit is the number of tool results since that message, and once the steps
- * run out the turn ends with "ok". Each request appends a line to SCRIPTED_TOOLS_LOG:
- * the tools declared, whether the system prompt says how to load the deferred ones, and
- * the text of the tool results since the last user message.
+ * run out the turn ends with SCRIPTED_TOOLS_FINAL_TEXT (default "ok"). Each request appends a line to SCRIPTED_TOOLS_LOG:
+ * the tools declared, whether the system prompt says how to load the deferred ones, whether
+ * the user message carries STEPS, and the text of the tool results since the last user message.
  *
  * Written for the deferred tools: an agent that searches, then calls what it found, is a
  * sequence no single canned answer can play.
@@ -31,10 +31,11 @@ function sinceLastUser(context) {
 function record(context) {
   const file = process.env.SCRIPTED_TOOLS_LOG;
   if (!file) return;
-  const { after } = sinceLastUser(context);
+  const { user, after } = sinceLastUser(context);
   const line = {
     tools: toolsOf(context).map((tool) => tool.name),
     hint: promptOf(context).includes("load it with tool_search"),
+    scripted: /STEPS:/.test(textOf(user?.content)),
     results: after.filter((message) => message.role === "toolResult").map((message) => textOf(message.content)),
   };
   require("node:fs").appendFileSync(file, `${JSON.stringify(line)}\n`);
@@ -66,7 +67,7 @@ function respond(model, content, stopReason) {
       out.push({ type: "toolcall_end", contentIndex: 0, toolCall: content[0], partial: message });
     } else {
       out.push({ type: "text_start", contentIndex: 0, partial: message });
-      out.push({ type: "text_end", contentIndex: 0, content: "ok", partial: message });
+      out.push({ type: "text_end", contentIndex: 0, content: content[0].text, partial: message });
     }
     out.push({ type: "done", reason: stopReason, message });
   });
@@ -80,7 +81,7 @@ function stream(model, context) {
     const call = { type: "toolCall", id: `step-${Date.now()}-${Math.random().toString(36).slice(2)}`, name: step.tool, arguments: step.args ?? {} };
     return respond(model, [call], "toolUse");
   }
-  return respond(model, [{ type: "text", text: "ok" }], "stop");
+  return respond(model, [{ type: "text", text: process.env.SCRIPTED_TOOLS_FINAL_TEXT ?? "ok" }], "stop");
 }
 
 export default function (pi) {

@@ -203,3 +203,19 @@ describe("a referenced draw.io diagram in the package", () => {
     expect(await partText(zip, "word/_rels/document.xml.rels")).toMatch(/Target="architecture\.drawio" TargetMode="External"/);
   });
 });
+
+describe("a referenced BPMN diagram in the package", () => {
+  // openlore: scenario=AnExportCarriesALink spec=bpmn-diagrams
+  it("AnExportCarriesALink: travels as a link naming the file, never fetched as a picture", async () => {
+    const fetching = serving({ "docs/order.bpmn": new TextEncoder().encode("<bpmn:definitions/>") });
+    vi.stubGlobal("fetch", fetching);
+
+    const blob = await buildDocx("See ![the order](order.bpmn).\n", "docs/report.md", { serverUrl: "", token: null });
+
+    expect(fetching).not.toHaveBeenCalled();
+    expect(await mediaNames(blob)).toEqual([]);
+    const zip = await openDocx(blob);
+    expect(visibleText(await partText(zip, "word/document.xml"))).toContain("the order (BPMN diagram: order.bpmn)");
+    expect(await partText(zip, "word/_rels/document.xml.rels")).toMatch(/Target="order\.bpmn" TargetMode="External"/);
+  });
+});

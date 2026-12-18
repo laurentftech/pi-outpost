@@ -12,7 +12,8 @@ import type { ChatItem } from "@pi-outpost/shared";
 import { normalizeMathDelimiters } from "../util/markdownMath";
 import { isExternalRef, rawFileUrl, resolveRelativeHref } from "../util/workspacePath";
 import { DrawioBlock } from "./DrawioBlock";
-import { containsDiagram, isWorkspaceDrawio, workspaceDrawioPath } from "./markdownDrawio";
+import { BpmnBlock } from "./BpmnBlock";
+import { containsDiagram, isWorkspaceBpmn, isWorkspaceDrawio, workspaceBpmnPath, workspaceDrawioPath } from "./markdownDrawio";
 import { containsPoster, isWorkspacePoster, workspacePosterPath } from "./markdownPoster";
 import { PosterBlock } from "./PosterBlock";
 import { CopyButton } from "./CopyButton";
@@ -150,6 +151,10 @@ export function AssistantMessage({ item, serverUrl = "", token = null, workspace
       if (isWorkspaceDrawio(src)) {
         const path = workspaceDrawioPath(src);
         return <DrawioBlock key={path} path={path} variant="reply" />;
+      }
+      if (isWorkspaceBpmn(src)) {
+        const path = workspaceBpmnPath(src);
+        return <BpmnBlock key={path} path={path} variant="reply" />;
       }
       // A workspace poster referenced as a picture is shown read-only in place, not fetched as an image
       if (isWorkspacePoster(src)) {

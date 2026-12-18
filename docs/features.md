@@ -137,7 +137,7 @@
   or has finished, and lets you reveal the conversation while keeping the file open. The bar
   above the revealed conversation goes back to the file, puts it beside the conversation, or,
   with its ✕, closes every open file and stays in the conversation.
-- Within the file viewer, **Split view** shows a Markdown, HTML, draw.io or structured document
+- Within the file viewer, **Split view** shows a Markdown, HTML, draw.io, BPMN or structured document
   beside its editor, following what you type rather than what was last saved
 - Posters: a `.poster.html` file — a poster, a worksheet or a slide the agent writes in HTML,
   guided by the bundled `posters` skill — opens in the poster editor. Double-click a text to
@@ -183,6 +183,17 @@
   needless bends left by waypoints, with the wires routed as draw.io's viewer routes them —
   since it cannot see the drawing, and shows the result in its
   reply. In a conversation exported to HTML or Word, a diagram is a link to its file
+- BPMN 2.0 diagrams: a `.bpmn` file opens read-only with `bpmn-js`, in rendered, split or
+  source mode. Split mode redraws the draft, and a saved file replaces the drawing without
+  leaving an older import on screen. A reply that references the workspace file as a picture
+  (`![order](./diagrams/order.bpmn)`) draws it inline, with ⤢ enlarge, ⤓ download SVG,
+  ⤓ download .bpmn and ↗ open. A missing or unreadable file names the path and the problem.
+  Labels remain text, and displaying a diagram makes no request to a host named by its content.
+  The agent writes both the process semantics and the `BPMNDiagram` display layout with the
+  bundled `bpmn` skill, then runs `bpmn_check`: malformed XML, duplicate ids, unresolved flow
+  or DI references, missing shapes, edges, bounds or waypoints are errors to fix before the
+  checked file is shown in the reply. HTML and Word exports carry a link to the `.bpmn` file,
+  not a broken picture.
 - Git: uncommitted-change badges in the tree, per-file diffs, a change gutter in the editor
   (what changed since HEAD beside each line, as you type; a click shows what was there and,
   while editing, reverts that change into the draft), plus a colored overview beside the

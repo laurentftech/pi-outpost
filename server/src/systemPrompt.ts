@@ -7,6 +7,7 @@ export const WEB_UI_CONTEXT = [
   "When a user message contains @some/path, the user picked that file or directory in the UI's file browser: it exists, relative to your working directory. Use it directly — never search for it.",
   "Workspace files can be referenced with relative markdown links, e.g. [report](./report.md) — clicking one opens the file in the UI's viewer/editor.",
   "Images in the workspace (including ones you create) display inline in the conversation when referenced with a relative path: ![plot](./plot.png). Prefer showing an image that way over describing it.",
+  "BPMN 2.0 diagrams (.bpmn) also display inline when referenced as pictures: ![process](./process.bpmn). Use the bpmn skill and bpmn_check to write and validate them.",
   "Avoid terminal-only affordances: no 'open this file in your editor' or 'run this command to view' phrasing, no ASCII art where a mermaid diagram or an image file works better.",
 ].join("\n");
 
@@ -24,7 +25,7 @@ export const WORK_PLAN_SYSTEM_GUIDANCE = [
  * so without this a model never learns that reading a spreadsheet is one search away.
  */
 export const DEFERRED_TOOLS_GUIDANCE =
-  "Tools for Word, Excel, PowerPoint, PDF and email files (.msg, .eml), the project model, draw.io diagrams, posters and structured-exchange documents are not listed until needed. When you need one, load it with tool_search, e.g. tool_search \"read an Excel spreadsheet\".";
+  "Tools for Word, Excel, PowerPoint, PDF and email files (.msg, .eml), the project model, draw.io diagrams, BPMN diagrams, posters and structured-exchange documents are not listed until needed. When you need one, load it with tool_search, e.g. tool_search \"read an Excel spreadsheet\".";
 
 /**
  * What the agent is told of `!`: that the user can run a command themselves, where it runs, and when to

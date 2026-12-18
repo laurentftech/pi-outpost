@@ -87,6 +87,7 @@ export const DEFERRED_TOOLS = [
   ...DOCUMENT_TOOLS,
   PROJECT_MODEL_TOOL,
   "drawio_check",
+  "bpmn_check",
   "poster_check",
   "poster_pictures",
   "compare_timelines",

@@ -15,12 +15,13 @@ import { DocxExportButton } from "./DocxExportButton";
 import { DrawioFrame } from "./DrawioFrame";
 import { PosterFrame } from "./PosterFrame";
 import { DrawioBlock } from "./DrawioBlock";
-import { DrawioMarkdownParagraph, isWorkspaceDrawio, workspaceDrawioPath } from "./markdownDrawio";
+import { BpmnBlock } from "./BpmnBlock";
+import { DiagramMarkdownParagraph, isWorkspaceBpmn, isWorkspaceDrawio, workspaceBpmnPath, workspaceDrawioPath } from "./markdownDrawio";
 import { HtmlPageFrame } from "./HtmlPageFrame";
 import type { LoadFile } from "../util/htmlPage";
 import { SplitDiffBlock } from "./DiffBlocks";
 import { diffLines } from "../util/diff";
-import { isDrawioFile, isExternalRef, isImageFile, isPdfFile, isPosterFile, rawFileUrl, resolveRelativeHref } from "../util/workspacePath";
+import { isBpmnFile, isDrawioFile, isExternalRef, isImageFile, isPdfFile, isPosterFile, rawFileUrl, resolveRelativeHref } from "../util/workspacePath";
 import { normalizeMathDelimiters } from "../util/markdownMath";
 import { MarkdownPre } from "./Mermaid";
 import { ViewerErrorBoundary } from "./ViewerErrorBoundary";
@@ -169,6 +170,8 @@ function isMarkdown(path: string): boolean {
 /** A draw.io diagram: `.drawio`, or the older `.dio`. */
 export const isDrawio = isDrawioFile;
 
+export const isBpmn = isBpmnFile;
+
 function isHtml(path: string): boolean {
   return /\.html?$/i.test(path);
 }
@@ -267,6 +270,7 @@ export function FileViewer({
   const html = loaded !== null && isHtml(file.path) && !poster;
   // Drawn by jgraph's viewer, in a frame that can reach nothing (DrawioFrame).
   const drawio = loaded !== null && isDrawio(file.path);
+  const bpmn = loaded !== null && isBpmn(file.path);
   // Images can't travel the text-preview protocol (read_file answers "binary");
   // the viewer loads them straight from /files/raw instead and ignores that error.
   const image = isImageFile(file.path);
@@ -300,7 +304,7 @@ export function FileViewer({
    */
   // A poster has no split: its editor is the rendering, and a second editor beside it on
   // the same file would race it.
-  const renderable = recognised || markdown || html || drawio;
+  const renderable = recognised || markdown || html || drawio || bpmn;
   /** The old boolean, derived: every existing branch keeps reading one thing. */
   const showRaw = mode === "source";
   const roomForTwo = useRoomForTwo();
@@ -425,7 +429,7 @@ export function FileViewer({
   type FindMode = "pdf" | "text" | "dom" | "none";
   const editing = edit !== null;
   // The source shown read-only, in the same editor as editing (CodeMirror).
-  const showingSource = loaded !== null && edit === null && !splitting && !showGitDiff && (!markdown || showRaw) && (!diagram || showRaw) && (!html || showRaw) && (!drawio || showRaw) && (!poster || showRaw);
+  const showingSource = loaded !== null && edit === null && !splitting && !showGitDiff && (!markdown || showRaw) && (!diagram || showRaw) && (!html || showRaw) && (!drawio || showRaw) && (!bpmn || showRaw) && (!poster || showRaw);
   const findMode: FindMode =
     showGitDiff || splitting
       ? "none"
@@ -759,7 +763,7 @@ export function FileViewer({
   onReloadRef.current = onReload;
   const markdownComponents = useMemo<Components>(() => ({
     pre: MarkdownPre,
-    p: DrawioMarkdownParagraph,
+    p: DiagramMarkdownParagraph,
     a: ({ node: _node, href, children, ...rest }) => {
       if (!href || isExternalRef(href)) {
         return <a href={href} target="_blank" rel="noreferrer" {...rest}>{children}</a>;
@@ -776,6 +780,10 @@ export function FileViewer({
       if (isWorkspaceDrawio(src)) {
         const path = workspaceDrawioPath(src, file.path);
         return <DrawioBlock key={path} path={path} variant="reply" />;
+      }
+      if (isWorkspaceBpmn(src)) {
+        const path = workspaceBpmnPath(src, file.path);
+        return <BpmnBlock key={path} path={path} variant="reply" />;
       }
       const resolved = typeof src === "string" && src !== "" && !isExternalRef(src)
         ? rawFileUrl(serverUrl, resolveRelativeHref(file.path, src), token, undefined, workspace)
@@ -1047,7 +1055,7 @@ export function FileViewer({
       </button>
     )}
     {/* Not for a diagram: its text is XML, and a Word document of XML helps nobody. */}
-    {loaded && !image && !pdf && !drawio && !poster && !showGitDiff && !recognised && <DocxExportButton text={editedText} path={file.path} serverUrl={serverUrl} token={token} workspace={workspace} template={docxTemplate} />}
+    {loaded && !image && !pdf && !drawio && !bpmn && !poster && !showGitDiff && !recognised && <DocxExportButton text={editedText} path={file.path} serverUrl={serverUrl} token={token} workspace={workspace} template={docxTemplate} />}
     {shownDocument?.kind === "table" && (
       <>
         <DocxExportButton
@@ -1245,6 +1253,11 @@ export function FileViewer({
             <DrawioBlock path={file.path} xml={loaded.content} variant="viewer" fallback={sourceView(false)} onTouchUpDirtyChange={setTouchUpDirty} />
           </div>
         )}
+        {loaded && edit === null && !splitting && !showGitDiff && bpmn && !showRaw && (
+          <div className="h-full" data-testid="file-bpmn">
+            <BpmnBlock path={file.path} xml={loaded.content} variant="viewer" fallback={sourceView(false)} />
+          </div>
+        )}
         {loaded && edit === null && !splitting && !showGitDiff && poster && !showRaw && (
           <div className="h-full" data-testid="file-poster">
             <PosterFrame path={file.path} content={loaded.content} mtimeMs={loaded.mtimeMs} writable={writable} loadFile={loadPageResource} fallback={sourceView(false)} onTouchUpDirtyChange={setTouchUpDirty} />
@@ -1274,6 +1287,8 @@ export function FileViewer({
               ) : drawio && !recognised ? (
                 // The same frame as the full-width view, drawing the draft, on the same debounce.
                 <DrawioFrame xml={settledText} serverUrl={serverUrl} title={file.path} />
+              ) : bpmn && !recognised ? (
+                <BpmnBlock path={file.path} xml={settledText} variant="viewer" />
               ) : html && !recognised ? (
                 // The same frame as the full-width view, drawing the draft, on the same debounce.
                 <HtmlPageFrame source={settledText} path={file.path} load={loadPageResource} onOpen={onReload} />

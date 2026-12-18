@@ -26,6 +26,7 @@
     "@pi-outpost/office": "*",
     "@pi-outpost/posters": "*",
     "@pi-outpost/shared": "*",
+    "bpmn-moddle": "^10.4.0",
     "docx": "^9.11.0",
     "fastify": "^5.12.7",
     "ignore": "^7.0.8",

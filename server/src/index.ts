@@ -217,6 +217,7 @@ import { checkPiPackages, hintPiPackagesBehind, installNewerPiPackage, installPi
 import { createStructuredExchangeFigureToolDefinition } from "./structuredExchangeFigureTool.ts";
 import { createTimelineComparisonToolDefinition } from "./timelineComparisonTool.ts";
 import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
+import { createBpmnCheckToolDefinition } from "./bpmnTool.ts";
 import { registerPendingWriteHooks } from "./pendingWrites.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
@@ -1940,6 +1941,7 @@ const makeCreateRuntime =
                 writableRoot: await fs.realpath(cwd),
               }),
               createDrawioCheckToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
+              createBpmnCheckToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
               createPosterCheckToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
               createPosterPicturesToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
               createStructuredExchangeToolDefinition({ projectRoot: cwd }),

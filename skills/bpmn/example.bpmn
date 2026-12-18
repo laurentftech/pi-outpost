@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_Order"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="pi-outpost"
+                  exporterVersion="1.0">
+  <bpmn:process id="Process_Order" name="Order review" isExecutable="false">
+    <bpmn:startEvent id="Start_Order" name="Order received">
+      <bpmn:outgoing>Flow_Review</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:task id="Task_Review" name="Review order">
+      <bpmn:incoming>Flow_Review</bpmn:incoming>
+      <bpmn:outgoing>Flow_Done</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:endEvent id="End_Reviewed" name="Order reviewed">
+      <bpmn:incoming>Flow_Done</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_Review" name="to review" sourceRef="Start_Order" targetRef="Task_Review" />
+    <bpmn:sequenceFlow id="Flow_Done" name="reviewed" sourceRef="Task_Review" targetRef="End_Reviewed" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_Order">
+    <bpmndi:BPMNPlane id="Plane_Order" bpmnElement="Process_Order">
+      <bpmndi:BPMNShape id="Shape_Start" bpmnElement="Start_Order">
+        <dc:Bounds x="100" y="160" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Review" bpmnElement="Task_Review">
+        <dc:Bounds x="240" y="140" width="120" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End" bpmnElement="End_Reviewed">
+        <dc:Bounds x="460" y="160" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Review" bpmnElement="Flow_Review">
+        <di:waypoint x="136" y="178" />
+        <di:waypoint x="240" y="178" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Done" bpmnElement="Flow_Done">
+        <di:waypoint x="360" y="178" />
+        <di:waypoint x="460" y="178" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

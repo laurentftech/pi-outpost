@@ -27,6 +27,7 @@ const OFFICE_TOOLS = [
   "pptx_extract", "pptx_layouts", "pptx_create", "pptx_update", "pptx_render",
   "docx_extract", "docx_styles", "docx_create", "docx_update", "docx_restyle", "docx_render",
   "drawio_check",
+  "bpmn_check",
 ];
 
 function text(result: { content: unknown }): string {

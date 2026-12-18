@@ -126,10 +126,12 @@ function inlineRuns(nodes: readonly PhrasingContent[], refs: Refs, marks: Marks 
         out.push(new TextRun({ text: "", break: 1 }));
         break;
       case "image": {
-        // A draw.io diagram is drawn by the application, not by Word: it travels as a
+        // A diagram is drawn by the application, not by Word: it travels as a
         // link naming the file, never as a picture that could not be had
-        if (isDrawioReference(node.url)) {
-          out.push(new ExternalHyperlink({ children: [runOf(drawioLinkLabel(node.url, node.alt), marks)], link: node.url }));
+        const drawio = isDrawioReference(node.url);
+        if (drawio || isBpmnReference(node.url)) {
+          const label = drawio ? drawioLinkLabel(node.url, node.alt) : bpmnLinkLabel(node.url, node.alt);
+          out.push(new ExternalHyperlink({ children: [runOf(label, marks)], link: node.url }));
           break;
         }
         // A reference the export could load is the picture the reader saw; one it
@@ -291,15 +293,27 @@ export function isDrawioReference(url: string): boolean {
   return !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url) && /\.(drawio|dio)$/i.test(url.split(/[?#]/)[0]);
 }
 
-/** What a `.drawio` reference reads as where it cannot be drawn: its words, and the file. */
-export function drawioLinkLabel(url: string, alt: string | null | undefined): string {
+export function isBpmnReference(url: string): boolean {
+  return !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url) && /\.bpmn$/i.test(url.split(/[?#]/)[0]);
+}
+
+function diagramLinkLabel(url: string, alt: string | null | undefined, kind: string): string {
   let path = url.split(/[?#]/)[0].replace(/^\.\//, "");
   try {
     path = decodeURIComponent(path);
   } catch {
     // A path that is not valid percent-encoding is shown as written
   }
-  return alt && alt.trim() !== "" ? `${alt.trim()} (draw.io diagram: ${path})` : `draw.io diagram: ${path}`;
+  return alt && alt.trim() !== "" ? `${alt.trim()} (${kind}: ${path})` : `${kind}: ${path}`;
+}
+
+/** What a `.drawio` reference reads as where it cannot be drawn: its words, and the file. */
+export function drawioLinkLabel(url: string, alt: string | null | undefined): string {
+  return diagramLinkLabel(url, alt, "draw.io diagram");
+}
+
+export function bpmnLinkLabel(url: string, alt: string | null | undefined): string {
+  return diagramLinkLabel(url, alt, "BPMN diagram");
 }
 
 async function loadReferences(root: Root, source: PictureSource): Promise<Refs> {
@@ -308,7 +322,7 @@ async function loadReferences(root: Root, source: PictureSource): Promise<Refs> 
   if (imageKey === undefined || loadImage === undefined) return refs;
   const nodes: Image[] = [];
   const walk = (node: { type: string; children?: unknown[] }) => {
-    if (node.type === "image" && !isDrawioReference((node as Image).url)) nodes.push(node as Image);
+    if (node.type === "image" && !isDrawioReference((node as Image).url) && !isBpmnReference((node as Image).url)) nodes.push(node as Image);
     for (const child of (node.children ?? []) as { type: string; children?: unknown[] }[]) walk(child);
   };
   walk(root);

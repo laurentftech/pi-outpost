@@ -60,6 +60,7 @@ const childDeclaredOnDemand = (request) => declaredOnDemand(request).filter((too
 const steps = (...list) => `STEPS:${JSON.stringify(list)}`;
 const DIAGRAM_POSTER_STRUCTURE_SEARCHES = [
   ["check a draw.io diagram for errors", "drawio_check"],
+  ["check a BPMN diagram for errors", "bpmn_check"],
   ["check a poster for errors", "poster_check"],
   ["look at the pictures inside a poster", "poster_pictures"],
   ["compare two planning timelines", "compare_timelines"],
@@ -73,7 +74,7 @@ function searchSteps() {
 
 async function assertSearchesLoadedInOrder(log, { child = false } = {}) {
   const first = await nthRequest(log, 0);
-  assert.deepEqual((child ? childDeclaredOnDemand : declaredOnDemand)(first), [], "none of the six is declared before a search");
+  assert.deepEqual((child ? childDeclaredOnDemand : declaredOnDemand)(first), [], "none is declared before a search");
   for (const [index, [, expected]] of DIAGRAM_POSTER_STRUCTURE_SEARCHES.entries()) {
     const loaded = await nthRequest(log, index + 1);
     assert.ok(loaded.tools.includes(expected), `${expected} is declared after its search; got ${loaded.tools.join(", ")}`);
