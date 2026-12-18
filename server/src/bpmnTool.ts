@@ -12,6 +12,8 @@ export interface BpmnToolOptions {
   cwd: string;
   allowedRoots: string[];
   maxBytes?: number;
+  /** False where another program shows the reply (the MCP server): a picture of a `.bpmn` is not drawn there. */
+  drawnInReply?: boolean;
 }
 
 const parameters = Type.Object({
@@ -20,11 +22,20 @@ const parameters = Type.Object({
 
 const DESCRIPTION = [
   "Check a BPMN 2.0 diagram (.bpmn) you have written, since you cannot see it rendered.",
-  "Reports malformed XML, duplicate ids, unresolved semantic or diagram-interchange references, a missing BPMNDiagram or BPMNPlane, flow elements without DI shapes or edges, invalid bounds and missing waypoints.",
+  "Reports malformed XML, duplicate ids, unresolved semantic or diagram-interchange references, a missing BPMNDiagram or BPMNPlane, flow elements without DI shapes or edges, invalid bounds and missing waypoints, shapes that overlap or touch, arrows with no length or detached from their shapes, undeclared XML prefixes. Warns about constant conditions and unnamed gateway branches.",
   "Run it after every write or edit of a .bpmn file, fix every error, then show the checked file in your reply as a picture.",
 ].join(" ");
 
 const refused = (text: string) => ({ content: [{ type: "text" as const, text }], details: undefined, isError: true });
+
+/** The Markdown that draws the file in a reply, whose paths start at the workspace root; nothing for a file outside it. */
+function pictureOf(cwd: string, target: string): string | undefined {
+  const relative = path.relative(cwd, path.resolve(cwd, target));
+  if (relative === "" || relative.split(path.sep)[0] === ".." || path.isAbsolute(relative)) return undefined;
+  const encoded = relative.split(path.sep).map((part) => encodeURIComponent(part).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29")));
+  const name = path.basename(relative, path.extname(relative)).replace(/[[\]\\]/g, " ").trim() || "diagram";
+  return `![${name}](./${encoded.join("/")})`;
+}
 
 export function createBpmnCheckToolDefinition(options: BpmnToolOptions): ToolDefinition {
   const maxBytes = options.maxBytes ?? BPMN_MAX_BYTES;
@@ -36,7 +47,7 @@ export function createBpmnCheckToolDefinition(options: BpmnToolOptions): ToolDef
     promptGuidelines: [
       "When the user wants a BPMN business process, write a .bpmn file with both BPMN semantics and BPMNDiagram layout, then check it with bpmn_check.",
       "After every write or edit of a .bpmn file, run bpmn_check and fix every error before saying the diagram is done.",
-      "Once bpmn_check reports a valid diagram, show it in your reply as a picture of the file — ![name](./path/to/file.bpmn).",
+      "Once bpmn_check reports a valid diagram, show it in your reply as a picture of the file — ![name](./path/to/file.bpmn) — written as text, not through present_structure.",
     ],
     parameters,
     async execute(_toolCallId, params) {
@@ -52,7 +63,7 @@ export function createBpmnCheckToolDefinition(options: BpmnToolOptions): ToolDef
       if (file.kind === "error") throw file.error;
       try {
         const report = await checkBpmn(file.bytes.toString("utf8"));
-        return { content: [{ type: "text", text: describeBpmnReport(target, report) }], details: undefined };
+        return { content: [{ type: "text", text: describeBpmnReport(target, report, options.drawnInReply === false ? undefined : pictureOf(options.cwd, target)) }], details: undefined };
       } catch (error) {
         if (error instanceof BpmnReadError) return refused(`\`${target}\` cannot be opened as BPMN: ${error.message}.`);
         throw error;

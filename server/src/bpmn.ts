@@ -11,6 +11,11 @@ import type {
   BpmndiBPMNShape,
   DiDiagramElement,
 } from "bpmn-moddle/types";
+import { checkBpmnLayout, undeclaredPrefixes } from "./bpmnLayout.ts";
+
+const XSI = "http://www.w3.org/2001/XMLSchema-instance";
+/** Enough to repair a file by; a badly laid out one can produce hundreds. */
+const MAX_LISTED = 40;
 
 export class BpmnReadError extends Error {
   constructor(message: string) {
@@ -25,7 +30,10 @@ export interface BpmnIssue {
 }
 
 export interface BpmnReport {
+  /** Errors: the file is not finished while there is one. */
   issues: BpmnIssue[];
+  /** Drawable, but probably not what the author meant. */
+  warnings: BpmnIssue[];
   processes: number;
   flowNodes: number;
   sequenceFlows: number;
@@ -66,6 +74,50 @@ function finite(...values: Array<number | undefined>): boolean {
   return values.every((value) => typeof value === "number" && Number.isFinite(value));
 }
 
+/** The flow elements of a process and of its sub-processes, at any depth. */
+function allFlowElements(elements: BpmnFlowElement[]): BpmnFlowElement[] {
+  return elements.flatMap((element) => [
+    element,
+    ...allFlowElements((element as { flowElements?: BpmnFlowElement[] }).flowElements ?? []),
+  ]);
+}
+
+/** `true`, `${false}`, `#{ true }`, `= true`: a condition that never depends on anything. */
+function isConstant(condition: string): boolean {
+  const inner = condition.trim().replace(/^[#$]\{([^}]*)\}$/, "$1").replace(/^=/, "");
+  return /^(?:true|false)$/i.test(inner.trim());
+}
+
+/** What parses and draws but leaves a decision unreadable or meaningless. */
+function checkDecisions(elements: BpmnFlowElement[]): BpmnIssue[] {
+  const warnings: BpmnIssue[] = [];
+  const branches = new Map<unknown, number>();
+  for (const value of elements) {
+    if (typeOf(value) !== "bpmn:SequenceFlow") continue;
+    const { sourceRef } = value as unknown as { sourceRef?: unknown };
+    branches.set(sourceRef, (branches.get(sourceRef) ?? 0) + 1);
+  }
+  for (const value of elements) {
+    const element = value as unknown as {
+      id?: string;
+      name?: string;
+      conditionExpression?: { body?: string };
+      sourceRef?: { $type?: string; id?: string; default?: unknown };
+    };
+    if (typeOf(value) !== "bpmn:SequenceFlow") continue;
+    const body = element.conditionExpression?.body;
+    if (body !== undefined && isConstant(body)) {
+      warnings.push({ elementId: element.id, message: `its condition is always \`${body.trim()}\`; write the test that really decides, or remove the condition` });
+    }
+    const source = element.sourceRef;
+    if (source?.$type !== "bpmn:ExclusiveGateway" && source?.$type !== "bpmn:InclusiveGateway") continue;
+    if ((branches.get(source) ?? 0) > 1 && !element.name?.trim() && source.default !== value) {
+      warnings.push({ elementId: element.id, message: `leaves <${source.id}> without a name, so a reader cannot tell which answer it is; name it (for example "Yes" or "No")` });
+    }
+  }
+  return warnings;
+}
+
 export async function checkBpmn(xml: string): Promise<BpmnReport> {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) {
     throw new BpmnReadError("DOCTYPE and entity declarations are not allowed");
@@ -90,6 +142,10 @@ export async function checkBpmn(xml: string): Promise<BpmnReport> {
     issueKeys.add(key);
     issues.push({ ...(elementId ? { elementId } : {}), message });
   };
+
+  for (const prefix of undeclaredPrefixes(xml)) {
+    add(undefined, `the prefix \`${prefix}:\` is used but never declared; add ${prefix === "xsi" ? `xmlns:xsi="${XSI}"` : `its xmlns:${prefix}="…"`} to the root element`);
+  }
 
   const rootElements = parsed.rootElement.rootElements ?? [];
   const processes = rootElements.filter((element) => "flowElements" in element) as unknown as BpmnProcess[];
@@ -138,6 +194,7 @@ export async function checkBpmn(xml: string): Promise<BpmnReport> {
         }
       }
     }
+    checkBpmnLayout(plane, add);
   }
 
   for (const element of flowElements) {
@@ -148,6 +205,7 @@ export async function checkBpmn(xml: string): Promise<BpmnReport> {
 
   return {
     issues,
+    warnings: checkDecisions(allFlowElements(flowElements)),
     processes: processes.length,
     flowNodes: flowNodes.length,
     sequenceFlows: sequenceFlows.length,
@@ -155,13 +213,29 @@ export async function checkBpmn(xml: string): Promise<BpmnReport> {
   };
 }
 
-export function describeBpmnReport(target: string, report: BpmnReport): string {
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+function listed(issues: BpmnIssue[]): string[] {
+  const lines = issues.slice(0, MAX_LISTED).map((issue) => `- ${issue.elementId ? `<${issue.elementId}> ` : ""}${issue.message}`);
+  if (issues.length > MAX_LISTED) lines.push(`- … and ${issues.length - MAX_LISTED} more`);
+  return lines;
+}
+
+/** `picture` is the Markdown that draws the file in the reply, when the reply is ours to draw. */
+export function describeBpmnReport(target: string, report: BpmnReport, picture?: string): string {
+  const warnings = report.warnings.length === 0 ? [] : [`${plural(report.warnings.length, "warning")}, to fix unless intended:`, ...listed(report.warnings)];
   if (report.issues.length > 0) {
     return [
-      `\`${target}\` is not displayable BPMN: ${report.issues.length} error${report.issues.length === 1 ? "" : "s"}.`,
-      ...report.issues.map((issue) => `- ${issue.elementId ? `<${issue.elementId}> ` : ""}${issue.message}`),
+      `\`${target}\` is not ready to show: ${plural(report.issues.length, "error")}.`,
+      ...listed(report.issues),
+      ...warnings,
       "Fix the errors, then run bpmn_check again.",
     ].join("\n");
   }
-  return `\`${target}\` is valid, displayable BPMN 2.0: ${report.processes} process${report.processes === 1 ? "" : "es"}, ${report.flowNodes} flow node${report.flowNodes === 1 ? "" : "s"}, ${report.sequenceFlows} sequence flow${report.sequenceFlows === 1 ? "" : "s"}, ${report.diagrams} diagram${report.diagrams === 1 ? "" : "s"}.`;
+  return [
+    `\`${target}\` has a valid BPMN 2.0 structure and can be drawn: ${plural(report.processes, "process", "processes")}, ${plural(report.flowNodes, "flow node")}, ${plural(report.sequenceFlows, "sequence flow")}, ${plural(report.diagrams, "diagram")}.`,
+    ...warnings,
+    "This does not check that the process itself is right: reread its steps, decisions and end events against what was asked.",
+    ...(picture ? [`To show it, write this line in your reply, as text: ${picture}`, "No tool call draws it; present_structure does not read BPMN."] : []),
+  ].join("\n");
 }

@@ -24,15 +24,18 @@ rendered), and show it in your reply, where it is drawn.
 2. Read `example.bpmn`, then write the new `.bpmn` with both semantics and DI. Keep the
    namespaces and the `targetNamespace`. Do not add DOCTYPE, entities, scripts or
    external resources.
-3. Run `bpmn_check` after the write has returned. Fix every error it names, then run it
-   again until the report says the file is valid, displayable BPMN 2.0.
+3. Run `bpmn_check` after the write has returned. It is a tool, not a shell command: if it
+   is not in your tool list, load it with `tool_search`. Fix every error it names, and each
+   warning you did not intend, then run it again until it reports a valid structure. It
+   does not judge the process: reread the steps, decisions and end events yourself.
 4. Show it in your reply, as a picture of the file — the conversation draws it there:
 
    ```markdown
    ![Order review](./diagrams/order.bpmn)
    ```
 
-   The path is relative to the workspace. Show the file again after each change.
+   Write that line as text. No tool call draws a `.bpmn`; `present_structure` does not read
+   BPMN. The path is relative to the workspace. Show the file again after each change.
 
 ## Process semantics
 
@@ -41,6 +44,7 @@ rendered), and show it in your reply, where it is drawn.
                   xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
                   xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                   id="Definitions_1"
                   targetNamespace="http://bpmn.io/schema/bpmn">
   <bpmn:process id="Process_1" name="Order review" isExecutable="false">
@@ -65,8 +69,16 @@ rendered), and show it in your reply, where it is drawn.
   must name existing sequence flows; keep them consistent with those references.
 - Use the BPMN element for the meaning: `startEvent`, `endEvent`, `task`, `userTask`,
   `exclusiveGateway`, `parallelGateway`, `intermediateCatchEvent` and so on. A gateway
-  needs its outgoing sequence flows; put a condition in a `conditionExpression` when
-  the choice has one.
+  needs its outgoing sequence flows. Name each branch that leaves a decision ("Yes",
+  "No"), and give different outcomes different end events.
+- Put the test of a branch in a `conditionExpression`, never a constant such as `true`.
+  It needs the `xmlns:xsi` declaration above:
+
+  ```xml
+  <bpmn:sequenceFlow id="Flow_Paid" name="Yes" sourceRef="Gateway_Paid" targetRef="Task_Ship">
+    <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${paid}</bpmn:conditionExpression>
+  </bpmn:sequenceFlow>
+  ```
 - Escape XML text in names and conditions (`&amp;`, `&lt;`, `&gt;`, `&quot;`).
 
 ## Display layout
@@ -101,10 +113,13 @@ sequence flow:
 - Every `bpmnElement` names an existing semantic element. Every flow element has a
   matching shape or edge; every shape has finite `x`/`y` and positive `width`/`height`.
 - Every edge has at least two waypoints with finite coordinates. Start at the source's
-  facing side and end at the target's facing side. Add intermediate waypoints to route
+  facing side and end at the target's facing side, in the middle of that side: the corners
+  of a gateway's or an event's box are empty. Add intermediate waypoints to route
   around other shapes, with orthogonal segments where practical.
 - Typical sizes: events 36 × 36, gateways 50 × 50, tasks 120 × 80. Snap coordinates to
   a 10-unit grid, align rows or columns, and leave at least 40 units between shapes.
+  Compute each position rather than reusing the example's: the next shape starts at the
+  previous `x` + `width` + 60. Put a second branch in its own row, 120 units lower.
 - Center a horizontal flow on the shapes' vertical midpoint. For the example above,
   the start center is `(118, 178)`, the task's left center is `(240, 178)`, and the
   first edge runs from `(136, 178)` to `(240, 178)`.

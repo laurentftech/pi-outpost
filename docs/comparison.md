@@ -119,7 +119,7 @@ The two `bash` rows are from Kilo Code and OpenCode. Every other row is a Pi Out
 | `edit` | 1 791 | ~0.4k | always |
 | `drawio_check` | 1 740 | ~0.4k | after `tool_search` |
 | `compare_timelines` | 1 590 | ~0.4k | after `tool_search` |
-| `bpmn_check` | 1 151 | ~0.3k | after `tool_search` |
+| `bpmn_check` | 1 370 | ~0.3k | after `tool_search` |
 | `write_structure_table` | 1 134 | ~0.3k | after `tool_search` |
 | `grep` | 1 125 | ~0.3k | always |
 | `poster_check` | 1 109 | ~0.3k | after `tool_search` |
