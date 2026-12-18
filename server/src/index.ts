@@ -2277,6 +2277,16 @@ function rootEditableFrom(target: Workspace): boolean {
 const resourceServices = new Map<string, ResourceRepositoryService>();
 const resourceInventories = new Map<string, AgentResourceInventory>();
 const resourceWorkspaceRoots = new Map<string, Set<string>>();
+/** The skills last named in the log, per project: the same list is not printed twice. */
+const loggedSkills = new Map<string, string>();
+
+function logSkills(target: Workspace): void {
+  const skills = target.agent.snapshot().commands.filter((command) => command.source === "skill").map((command) => command.name).join(", ") || "(none)";
+  if (loggedSkills.get(target.root) === skills) return;
+  loggedSkills.set(target.root, skills);
+  console.log(`[pi] skills: ${skills}`);
+}
+
 const resourceRefreshHints = new Map<string, string>();
 const resourceReloadSyncs = new Map<string, Promise<AgentResourceInventory>>();
 
@@ -2382,11 +2392,14 @@ async function refreshResourceInventory(target: Workspace, updatedRepositoryPath
   const delay = Number(process.env.PI_OUTPOST_TEST_INVENTORY_DELAY_MS);
   if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
   const service = resourceService(target);
-  let inventory = await service.buildInventory(resourceInventoryInput(target));
+  let slowest = "";
+  let inventory = await service.buildInventory(resourceInventoryInput(target), ({ cwd, args, ms }) => {
+    slowest = ` — slowest git command ${(ms / 1000).toFixed(1)}s: git ${args.join(" ")}, in ${cwd}`;
+  });
   const took = Date.now() - startedAt;
   if (took >= SLOW_INVENTORY_MS) {
-    // Mostly git: two questions per repository a skill or extension comes from.
-    console.warn(`[pi] resource inventory took ${(took / 1000).toFixed(1)}s for ${inventory.repositories.length} repositories`);
+    // Usually git, but not always: a slow disk or a busy process shows as a fast slowest command.
+    console.warn(`[pi] resource inventory took ${(took / 1000).toFixed(1)}s for ${inventory.repositories.length} repositories${slowest}`);
   }
   if (updatedRepositoryPath) {
     const repository = inventory.repositories.find((candidate) => candidate.path === updatedRepositoryPath);
@@ -3947,11 +3960,9 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
     }
     case "extensions_bound": {
       const state = workspace.agent.snapshot();
-      // The startup banner named the skills that existed when it printed. Say what
-      // the wait cost, and name them again only when the binding actually added some.
-      console.log(`[pi] extensions bound after ${(event.elapsedMs / 1000).toFixed(1)}s`);
-      const skills = state.commands.filter((command) => command.source === "skill").map((command) => command.name);
-      if (skills.length > 0) console.log(`[pi] skills: ${skills.join(", ")}`);
+      // The startup banner named the skills that existed when it printed: name them again
+      // only when the binding changed them. The runtime has logged what the wait cost.
+      logSkills(workspace);
       // Renderers can come from an extension that only registered them now.
       refreshExtensionRender(workspace);
       // Commands and tools only. A snapshot would be the easy way to say "things
@@ -7772,8 +7783,7 @@ if (runtimeTools) {
   console.log(`[pi] tools active: ${runtimeTools.filter((tool) => tool.active).map((tool) => tool.name).join(", ") || "(none)"}`);
   console.log(`[pi] tools inactive: ${runtimeTools.filter((tool) => !tool.active).map((tool) => tool.name).join(", ") || "(none)"}`);
 }
-const runtimeSkills = workspace.agent.snapshot().commands.filter((command) => command.source === "skill").map((command) => command.name);
-console.log(`[pi] skills: ${runtimeSkills.join(", ") || "(none)"}`);
+logSkills(workspace);
 if (config.sandbox) {
   const extras = [
     config.sandbox.allowWrite ? "write" : "read-only",
