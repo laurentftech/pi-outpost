@@ -240,7 +240,7 @@ describe("checkBpmn meaning", () => {
     const quiet = good
       .replace('name="Yes"', 'name="a > b foo:bar=1"')
       .replace("${paid}", "<![CDATA[<zip:zap/>]]>")
-      .replace("<bpmn:process", "<!-- <zip:zap/> --><bpmn:process");
+      .replace("<bpmn:process", "<!-- <zip:zap/> \"it's --><?tool zip:zap?><bpmn:process");
     assert.deepEqual(await issues(quiet), []);
   });
 

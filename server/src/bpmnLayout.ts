@@ -181,14 +181,33 @@ export function checkBpmnLayout(plane: BpmndiBPMNPlane, add: AddIssue): void {
   }
 }
 
+/** Every opening tag of well-formed XML, without its angle brackets: comments, CDATA and instructions are stepped over. */
+function* openingTags(xml: string): Generator<string> {
+  const skipped = [["<!--", "-->"], ["<![CDATA[", "]]>"], ["<?", "?>"], ["</", ">"]];
+  for (let start = xml.indexOf("<"); start !== -1; ) {
+    const [, close] = skipped.find(([open]) => xml.startsWith(open, start)) ?? [];
+    let end = start + 1;
+    if (close !== undefined) {
+      end = xml.indexOf(close, start);
+      if (end === -1) return;
+    } else {
+      // A quoted value may hold a ">".
+      for (let quote = ""; end < xml.length && (quote !== "" || xml[end] !== ">"); end++) {
+        if (quote !== "") quote = xml[end] === quote ? "" : quote;
+        else if (xml[end] === '"' || xml[end] === "'") quote = xml[end];
+      }
+      yield xml.slice(start + 1, end);
+    }
+    start = xml.indexOf("<", end);
+  }
+}
+
 /** Prefixes an XML namespace parser would refuse. `bpmn-moddle` accepts `xsi` undeclared; other tools do not. */
 export function undeclaredPrefixes(xml: string): string[] {
-  const markup = xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, "");
   const declared = new Set(["xml", "xmlns"]);
   const used = new Set<string>();
-  for (const [, tag, rest] of markup.matchAll(/<([^\s/>!?]+)((?:[^"'>]|"[^"]*"|'[^']*')*)>/g)) {
-    const attributes = rest.replace(/"[^"]*"|'[^']*'/g, " ").split(/[\s=/]+/);
-    for (const name of [tag, ...attributes]) {
+  for (const tag of openingTags(xml)) {
+    for (const name of tag.replace(/"[^"]*"|'[^']*'/g, " ").split(/[\s=/]+/)) {
       const colon = name.indexOf(":");
       if (colon <= 0) continue;
       const prefix = name.slice(0, colon);
