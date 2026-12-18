@@ -63,7 +63,7 @@ The starter configuration lets the agent **read and write this directory, with a
 - **Chat:** streaming Markdown, thinking blocks, diagrams, live tool output, model selection, and session history.
 - **Workspace:** multiple projects, a file browser and editor, search, Git diffs and history, and an optional terminal.
 - **Documents:** read PDFs, Office files, and email; create and revise Word documents and PowerPoint decks from templates.
-- **Graphs and diagrams:** structured graphs with automatic layout, selectable viewpoints, and layouts preserved across revisions; edit in draw.io and export to SVG.
+- **Graphs and diagrams:** structured graphs with automatic layout, selectable viewpoints, and layouts preserved across revisions; render BPMN 2.0 and draw.io diagrams, check agent-written files and export to SVG.
 - **Posters:** create posters, worksheets, and slides with the agent, then edit text, pictures, and diagrams visually and export to Word or PowerPoint.
 - **Review:** agent-owned Work Plans, recorded verification evidence, and a workspace Outcome view.
 - **Your setup:** per-project permissions, bundled or external pi runtimes, an embeddable widget, and extension support.

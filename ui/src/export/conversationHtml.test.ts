@@ -268,6 +268,18 @@ describe("a draw.io diagram in a reply", () => {
   });
 });
 
+describe("a BPMN diagram in a reply", () => {
+  // openlore: scenario=AnExportCarriesALink spec=bpmn-diagrams
+  it("AnExportCarriesALink: becomes a link naming the file, with no picture looked up", async () => {
+    const loadImage = vi.fn(async () => image());
+    const items: ChatItem[] = [{ kind: "assistant", blocks: [{ type: "text", text: "![order](./docs/order%20v2.bpmn)" }] }];
+    const html = await conversationToHtml(items, options({ loadImage }));
+    expect(loadImage).not.toHaveBeenCalled();
+    expect(html).not.toContain("<img");
+    expect(html).toContain('<a href="./docs/order%20v2.bpmn">order (BPMN diagram: docs/order v2.bpmn)</a>');
+  });
+});
+
 describe("the less common shapes", () => {
   it("a session with no project or model names only what it has", async () => {
     const html = await conversationToHtml([], options({ meta: { session: "Alone", exportedAt: meta.exportedAt } }));

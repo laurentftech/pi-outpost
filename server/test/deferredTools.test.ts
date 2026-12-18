@@ -63,6 +63,7 @@ describe("deferOnDemandTools", () => {
     for (const tool of DOCUMENT_TOOLS) assert.ok(DEFERRED_TOOLS.includes(tool));
     for (const name of [
       "drawio_check",
+      "bpmn_check",
       "poster_check",
       "poster_pictures",
       "compare_timelines",
@@ -87,6 +88,7 @@ describe("A user's words find each kind", () => {
     ["read an Excel spreadsheet", "xlsx_extract"],
     ["project model", "present_project_model"],
     ["check a draw.io diagram for errors", "drawio_check"],
+    ["check a BPMN diagram for errors", "bpmn_check"],
     ["check a poster for errors", "poster_check"],
     ["look at the pictures inside a poster", "poster_pictures"],
     ["compare two planning timelines", "compare_timelines"],

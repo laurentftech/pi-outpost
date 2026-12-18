@@ -46,6 +46,7 @@ import { createStructuredExchangeFigureToolDefinition } from "../src/structuredE
 import { createStructuredExchangeProjectModelToolDefinition } from "../src/structuredExchangeProjectModelTool.ts";
 import { createTimelineComparisonToolDefinition } from "../src/timelineComparisonTool.ts";
 import { createDrawioCheckToolDefinition } from "../src/drawioTool.ts";
+import { createBpmnCheckToolDefinition } from "../src/bpmnTool.ts";
 import { createPosterCheckToolDefinition } from "../src/posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "../src/posterPicturesTool.ts";
 import { composeAppendSystemPrompt } from "../src/systemPrompt.ts";
@@ -54,6 +55,7 @@ const chars = (s: string) => s.length;
 const tok = (n: number) => `${(n / 4 / 1000).toFixed(1)}k`;
 const DEFERRED_DIAGRAM_POSTER_STRUCTURE = [
   "drawio_check",
+  "bpmn_check",
   "poster_check",
   "poster_pictures",
   "compare_timelines",
@@ -98,6 +100,7 @@ async function measure(label: string, options: { outpost: boolean; withheld?: st
         createStructuredExchangeTableToolDefinition({ cwd, allowedRoots: [cwd], maxBytes: 26214400, writableRoot: cwd, projectRoot: cwd }),
         createTimelineComparisonToolDefinition({ cwd, allowedRoots: [cwd], maxBytes: 26214400, writableRoot: cwd }),
         createDrawioCheckToolDefinition({ cwd, allowedRoots: [cwd] }),
+        createBpmnCheckToolDefinition({ cwd, allowedRoots: [cwd] }),
         createPosterCheckToolDefinition({ cwd, allowedRoots: [cwd] }),
         createPosterPicturesToolDefinition({ cwd, allowedRoots: [cwd] }),
       ]

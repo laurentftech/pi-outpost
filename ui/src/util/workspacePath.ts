@@ -39,6 +39,10 @@ export function isDrawioFile(path: string): boolean {
   return /\.(drawio|dio)$/i.test(path);
 }
 
+export function isBpmnFile(path: string): boolean {
+  return /\.bpmn$/i.test(path);
+}
+
 /** A poster (@pi-outpost/posters): a page of its own kind, `.poster.html`. */
 export function isPosterFile(path: string): boolean {
   return path.toLowerCase().endsWith(POSTER_SUFFIX);

@@ -63,6 +63,7 @@ import type { RenderSettings } from "./presentationRender.ts";
 import { createStructuredExchangeFigureToolDefinition } from "./structuredExchangeFigureTool.ts";
 import { createTimelineComparisonToolDefinition } from "./timelineComparisonTool.ts";
 import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
+import { createBpmnCheckToolDefinition } from "./bpmnTool.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
@@ -299,6 +300,7 @@ export async function createSandboxedTools(
   );
   // Checking a draw.io diagram only reads it: the read zone and its exceptions, no destination.
   readFactories.push((cwd) => createDrawioCheckToolDefinition({ cwd, allowedRoots: documentRoots }));
+  readFactories.push((cwd) => createBpmnCheckToolDefinition({ cwd, allowedRoots: documentRoots }));
   // Checking a poster reads it and the files its frames name, like the draw.io check.
   readFactories.push((cwd) => createPosterCheckToolDefinition({ cwd, allowedRoots: documentRoots }));
   // Looking at a poster's pictures only reads it, like the draw.io check.

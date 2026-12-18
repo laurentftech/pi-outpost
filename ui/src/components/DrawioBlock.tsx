@@ -13,7 +13,8 @@
  * server's modification-time guard: a file that moved meanwhile is refused, not
  * overwritten. Anything beyond a touch-up is draw.io desktop's.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useFileText, useNearViewport } from "./diagramFile";
 import { DrawioFrame, type DrawioFrameHandle, type DrawioTouchUpState, type DrawioWireStyle } from "./DrawioFrame";
 import { DIAGRAM_ACTION, DIAGRAM_ACTIONS } from "./diagramControls";
 import { EnlargedView } from "./EnlargedView";
@@ -49,52 +50,6 @@ function download(name: string, text: string, type: string) {
 export function svgFileName(path: string, pageName: string | null): string {
   const page = pageName?.trim().replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "");
   return `${baseName(path)}${page ? `-${page}` : ""}.svg`;
-}
-
-/** A reply's diagram reads its file itself, once near the screen, and again when it changes. */
-function useFileText(path: string, enabled: boolean, visible: boolean) {
-  const { fileIo } = useDrawioFiles();
-  const [file, setFile] = useState<{ status: "loading" } | { status: "loaded"; content: string } | { status: "failed"; message: string }>({ status: "loading" });
-  const generation = useRef(0);
-
-  const read = useCallback(() => {
-    if (!enabled) return;
-    if (fileIo === undefined) {
-      setFile({ status: "failed", message: "files cannot be read here" });
-      return;
-    }
-    const mine = ++generation.current;
-    fileIo.read(path).then(
-      ({ content }) => { if (mine === generation.current) setFile({ status: "loaded", content }); },
-      (error: unknown) => { if (mine === generation.current) setFile({ status: "failed", message: error instanceof Error ? error.message : String(error) }); },
-    );
-  }, [enabled, fileIo, path]);
-
-  useEffect(() => {
-    if (!visible) return;
-    read();
-  }, [read, visible]);
-
-  useEffect(() => {
-    if (!enabled || !visible || fileIo === undefined) return;
-    return fileIo.onChanged(path, read);
-  }, [enabled, visible, fileIo, path, read]);
-
-  return file;
-}
-
-/** Whether `ref` is on screen or near it, once it has been: a frame parses 4.3 MB of viewer. */
-function useNearViewport(ref: RefObject<HTMLElement | null>, enabled: boolean): boolean {
-  const [near, setNear] = useState(!enabled || typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    if (near || ref.current === null) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) setNear(true);
-    }, { rootMargin: "600px 0px" });
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, [near, ref]);
-  return near;
 }
 
 export function DrawioBlock({

@@ -6,6 +6,10 @@ import { POSTER_EXAMPLE } from "@pi-outpost/posters/guide";
 import { AssistantMessage, chatHtmlSchema } from "./AssistantMessage";
 import { DrawioFilesContext } from "./drawioFiles";
 
+vi.mock("./BpmnBlock", () => ({
+  BpmnBlock: ({ path }: { path: string }) => <div data-testid="bpmn-block-reply">{path}</div>,
+}));
+
 type AssistantItem = Extract<ChatItem, { kind: "assistant" }>;
 
 function item(overrides: Partial<AssistantItem> = {}): AssistantItem {
@@ -470,6 +474,32 @@ describe("a .drawio file referenced as a picture", () => {
   it("leaves other pictures, and a .drawio on another site, as pictures", () => {
     withFiles("![logo](./logo.png) ![remote](https://example.com/a.drawio)");
     expect(screen.queryByTestId("drawio-block-reply")).toBeNull();
+    expect(document.querySelectorAll("img")).toHaveLength(2);
+  });
+});
+
+describe("a .bpmn file referenced as a picture", () => {
+  function withFiles(text: string) {
+    const fileIo = { read: vi.fn(), write: vi.fn(), onChanged: vi.fn(() => () => {}) };
+    render(
+      <DrawioFilesContext.Provider value={{ serverUrl: "", fileIo }}>
+        <AssistantMessage item={item({ blocks: [{ type: "text", text }] })} />
+      </DrawioFilesContext.Provider>,
+    );
+  }
+
+  it("AReferencedDiagramIsDrawnInTheReply: resolves the workspace path and uses a block of its own", async () => {
+    withFiles("Here it is:\n\n![order](./docs/order%20v2.bpmn)\n\nDone.");
+    const block = await screen.findByTestId("bpmn-block-reply");
+    expect(block).toHaveTextContent("docs/order v2.bpmn");
+    expect(document.querySelector("img")).toBeNull();
+    expect(block.closest("p")).toBeNull();
+    expect(screen.getByText("Done.").tagName).toBe("P");
+  });
+
+  it("leaves ordinary pictures and an external .bpmn URL as pictures", () => {
+    withFiles("![logo](./logo.png) ![remote](https://example.com/order.bpmn)");
+    expect(screen.queryByTestId("bpmn-block-reply")).toBeNull();
     expect(document.querySelectorAll("img")).toHaveLength(2);
   });
 });

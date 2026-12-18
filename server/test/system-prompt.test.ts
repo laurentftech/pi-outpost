@@ -88,7 +88,7 @@ describe("product system-prompt composition", () => {
     // An allowlist that names tool_search keeps the guidance.
     assert.ok(composeAppendSystemPrompt({ webContext: false, appendSystemPrompt: [], tools: ["read", "tool_search"] }).includes(DEFERRED_TOOLS_GUIDANCE));
     assert.match(DEFERRED_TOOLS_GUIDANCE, /tool_search/);
-    for (const kind of ["Word", "Excel", "PowerPoint", "PDF", "email", "project model", "draw.io diagrams", "posters", "structured-exchange documents"]) {
+    for (const kind of ["Word", "Excel", "PowerPoint", "PDF", "email", "project model", "draw.io diagrams", "BPMN diagrams", "posters", "structured-exchange documents"]) {
       assert.ok(DEFERRED_TOOLS_GUIDANCE.includes(kind), kind);
     }
   });

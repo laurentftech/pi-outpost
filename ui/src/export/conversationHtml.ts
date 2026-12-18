@@ -26,7 +26,7 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import type { ChatItem } from "@pi-outpost/shared";
-import { drawioLinkLabel, isDrawioReference } from "@pi-outpost/shared/docx";
+import { bpmnLinkLabel, drawioLinkLabel, isBpmnReference, isDrawioReference } from "@pi-outpost/shared/docx";
 import { chatHtmlSchema } from "../components/AssistantMessage";
 import { parseAnsi } from "../util/ansi";
 import { normalizeMathDelimiters } from "../util/markdownMath";
@@ -138,9 +138,11 @@ async function inlineReferences(
   if (node.tagName === "img") {
     const src = typeof node.properties?.src === "string" ? node.properties.src : "";
     // Drawn by the application, which the document does not carry: a link naming the file
-    if (isDrawioReference(src)) {
+    const drawio = isDrawioReference(src);
+    if (drawio || isBpmnReference(src)) {
       const alt = typeof node.properties?.alt === "string" ? node.properties.alt : "";
-      return { type: "element", tagName: "a", properties: { href: src }, children: [{ type: "text", value: drawioLinkLabel(src, alt) }] };
+      const label = drawio ? drawioLinkLabel(src, alt) : bpmnLinkLabel(src, alt);
+      return { type: "element", tagName: "a", properties: { href: src }, children: [{ type: "text", value: label }] };
     }
     const image = src ? await options.loadImage(src) : undefined;
     if (!image) {
