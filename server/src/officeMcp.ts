@@ -26,6 +26,7 @@ import { createDocxCompareToolDefinition } from "./docxCompare.ts";
 import { createDocxExtractToolDefinition } from "./docxTool.ts";
 import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { createBpmnCheckToolDefinition } from "./bpmnTool.ts";
+import { createDiagramArrangeToolDefinition } from "./diagramArrangeTool.ts";
 import { PRESENTATION_SKILL, WORD_SKILL } from "./documentTools.ts";
 import type { RenderSettings } from "./presentationRender.ts";
 import {
@@ -98,6 +99,7 @@ export async function createOfficeTools(settings: Pick<OfficeMcpSettings, "root"
     // A draw.io diagram is written as XML with the ordinary file tools, then checked before handover.
     createDrawioCheckToolDefinition({ cwd: root, allowedRoots: [root] }),
     createBpmnCheckToolDefinition({ cwd: root, allowedRoots: [root], drawnInReply: false }),
+    createDiagramArrangeToolDefinition({ cwd: root, writableRoot: root, drawnInReply: false }),
   ];
 }
 

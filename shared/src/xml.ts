@@ -26,6 +26,12 @@ export type XmlEvent =
   | { kind: "close"; name: string }
   | { kind: "text"; text: string };
 
+/** Where an open or close tag lies in the source, its angle brackets included. */
+export interface TagSpan {
+  start: number;
+  end: number;
+}
+
 const PREDEFINED = new Map([
   ["amp", "&"],
   ["lt", "<"],
@@ -81,7 +87,7 @@ function readAttributes(source: string): ReadonlyMap<string, string> {
  * Returning `false` from `onEvent` stops the scan — how a caller enforces a cap
  * without reading the rest of a document it has already decided to truncate.
  */
-export function scanXml(source: string, onEvent: (event: XmlEvent) => boolean | void): void {
+export function scanXml(source: string, onEvent: (event: XmlEvent, span?: TagSpan) => boolean | void): void {
   let at = 0;
   const length = source.length;
 
@@ -126,7 +132,7 @@ export function scanXml(source: string, onEvent: (event: XmlEvent) => boolean | 
     at = close + 1;
 
     if (raw.startsWith("/")) {
-      if (onEvent({ kind: "close", name: raw.slice(1).trim() }) === false) return;
+      if (onEvent({ kind: "close", name: raw.slice(1).trim() }, { start: open, end: at }) === false) return;
       continue;
     }
     const selfClosing = raw.endsWith("/");
@@ -135,7 +141,7 @@ export function scanXml(source: string, onEvent: (event: XmlEvent) => boolean | 
     const name = (nameEnd === -1 ? body : body.slice(0, nameEnd)).trim();
     if (name === "") throw new XmlError("a tag has no name");
     const attributes = nameEnd === -1 ? new Map<string, string>() : readAttributes(body.slice(nameEnd));
-    if (onEvent({ kind: "open", name, attributes, selfClosing }) === false) return;
+    if (onEvent({ kind: "open", name, attributes, selfClosing }, { start: open, end: at }) === false) return;
   }
 
   function emitText(text: string): boolean | void {

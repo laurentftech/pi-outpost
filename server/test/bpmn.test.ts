@@ -387,7 +387,7 @@ describe("the agent is told to show the diagram", () => {
     assert.match(skill, /^4\. Show it in your reply, as a picture of the file/m);
     assert.match(skill, /!\[Order review\]\(\.\/diagrams\/order\.bpmn\)/);
     assert.match(skill, /BPMNDiagram/);
-    assert.match(skill, /a tool, not a shell command/);
+    assert.match(skill, /Both are tools, not shell commands/);
     assert.match(skill, /xmlns:xsi="http:\/\/www\.w3\.org\/2001\/XMLSchema-instance"/);
   });
 });

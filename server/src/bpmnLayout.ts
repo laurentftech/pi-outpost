@@ -7,13 +7,13 @@ const MAX_NEIGHBOURS = 3;
 
 /** Shapes drawn around others on purpose. */
 const CONTAINERS = new Set(["bpmn:Participant", "bpmn:Lane", "bpmn:Group"]);
-const SUB_PROCESSES = new Set(["bpmn:SubProcess", "bpmn:Transaction", "bpmn:AdHocSubProcess"]);
+export const SUB_PROCESSES = new Set(["bpmn:SubProcess", "bpmn:Transaction", "bpmn:AdHocSubProcess"]);
 const CONNECTIONS = new Set(["bpmn:SequenceFlow", "bpmn:MessageFlow"]);
 
-interface Point { x: number; y: number }
-interface Box extends Point { width: number; height: number }
+export interface Point { x: number; y: number }
+export interface Box extends Point { width: number; height: number }
 
-interface ModelElement {
+export interface ModelElement {
   $type?: string;
   $parent?: ModelElement;
   id?: string;
@@ -71,7 +71,7 @@ function distance(point: Point, { element, box }: Shape): number {
 }
 
 /** Length of the part of a segment that lies in a box, its border included. */
-function lengthInside(from: Point, to: Point, box: Box): number {
+export function lengthInside(from: Point, to: Point, box: Box): number {
   let enter = 0;
   let leave = 1;
   for (const [start, delta, low, high] of [
@@ -90,7 +90,7 @@ function lengthInside(from: Point, to: Point, box: Box): number {
 }
 
 /** The largest box the drawn shape fills: crossing the empty corner of a diamond or a circle is not crossing it. */
-function filledBox({ element, box }: Shape): Box {
+export function filledBox({ element, box }: Shape): Box {
   const type = element.$type ?? "";
   const share = type.endsWith("Gateway") ? 0.5 : type.endsWith("Event") ? Math.SQRT1_2 : 1;
   const width = box.width * share;

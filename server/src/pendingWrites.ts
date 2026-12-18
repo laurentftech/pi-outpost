@@ -12,7 +12,7 @@ import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-const WRITING_TOOLS = new Set(["write", "edit"]);
+const WRITING_TOOLS = new Set(["write", "edit", "diagram_arrange"]);
 /** A write that never reports its end does not hold a check forever. */
 export const PENDING_WRITE_TIMEOUT_MS = 30_000;
 
@@ -55,10 +55,16 @@ export function writeEnded(toolCallId: string): void {
   inFlight.delete(toolCallId);
 }
 
-/** Resolves once no write to `file` (absolute) is in flight, or after the timeout. */
-export async function writesSettled(file: string, timeoutMs = PENDING_WRITE_TIMEOUT_MS): Promise<void> {
+/**
+ * Resolves once no write to `file` (absolute) is in flight, or after the timeout. A tool that
+ * both reads and writes the file names its own call: it waits for the writes asked for before
+ * it, and neither for itself nor for a later one that is waiting for it.
+ */
+export async function writesSettled(file: string, timeoutMs = PENDING_WRITE_TIMEOUT_MS, ownCallId?: string): Promise<void> {
   const target = canonical(file);
-  const pending = [...inFlight.values()].filter((write) => write.file === target).map((write) => write.done);
+  const calls = [...inFlight.keys()];
+  const own = ownCallId === undefined ? -1 : calls.indexOf(ownCallId);
+  const pending = [...inFlight.values()].slice(0, own === -1 ? undefined : own).filter((write) => write.file === target).map((write) => write.done);
   if (pending.length === 0) return;
   let timer: NodeJS.Timeout | undefined;
   await Promise.race([Promise.all(pending), new Promise<void>((resolve) => (timer = setTimeout(resolve, timeoutMs)))]);

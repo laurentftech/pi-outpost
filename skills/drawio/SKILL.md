@@ -17,14 +17,21 @@ draw.io desktop for anything more ("open in draw.io" in the file viewer).
 
 1. Plan the diagram: the shapes, the connectors between them, the groups, the reading
    direction (left to right, or top down).
-2. Write the file, **uncompressed**, with the skeleton below.
-3. Run `drawio_check` on it. Fix every **error** — draw.io would refuse or mis-draw them —
+2. Write the file, **uncompressed**, with the skeleton below. Positions may be rough: give
+   every shape its size and a place, and leave out waypoints and exit/entry points.
+3. Run `diagram_arrange` on it, after the write has returned. It repairs where connectors
+   meet shapes and places the shapes again when they overlap; `layout: "flow"` always places
+   them, `layout: "keep"` never does. It writes only the layout, and only when that leaves
+   fewer defects. It keeps what a container holds where you put it. Load it with
+   `tool_search` if it is not in your tool list.
+4. Its report ends with what `drawio_check` still finds; run `drawio_check` yourself after
+   any later edit. Fix every **error** — draw.io would refuse or mis-draw them —
    and every **warning** you did not intend (overlapping shapes, a shape outside its
    container, a connector running through a box or its own ends, a connector's label on a
    box, connectors sharing a point, an end facing away, a detour). Fix the warnings in the
    order the report lists them, starting with the first. Run it again until it reports no defect. Run it after the write has returned, not
    in the same turn: started together, the check can run before the file exists.
-4. Show it in your reply, as a picture of the file — the conversation draws it there:
+5. Show it in your reply, as a picture of the file — the conversation draws it there:
 
    ```markdown
    ![Architecture overview](./diagrams/architecture.drawio)

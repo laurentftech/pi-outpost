@@ -185,6 +185,8 @@ describe("createSandboxedTools", () => {
       assert.deepEqual(names(tools), [
         "bpmn_check",
         "compare_timelines",
+        // Rewrites a diagram in place, so only where writing is allowed
+        "diagram_arrange",
         ...WORD_COMPARE,
         "docx_create",
         "docx_extract",

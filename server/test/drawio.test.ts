@@ -301,7 +301,7 @@ describe("the agent is told to show the diagram", () => {
     assert.match(guidance, /Once drawio_check reports no error, show the diagram in your reply as a picture of the file — !\[name\]\(\.\/path\/to\/file\.drawio\)/);
     const skill = readFileSync(path.join(import.meta.dirname, "..", "..", "skills", "drawio", "SKILL.md"), "utf8");
     // A step of the loop, with the picture syntax spelled out: weak models copy examples, not prose
-    assert.match(skill, /^4\. Show it in your reply, as a picture of the file/m);
+    assert.match(skill, /^5\. Show it in your reply, as a picture of the file/m);
     assert.match(skill, /!\[Architecture overview\]\(\.\/diagrams\/architecture\.drawio\)/);
     assert.match(skill.split("\n---\n")[0], /show it in the reply/);
   });

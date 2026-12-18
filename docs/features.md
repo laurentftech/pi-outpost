@@ -183,6 +183,12 @@
   needless bends left by waypoints, with the wires routed as draw.io's viewer routes them —
   since it cannot see the drawing, and shows the result in its
   reply. In a conversation exported to HTML or Word, a diagram is a link to its file
+- Arranging diagrams: the agent need not compute coordinates. `diagram_arrange` rewrites the
+  layout of a `.drawio` or `.bpmn` file in place: it repairs where connectors meet shapes,
+  places the shapes again as a flow when serious defects remain, and draws a BPMN process that
+  has no diagram yet. Labels, styles, ids and the process itself are kept, and the file is
+  written only when it ends up with fewer defects. It does not place shapes inside containers,
+  nor BPMN diagrams with pools, lanes or groups; their connectors are still repaired
 - BPMN 2.0 diagrams: a `.bpmn` file opens read-only with `bpmn-js`, in rendered, split or
   source mode. Split mode redraws the draft, and a saved file replaces the drawing without
   leaving an older import on screen. A reply that references the workspace file as a picture

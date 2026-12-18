@@ -24,7 +24,7 @@ const TSX_LOADER = pathToFileURL(path.join(PKG_DIR, "..", "node_modules", "tsx",
 const OFFICE_TOOLS = [
   "pptx_extract", "pptx_layouts", "pptx_create", "pptx_update", "pptx_render",
   "docx_extract", "docx_styles", "docx_create", "docx_update", "docx_restyle", "docx_render",
-  "drawio_check",
+  "drawio_check", "bpmn_check", "diagram_arrange",
 ];
 
 // openlore: scenario=NpxStartsTheOfficeServer spec=standalone-mcp-package

@@ -64,6 +64,7 @@ describe("deferOnDemandTools", () => {
     for (const name of [
       "drawio_check",
       "bpmn_check",
+      "diagram_arrange",
       "poster_check",
       "poster_pictures",
       "compare_timelines",
@@ -89,6 +90,7 @@ describe("A user's words find each kind", () => {
     ["project model", "present_project_model"],
     ["check a draw.io diagram for errors", "drawio_check"],
     ["check a BPMN diagram for errors", "bpmn_check"],
+    ["arrange a diagram: repair its connectors, place its shapes", "diagram_arrange"],
     ["check a poster for errors", "poster_check"],
     ["look at the pictures inside a poster", "poster_pictures"],
     ["compare two planning timelines", "compare_timelines"],

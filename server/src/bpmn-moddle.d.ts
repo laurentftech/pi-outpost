@@ -17,5 +17,7 @@ declare module "bpmn-moddle" {
 
   export class BpmnModdle {
     fromXML(xml: string): Promise<BpmnParseResult>;
+    toXML(element: object, options?: { format?: boolean; preamble?: boolean }): Promise<{ xml: string }>;
+    create(type: string, properties?: Record<string, unknown>): any;
   }
 }

@@ -2,6 +2,7 @@ import path from "node:path";
 import { Type } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { checkBpmn, describeBpmnReport, BpmnReadError } from "./bpmn.ts";
+import { diagramPicture } from "./diagramPicture.ts";
 import { writesSettled } from "./pendingWrites.ts";
 import { isWithinAny, realResolve } from "./pathConfinement.ts";
 import { readFileSafely } from "./readFileSafely.ts";
@@ -28,15 +29,6 @@ const DESCRIPTION = [
 
 const refused = (text: string) => ({ content: [{ type: "text" as const, text }], details: undefined, isError: true });
 
-/** The Markdown that draws the file in a reply, whose paths start at the workspace root; nothing for a file outside it. */
-function pictureOf(cwd: string, target: string): string | undefined {
-  const relative = path.relative(cwd, path.resolve(cwd, target));
-  if (relative === "" || relative.split(path.sep)[0] === ".." || path.isAbsolute(relative)) return undefined;
-  const encoded = relative.split(path.sep).map((part) => encodeURIComponent(part).replace(/[()]/g, (c) => (c === "(" ? "%28" : "%29")));
-  const name = path.basename(relative, path.extname(relative)).replace(/[[\]\\]/g, " ").trim() || "diagram";
-  return `![${name}](./${encoded.join("/")})`;
-}
-
 export function createBpmnCheckToolDefinition(options: BpmnToolOptions): ToolDefinition {
   const maxBytes = options.maxBytes ?? BPMN_MAX_BYTES;
   return {
@@ -46,7 +38,7 @@ export function createBpmnCheckToolDefinition(options: BpmnToolOptions): ToolDef
     promptSnippet: "Check a .bpmn diagram for semantic and display-layout errors",
     promptGuidelines: [
       "When the user wants a BPMN business process, write a .bpmn file with both BPMN semantics and BPMNDiagram layout, then check it with bpmn_check.",
-      "After every write or edit of a .bpmn file, run bpmn_check and fix every error before saying the diagram is done.",
+      "After every write or edit of a .bpmn file, run bpmn_check and fix every error before saying the diagram is done; diagram_arrange fixes the layout ones for you.",
       "Once bpmn_check reports a valid diagram, show it in your reply as a picture of the file — ![name](./path/to/file.bpmn) — written as text, not through present_structure.",
     ],
     parameters,
@@ -63,7 +55,7 @@ export function createBpmnCheckToolDefinition(options: BpmnToolOptions): ToolDef
       if (file.kind === "error") throw file.error;
       try {
         const report = await checkBpmn(file.bytes.toString("utf8"));
-        return { content: [{ type: "text", text: describeBpmnReport(target, report, options.drawnInReply === false ? undefined : pictureOf(options.cwd, target)) }], details: undefined };
+        return { content: [{ type: "text", text: describeBpmnReport(target, report, options.drawnInReply === false ? undefined : diagramPicture(options.cwd, target)) }], details: undefined };
       } catch (error) {
         if (error instanceof BpmnReadError) return refused(`\`${target}\` cannot be opened as BPMN: ${error.message}.`);
         throw error;
