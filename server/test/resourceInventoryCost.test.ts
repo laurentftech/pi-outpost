@@ -14,7 +14,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { AgentResourceInfo } from "@pi-outpost/shared";
 import { useGitExecutable } from "../src/git.ts";
-import { ResourceRepositoryService, useResourceGitObserver } from "../src/resourceRepositories.ts";
+import { askGitTogether, type GitQuestion, ResourceRepositoryService, useResourceGitObserver } from "../src/resourceRepositories.ts";
 
 const git = execFileSync(process.platform === "win32" ? "where" : "which", ["git"], { encoding: "utf8" }).split("\n")[0].trim();
 const roots: string[] = [];
@@ -117,5 +117,54 @@ describe("the git cost of an inventory", () => {
     const byPath = new Map(inventory.repositories.map((repository) => [repository.path, repository.resourceIds.length]));
     assert.equal(byPath.get(outer), 1);
     assert.equal(byPath.get(inner), 1);
+  });
+
+  // openlore: scenario=OverlappingInventoriesShareTheirQuestions spec=agent-resource-management
+  test("OverlappingInventoriesShareTheirQuestions: a question being asked is joined, a finished one is asked again", async () => {
+    const repo = await temp("together");
+    execFileSync(git, ["init", "-q"], { cwd: repo });
+    const question = ["rev-parse", "--show-toplevel"];
+    const together = await gitCommandsOf(async () => {
+      const answers = await Promise.all([askGitTogether(repo, question), askGitTogether(repo, question), askGitTogether(repo, question)]);
+      assert.equal(new Set(answers).size, 1);
+      assert.equal(await realpath(answers[0].trim()), repo);
+    });
+    assert.deepEqual(together, ["rev-parse --show-toplevel"]);
+
+    const apart = await gitCommandsOf(async () => {
+      await askGitTogether(repo, question);
+      await askGitTogether(repo, question);
+      await Promise.all([askGitTogether(repo, question), askGitTogether(repo, ["rev-parse", "--absolute-git-dir"])]);
+    });
+    assert.equal(apart.length, 4, "no answer is kept, and another question is another command");
+
+    const elsewhere = await temp("together-none");
+    const failures = await gitCommandsOf(async () => {
+      const settled = await Promise.allSettled([askGitTogether(elsewhere, question), askGitTogether(elsewhere, question)]);
+      assert.ok(settled.every((result) => result.status === "rejected"), "both are told it failed");
+      await assert.rejects(askGitTogether(elsewhere, question));
+    });
+    assert.equal(failures.length, 2, "a failure is not kept either");
+  });
+
+  // openlore: scenario=ASlowInventoryNamesItsSlowestCommand spec=agent-resource-management
+  test("ASlowInventoryNamesItsSlowestCommand: the inventory reports one of the git commands it ran, with its duration", async () => {
+    const base = await temp("slowest");
+    const repo = path.join(base, "skills-repo");
+    await mkdir(repo);
+    execFileSync(git, ["init", "-q"], { cwd: repo });
+    const inside = await skill(path.join(repo, "s"), "inside");
+    const loose = await skill(path.join(base, "loose"), "loose");
+    const service = new ResourceRepositoryService(path.join(base, "managed"));
+    const told: GitQuestion[] = [];
+
+    const commands = await gitCommandsOf(() => service.buildInventory(input([inside]), (question) => told.push(question)));
+    assert.equal(told.length, 1, "once per inventory");
+    assert.ok(commands.includes(told[0].args.join(" ")), told[0].args.join(" "));
+    assert.equal(told[0].cwd, repo);
+    assert.ok(told[0].ms > 0);
+
+    await service.buildInventory(input([loose]), (question) => told.push(question));
+    assert.equal(told.length, 1, "an inventory that asked git nothing names nothing");
   });
 });

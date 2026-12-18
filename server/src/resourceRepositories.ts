@@ -231,7 +231,18 @@ export class ResourceRepositoryService {
     private readonly now: () => number = Date.now,
   ) {}
 
-  async buildInventory(input: ResourceInventoryInput): Promise<AgentResourceInventory> {
+  /** `onSlowest` is told the git question this inventory waited longest for, if it asked any. */
+  async buildInventory(input: ResourceInventoryInput, onSlowest?: (question: GitQuestion) => void): Promise<AgentResourceInventory> {
+    let slowest: GitQuestion | undefined;
+    const ask: AskGit = async (cwd, args) => {
+      const askedAt = Date.now();
+      try {
+        return await askGitTogether(cwd, args);
+      } finally {
+        const ms = Date.now() - askedAt;
+        if (!slowest || ms > slowest.ms) slowest = { cwd, args, ms };
+      }
+    };
     const declared = [
       ...input.configuredSkillPaths.map((value) => ({ kind: "skill" as const, path: value, origin: "configured" as const })),
       ...input.userSkillPaths.map((value) => ({ kind: "skill" as const, path: value, origin: "user" as const })),
@@ -242,7 +253,7 @@ export class ResourceRepositoryService {
     const byRoot = new Map<string, AgentResourceInfo[]>();
     const lookup: RepositoryLookup = new Map();
     // Looked up together; grouped below in the resources' own order.
-    const roots = await Promise.all(resources.map((resource) => (resource.path ? enclosingRepository(resource.path, lookup) : undefined)));
+    const roots = await Promise.all(resources.map((resource) => (resource.path ? enclosingRepository(resource.path, lookup, ask) : undefined)));
 
     for (const [index, resource] of resources.entries()) {
       if (!resource.path) continue;
@@ -263,7 +274,7 @@ export class ResourceRepositoryService {
     const missingCollections: SkillCollection[] = [];
     for (const collection of input.userSkillCollections ?? []) {
       const canonical = await canonicalExisting(collection.path);
-      const root = canonical ? await enclosingRepository(canonical, lookup) : undefined;
+      const root = canonical ? await enclosingRepository(canonical, lookup, ask) : undefined;
       if (!root) {
         missingCollections.push(collection);
         continue;
@@ -278,7 +289,7 @@ export class ResourceRepositoryService {
     // Each repository's git questions are independent: asked together, kept in order.
     const known = await Promise.all(
       [...byRoot].map(async ([root, repoResources]): Promise<KnownRepository> => {
-        const [filesystemIdentity, name] = await Promise.all([repositoryFilesystemIdentity(root), repositoryDisplayName(root)]);
+        const [filesystemIdentity, name] = await Promise.all([repositoryFilesystemIdentity(root, ask), repositoryDisplayName(root, ask)]);
         const id = repositoryId(root, filesystemIdentity);
         const containsExtensions = repoResources.some((resource) => resource.kind === "extension");
         const previous = this.repositories.get(id);
@@ -323,6 +334,7 @@ export class ResourceRepositoryService {
     this.repositories = next;
     const groupedIds = new Set([...next.values()].flatMap((repo) => repo.resources.map((resource) => resource.id)));
     this.lastUngrouped = resources.filter((resource) => !groupedIds.has(resource.id));
+    if (slowest) onSlowest?.(slowest);
     return this.inventory(input.capabilities);
   }
 
@@ -736,8 +748,8 @@ export class ResourceRepositoryService {
   }
 }
 
-async function repositoryFilesystemIdentity(root: string): Promise<string> {
-  const gitDirectory = (await runGit(root, ["rev-parse", "--absolute-git-dir"])).trim();
+async function repositoryFilesystemIdentity(root: string, ask: AskGit = runGit): Promise<string> {
+  const gitDirectory = (await ask(root, ["rev-parse", "--absolute-git-dir"])).trim();
   const stat = await fs.stat(gitDirectory, { bigint: true });
   // Linux filesystems may recycle an inode immediately after a repository is
   // removed. The creation timestamp distinguishes that new directory while
@@ -948,7 +960,7 @@ async function nearestGitEntry(directory: string): Promise<string | undefined> {
   }
 }
 
-async function enclosingRepository(resourcePath: string, lookup: RepositoryLookup = new Map()): Promise<string | undefined> {
+async function enclosingRepository(resourcePath: string, lookup: RepositoryLookup = new Map(), ask: AskGit = runGit): Promise<string | undefined> {
   const canonical = await canonicalExisting(resourcePath);
   if (!canonical) return undefined;
   const cwd = (await fs.stat(canonical)).isDirectory() ? canonical : path.dirname(canonical);
@@ -959,7 +971,7 @@ async function enclosingRepository(resourcePath: string, lookup: RepositoryLooku
   // answers nothing — but once per candidate, not once per resource.
   let answer = lookup.get(candidate);
   if (!answer) {
-    answer = tryGit(candidate, ["rev-parse", "--show-toplevel"]).then((top) => (top ? canonicalExisting(top) : undefined));
+    answer = tryGit(candidate, ["rev-parse", "--show-toplevel"], ask).then((top) => (top ? canonicalExisting(top) : undefined));
     lookup.set(candidate, answer);
   }
   const root = await answer;
@@ -1158,6 +1170,34 @@ function resourceSort(a: AgentResourceInfo, b: AgentResourceInfo): number {
   return a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 }
 
+/** Asks git one question in a directory; answers with its stdout. */
+type AskGit = (cwd: string, args: string[]) => Promise<string>;
+
+/** What the slowest question of an inventory was, and how long its answer took to come. */
+export interface GitQuestion {
+  cwd: string;
+  args: readonly string[];
+  ms: number;
+}
+
+const pendingQuestions = new Map<string, Promise<string>>();
+
+/**
+ * Git's answer to a read-only question, joining the same question when it is already being
+ * asked. A start builds one inventory and the extensions' late binding another: where each
+ * git start is slow they overlap, and asked the same questions twice over. Only a pending
+ * answer is shared — a finished one is never kept, so nothing here can go stale.
+ */
+export async function askGitTogether(cwd: string, args: string[]): Promise<string> {
+  const key = JSON.stringify([currentGitExecutable(), cwd, args]);
+  let answer = pendingQuestions.get(key);
+  if (!answer) {
+    answer = runGit(cwd, args).finally(() => pendingQuestions.delete(key));
+    pendingQuestions.set(key, answer);
+  }
+  return answer;
+}
+
 async function runGit(cwd: string, args: string[]): Promise<string> {
   const base = nonInteractiveEnv();
   const env = gitCredentialStore ? { ...base, ...gitCredentialHelperEnv(gitCredentialStore.file, currentGitExecutable(), base) } : base;
@@ -1187,8 +1227,8 @@ async function fileExists(value: string): Promise<boolean> {
   try { await fs.access(value); return true; } catch { return false; }
 }
 
-async function tryGit(cwd: string, args: string[]): Promise<string | undefined> {
-  try { return (await runGit(cwd, args)).trim(); } catch { return undefined; }
+async function tryGit(cwd: string, args: string[], ask: AskGit = runGit): Promise<string | undefined> {
+  try { return (await ask(cwd, args)).trim(); } catch { return undefined; }
 }
 
 async function exitsZero(cwd: string, args: string[]): Promise<boolean> {
@@ -1301,8 +1341,8 @@ function trimBoundaryHyphens(value: string): string {
  * a hash suffix, and the user may have named it anything — so it is only the
  * fallback, for a worktree with no origin.
  */
-async function repositoryDisplayName(root: string): Promise<string> {
-  const origin = (await tryGit(root, ["remote", "get-url", "origin"]))?.trim();
+async function repositoryDisplayName(root: string, ask: AskGit = runGit): Promise<string> {
+  const origin = (await tryGit(root, ["remote", "get-url", "origin"], ask))?.trim();
   if (origin) {
     const suffix = [origin.indexOf("?"), origin.indexOf("#")].filter((index) => index >= 0).sort((a, b) => a - b)[0];
     const clean = trimTrailingAddressSeparators(suffix === undefined ? origin : origin.slice(0, suffix));
