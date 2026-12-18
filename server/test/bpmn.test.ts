@@ -271,7 +271,7 @@ describe("checkBpmn meaning", () => {
   test("MeaninglessDecisionsAreWarnings: a report with only warnings still passes and lists them", async () => {
     const text = describeBpmnReport("d.bpmn", await checkBpmn(decision({})));
     assert.match(text, /^`d\.bpmn` has a valid BPMN 2\.0 structure/);
-    assert.match(text, /\n2 warnings, to fix unless intended:\n- <Yes> leaves <G> without a name/);
+    assert.match(text, /\n2 warnings, to fix unless intended:\n- <Yes> leaves <G> without a name.*give its sequenceFlow a name attribute, for example name="Yes"/);
     assert.match(text, /does not check that the process itself is right/);
   });
 

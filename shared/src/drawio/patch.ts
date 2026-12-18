@@ -23,14 +23,37 @@ interface TextEdit extends TagSpan {
 
 const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\n/g, "&#10;");
 
-/** The tag with one attribute set. Attributes are walked in turn, so text inside another's value is never taken for one. */
+const SPACE = /\s/;
+
+/**
+ * The tag with one attribute set. Walked one character at a time: text inside another
+ * attribute's value is never taken for one, and no input makes it look back.
+ */
 export function setAttribute(tag: string, name: string, value: string): string {
-  const pattern = /([^\s=/>]+)\s*=\s*("[^"]*"|'[^']*')/g;
-  pattern.lastIndex = tag.search(/[\s/>]/);
-  for (let match = pattern.exec(tag); match !== null; match = pattern.exec(tag)) {
-    if (match[1] === name) return `${tag.slice(0, match.index)}${name}="${escape(value)}"${tag.slice(match.index + match[0].length)}`;
+  const written = `${name}="${escape(value)}"`;
+  let at = 1;
+  while (at < tag.length && !SPACE.test(tag[at]!) && tag[at] !== "/" && tag[at] !== ">") at += 1;
+  while (at < tag.length) {
+    while (at < tag.length && (SPACE.test(tag[at]!) || tag[at] === "/")) at += 1;
+    const start = at;
+    while (at < tag.length && !SPACE.test(tag[at]!) && tag[at] !== "=" && tag[at] !== "/" && tag[at] !== ">") at += 1;
+    const found = tag.slice(start, at);
+    while (at < tag.length && SPACE.test(tag[at]!)) at += 1;
+    if (tag[at] !== "=") {
+      if (at === start || tag[at] === ">") break;
+      continue;
+    }
+    at += 1;
+    while (at < tag.length && SPACE.test(tag[at]!)) at += 1;
+    const quote = tag[at];
+    if (quote !== '"' && quote !== "'") break;
+    const end = tag.indexOf(quote, at + 1);
+    if (end === -1) break;
+    at = end + 1;
+    if (found === name) return `${tag.slice(0, start)}${written}${tag.slice(at)}`;
   }
-  return tag.replace(/\s*\/?>$/, (end) => ` ${name}="${escape(value)}"${end.trim()}`);
+  const close = tag.endsWith("/>") ? "/>" : ">";
+  return `${tag.slice(0, -close.length).trimEnd()} ${written}${close}`;
 }
 
 const waypoints = (points: Array<{ x: number; y: number }>) =>

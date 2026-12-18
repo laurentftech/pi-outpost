@@ -137,6 +137,16 @@ describe("arranging a draw.io page", () => {
     assert.equal(setAttribute("<mxGeometry/>", "x", "5"), '<mxGeometry x="5"/>');
   });
 
+  test("setAttribute takes time in proportion to the tag, whatever it holds", () => {
+    const size = 400_000;
+    const started = performance.now();
+    for (const filler of ["!".repeat(size), " ".repeat(size), "! ".repeat(size / 2), "a=".repeat(size / 2), "/".repeat(size)]) {
+      const tag = setAttribute(`<mxCell ${filler}>`, "style", "x");
+      assert.ok(tag.startsWith("<mxCell") && / style="x"\/?>$/.test(tag.slice(-12)));
+    }
+    assert.ok(performance.now() - started < 2_000, `${performance.now() - started} ms`);
+  });
+
   test("a compressed page is arranged and written back readable", () => {
     const model = /<mxGraphModel[\s\S]*<\/mxGraphModel>/.exec(page(`${box("a", 0, 0)}${box("b", 10, 10)}${wire("w", "a", "b")}`))![0];
     const xml = `<mxfile><diagram name="P">${deflateRawSync(encodeURIComponent(model)).toString("base64")}</diagram></mxfile>`;

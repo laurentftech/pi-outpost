@@ -112,7 +112,7 @@ function checkDecisions(elements: BpmnFlowElement[]): BpmnIssue[] {
     const source = element.sourceRef;
     if (source?.$type !== "bpmn:ExclusiveGateway" && source?.$type !== "bpmn:InclusiveGateway") continue;
     if ((branches.get(source) ?? 0) > 1 && !element.name?.trim() && source.default !== value) {
-      warnings.push({ elementId: element.id, message: `leaves <${source.id}> without a name, so a reader cannot tell which answer it is; name it (for example "Yes" or "No")` });
+      warnings.push({ elementId: element.id, message: `leaves <${source.id}> without a name, so a reader cannot tell which answer it is; give its sequenceFlow a name attribute, for example name="Yes"` });
     }
   }
   return warnings;
