@@ -191,8 +191,10 @@
   Labels remain text, and displaying a diagram makes no request to a host named by its content.
   The agent writes both the process semantics and the `BPMNDiagram` display layout with the
   bundled `bpmn` skill, then runs `bpmn_check`: malformed XML, duplicate ids, unresolved flow
-  or DI references, missing shapes, edges, bounds or waypoints are errors to fix before the
-  checked file is shown in the reply. HTML and Word exports carry a link to the `.bpmn` file,
+  or DI references, undeclared XML prefixes, missing shapes, edges, bounds or waypoints, shapes
+  that overlap or touch and arrows detached from or running across their shapes are errors to fix before the
+  checked file is shown in the reply. Constant conditions and unnamed gateway branches are
+  warnings. The check does not judge whether the process itself is right. HTML and Word exports carry a link to the `.bpmn` file,
   not a broken picture.
 - Git: uncommitted-change badges in the tree, per-file diffs, a change gutter in the editor
   (what changed since HEAD beside each line, as you type; a click shows what was there and,

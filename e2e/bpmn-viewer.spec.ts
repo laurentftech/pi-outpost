@@ -295,7 +295,9 @@ test("TheAgentWritesChecksAndShowsBpmn: a real embedded turn writes, searches, c
     expect(requests[0].tools).not.toContain("bpmn_check");
     expect(requests[1].tools).not.toContain("bpmn_check");
     expect(requests[2].tools).toContain("bpmn_check");
-    expect(requests[3].results.join("\n")).toContain("valid, displayable BPMN 2.0");
+    const report = requests[3].results.join("\n");
+    expect(report).toContain("valid BPMN 2.0 structure and can be drawn");
+    expect(report).toContain(`![order](./${BPMN_PATH})`);
   } finally {
     client.close();
   }

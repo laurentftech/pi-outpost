@@ -97,7 +97,7 @@ export async function createOfficeTools(settings: Pick<OfficeMcpSettings, "root"
     ...((settings.platform ?? process.platform) === "win32" ? [createDocxCompareToolDefinition(word)] : []),
     // A draw.io diagram is written as XML with the ordinary file tools, then checked before handover.
     createDrawioCheckToolDefinition({ cwd: root, allowedRoots: [root] }),
-    createBpmnCheckToolDefinition({ cwd: root, allowedRoots: [root] }),
+    createBpmnCheckToolDefinition({ cwd: root, allowedRoots: [root], drawnInReply: false }),
   ];
 }
 
