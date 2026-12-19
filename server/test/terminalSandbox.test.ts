@@ -443,7 +443,7 @@ describe("mxcLinuxConfig", () => {
 });
 
 describe("mxcMacCaptureRequest", () => {
-  test("the same request on the development contract, with Seatbelt's report asked for in block mode: nothing else changes", () => {
+  test("the same request on the development contract, with Seatbelt's report asked for in block mode and the trust services on customMachLookups.allow", () => {
     const config = mxcMacConfig({
       root: "/Users/me/app",
       allowWrite: true,
@@ -461,7 +461,14 @@ describe("mxcMacCaptureRequest", () => {
     });
     const asked = mxcMacCaptureRequest(config, "/private/var/folders/xy/T/pi-outpost-refused-1/report.json");
     assert.equal(asked.version, "1.1.0-alpha");
-    assert.deepEqual(asked.seatbelt, { ...config.seatbelt, captureDenials: { mode: "block", outputPath: "/private/var/folders/xy/T/pi-outpost-refused-1/report.json" } });
+    assert.deepEqual(
+      asked.seatbelt,
+      {
+        customMachLookups: { allow: ["com.apple.TrustEvaluationAgent", "com.apple.trustd.agent"] },
+        captureDenials: { mode: "block", outputPath: "/private/var/folders/xy/T/pi-outpost-refused-1/report.json" },
+      },
+      "the development contract deprecates extraMachLookups: the same names move to customMachLookups.allow",
+    );
     const { version: _v, seatbelt: _s, ...rest } = asked;
     const { version: _cv, seatbelt: _cs, ...before } = config;
     assert.deepEqual(rest, before, "what the command may touch is the request's own");

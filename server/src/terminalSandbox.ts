@@ -1867,15 +1867,27 @@ export function mxcMacConfig(input: MxcMacInput): MxcMacConfig {
  * says — MXC adds `.<pid>_<hash>` before `.json`, and a `.verbose.json` beside it.
  *
  * Only MXC's development contract carries `seatbelt.captureDenials`, so the document changes
- * version and nothing else. Measured on an Apple M1 (`research.md`, "Measured on macOS"): what
- * Seatbelt refuses by default and what `deniedPaths` names are both reported, each file by its
- * own path, for about 50 ms a command — so every command asks, as landstrip reports on Linux.
+ * version. That contract deprecates `seatbelt.extraMachLookups` in favour of
+ * `customMachLookups.allow`, which the schema names as its replacement: the trust services move
+ * there, and the allow list grants the same names the stable request grants. The stable request
+ * (`mxcMacConfig`) keeps `extraMachLookups` — schema 1.0.0 and the SDK's own model still read
+ * it, and the model has no `customMachLookups`. Measured on an Apple M1 (`research.md`, "Measured
+ * on macOS"): what Seatbelt refuses by default and what `deniedPaths` names are both reported,
+ * each file by its own path, for about 50 ms a command — so every command asks, as landstrip
+ * reports on Linux.
  */
 export function mxcMacCaptureRequest(config: MxcMacConfig, reportPath: string): Omit<MxcMacConfig, "version" | "seatbelt"> & {
   version: "1.1.0-alpha";
-  seatbelt: MxcMacConfig["seatbelt"] & { captureDenials: { mode: "block"; outputPath: string } };
+  seatbelt: { customMachLookups: { allow: string[] }; captureDenials: { mode: "block"; outputPath: string } };
 } {
-  return { ...config, version: "1.1.0-alpha", seatbelt: { ...config.seatbelt, captureDenials: { mode: "block", outputPath: reportPath } } };
+  return {
+    ...config,
+    version: "1.1.0-alpha",
+    seatbelt: {
+      customMachLookups: { allow: [...config.seatbelt.extraMachLookups] },
+      captureDenials: { mode: "block", outputPath: reportPath },
+    },
+  };
 }
 
 /** What `sandbox-exec` is given: the profile it applies, and the environment the command starts with. */
