@@ -22,6 +22,7 @@ const ORDER = EXAMPLE
 /** The services a test drives in place of the mouse. */
 interface Services {
   modeling: { moveElements(elements: unknown[], delta: { x: number; y: number }): void; updateProperties(element: unknown, properties: object): void; removeElements(elements: unknown[]): void };
+  moddle: { fromXML(xml: string): Promise<{ warnings: { message: string }[] }> };
   bpmnReplace: { replaceElement(element: unknown, target: { type: string }): { id: string } };
   elementFactory: { createShape(properties: { type: string }): unknown };
   autoPlace: { append(source: unknown, shape: unknown): { id: string } };
@@ -362,8 +363,14 @@ describe("DiagramsOfOtherToolsAreEdited", () => {
     const extensions = (text: string) => new Map([...new DOMParser().parseFromString(text, "application/xml").querySelectorAll("[id]")]
       .map((each) => [each.id, [...each.children].find(({ localName }) => localName === "extensionElements")?.outerHTML]));
     const kept = extensions(xml);
+    // A step whose type changed is written anew, laid out the editor's way
+    const changed = new Set([...new DOMParser().parseFromString(original, "application/xml").querySelectorAll(`[id="${second?.id}"] [id]`)].map(({ id }) => id));
+    const unspaced = (text: string | undefined) => text?.replace(/>\s+</g, "><");
     for (const [id, held] of extensions(original)) {
-      if (held !== undefined && kept.has(id) && id !== second?.id) expect(kept.get(id), id).toBe(held);
+      if (held !== undefined && kept.has(id) && id !== second?.id) {
+        if (changed.has(id)) expect(unspaced(kept.get(id)), id).toBe(unspaced(held));
+        else expect(kept.get(id), id).toBe(held);
+      }
     }
     view.unmount();
     const again = await open(xml);
@@ -373,4 +380,79 @@ describe("DiagramsOfOtherToolsAreEdited", () => {
     expect(service("elementRegistry").get(first!.id)).toBeDefined();
     if (third) expect(service("elementRegistry").get(third.id)).toBeUndefined();
   }, 30_000);
+});
+
+/** A step with an input and an output, each tied to a drawn data object. */
+const WITH_DATA = FOREIGN
+  .replace('<v:meta key="b"/></extensionElements><incoming>F2</incoming></task>', `<v:meta key="b"/></extensionElements><incoming>F2</incoming>
+         <ioSpecification id="Io"><dataInput id="In" name="form"/><dataOutput id="Out"/><inputSet id="Is"><dataInputRefs>In</dataInputRefs></inputSet><outputSet id="Os"><dataOutputRefs>Out</dataOutputRefs></outputSet></ioSpecification>
+         <dataInputAssociation id="Reads"><sourceRef>Ref</sourceRef><targetRef>In</targetRef></dataInputAssociation>
+         <dataOutputAssociation id="Writes"><sourceRef>Out</sourceRef><targetRef>Ref</targetRef></dataOutputAssociation>
+      </task>
+      <dataObject id="Data"/><dataObjectReference id="Ref" dataObjectRef="Data"/>`)
+  .replace('<bpmndi:BPMNEdge id="F1_di"', `<bpmndi:BPMNShape id="Ref_di" bpmnElement="Ref"><dc:Bounds x="600" y="100" width="36" height="50"/></bpmndi:BPMNShape>
+         <bpmndi:BPMNEdge id="Reads_di" bpmnElement="Reads"><di:waypoint x="600" y="110"/><di:waypoint x="470" y="110"/></bpmndi:BPMNEdge>
+         <bpmndi:BPMNEdge id="Writes_di" bpmnElement="Writes"><di:waypoint x="470" y="130"/><di:waypoint x="600" y="130"/></bpmndi:BPMNEdge>
+         <bpmndi:BPMNEdge id="F1_di"`);
+
+// openlore: scenario=AStepKeepsItsDataWhenItsTypeChanges spec=bpmn-diagrams
+describe("AStepKeepsItsDataWhenItsTypeChanges", () => {
+  const unread = async (xml: string) => (await service("moddle").fromXML(xml)).warnings.map(({ message }) => message);
+  const retype = (id: string, type: string) => act(() => void service("bpmnReplace").replaceElement(element(id), { type }));
+
+  it("its inputs and outputs keep their ids, and undoing gives the file back", async () => {
+    const { handle } = await open(WITH_DATA);
+    const untouched = (await handle.save()).xml;
+    retype("B", "bpmn:ScriptTask");
+    const { xml, lost } = await handle.save();
+    expect(lost).toBe(false);
+    expect(xml).toContain('<scriptTask id="B"');
+    const step = new DOMParser().parseFromString(xml, "application/xml").getElementById("B")!;
+    const text = (parent: string, name: string) => step.querySelector(`${parent} > ${name}`)?.textContent;
+    expect([...step.querySelectorAll("ioSpecification > *")].map(({ id }) => id)).toEqual(["In", "Out", "Is", "Os"]);
+    expect(text("inputSet", "dataInputRefs")).toBe("In");
+    expect(text("outputSet", "dataOutputRefs")).toBe("Out");
+    expect(text("dataInputAssociation", "targetRef")).toBe("In");
+    expect(text("dataOutputAssociation", "sourceRef")).toBe("Out");
+    expect(xml).not.toContain("placeholder");
+    act(() => handle.undo());
+    expect((await handle.save()).xml).toBe(untouched);
+  });
+
+  it("gives a step that had none an input, as the library does", async () => {
+    const { handle } = await open(WITH_DATA.replace("<targetRef>In</targetRef>", ""));
+    retype("B", "bpmn:UserTask");
+    expect((await handle.save()).xml).toContain('name="__targetRef_placeholder"');
+  });
+
+  it.each(FILES)("%s: no step loses what it refers to", async (_name, original) => {
+    const steps = /^bpmn:(\w*Task|CallActivity)$/;
+    const { handle } = await open(original);
+    const known = new Set(await unread(original));
+    const ids = (service("elementRegistry").filter(({ type, hidden }) => steps.test(type) && !hidden) as { id: string; type: string }[]).map(({ id, type }) => ({ id, type }));
+    for (const { id, type } of ids) retype(id, type === "bpmn:ScriptTask" ? "bpmn:UserTask" : "bpmn:ScriptTask");
+    const { xml, lost } = await handle.save();
+    expect(lost).toBe(false);
+    expect((await unread(xml)).filter((message) => !known.has(message))).toEqual([]);
+  }, 30_000);
+});
+
+// openlore: scenario=AProcessBesideAPoolIsEdited spec=bpmn-diagrams
+it("AProcessBesideAPoolIsEdited: a step of a process that has no pool changes type and gets a successor", async () => {
+  const { handle } = await open(FILES.find(([name]) => name === "A.4.0.bpmn")![1]);
+  const id = "_1c347d0d-750b-4c09-980d-6877caae409b";
+  let added = { id: "" };
+  act(() => {
+    service("bpmnReplace").replaceElement(element(id), { type: "bpmn:UserTask" });
+    added = service("autoPlace").append(element(id), service("elementFactory").createShape({ type: "bpmn:UserTask" }));
+  });
+  const { xml, lost } = await handle.save();
+  expect(lost).toBe(false);
+  const file = new DOMParser().parseFromString(xml, "application/xml");
+  for (const step of [id, added.id]) {
+    expect(file.getElementById(step)!.localName).toBe("userTask");
+    expect(file.getElementById(step)!.parentElement!.id).toBe("WFP-6-2");
+  }
+  const arrow = file.querySelector(`sequenceFlow[sourceRef="${id}"][targetRef="${added.id}"]`)!;
+  expect(arrow.parentElement!.id).toBe("WFP-6-2");
 });

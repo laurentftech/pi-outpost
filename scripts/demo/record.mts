@@ -2,10 +2,11 @@
  * Records the product demo of the README and the web page: `npm run demo:record`.
  *
  * The interface, its tools, the sandbox and the permission requests are the real ones, on this
- * machine; only the model is scripted (agent.mjs). Needs a Mac or Linux with a working sandbox
- * runner, ffmpeg, network access, and a current `web/dist`.
+ * machine; only the model is scripted (agent.mjs). Needs a machine with a working sandbox runner
+ * (on Windows, PowerShell and MXC, over `C:\sam`), ffmpeg, network access, and a current `web/dist`.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, type Frame, type Locator } from "@playwright/test";
 import { ask, ffmpeg, gif, mp4, point, roll } from "./film.mts";
@@ -65,11 +66,11 @@ async function record(theme: "light" | "dark") {
     await still("diagram", desktop.locator("svg", { hasText: "Tide tables" }).last().locator(".."));
 
     await film.chapter("No permission, no access: the system refuses");
-    await ask(page, desktop, "What is in my ~/.ssh folder?");
+    await ask(page, desktop, "Show me my SSH key.");
     await ready(/The operating system refused/);
-    const refused = desktop.getByText(/^ls .*\.ssh$/).last();
+    const refused = desktop.getByText(/^(?:cat|Get-Content) .*id_ed25519$/).last();
     await point(page, refused);
-    await desktop.getByText(/Operation not permitted/).last().waitFor();
+    await desktop.getByText(/Operation not permitted|is denied/).last().waitFor();
     await page.waitForTimeout(2600);
 
     await film.chapter("Same session on your phone, and it can approve too");
@@ -93,6 +94,10 @@ async function record(theme: "light" | "dark") {
     ffmpeg("-ss", String(film.chapters[2]!.at - 0.8), "-i", name(".mp4"), "-frames:v", "1", "-q:v", "3", name(".jpg"));
     for (const { what, file, box } of stills) ffmpeg("-i", file, "-vf", `crop=${[box.width, box.height, box.x, box.y].map(Math.round).join(":")}`, path.join(OUT, `${what}-${theme}.png`));
     await writeFile(name(".json"), `${JSON.stringify(film.chapters.map(({ at, title }) => ({ at: Number(at.toFixed(1)), title })), null, 2)}\n`);
+  } catch (error) {
+    // What was on screen says more than the timeout.
+    await browser.contexts()[0]?.pages()[0]?.screenshot({ path: path.join(tmpdir(), "demo-failure.png") });
+    throw error;
   } finally {
     await browser.close();
     await world.stop();

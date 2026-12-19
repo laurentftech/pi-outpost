@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -480,6 +480,35 @@ describe("file browser refusals from the filesystem", () => {
       await assert.rejects(writeFileFromBrowser(root, undefined, "save-fails.txt", "new\n", 0, true), { code: "EACCES" });
       assert.equal(readFileSync(file, "utf8"), "original\n");
       assert.deepEqual(readdirSync(root).filter((name) => name.startsWith("save-fails.txt.")), []);
+    });
+
+    test("SaveWhileAnotherProgramHoldsTheFile: a replace refused for a moment is tried again", async () => {
+      const file = write("save-held.txt", "original\n");
+      let refusals = 2;
+      failing("rename", "EPERM", () => refusals-- > 0);
+      await writeFileFromBrowser(root, undefined, "save-held.txt", "new\n", statSync(file).mtimeMs);
+      assert.equal(readFileSync(file, "utf8"), "new\n");
+      assert.equal(refusals, -1);
+      assert.deepEqual(readdirSync(root).filter((name) => name.startsWith("save-held.txt.")), []);
+    });
+
+    test("SaveWhileAnotherProgramHoldsTheFile: what that program wrote or removed is not overwritten", async () => {
+      const file = write("save-raced.txt", "original\n");
+      const { mtimeMs } = statSync(file);
+      failing("rename", "EPERM", () => {
+        writeFileSync(file, "theirs\n");
+        utimesSync(file, new Date(), new Date(mtimeMs + 5000));
+        return true;
+      });
+      assert.equal((await refusal(() => writeFileFromBrowser(root, undefined, "save-raced.txt", "new\n", mtimeMs))).reason, "conflict");
+      assert.equal(readFileSync(file, "utf8"), "theirs\n");
+      mock.restoreAll();
+      failing("rename", "EPERM", () => {
+        rmSync(file, { force: true });
+        return true;
+      });
+      assert.equal((await refusal(() => writeFileFromBrowser(root, undefined, "save-raced.txt", "new\n", 0, true))).reason, "conflict");
+      assert.equal(existsSync(file), false);
     });
   });
 

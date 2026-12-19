@@ -139,6 +139,35 @@ test("AStepChangesType: the menu turns a task into a user task, its name and arr
   expect(await onDisk()).toContain('<bpmn:task id="Task_Review" name="Review order">');
 });
 
+// openlore: scenario=AStepKeepsItsDataWhenItsTypeChanges spec=bpmn-diagrams
+test("AStepKeepsItsDataWhenItsTypeChanges: a task tied to a data object still is, as a user task and once undone", async ({ page }) => {
+  const tied = ORDER
+    .replace(/(<bpmn:task id="Task_Review"[^>]*>)([\s\S]*?)(<\/bpmn:task>)/, `$1$2  <bpmn:ioSpecification id="Io"><bpmn:dataInput id="In" /><bpmn:inputSet id="Is"><bpmn:dataInputRefs>In</bpmn:dataInputRefs></bpmn:inputSet><bpmn:outputSet id="Os" /></bpmn:ioSpecification>
+      <bpmn:dataInputAssociation id="Reads"><bpmn:sourceRef>Ref</bpmn:sourceRef><bpmn:targetRef>In</bpmn:targetRef></bpmn:dataInputAssociation>
+    $3
+    <bpmn:dataObject id="Data" /><bpmn:dataObjectReference id="Ref" name="Form" dataObjectRef="Data" />`)
+    .replace("</bpmndi:BPMNPlane>", `  <bpmndi:BPMNShape id="Ref_di" bpmnElement="Ref"><dc:Bounds x="282" y="300" width="36" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Reads_di" bpmnElement="Reads"><di:waypoint x="300" y="300" /><di:waypoint x="300" y="220" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>`);
+  expect(tied).toContain('id="Reads"');
+  await writeFile(path.join(root, "order.bpmn"), tied);
+  const viewer = await open(page);
+  await select(page, viewer, "Task_Review");
+  await change(viewer, "User task");
+  await save(viewer);
+  const xml = await onDisk();
+  expect(xml).toContain('<bpmn:userTask id="Task_Review"');
+  expect(xml).toContain('<bpmn:dataInput id="In" />');
+  expect(xml).toContain("<bpmn:targetRef>In</bpmn:targetRef>");
+  expect(xml).toContain("<bpmn:dataInputRefs>In</bpmn:dataInputRefs>");
+  await noError(xml);
+  await action(viewer, "↶ undo").click();
+  await save(viewer);
+  const undone = await onDisk();
+  expect(undone).toContain('<bpmn:task id="Task_Review"');
+  expect(undone).toContain("<bpmn:targetRef>In</bpmn:targetRef>");
+});
+
 // openlore: scenario=APoolAndLanesAreDrawn spec=bpmn-diagrams
 test("APoolAndLanesAreDrawn: the process goes into a pool, split into lanes that hold its steps", async ({ page }) => {
   const viewer = await open(page);
