@@ -91,6 +91,10 @@ A BPMN diagram and its editor SHALL follow the application's light or dark theme
 - **WHEN** a `.bpmn` diagram is shown, or touched up, in the dark theme
 - **THEN** its ground and fills are dark and its ink light, as are the palette, the type menu and the details, and the downloaded SVG is the one of the light theme
 
+#### Scenario: BpmnIsReadableInBothThemes
+- **WHEN** the reader edits a diagram in either theme
+- **THEN** names, details, examples in empty fields, tooltips, menus and search results have a contrast of at least 4.5 to 1, a shape's pad is beside it, and Ctrl+F opens the diagram's search alone
+
 #### Scenario: AThemeChangeKeepsTheEdits
 - **GIVEN** a touch-up with unsaved edits
 - **WHEN** the theme changes

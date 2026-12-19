@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import NavigatedViewer from "bpmn-js/lib/NavigatedViewer";
 import { useThemeContext } from "../theme/ThemeContext";
 import { adoptBpmnStyles, bpmnGround } from "../util/bpmnStyles";
+import { warningText } from "../util/bpmnWarnings";
 
 export interface BpmnCanvasHandle {
   saveSVG(): Promise<{ svg: string }>;
@@ -74,7 +75,7 @@ const BpmnCanvas = forwardRef<BpmnCanvasHandle, BpmnCanvasProps>(function BpmnCa
         const result = await current.importXML(xml);
         if (!active || mine !== generation.current) return;
         if (result.warnings.length > 0) {
-          callback.current(result.warnings.join("; "));
+          callback.current(warningText(result.warnings));
           return;
         }
         drawn.current = true;

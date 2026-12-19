@@ -57,6 +57,31 @@ describe("detailFields", () => {
     expect(events[1]!.get("eventDefinitions")[0].get("messageRef").get("name")).toBe("Accepted");
   });
 
+  it("says when a timer fires in one way at a time", () => {
+    const { labels, write } = setting();
+    const timer = moddle.create("bpmn:TimerEventDefinition");
+    const event = moddle.create("bpmn:StartEvent", { eventDefinitions: [timer] });
+    expect(labels(event)).toEqual(["On date", "After a duration", "Repeating", "Documentation"]);
+    write(event, "Repeating", "R3/P1D");
+    write(event, "After a duration", "PT2H");
+    expect(timer.get("timeDuration").get("body")).toBe("PT2H");
+    expect(timer.get("timeCycle")).toBeUndefined();
+    // Emptying another leaves the one there is
+    write(event, "On date", "");
+    expect(timer.get("timeDuration").get("body")).toBe("PT2H");
+  });
+
+  it("offers a conditional event's condition and a process's name", () => {
+    const { labels, write } = setting();
+    const definition = moddle.create("bpmn:ConditionalEventDefinition");
+    write(moddle.create("bpmn:StartEvent", { eventDefinitions: [definition] }), "Condition", "stock < 5");
+    expect(definition.get("condition").get("body")).toBe("stock < 5");
+    const process = moddle.create("bpmn:Process");
+    expect(labels(process)).toEqual(["Process name", "Documentation"]);
+    write(process, "Process name", "Review");
+    expect(process.get("name")).toBe("Review");
+  });
+
   it("writes and empties the first documentation, leaving the others", () => {
     const { write } = setting();
     const task = moddle.create("bpmn:Task", { documentation: [moddle.create("bpmn:Documentation", { text: "one" }), moddle.create("bpmn:Documentation", { text: "two" })] });

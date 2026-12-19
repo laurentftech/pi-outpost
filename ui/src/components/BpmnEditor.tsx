@@ -12,6 +12,7 @@ import Modeler from "bpmn-js/lib/Modeler";
 import { keepBpmnText } from "../util/bpmnKeepText";
 import { useThemeContext } from "../theme/ThemeContext";
 import { adoptBpmnStyles, bpmnGround } from "../util/bpmnStyles";
+import { warningText } from "../util/bpmnWarnings";
 import { BpmnDetails, type Change, type DetailedElement, type DetailsModel } from "./BpmnDetails";
 import type { TouchUpEditor, TouchUpState } from "./touchUp";
 
@@ -60,7 +61,7 @@ interface Services {
   moddle: { create: DetailsModel["create"]; ids: { nextPrefixed(prefix: string): string }; fromXML(xml: string): Promise<{ rootElement: Definitions; warnings: unknown[] }>; toXML(element: unknown, options: object): Promise<{ xml: string }> };
   modeling: { layoutConnection(connection: DiagramElement, hints: object): void; updateWaypoints(connection: DiagramElement, waypoints: Point[]): void; updateModdleProperties(element: DetailedElement, target: Change["target"], properties: Change["properties"]): void };
   popupMenu: { isOpen(): boolean; close(): void; _ensureVisible(menu: HTMLElement, asked: Point): Point };
-  searchPad: { isOpen(): boolean; close(): void };
+  searchPad: { isOpen(): boolean; open(): void; close(): void };
   selection: { get(): DiagramElement[] };
 }
 
@@ -90,7 +91,7 @@ const samePoints = (a: Point[], b: Point[]) =>
 /** A diagram written one way whatever the order of its shapes, which the editor changes as it reads them. */
 async function canonical(moddle: Services["moddle"], xml: string): Promise<string> {
   const { rootElement, warnings } = await moddle.fromXML(xml);
-  if (warnings.length > 0) throw new Error(String(warnings[0]));
+  if (warnings.length > 0) throw new Error(warningText(warnings));
   for (const { plane } of rootElement.diagrams ?? []) plane?.planeElement?.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return (await moddle.toXML(rootElement, {})).xml;
 }
@@ -358,6 +359,19 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       fitted = true;
       made.fit(element);
     }
+    // Wherever the focus was left — a button of the bar, a menu just closed — as the viewer's own
+    // search finds nothing in a drawing. Not from a field or the conversation beside it
+    function onFind(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "f" || session.current !== made || element.clientWidth === 0) return;
+      const origin = event.composedPath()[0];
+      const outside = origin instanceof Element && !element.contains(origin);
+      if (outside && origin.closest('input, textarea, select, [contenteditable="true"], [data-composer-area], main')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const searchPad = made.get("searchPad");
+      if (!searchPad.isOpen()) searchPad.open();
+    }
+    document.addEventListener("keydown", onFind, true);
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => {
       if (session.current === made) fit();
     });
@@ -366,7 +380,7 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       try {
         const { warnings } = await made.modeler.importXML(first.current);
         if (!open) return;
-        if (warnings.length > 0) throw new Error(warnings.join("; "));
+        if (warnings.length > 0) throw new Error(warningText(warnings));
         made.before = (await made.modeler.saveXML({ format: true })).xml ?? "";
         if (!open) return;
         session.current = made;
@@ -381,6 +395,7 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
     return () => {
       open = false;
       session.current = null;
+      document.removeEventListener("keydown", onFind, true);
       observer?.disconnect();
       made.destroy();
     };

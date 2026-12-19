@@ -345,6 +345,27 @@ async function lightness(page: Page, locator: Locator, of: "mean" | "lightest" =
   }, { data: png, of });
 }
 
+/** WCAG contrast of what is written in `locator`: its commonest colour against the one furthest from it. */
+async function contrast(page: Page, locator: Locator): Promise<number> {
+  const { x, y, width, height } = (await locator.boundingBox())!;
+  // Inside its edges, whose border or shadow is not what is read
+  const png = (await page.screenshot({ clip: { x: x + 3, y: y + 3, width: width - 6, height: height - 6 } })).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type: "image/png" }));
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    const counts = new Map<number, number>();
+    const linear = (value: number) => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+    for (let i = 0; i < pixels.length; i += 4) {
+      const light = 0.2126 * linear(pixels[i]!) + 0.7152 * linear(pixels[i + 1]!) + 0.0722 * linear(pixels[i + 2]!);
+      counts.set(light, (counts.get(light) ?? 0) + 1);
+    }
+    const ground = [...counts].sort((a, b) => b[1] - a[1])[0]![0];
+    return Math.max(...[...counts.keys()].map((light) => (Math.max(light, ground) + 0.05) / (Math.min(light, ground) + 0.05)));
+  }, png);
+}
+
 async function exported(page: Page, viewer: Locator): Promise<string> {
   const download = page.waitForEvent("download");
   await action(viewer, "⤓ download SVG").click();
@@ -408,6 +429,59 @@ test("BpmnIsDrawnDark and AThemeChangeKeepsTheEdits: everything turns with the t
   expect(await lightness(page, viewer.getByTestId("bpmn-canvas"))).toBeGreaterThan(200);
   expect(plain(await exported(page, viewer))).toBe(plain(dark));
 });
+
+// openlore: scenario=BpmnIsReadableInBothThemes spec=bpmn-diagrams
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`BpmnIsReadableInBothThemes: ${colorScheme}, texts stand out and the pad is beside its shape`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme });
+    const viewer = await open(page);
+    await viewer.getByTestId("bpmn-details").getByRole("button").click();
+    await select(page, viewer, "Start_Order");
+    const start = (await shape(viewer, "Start_Order").boundingBox())!;
+    const beside = (await viewer.locator(".djs-context-pad").boundingBox())!;
+    expect(Math.abs(beside.y - start.y)).toBeLessThan(40);
+    expect(beside.x - (start.x + start.width)).toBeLessThan(40);
+    const readable = async (name: string, locator: Locator) => expect(await contrast(page, locator), name).toBeGreaterThanOrEqual(4.5);
+    await readable("a step", shape(viewer, "Task_Review"));
+    await readable("the pad", pad(viewer, "replace"));
+
+    await change(viewer, /^Timer start event$/i);
+    const details = viewer.getByTestId("bpmn-details");
+    await readable("a field's label", details.getByText("On date"));
+    await readable("a field's example", details.getByLabel("On date"));
+    await readable("the id", details.getByText("id: Start_Order"));
+
+    await palette(viewer, "create.task").hover();
+    const tooltip = viewer.locator(".djs-hover-tooltip");
+    await expect(tooltip).toBeVisible();
+    await page.waitForTimeout(300);
+    await readable("a tooltip", tooltip);
+
+    await select(page, viewer, "Task_Review");
+    await pad(viewer, "replace").click();
+    await readable("the menu's title", viewer.locator(".djs-popup-title").first());
+    await readable("a menu entry", viewer.locator(".djs-popup").getByText("Send task", { exact: true }));
+    await page.screenshot({ path: testInfo.outputPath(`readable-${colorScheme}.png`) });
+    await page.keyboard.press("Escape");
+
+    // One search, the diagram's, and the typing goes to it
+    await page.keyboard.press("ControlOrMeta+f");
+    await page.keyboard.type("Review");
+    await expect(viewer.locator(".djs-search-container input")).toHaveValue("Review");
+    await expect(page.getByPlaceholder(/find/i)).toHaveCount(0);
+    await readable("a search result", viewer.locator(".djs-search-result").first());
+    await readable("a result's id", viewer.locator(".djs-search-result-secondary").first());
+    await page.keyboard.press("Escape");
+    // From a button of the bar too, but not from the conversation
+    await action(viewer, "↶ undo").click();
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(viewer.locator(".djs-search-container input")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await page.getByRole("textbox", { name: /message pi/i }).click();
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(viewer.locator(".djs-search-container")).toBeHidden();
+  });
+}
 
 test("hammering: tools, menus and modes in a hurry leave a file that still reads", async ({ page }) => {
   const viewer = await open(page);

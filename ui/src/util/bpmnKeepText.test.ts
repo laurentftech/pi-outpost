@@ -7,7 +7,12 @@ const EXAMPLE = readFileSync(path.join(import.meta.dirname, "../../../skills/bpm
 
 /** What an editor writes: the document again, comments gone and laid out its own way. */
 function rewritten(xml: string): string {
-  return xml.replace(/<!--[\s\S]*?-->/g, "").replace(/\n\s*/g, " ").replace(/ \/>/g, "/>");
+  const document = new DOMParser().parseFromString(xml, "application/xml");
+  const comments = document.createTreeWalker(document, NodeFilter.SHOW_COMMENT);
+  const found: Node[] = [];
+  while (comments.nextNode()) found.push(comments.currentNode);
+  for (const comment of found) comment.parentNode!.removeChild(comment);
+  return new XMLSerializer().serializeToString(document.documentElement).replace(/\n\s*/g, " ").replace(/ \/>/g, "/>");
 }
 
 /** The lines of `after` that are not in `before`, and those gone. */

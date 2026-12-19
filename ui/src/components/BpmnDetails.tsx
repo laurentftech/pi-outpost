@@ -101,7 +101,7 @@ export function detailFields(model: DetailsModel, object: Moddle): Field[] {
   return fields;
 }
 
-const FIELD = "mt-0.5 w-full rounded border border-zinc-300 bg-white px-1.5 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-500";
+const FIELD = "mt-0.5 w-full rounded border border-zinc-300 bg-white px-1.5 py-1 text-xs text-zinc-900 placeholder:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400";
 
 export function BpmnDetails({ model, element, onPending }: {
   model: DetailsModel;
@@ -143,7 +143,7 @@ export function BpmnDetails({ model, element, onPending }: {
               </label>
             );
           })}
-          <span className="truncate text-zinc-400 dark:text-zinc-500" title={owner.id}>id: {owner.id}</span>
+          <span className="truncate text-zinc-500 dark:text-zinc-400" title={owner.id}>id: {owner.id}</span>
         </div>
       )}
     </div>

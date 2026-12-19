@@ -13,25 +13,29 @@ import iconFont from "bpmn-js/dist/assets/bpmn-font/font/bpmn.woff2?inline";
 const ICONS = `[class^="bpmn-icon-"]::before, [class*=" bpmn-icon-"]::before {
   font-family: "bpmn"; font-style: normal; font-weight: normal; font-variant: normal;
   display: inline-block; width: 1em; line-height: 1em; text-align: center; text-transform: none;
-}`;
+}
+/* The library's is too pale to read at this size */
+.djs-parent { --search-result-secondary-color: var(--bio-text-subtle); }`;
 
 /**
  * The dark theme, as a filter over the light drawing: black ink turns light, white fills turn
  * dark, and a colour the file gives keeps its hue. Nothing is drawn again, so a change of theme
  * keeps edits under way, and an exported SVG holds the file's own colours in either theme.
  *
- * A filter makes an element the one its fixed descendants are placed in, so the two parts that
- * hold a fixed one, menus and tooltips, are filtered from within. What is filtered starts from
- * dark ink: the application's own, inherited, is light already and would be turned dark.
+ * A filter makes an element the one its fixed and absolute descendants are placed in, so what is
+ * filtered is each menu, pad and tooltip, not the box the library puts it in: that one has no
+ * place of its own. What is filtered starts from dark ink: the application's own, inherited, is
+ * light already and would be turned dark. A tooltip is light on dark to begin with, and sets its own.
  */
 const DARK = `
-.bpmn-dark .djs-container > :not(.djs-popup-parent, .djs-hover-tooltip-container),
-.bpmn-dark .djs-popup, .bpmn-dark .djs-hover-tooltip, .bpmn-dark .bjs-powered-by {
+.bpmn-dark .djs-container > :not(.djs-popup-parent, .djs-context-pad-parent, .djs-hover-tooltip-container),
+.bpmn-dark .djs-popup, .bpmn-dark .djs-context-pad, .bpmn-dark .bjs-powered-by {
   filter: invert(0.9) hue-rotate(180deg);
   color: var(--bio-text);
   color-scheme: light;
 }
-.bpmn-dark .djs-popup, .bpmn-dark .djs-search-container { box-shadow: none; }`;
+.bpmn-dark .djs-hover-tooltip { filter: invert(0.9) hue-rotate(180deg); }
+.bpmn-dark .djs-popup, .bpmn-dark .djs-search-container { box-shadow: none; border: 1px solid var(--bio-border); }`;
 
 /** What a diagram is drawn on; `bpmn-dark` turns the drawing itself. */
 export const bpmnGround = (theme: "light" | "dark") => (theme === "dark" ? "bpmn-dark bg-zinc-950" : "bg-white");

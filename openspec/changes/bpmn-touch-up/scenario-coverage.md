@@ -26,3 +26,4 @@
 | LostCommentsAreSaid | covered | `ui/src/components/BpmnBlock.test.tsx` — `LostCommentsAreSaid` reads the message after such a save, and its absence after the next. |
 | BpmnIsDrawnDark | covered | `e2e/bpmn-editor.spec.ts` — `BpmnIsDrawnDark` measures the painted pixels of the ground, a step, the palette, the menu and the details in both themes, and compares the two SVG files. |
 | AThemeChangeKeepsTheEdits | covered | `e2e/bpmn-editor.spec.ts` — `AThemeChangeKeepsTheEdits` renames a step, changes the theme, requires the step and the unsaved state kept, undoes, redoes and saves. |
+| BpmnIsReadableInBothThemes | covered | `e2e/bpmn-editor.spec.ts` — `BpmnIsReadableInBothThemes` measures the contrast of the painted pixels of each text in each theme, the pad's distance from its shape, and which search takes the typing. |
