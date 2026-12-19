@@ -7,6 +7,25 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.82.0] - 2026-12-19
+
+### Added
+
+- **BPMN diagrams, from the conversation to the file.** The agent writes a business process as a `.bpmn` file, and you see it drawn in its reply and in the file viewer, with full size, SVG and original downloads. It checks its work with `bpmn_check`: unresolved flows, shapes that overlap, arrows that miss their shapes, decisions without a real condition. The check does not judge whether the process itself is right. ([#741](https://github.com/laurentftech/pi-outpost/pull/741), [#742](https://github.com/laurentftech/pi-outpost/pull/742))
+- **Edit a BPMN diagram where it is drawn.** **✎ touch up** opens a complete editor: palette, pools and lanes, conditions, timers, messages, undo and redo, in the dark theme and the embedded widget too. Saving keeps the file's own text wherever you changed nothing. Files written by other BPMN tools open as well: a part that cannot be read is named, and the rest is drawn. ([#747](https://github.com/laurentftech/pi-outpost/pull/747), [#748](https://github.com/laurentftech/pi-outpost/pull/748), [#750](https://github.com/laurentftech/pi-outpost/pull/750))
+- **Follow a requirement to the step that answers it.** A row of a structured table can point to a step of a process, such as `processes/purchasing.bpmn#Check`: the diagram opens on that step, with its details. A click on any step shows its documentation, condition, timer or message, without editing. ([#749](https://github.com/laurentftech/pi-outpost/pull/749))
+- **The agent arranges its diagrams by itself.** `diagram_arrange` repairs the connectors of a `.drawio` or `.bpmn` file, places the shapes again when the layout has serious defects, and draws a process that has no drawing yet. Shapes inside draw.io containers, and BPMN diagrams with pools, lanes or groups, are not placed again. ([#744](https://github.com/laurentftech/pi-outpost/pull/744))
+
+### Changed
+
+- **The Windows and macOS sandbox runs on MXC 1.3.0.** Nothing to change in your configuration. ([#745](https://github.com/laurentftech/pi-outpost/pull/745), [#746](https://github.com/laurentftech/pi-outpost/pull/746))
+
+### Fixed
+
+- **On Windows, a save is tried again when another program holds the file.** An antivirus, an indexer or a synchronised folder could make it fail at once. It is now tried for under a second, and still refused if the file changed meanwhile. ([#750](https://github.com/laurentftech/pi-outpost/pull/750))
+- **On Windows, a closed terminal no longer leaves a pipe open** in the server until it stops. ([#751](https://github.com/laurentftech/pi-outpost/pull/751))
+- **Less waiting for git at startup.** Two inventories of skills and extensions ran the same git commands side by side; they now share the answers. The log names the slowest command when an inventory is slow. ([#743](https://github.com/laurentftech/pi-outpost/pull/743))
+
 ## [0.81.0] - 2026-12-18
 
 ### Changed
