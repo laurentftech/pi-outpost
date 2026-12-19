@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_Refund" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_Refund">
+    <bpmn:participant id="Ferry" name="Harbour ferry" processRef="Process_Refund" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_Refund" name="Cancelled sailing" isExecutable="false">
+    <bpmn:laneSet id="Lanes">
+      <bpmn:lane id="Lane_Office" name="Office">
+        <bpmn:flowNodeRef>Cancelled</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Tell</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Choice</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Approve</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Pay</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Returned</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Kiosk" name="Kiosk">
+        <bpmn:flowNodeRef>Move</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Moved</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Cancelled" name="Sailing cancelled">
+      <bpmn:outgoing>To_Tell</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:sendTask id="Tell" name="Tell the passengers&#10;REQ-1">
+      <bpmn:documentation>REQ-1: Passengers know within 15 minutes.</bpmn:documentation>
+      <bpmn:incoming>To_Tell</bpmn:incoming>
+      <bpmn:outgoing>To_Choice</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:exclusiveGateway id="Choice" name="Another sailing?">
+      <bpmn:incoming>To_Choice</bpmn:incoming>
+      <bpmn:outgoing>No</bpmn:outgoing>
+      <bpmn:outgoing>Yes</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="Approve" name="Approve the refund&#10;REQ-3">
+      <bpmn:documentation>REQ-3: The office approves every refund.</bpmn:documentation>
+      <bpmn:incoming>No</bpmn:incoming>
+      <bpmn:outgoing>To_Pay</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="Pay" name="Pay back the ticket&#10;REQ-4">
+      <bpmn:documentation>REQ-4: The money is returned within two days.</bpmn:documentation>
+      <bpmn:incoming>To_Pay</bpmn:incoming>
+      <bpmn:outgoing>To_Returned</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="Returned" name="Refunded">
+      <bpmn:incoming>To_Returned</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:userTask id="Move" name="Move the ticket&#10;REQ-2">
+      <bpmn:documentation>REQ-2: A ticket moves to another sailing free of charge.</bpmn:documentation>
+      <bpmn:incoming>Yes</bpmn:incoming>
+      <bpmn:outgoing>To_Moved</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="Moved" name="Rebooked">
+      <bpmn:incoming>To_Moved</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="To_Tell" sourceRef="Cancelled" targetRef="Tell" />
+    <bpmn:sequenceFlow id="To_Choice" sourceRef="Tell" targetRef="Choice" />
+    <bpmn:sequenceFlow id="No" name="No" sourceRef="Choice" targetRef="Approve" />
+    <bpmn:sequenceFlow id="Yes" name="Yes" sourceRef="Choice" targetRef="Move" />
+    <bpmn:sequenceFlow id="To_Pay" sourceRef="Approve" targetRef="Pay" />
+    <bpmn:sequenceFlow id="To_Returned" sourceRef="Pay" targetRef="Returned" />
+    <bpmn:sequenceFlow id="To_Moved" sourceRef="Move" targetRef="Moved" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_Refund">
+    <bpmndi:BPMNPlane id="Plane_Refund" bpmnElement="Collaboration_Refund">
+      <bpmndi:BPMNShape id="Shape_Ferry" bpmnElement="Ferry" isHorizontal="true">
+        <dc:Bounds x="100" y="60" width="800" height="400" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_Office" bpmnElement="Lane_Office" isHorizontal="true">
+        <dc:Bounds x="130" y="60" width="770" height="200" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Lane_Kiosk" bpmnElement="Lane_Kiosk" isHorizontal="true">
+        <dc:Bounds x="130" y="260" width="770" height="200" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Cancelled" bpmnElement="Cancelled">
+        <dc:Bounds x="170" y="142" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="160" y="182" width="56" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Tell" bpmnElement="Tell">
+        <dc:Bounds x="260" y="120" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Choice" bpmnElement="Choice" isMarkerVisible="true">
+        <dc:Bounds x="420" y="135" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="405" y="111" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Approve" bpmnElement="Approve">
+        <dc:Bounds x="540" y="120" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Pay" bpmnElement="Pay">
+        <dc:Bounds x="690" y="120" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Returned" bpmnElement="Returned">
+        <dc:Bounds x="836" y="142" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="829" y="182" width="50" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Move" bpmnElement="Move">
+        <dc:Bounds x="395" y="320" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Moved" bpmnElement="Moved">
+        <dc:Bounds x="570" y="342" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="563" y="382" width="51" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_To_Tell" bpmnElement="To_Tell">
+        <di:waypoint x="206" y="160" />
+        <di:waypoint x="260" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_To_Choice" bpmnElement="To_Choice">
+        <di:waypoint x="360" y="160" />
+        <di:waypoint x="420" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_No" bpmnElement="No">
+        <di:waypoint x="470" y="160" />
+        <di:waypoint x="540" y="160" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="494" y="140" width="22" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Yes" bpmnElement="Yes">
+        <di:waypoint x="445" y="185" />
+        <di:waypoint x="445" y="320" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="452" y="235" width="24" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_To_Pay" bpmnElement="To_Pay">
+        <di:waypoint x="640" y="160" />
+        <di:waypoint x="690" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_To_Returned" bpmnElement="To_Returned">
+        <di:waypoint x="790" y="160" />
+        <di:waypoint x="836" y="160" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_To_Moved" bpmnElement="To_Moved">
+        <di:waypoint x="495" y="360" />
+        <di:waypoint x="570" y="360" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

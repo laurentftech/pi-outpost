@@ -1,9 +1,10 @@
 /** The camera of the demos: a drawn pointer, the page's own frames, and the files made from them. */
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { Frame, Locator, Page } from "@playwright/test";
+import type { Browser, Frame, Locator, Page } from "@playwright/test";
+import type { startDemoWorld } from "./world.mts";
 
 export const ffmpeg = (...args: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { stdio: "inherit" });
 
@@ -54,6 +55,37 @@ export async function ask(page: Page, frame: Frame, text: string) {
   await composer.pressSequentially(text, { delay: 32 });
   await page.waitForTimeout(250);
   await frame.getByRole("button", { name: "Send message" }).click();
+}
+
+/** The application alone on the stage, with no phone, ready to be filmed. */
+export async function desktop(browser: Browser, world: Awaited<ReturnType<typeof startDemoWorld>>, theme: "light" | "dark") {
+  const context = await browser.newContext({ viewport: { width: 2560, height: 1760 }, colorScheme: theme, locale: "en-GB" });
+  const page = await context.newPage();
+  const base = world.server.base;
+  // The token becomes a cookie on a first visit, so the stage needs none in its address.
+  await page.goto(`${base}/?token=${encodeURIComponent(world.server.token!)}`);
+  await page.locator("[data-composer-area] textarea").first().waitFor();
+  const html = await readFile(path.join(import.meta.dirname, "stage.html"), "utf8");
+  await page.route(`${base}/demo-stage`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+  await page.goto(`${base}/demo-stage`);
+  await page.evaluate((dark) => {
+    document.getElementById("phone")!.remove();
+    document.body.classList.toggle("dark", dark);
+    (document.querySelector("iframe[name=desktop]") as HTMLIFrameElement).src = "/";
+  }, theme === "dark");
+  const app = page.frame({ name: "desktop" })!;
+  await app.locator("[data-composer-area] textarea").first().waitFor();
+  await app.getByText("shell confined").first().waitFor({ timeout: 60_000 });
+  await square(page);
+  return { page, app };
+}
+
+/** Puts the stage back in place: the application scrolls it to whatever takes the focus. */
+export async function square(page: Page) {
+  await page.evaluate(() => {
+    for (const element of [document.documentElement, document.body, document.getElementById("desktop")!]) element.scrollTop = 0;
+  });
+  await page.waitForTimeout(500);
 }
 
 /** Films `page` from now on. */

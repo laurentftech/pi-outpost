@@ -99,6 +99,17 @@ describe("where a reader may be taken", () => {
     expect(dispatch).toHaveBeenCalledWith({ kind: "openFile", path: "specs/brakes.md" });
   });
 
+  it("ALinkLeadsToAStep: names the step of a BPMN file apart from the file", () => {
+    const dispatch = vi.fn();
+    const panel = show(documentWith({ locations: [{ uri: "diagrams/order.bpmn#Task_Review" }, { uri: "notes/a#b.md" }] }), dispatch);
+    const [step, file] = panel.querySelectorAll('[data-followable="workspace-file"]');
+    fireEvent.click(step!);
+    expect(dispatch).toHaveBeenLastCalledWith({ kind: "openFile", path: "diagrams/order.bpmn", element: "Task_Review" });
+    // A # in any other name is part of the name
+    fireEvent.click(file!);
+    expect(dispatch).toHaveBeenLastCalledWith({ kind: "openFile", path: "notes/a#b.md" });
+  });
+
   it("offers an http address as an ordinary external link", () => {
     const panel = show(documentWith({ artifacts: [{ rel: "verifies", uri: "https://ci.example/report.json", sha256: digest }] }));
     const link = panel.querySelector('a[data-followable="external-url"]') as HTMLAnchorElement;

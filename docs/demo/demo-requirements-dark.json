@@ -1,0 +1,18 @@
+[
+  {
+    "at": 0,
+    "title": "Notes from a meeting, in free text"
+  },
+  {
+    "at": 4.5,
+    "title": "The agent writes the requirements, and a BPMN process"
+  },
+  {
+    "at": 22.7,
+    "title": "Each requirement quotes the notes and leads to its step"
+  },
+  {
+    "at": 32.3,
+    "title": "A person checks: you correct the process yourself"
+  }
+]

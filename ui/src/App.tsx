@@ -1102,9 +1102,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   const toolActions = useMemo(
     () =>
       createActionDispatch({
-        readFile: (path, sha256) => {
+        readFile: (path, sha256, element) => {
           setDiffOnOpen(false);
-          openInViewer(path, sha256);
+          openInViewer(path, sha256, element === undefined ? undefined : { query: "", element });
         },
         fetchGitFileHistory: (path) => fetchGitFileHistory(path),
         // Same route the tree's diff badge takes: open the viewer already on the

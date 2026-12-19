@@ -32,6 +32,12 @@ One Node process runs the agent and serves the interface. Work across projects w
       <img src="docs/demo/plan-light.png" alt="A schedule compared with its previous version">
     </picture><br>Schedules, compared with the previous plan</td>
   </tr>
+  <tr>
+    <td colspan="2"><a href="https://laurentftech.github.io/pi-outpost/#requirements"><picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/demo/demo-requirements-dark.gif">
+      <img src="docs/demo/demo-requirements-light.gif" alt="Notes from a meeting become requirements in a table, each linked to a step of a BPMN process, which is then corrected by hand">
+    </picture></a><br>Requirements and a BPMN process written from meeting notes, and corrected in place</td>
+  </tr>
 </table>
 
 ## Start in 5 minutes
@@ -63,7 +69,7 @@ The starter configuration lets the agent **read and write this directory, with a
 - **Chat:** streaming Markdown, thinking blocks, diagrams, live tool output, model selection, and session history.
 - **Workspace:** multiple projects, a file browser and editor, search, Git diffs and history, and an optional terminal.
 - **Documents:** read PDFs, Office files, and email; create and revise Word documents and PowerPoint decks from templates.
-- **Graphs and diagrams:** structured graphs with automatic layout, selectable viewpoints, and layouts preserved across revisions; render BPMN 2.0 and draw.io diagrams, check agent-written files and export to SVG.
+- **Graphs and diagrams:** structured graphs with automatic layout, selectable viewpoints, and layouts preserved across revisions; edit BPMN 2.0 and draw.io diagrams, check agent-written files and export to SVG.
 - **Posters:** create posters, worksheets, and slides with the agent, then edit text, pictures, and diagrams visually and export to Word or PowerPoint.
 - **Review:** agent-owned Work Plans, recorded verification evidence, and a workspace Outcome view.
 - **Your setup:** per-project permissions, bundled or external pi runtimes, an embeddable widget, and extension support.

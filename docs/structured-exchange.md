@@ -434,7 +434,9 @@ boundary would stop exactly where it is needed.
 
 A `location` is navigational: a URI, optionally a revision and a zero-based line/character
 range. It takes no part in identity, in endpoint resolution, or in what a proposal
-addresses — move the thing and its location changes while its `ref` does not.
+addresses — move the thing and its location changes while its `ref` does not. A location in the
+workspace opens the file, and one such as `diagrams/order.bpmn#Task_Review` opens a BPMN diagram on
+the step with that id.
 
 An `artifact` link carries `rel`, `uri`, a mandatory `sha256:` digest, and optionally a
 media type and label. The digest is what makes an approval refer to stable bytes even

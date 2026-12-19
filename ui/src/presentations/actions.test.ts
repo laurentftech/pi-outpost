@@ -23,6 +23,12 @@ describe("a path read in git's output", () => {
     expect(t.fetchGitFileHistory).toHaveBeenCalledWith("src/b.ts");
   });
 
+  it("ALinkLeadsToAStep: hands the part of the file on when there is one", () => {
+    const t = targets();
+    createActionDispatch(t)({ kind: "openFile", path: "order.bpmn", element: "Task_Review" });
+    expect(t.readFile).toHaveBeenCalledWith("order.bpmn", undefined, "Task_Review");
+  });
+
   it("opens nothing for a file the repository holds outside the workspace", () => {
     const t = { ...targets(), repositoryRootPrefix: () => "packages/app" };
     const dispatch = createActionDispatch(t);

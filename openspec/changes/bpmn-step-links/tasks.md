@@ -1,0 +1,6 @@
+- [x] 1.1 Read the step in a link, and carry it to the viewer.
+- [x] 1.2 Make it stand out, select it in a touch-up, and say when it is missing.
+- [x] 1.2b Show a step's details without a touch-up.
+- [x] 1.3 Tell the agent to link requirements to steps.
+- [x] 1.4 Record the film, take the pictures, and show them on the page and the README.
+- [x] 1.5 Test in unit and in the running app, and update the documentation.

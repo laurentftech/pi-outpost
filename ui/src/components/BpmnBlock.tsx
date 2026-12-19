@@ -5,7 +5,7 @@
  * the same places. Only the editor differs: a BPMN one adds steps and changes their type, and has
  * no wire style, as BPMN has none to choose.
  */
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import type { BpmnCanvasHandle } from "./BpmnCanvas";
 import type { BpmnEditorHandle } from "./BpmnEditor";
 import { DIAGRAM_ACTION, DIAGRAM_ACTIONS } from "./diagramControls";
@@ -36,10 +36,12 @@ function download(name: string, text: string, type: string) {
   }
 }
 
-export function BpmnBlock({ path, xml, variant, fallback, draft = false, onTouchUpDirtyChange }: {
+export function BpmnBlock({ path, xml, variant, step, fallback, draft = false, onTouchUpDirtyChange }: {
   path: string;
   xml?: string;
   variant: "reply" | "viewer";
+  /** The step a link led to. A new object each time one is followed, as the same step can be asked for again. */
+  step?: { id: string };
   fallback?: ReactNode;
   /** `xml` is an unsaved draft beside its editor, not the file: nothing to touch up. */
   draft?: boolean;
@@ -61,6 +63,11 @@ export function BpmnBlock({ path, xml, variant, fallback, draft = false, onTouch
   const blank = text !== null && text.trim() === "";
   const [failure, setFailure] = useState<string | null>(null);
   const [unread, setUnread] = useState<string[]>([]);
+  // The step being read: the one a link led to, until the reader chooses another
+  const [inspected, setInspected] = useState(step?.id);
+  useEffect(() => setInspected(step?.id), [step]);
+  const [stepMissing, setStepMissing] = useState(false);
+  const linkBroken = stepMissing && step !== undefined && inspected === step.id;
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const editors = { inline: inlineEditor, enlarged: enlargedEditor };
   const touchUp = useTouchUp<BpmnEditorHandle>({
@@ -121,9 +128,9 @@ export function BpmnBlock({ path, xml, variant, fallback, draft = false, onTouch
       <ViewerErrorBoundary label="This BPMN diagram">
         <Suspense fallback={<div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">loading BPMN viewer…</div>}>
           {touching === where ? (
-            <BpmnEditor ref={editors[where]} xml={touchUp.textFor(where)!} onRendered={setFailure} onWarnings={setUnread} onChange={touchUp.setState} className={className} />
+            <BpmnEditor ref={editors[where]} xml={touchUp.textFor(where)!} step={inspected} onStep={setStepMissing} onRendered={setFailure} onWarnings={setUnread} onChange={touchUp.setState} className={className} />
           ) : (
-            <BpmnCanvas ref={where === "inline" ? inline : enlargedFrame} xml={text} onRendered={setFailure} onWarnings={setUnread} className={className} />
+            <BpmnCanvas ref={where === "inline" ? inline : enlargedFrame} xml={text} step={inspected} onInspect={setInspected} onStep={setStepMissing} onRendered={setFailure} onWarnings={setUnread} className={className} />
           )}
         </Suspense>
       </ViewerErrorBoundary>
@@ -178,8 +185,9 @@ export function BpmnBlock({ path, xml, variant, fallback, draft = false, onTouch
           The diagram <code>{path}</code> could not be drawn: {failure}
         </div>
       )}
-      {failure === null && (unread.length > 0 || misread) && (
+      {failure === null && (unread.length > 0 || misread || linkBroken) && (
         <div role="status" data-testid="bpmn-unread" className="border-b border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+          {linkBroken && <p>The link leads to a step, <code>{step?.id}</code>, that this diagram no longer has.</p>}
           {misread && <p>Some characters of this file are not UTF-8, so it cannot be touched up. Save it as UTF-8 first.</p>}
           {unread.length > 0 && <p title={unread.join("\n")}>Drawn without what could not be read: {unread.slice(0, 3).join("; ")}{unread.length > 3 && ` and ${unread.length - 3} more`}</p>}
         </div>

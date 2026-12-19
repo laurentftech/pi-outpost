@@ -603,7 +603,7 @@ function FollowableUri({
         type="button"
         data-followable="workspace-file"
         className="text-left underline decoration-dotted underline-offset-2 hover:decoration-solid"
-        onClick={() => dispatch({ kind: "openFile", path: target.path, ...(sha256 === undefined ? {} : { sha256 }) })}
+        onClick={() => dispatch({ kind: "openFile", path: target.path, ...(sha256 === undefined ? {} : { sha256 }), ...(target.element === undefined ? {} : { element: target.element }) })}
       >
         {text}
       </button>

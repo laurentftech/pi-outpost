@@ -16,6 +16,8 @@
   #caption { position: absolute; left: 32px; right: 32px; bottom: 0; height: 80px; }
   .together #caption { right: 380px; }
   #cursor { position: absolute; left: 0; top: 0; z-index: 9; width: 26px; pointer-events: none; transform: translate(700px, 900px); }
+  /* Out of the caption's tall lines, which would draw it lower; moved so that its tip is the point. */
+  #cursor svg { display: block; margin: -2.17px 0 0 -4.33px; }
   #cursor.finger { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgb(37 99 235 / .35); border: 2px solid rgb(37 99 235 / .8); box-sizing: border-box; }
   #cursor.finger svg { display: none; }
   #cursor.press { scale: .8; }

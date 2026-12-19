@@ -203,6 +203,9 @@
   the drawing does not show: documentation, the condition of a flow, when a timer fires, the name
   of a message, signal, error or escalation, and, with nothing selected, the process's name.
   Drawing, palette and menus follow the light or dark theme; a downloaded SVG keeps the file's colours.
+  Without a touch-up, a click on a step shows the same details, to read.
+  A link to `order.bpmn#Task_Review`, as a row of a structured table can carry, opens the diagram on
+  that step, with its details, and a touch-up begins with it selected; a step that is gone is said so.
   An empty `.bpmn` file starts from a start event. Deleting a step that stood
   alone between two others joins them. Saving changes only what was touched, comments included,
   also in a file written by another BPMN tool, and is refused if the file changed on disk
