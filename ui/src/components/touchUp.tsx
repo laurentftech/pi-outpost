@@ -5,7 +5,7 @@
  * A save goes through the server's modification-time guard: a file that moved since the touch-up
  * began is refused, not overwritten.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { DIAGRAM_ACTION } from "./diagramControls";
 import { useDrawioFiles } from "./drawioFiles";
 import { FileIoError } from "../fileIo";
@@ -168,7 +168,8 @@ export function useTouchUp<E extends TouchUpEditor, S extends TouchUpState = Tou
     else if (enlarged) closeEnlarged();
   };
   const onEscape = useCallback(() => escape.current(), []);
-  useEffect(() => {
+  // Before the first paint: an Escape pressed as the editor appears is already this diagram's
+  useLayoutEffect(() => {
     if (touching === null && !enlarged) return;
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;

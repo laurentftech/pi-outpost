@@ -25,6 +25,9 @@ const TSX_LOADER = "--import=tsx/esm";
 // Before the loader, as in the package scripts: compiling what it has not cached uses the pool this sizes.
 const THREAD_POOL = `--import=${pathToFileURL(path.join(SERVER_DIR, "src", "threadPool.mjs")).href}`;
 
+// A test process that is killed, or fails during its setup, never calls stop().
+const EXIT_WITH_PARENT = `--import=${new URL("./exitWithParent.mjs", import.meta.url).href}?pid=${process.pid}`;
+
 /**
  * A port nothing else is on, from the OS.
  *
@@ -121,6 +124,19 @@ export async function startServer(root, config = {}, options = {}) {
   }
 }
 
+/**
+ * Signal a server's whole *group* (negative pid): tsx does not forward signals to the node
+ * process it spawns, so killing the child alone would orphan the server.
+ */
+function killTree(pid, signal) {
+  try {
+    if (process.platform === "win32") execSync(`taskkill /pid ${pid} /T /F`, { stdio: "ignore", windowsHide: true });
+    else process.kill(-pid, signal);
+  } catch {
+    // already gone
+  }
+}
+
 /** The server died because its port was taken before it could bind it. */
 class PortTakenError extends Error {}
 
@@ -176,7 +192,7 @@ async function startServerOn(root, config, options, port) {
   // In a coverage run, dependencies' source maps are kept out of the server's coverage file
   // from the start (stripDependencySourceMaps.mjs); the filter in stop() does the rest.
   const coverageImports = serverCoverageSink() ? [`--import=${pathToFileURL(path.join(SERVER_DIR, "test", "stripDependencySourceMaps.mjs")).href}`] : [];
-  const argv = options.entry ? [options.entry] : [THREAD_POOL, TSX_LOADER, ...coverageImports, ENTRY];
+  const argv = options.entry ? [options.entry] : [EXIT_WITH_PARENT, THREAD_POOL, TSX_LOADER, ...coverageImports, ENTRY];
   // `options.executable` runs a standalone executable instead, with the same configuration and
   // environment: what a user who downloaded it runs.
   const child = spawn(options.executable ?? process.execPath, options.executable ? [] : argv, {
@@ -227,7 +243,10 @@ async function startServerOn(root, config, options, port) {
     } catch {
       // not listening yet
     }
-    if (Date.now() > deadline) throw new Error(`server did not start:\n${log}`);
+    if (Date.now() > deadline) {
+      killTree(child.pid, "SIGKILL");
+      throw new Error(`server did not start:\n${log}`);
+    }
     await new Promise((r) => setTimeout(r, 250));
   }
 
@@ -253,20 +272,7 @@ async function startServerOn(root, config, options, port) {
     },
     log: () => log,
     async stop() {
-      // Signal the *group* (negative pid): tsx does not forward signals to the node
-      // process it spawns, so killing the child alone would orphan the server.
-      const killGroup = (signal) => {
-        try {
-          if (process.platform === "win32") {
-            execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: "ignore", windowsHide: true });
-          } else {
-            process.kill(-child.pid, signal);
-          }
-        } catch {
-          // already gone
-        }
-      };
-      killGroup("SIGTERM");
+      killTree(child.pid, "SIGTERM");
       const waitForExit = async (timeoutMs) => {
         if (closed) return true;
         let timer;
@@ -278,7 +284,7 @@ async function startServerOn(root, config, options, port) {
         return exited;
       };
       const stopped = await waitForExit(stopGraceMs());
-      if (!stopped) killGroup("SIGKILL");
+      if (!stopped) killTree(child.pid, "SIGKILL");
       const exited = await waitForExit(5_000);
       if (!exited) throw new Error(`test server ${child.pid} did not exit after termination`);
       // In a coverage run, cut what this server just wrote down to server/src now, so

@@ -54,7 +54,7 @@ describe("the coverage run", () => {
 
   test("loads the hook after tsx in the servers a coverage run starts", () => {
     const harness = readFileSync(path.join(SERVER, "test", "harness.mjs"), "utf8");
-    assert.match(harness, /\[THREAD_POOL, TSX_LOADER, \.\.\.coverageImports, ENTRY\]/);
+    assert.match(harness, /\[EXIT_WITH_PARENT, THREAD_POOL, TSX_LOADER, \.\.\.coverageImports, ENTRY\]/);
     assert.match(harness, /coverageImports = serverCoverageSink\(\) \? \[`--import=\$\{pathToFileURL\(path\.join\(SERVER_DIR, "test", "stripDependencySourceMaps\.mjs"\)\)\.href\}`\]/);
   });
 

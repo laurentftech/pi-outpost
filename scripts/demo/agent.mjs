@@ -1,6 +1,12 @@
 /** What the model says and does in the product demo (record.mts). */
-import { homedir } from "node:os";
+import path from "node:path";
 import { scriptedModel } from "./model.mjs";
+
+// The shell the agent has: PowerShell on Windows, bash elsewhere.
+const windows = process.platform === "win32";
+const SHELL = windows ? "powershell" : "bash";
+/** A file of the demo's home (world.mts), which `HOME` names on every platform. */
+const beside = (...names) => path.join(process.env.HOME, ...names);
 
 const FORECAST = "https://marine-api.open-meteo.com/v1/marine?latitude=47.6&longitude=-3.1&current=wave_height";
 
@@ -39,22 +45,23 @@ flowchart LR
 
 /** For each prompt, the steps of the turn: a tool call with its introduction, or the closing words. */
 const TURNS = [
-  { when: /draw/i, steps: [{ tool: ["bash", { command: "cat src/*.js" }] }, { say: BEFORE }] },
+  { when: /draw/i, steps: [{ tool: [SHELL, { command: windows ? "Get-Content src/*.js" : "cat src/*.js" }] }, { say: BEFORE }] },
   {
     when: /tides/,
     steps: [
-      { tool: ["run_with_grant", { command: `head -4 ${homedir()}/tides/december.csv`, reason: "The tide tables are outside this project. I only need to read them.", directories: [{ path: `${homedir()}/tides`, access: "read" }] }] },
+      { tool: ["run_with_grant", { command: `${windows ? "Get-Content -TotalCount 4" : "head -4"} ${beside("tides", "december.csv")}`, reason: "The tide tables are outside this project. I only need to read them.", directories: [{ path: beside("tides"), access: "read" }] }] },
       { say: AFTER },
     ],
   },
   {
-    when: /ssh/,
-    steps: [{ tool: ["bash", { command: `ls ${homedir()}/.ssh` }] }, { say: "The operating system refused. My commands are confined to this project, so your keys stay out of reach." }],
+    when: /SSH/,
+    // What the file holds, not what the folder lists: names can be seen on Windows (docs/sandboxing.md)
+    steps: [{ tool: [SHELL, { command: `${windows ? "Get-Content" : "cat"} ${beside(".ssh", "id_ed25519")}` }] }, { say: "The operating system refused. My commands are confined to this project, so your keys stay out of reach." }],
   },
   {
     when: /sea/,
     steps: [
-      { tool: ["bash", { command: `curl -s "${FORECAST}"` }] },
+      { tool: [SHELL, { command: `${windows ? "curl.exe --ssl-revoke-best-effort" : "curl"} -s "${FORECAST}"` }] },
       { say: (result) => `Waves reach **${JSON.parse(result.match(/\{.*\}/s)[0]).current.wave_height} m** right now.` },
     ],
   },

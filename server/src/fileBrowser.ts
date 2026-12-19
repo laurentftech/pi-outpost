@@ -1198,6 +1198,28 @@ export async function walkConfined(root: string, relPaths: string[], limits?: Wa
   return { entries, skipped };
 }
 
+/** How long to wait before each new attempt at replacing a file another program holds: 0.75 s in all. */
+const REPLACE_RETRY_MS = [50, 100, 200, 400];
+
+/**
+ * Rename `from` over `to`. On Windows this is refused while another program has the file open —
+ * an antivirus, an indexer, a synchronised folder — which most often lasts a moment: it is tried
+ * again, after `recheck` has said the file may still be replaced.
+ */
+async function replaceFile(from: string, to: string, recheck: () => Promise<void>): Promise<void> {
+  for (const delay of REPLACE_RETRY_MS) {
+    try {
+      return await fs.rename(from, to);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (!["EPERM", "EACCES", "EBUSY"].includes(code)) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    await recheck();
+  }
+  await fs.rename(from, to);
+}
+
 /**
  * Write a file back from the browser's editor. Permission mirrors the agent's own
  * write tool: without a sandbox anything under the browser root is writable; with
@@ -1270,7 +1292,12 @@ export async function writeFileFromBrowser(
   const tmp = `${resolved}.pi-outpost-${randomBytes(12).toString("hex")}.tmp`;
   try {
     await fs.writeFile(tmp, buffer, { mode: stat.mode, flag: "wx" });
-    await fs.rename(tmp, resolved);
+    await replaceFile(tmp, resolved, async () => {
+      // Whatever held the file may have written it
+      const now = await fs.stat(resolved).catch(() => null);
+      if (now === null) throw new FileBrowserError("conflict", `"${relPath}" no longer exists`);
+      if (!force && now.mtimeMs !== expectedMtimeMs) throw new FileBrowserError("conflict", `"${relPath}" changed on disk since it was opened`);
+    });
   } catch (error) {
     await fs.rm(tmp, { force: true }).catch(() => {});
     throw error;

@@ -460,7 +460,7 @@ behaviour broke.
 schedule pictures (or those named: `-- bpmn`), in the light and dark themes, into `docs/demo/`. Run them after
 a visible change of the interface, then look at the result before committing it.
 
-It drives the real interface over a small project in `/tmp/sam`, which it creates and removes: the
+It drives the real interface over a small project in `/tmp/sam` (`C:\sam` on Windows), which it creates and removes: the
 commands, the sandbox, the permission requests and the refusal are real. Only the model's words and its
 choice of tools are written in advance, in `scripts/demo/agent.mjs`. It needs a machine whose sandbox
 runner works, ffmpeg, network access (one scene asks a public sea forecast) and a current build:
@@ -469,7 +469,7 @@ runner works, ffmpeg, network access (one scene asks a public sea forecast) and 
 `npm run demo:engineering` records another demo, without the phone, to share at work: a draw.io
 diagram drawn from requirements, touched up by hand, and what the sandbox asks or refuses. It writes
 `demo-engineering-light.gif` and `.mp4` into `docs/demo/`; `-- <directory> [light|dark]` names another
-directory and the theme. On Windows it runs too, with PowerShell and MXC, over `C:\sam`.
+directory and the theme. On Windows both films run with PowerShell and MXC.
 
 `npm run demo:requirements` records the requirements film of the web page: notes in free text become
 requirements in a structured table, each linked to a step of a BPMN process corrected by hand. It takes

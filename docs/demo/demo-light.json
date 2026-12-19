@@ -4,15 +4,15 @@
     "title": "Ask for a diagram of your code"
   },
   {
-    "at": 7.8,
+    "at": 10.5,
     "title": "The agent needs a folder outside the project: it asks"
   },
   {
-    "at": 20.5,
+    "at": 25.7,
     "title": "No permission, no access: the system refuses"
   },
   {
-    "at": 28.2,
+    "at": 36.2,
     "title": "Same session on your phone, and it can approve too"
   }
 ]

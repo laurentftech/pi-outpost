@@ -11,6 +11,8 @@ import { forwardRef, useEffect, useImperativeHandle, useReducer, useRef } from "
 import Modeler from "bpmn-js/lib/Modeler";
 import { keepBpmnText, leavesOut, saysTheSame } from "../util/bpmnKeepText";
 import { useThemeContext } from "../theme/ThemeContext";
+import { keepDataLinks } from "../util/bpmnDataLinks";
+import { looseProcessEditing } from "../util/bpmnLooseProcess";
 import { adoptBpmnStyles, bpmnGround } from "../util/bpmnStyles";
 import { findStep } from "../util/bpmnStep";
 import { warningMessages } from "../util/bpmnWarnings";
@@ -145,7 +147,7 @@ class Session {
   private saved = this.history[0];
 
   constructor(container: HTMLElement, report: (state: TouchUpState) => void) {
-    this.modeler = new Modeler({ container });
+    this.modeler = new Modeler({ container, additionalModules: [keepDataLinks, looseProcessEditing] });
     const commandStack = this.get("commandStack");
     const modeling = this.get("modeling");
     // One command over all the wires, so one undo puts every bend back

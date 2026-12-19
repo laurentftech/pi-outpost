@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -467,6 +467,9 @@ describe("file browser refusals from the filesystem", () => {
   });
 
   describe("saving from the editor", () => {
+    /** When the file was last written, as the editor read it. */
+    const OPENED = new Date("2026-01-01T00:00:00Z");
+
     test("a folder cannot be saved over", async () => {
       mkdirSync(path.join(root, "save-folder"), { recursive: true });
       const error = await refusal(() => writeFileFromBrowser(root, undefined, "save-folder", "text", 0, true));
@@ -480,6 +483,36 @@ describe("file browser refusals from the filesystem", () => {
       await assert.rejects(writeFileFromBrowser(root, undefined, "save-fails.txt", "new\n", 0, true), { code: "EACCES" });
       assert.equal(readFileSync(file, "utf8"), "original\n");
       assert.deepEqual(readdirSync(root).filter((name) => name.startsWith("save-fails.txt.")), []);
+    });
+
+    test("SaveWhileAnotherProgramHoldsTheFile: a replace refused for a moment is tried again", async () => {
+      const file = write("save-held.txt", "original\n");
+      utimesSync(file, OPENED, OPENED);
+      let refusals = 2;
+      failing("rename", "EPERM", () => refusals-- > 0);
+      await writeFileFromBrowser(root, undefined, "save-held.txt", "new\n", OPENED.getTime());
+      assert.equal(readFileSync(file, "utf8"), "new\n");
+      assert.equal(refusals, -1);
+      assert.deepEqual(readdirSync(root).filter((name) => name.startsWith("save-held.txt.")), []);
+    });
+
+    test("SaveWhileAnotherProgramHoldsTheFile: what that program wrote or removed is not overwritten", async () => {
+      const file = write("save-raced.txt", "original\n");
+      utimesSync(file, OPENED, OPENED);
+      failing("rename", "EPERM", () => {
+        writeFileSync(file, "theirs\n");
+        utimesSync(file, OPENED, new Date(OPENED.getTime() + 5000));
+        return true;
+      });
+      assert.equal((await refusal(() => writeFileFromBrowser(root, undefined, "save-raced.txt", "new\n", OPENED.getTime()))).reason, "conflict");
+      assert.equal(readFileSync(file, "utf8"), "theirs\n");
+      mock.restoreAll();
+      failing("rename", "EPERM", () => {
+        rmSync(file, { force: true });
+        return true;
+      });
+      assert.equal((await refusal(() => writeFileFromBrowser(root, undefined, "save-raced.txt", "new\n", 0, true))).reason, "conflict");
+      assert.equal(existsSync(file), false);
     });
   });
 
