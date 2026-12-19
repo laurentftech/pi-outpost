@@ -92,6 +92,8 @@ export interface FileReveal {
   query: string;
   line?: number;
   page?: number;
+  /** Not a search hit but a link to a part of the file, by its id: a step of a `.bpmn`. */
+  element?: string;
 }
 
 export type OpenFile =

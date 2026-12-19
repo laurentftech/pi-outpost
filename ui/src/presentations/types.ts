@@ -20,9 +20,10 @@ export type ToolAction =
   /**
    * `sha256` is present when the path came from an artifact link. It turns the open
    * into a verification: the bytes are hashed where they are read and refused if
-   * they are not the ones the document was approved against.
+   * they are not the ones the document was approved against. `element` is the id of the
+   * part to show in it, for a file that has such parts.
    */
-  | { kind: "openFile"; path: string; sha256?: string; from?: PathOrigin }
+  | { kind: "openFile"; path: string; sha256?: string; element?: string; from?: PathOrigin }
   | { kind: "openFileHistory"; path: string; from?: PathOrigin }
   | { kind: "openWorktreeDiff"; path: string }
   | { kind: "searchWorkspace"; query: string };

@@ -14,6 +14,9 @@ const ICONS = `[class^="bpmn-icon-"]::before, [class*=" bpmn-icon-"]::before {
   font-family: "bpmn"; font-style: normal; font-weight: normal; font-variant: normal;
   display: inline-block; width: 1em; line-height: 1em; text-align: center; text-transform: none;
 }
+/* The step a link leads to: thicker as well as blue, for a reader who cannot see the blue */
+.bpmn-linked .djs-visual > :first-child { stroke: hsl(205, 100%, 40%) !important; stroke-width: 5px !important; }
+.djs-shape.bpmn-linked .djs-visual > :first-child { fill: hsl(205, 100%, 92%) !important; }
 /* The library's is too pale to read at this size */
 .djs-parent { --search-result-secondary-color: var(--bio-text-subtle); }`;
 

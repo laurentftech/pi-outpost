@@ -142,6 +142,13 @@ and bounds containing its flow nodes. Lanes belong in the process's `laneSet`; t
 Keep the first version to one pool only when the process does not need collaboration
 semantics.
 
+## Linking requirements to steps
+
+When requirements accompany the process, present them with `present_structure` as a table, one
+row per requirement with its `id`, `ref` and `kind`, and give each row a location that names the
+step answering it: `"locations": [{ "uri": "diagrams/order.bpmn#Task_Review" }]`. The reader
+opens the diagram on that step. Say which requirements no step answers.
+
 ## Changing an existing diagram
 
 Read the file first. Preserve ids and semantics you do not intend to change, update both

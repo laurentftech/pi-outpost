@@ -607,9 +607,16 @@ export function FileViewer({
    * drops `reveal`, and leaves the reader where they are.
    */
   const reveal = loaded?.reveal;
+  // Kept once the file is read again, as after a touch-up: the link was to this step all along
+  const [linkedStep, setLinkedStep] = useState<{ id: string } | undefined>(undefined);
   const [pdfStartAt, setPdfStartAt] = useState<{ page: number } | undefined>(undefined);
   useEffect(() => {
     if (reveal === undefined || loaded === null) return;
+    if (reveal.element !== undefined) {
+      setLinkedStep({ id: reveal.element });
+      if (edit === null) setMode("rendered");
+      return;
+    }
     if (reveal.page !== undefined) {
       setPdfStartAt({ page: reveal.page });
     } else if (reveal.line !== undefined) {
@@ -1255,7 +1262,7 @@ export function FileViewer({
         )}
         {loaded && edit === null && !splitting && !showGitDiff && bpmn && !showRaw && (
           <div className="h-full" data-testid="file-bpmn">
-            <BpmnBlock path={file.path} xml={loaded.content} variant="viewer" fallback={sourceView(false)} onTouchUpDirtyChange={setTouchUpDirty} />
+            <BpmnBlock path={file.path} xml={loaded.content} variant="viewer" step={linkedStep} fallback={sourceView(false)} onTouchUpDirtyChange={setTouchUpDirty} />
           </div>
         )}
         {loaded && edit === null && !splitting && !showGitDiff && poster && !showRaw && (

@@ -10,10 +10,10 @@ import { ThemeContext } from "../theme/ThemeContext";
 vi.mock("./BpmnCanvas", async () => {
   const { forwardRef, useEffect, useImperativeHandle } = await import("react");
   return {
-    default: forwardRef<{ saveSVG(): Promise<{ svg: string }> }, { xml: string; onRendered: (failure: string | null) => void; onWarnings?: (warnings: string[]) => void; className?: string }>(function MockCanvas({ xml, onRendered, onWarnings, className }, ref) {
+    default: forwardRef<{ saveSVG(): Promise<{ svg: string }> }, { xml: string; step?: string; onStep?: (missing: boolean) => void; onRendered: (failure: string | null) => void; onWarnings?: (warnings: string[]) => void; className?: string }>(function MockCanvas({ xml, step, onStep, onRendered, onWarnings, className }, ref) {
       useImperativeHandle(ref, () => ({ saveSVG: async () => ({ svg: `<svg>${xml}</svg>` }) }), [xml]);
-      useEffect(() => { onRendered(xml === "broken" ? "bad XML" : null); onWarnings?.(xml === "partly" ? ["a", "b", "c", "d"] : []); }, [xml, onRendered, onWarnings]);
-      return <div data-testid="bpmn-canvas-mock" data-xml={xml} className={className} />;
+      useEffect(() => { onRendered(xml === "broken" ? "bad XML" : null); onWarnings?.(xml === "partly" ? ["a", "b", "c", "d"] : []); onStep?.(step !== undefined && !xml.includes(`id="${step}"`)); }, [xml, step, onStep, onRendered, onWarnings]);
+      return <div data-testid="bpmn-canvas-mock" data-xml={xml} data-step={step} className={className} />;
     }),
   };
 });
@@ -108,6 +108,15 @@ describe("BpmnBlock", () => {
     expect(await screen.findByTestId("bpmn-unread")).toHaveTextContent("Drawn without what could not be read: a; b; c and 1 more");
     expect(screen.getByTestId("bpmn-canvas-mock")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "✎ touch up" })).toBeInTheDocument();
+  });
+
+  it("ALinkToAMissingStepIsSaid: names the step the diagram no longer has", async () => {
+    const view = mount(<BpmnBlock path={PATH} xml={VALID} step={{ id: "Task_Gone" }} variant="viewer" />, { fileIo: fakeFileIo() });
+    expect(await screen.findByTestId("bpmn-unread")).toHaveTextContent("Task_Gone, that this diagram no longer has");
+    view.unmount();
+    mount(<BpmnBlock path={PATH} xml={VALID} step={{ id: "Task_Review" }} variant="viewer" />, { fileIo: fakeFileIo() });
+    await waitFor(() => expect(screen.getByTestId("bpmn-canvas-mock")).toHaveAttribute("data-step", "Task_Review"));
+    expect(screen.queryByTestId("bpmn-unread")).toBeNull();
   });
 
   it("AMisreadFileIsNotTouchedUp: characters lost in reading would be lost in the file", async () => {

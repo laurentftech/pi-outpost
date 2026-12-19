@@ -16,7 +16,7 @@ export function isToolAction(action: { kind: string }): action is ToolAction {
 
 export interface ActionTargets {
   /** `sha256` verifies the bytes before they are shown — see the `openFile` action. */
-  readFile: (path: string, sha256?: string) => void;
+  readFile: (path: string, sha256?: string, element?: string) => void;
   fetchGitFileHistory: (path: string) => void;
   fetchGitDiff: (path: string) => void;
   searchFiles: (query: string) => void;
@@ -50,7 +50,9 @@ export function createActionDispatch(targets: ActionTargets): ActionDispatch {
     switch (action.kind) {
       case "openFile": {
         const path = resolve(action);
-        if (path !== null) targets.readFile(path, action.sha256);
+        if (path === null) return;
+        if (action.element === undefined) targets.readFile(path, action.sha256);
+        else targets.readFile(path, action.sha256, action.element);
         return;
       }
       case "openFileHistory": {

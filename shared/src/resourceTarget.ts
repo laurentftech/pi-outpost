@@ -21,7 +21,8 @@
  */
 
 export type ResourceTarget =
-  | { kind: "workspace-file"; path: string }
+  /** `element` is the part of the file to show, where the file has parts with ids: a step of a `.bpmn`. */
+  | { kind: "workspace-file"; path: string; element?: string }
   | { kind: "external-url"; url: string };
 
 /**
@@ -45,10 +46,19 @@ function workspaceRelativePath(uri: string): string | null {
   return normalized;
 }
 
+/**
+ * `order.bpmn#Task_Review`: the file, and the id of the step in it. For `.bpmn` alone, as a `#`
+ * is an ordinary character of a file's name.
+ */
+function splitElement(path: string): { path: string; element?: string } {
+  const [, file, element] = /^(.+\.bpmn)#([^#/]+)$/i.exec(path) ?? [];
+  return file === undefined || element === undefined ? { path } : { path: file, element };
+}
+
 /** Where this URI may take a reader, or undefined when nowhere safe. */
 export function resourceTargetFor(uri: string): ResourceTarget | undefined {
   const path = workspaceRelativePath(uri);
-  if (path !== null) return { kind: "workspace-file", path };
+  if (path !== null) return { kind: "workspace-file", ...splitElement(path) };
   if (/^https?:\/\//i.test(uri)) return { kind: "external-url", url: uri };
   return undefined;
 }

@@ -1,7 +1,8 @@
 /**
  * What a BPMN element holds that its drawing does not show: documentation, the condition of a
  * flow, when a timer fires, which message or signal an event is about. Shown beside the canvas
- * for the selected element, or for the process when nothing is selected.
+ * for the selected element, or for the process when nothing is selected. `BpmnInspector` shows
+ * the same outside a touch-up, to read.
  *
  * A field is written when it is left, as one step of the diagram's own undo history.
  */
@@ -20,7 +21,7 @@ export interface DetailsModel {
   apply(element: DetailedElement, changes: Change[]): void;
 }
 
-interface Field { label: string; value: string; multiline?: boolean; hint?: string; changes(value: string): Change[] }
+interface Field { label: string; value: string; multiline?: boolean; hint?: string; changes(model: DetailsModel, value: string): Change[] }
 
 /** What an event or a task refers to, by name: the property that refers, and the type referred to. */
 const REFERENCES: Record<string, [property: string, type: string]> = {
@@ -44,14 +45,14 @@ function expression(model: DetailsModel, holder: Moddle, property: string, value
 
 const bodyOf = (holder: Moddle, property: string) => ((holder.get(property) as Moddle | undefined)?.get("body") as string | undefined) ?? "";
 
-export function detailFields(model: DetailsModel, object: Moddle): Field[] {
+export function detailFields(object: Moddle): Field[] {
   const fields: Field[] = [];
   if (object.$type === "bpmn:Process") {
-    fields.push({ label: "Process name", value: (object.get("name") as string | undefined) ?? "", changes: (value) => [{ target: object, properties: { name: value || undefined } }] });
+    fields.push({ label: "Process name", value: (object.get("name") as string | undefined) ?? "", changes: (_model, value) => [{ target: object, properties: { name: value || undefined } }] });
   }
   const source = object.$type === "bpmn:SequenceFlow" ? object.get("sourceRef") as Moddle | undefined : undefined;
   if (source && DECIDING.some((type) => source.$instanceOf(type))) {
-    fields.push({ label: "Condition", value: bodyOf(object, "conditionExpression"), hint: "amount > 1000", changes: (value) => expression(model, object, "conditionExpression", value) });
+    fields.push({ label: "Condition", value: bodyOf(object, "conditionExpression"), hint: "amount > 1000", changes: (model, value) => expression(model, object, "conditionExpression", value) });
   }
   const definition = object.$instanceOf("bpmn:Event") ? ((object.get("eventDefinitions") as Moddle[] | undefined) ?? [])[0] : undefined;
   for (const holder of [object, definition]) {
@@ -63,7 +64,7 @@ export function detailFields(model: DetailsModel, object: Moddle): Field[] {
       fields.push({
         label: `${type} name`,
         value: (held?.get("name") as string | undefined) ?? "",
-        changes: (value) => {
+        changes: (model, value) => {
           if (value === "") return [{ target: holder, properties: { [property]: undefined } }];
           const all = (model.definitions.get("rootElements") as Moddle[]);
           // One object for a name: events about the same message refer to the same one
@@ -82,11 +83,11 @@ export function detailFields(model: DetailsModel, object: Moddle): Field[] {
       const cleared = { timeDate: undefined, timeDuration: undefined, timeCycle: undefined };
       for (const [property, [label, hint]] of Object.entries(kinds)) {
         // A timer has one of the three: writing one takes the place of another
-        fields.push({ label, hint, value: bodyOf(holder, property), changes: (value) => expression(model, holder, property, value, value === "" ? {} : cleared) });
+        fields.push({ label, hint, value: bodyOf(holder, property), changes: (model, value) => expression(model, holder, property, value, value === "" ? {} : cleared) });
       }
     }
     if (holder.$type === "bpmn:ConditionalEventDefinition") {
-      fields.push({ label: "Condition", value: bodyOf(holder, "condition"), changes: (value) => expression(model, holder, "condition", value) });
+      fields.push({ label: "Condition", value: bodyOf(holder, "condition"), changes: (model, value) => expression(model, holder, "condition", value) });
     }
   }
   const documentation = ((object.get("documentation") as Moddle[] | undefined) ?? []);
@@ -94,7 +95,7 @@ export function detailFields(model: DetailsModel, object: Moddle): Field[] {
     label: "Documentation",
     multiline: true,
     value: (documentation[0]?.get("text") as string | undefined) ?? "",
-    changes: (value) => value !== "" && documentation[0]
+    changes: (model, value) => value !== "" && documentation[0]
       ? [{ target: documentation[0], properties: { text: value } }]
       : [{ target: object, properties: { documentation: value === "" ? documentation.slice(1) : [model.create("bpmn:Documentation", { text: value })] } }],
   });
@@ -102,6 +103,36 @@ export function detailFields(model: DetailsModel, object: Moddle): Field[] {
 }
 
 const FIELD = "mt-0.5 w-full rounded border border-zinc-300 bg-white px-1.5 py-1 text-xs text-zinc-900 placeholder:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400";
+
+const PANEL = "absolute right-2 top-2 z-10 max-h-[calc(100%-1rem)] w-56 overflow-auto rounded border border-zinc-300 bg-white text-xs text-zinc-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100";
+const typeName = (object: Moddle) => object.$type.replace("bpmn:", "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+
+/** The same, to read: what the chosen element holds, and nothing to fill in. */
+export function BpmnInspector({ element, onClose }: { element: DetailedElement; onClose: () => void }) {
+  const object = element.businessObject;
+  if (!object) return null;
+  const held = detailFields(object).filter(({ value }) => value !== "");
+  return (
+    <section aria-label="Step details" className={PANEL} data-testid="bpmn-inspector">
+      <div className="flex items-start gap-1 px-2 py-1.5">
+        <div className="min-w-0 flex-1">
+          <p className="whitespace-pre-line break-words font-medium">{(object.get("name") as string | undefined) || element.id}</p>
+          <p className="text-zinc-500 dark:text-zinc-400">{typeName(object)}</p>
+        </div>
+        <button type="button" aria-label="Close the details" onClick={onClose} className="rounded px-1 text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">✕</button>
+      </div>
+      <dl className="flex flex-col gap-2 px-2 pb-2">
+        {held.map(({ label, value }) => (
+          <div key={label}>
+            <dt className="text-zinc-500 dark:text-zinc-400">{label}</dt>
+            <dd className="whitespace-pre-line break-words">{value}</dd>
+          </div>
+        ))}
+        {held.length === 0 && <p className="text-zinc-500 dark:text-zinc-400">It holds nothing more than its drawing shows.</p>}
+      </dl>
+    </section>
+  );
+}
 
 export function BpmnDetails({ model, element, onPending }: {
   model: DetailsModel;
@@ -114,14 +145,14 @@ export function BpmnDetails({ model, element, onPending }: {
   const object = owner?.businessObject;
   if (!owner || !object) return null;
   return (
-    <div className="absolute right-2 top-2 z-10 max-h-[calc(100%-1rem)] w-56 overflow-auto rounded border border-zinc-300 bg-white text-xs text-zinc-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100" data-testid="bpmn-details">
+    <div className={PANEL} data-testid="bpmn-details">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-1 px-2 py-1.5 text-left font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800">
         <span aria-hidden="true">{open ? "▾" : "▸"}</span>
-        <span className="truncate">Details · {object.$type.replace("bpmn:", "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}</span>
+        <span className="truncate">Details · {typeName(object)}</span>
       </button>
       {open && (
         <div className="flex flex-col gap-2 px-2 pb-2">
-          {detailFields(model, object).map(({ label, value, multiline, hint, changes }) => {
+          {detailFields(object).map(({ label, value, multiline, hint, changes }) => {
             const shared = {
               defaultValue: value,
               placeholder: hint,
@@ -130,7 +161,7 @@ export function BpmnDetails({ model, element, onPending }: {
               onBlur: (event: { currentTarget: { value: string } }) => {
                 const typed = event.currentTarget.value.trim();
                 onPending(false);
-                if (typed !== value.trim()) model.apply(owner, changes(typed));
+                if (typed !== value.trim()) model.apply(owner, changes(model, typed));
               },
             };
             // Keyed by its value too: an undo shows what it put back

@@ -15,9 +15,9 @@ function setting() {
     nextId: (prefix) => `${prefix}${++next}`,
     apply: () => {},
   };
-  const labels = (object: Holder) => detailFields(model, object).map(({ label }) => label);
+  const labels = (object: Holder) => detailFields(object).map(({ label }) => label);
   function write(object: Holder, label: string, value: string) {
-    const changes: Change[] = detailFields(model, object).find((field) => field.label === label)!.changes(value);
+    const changes: Change[] = detailFields(object).find((field) => field.label === label)!.changes(model, value);
     for (const { target, properties } of changes) for (const [name, each] of Object.entries(properties)) (target as Holder).set(name, each);
   }
   return { definitions, labels, write };

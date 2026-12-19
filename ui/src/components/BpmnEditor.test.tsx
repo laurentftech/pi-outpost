@@ -26,7 +26,7 @@ interface Services {
   elementFactory: { createShape(properties: { type: string }): unknown };
   autoPlace: { append(source: unknown, shape: unknown): { id: string } };
   elementRegistry: { get(id: string): { waypoints: unknown[]; x: number }; filter(keep: (element: { type: string; hidden?: boolean }) => boolean): unknown[] };
-  selection: { select(element: unknown): void };
+  selection: { select(element: unknown): void; get(): { id: string }[] };
   directEditing: { activate(element: unknown): void; isActive(): boolean };
   popupMenu: { open(element: unknown, provider: string, position: object, options: object): void; isOpen(): boolean; _ensureVisible(menu: HTMLElement, asked: { x: number; y: number }): { x: number; y: number } };
   searchPad: { isOpen(): boolean };
@@ -153,6 +153,18 @@ describe("BpmnEditor", () => {
     await expect(handle.save()).rejects.toThrow("not drawn");
     expect(handle.cancelGesture()).toBe(false);
     act(() => { handle.markClean(); handle.removeBends(); });
+  });
+
+  it("ALinkedStepIsSelectedInATouchUp: the step a link led to is the one to edit", async () => {
+    const onStep = vi.fn();
+    for (const [step, missing] of [["Task_Review", false], ["Task_Gone", true]] as const) {
+      const onRendered = vi.fn();
+      const view = render(<BpmnEditor xml={ORDER} step={step} onStep={onStep} onRendered={onRendered} onChange={vi.fn()} />);
+      await waitFor(() => expect(onRendered).toHaveBeenCalledWith(null));
+      expect(onStep).toHaveBeenLastCalledWith(missing);
+      expect(service("selection").get().map(({ id }) => id)).toEqual(missing ? [] : ["Task_Review"]);
+      view.unmount();
+    }
   });
 
   it("UnreadPartsAreSaidAndKept: edits a file that refers to something it does not hold, and keeps that reference", async () => {

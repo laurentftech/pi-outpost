@@ -12,6 +12,7 @@ import Modeler from "bpmn-js/lib/Modeler";
 import { keepBpmnText, leavesOut, saysTheSame } from "../util/bpmnKeepText";
 import { useThemeContext } from "../theme/ThemeContext";
 import { adoptBpmnStyles, bpmnGround } from "../util/bpmnStyles";
+import { findStep } from "../util/bpmnStep";
 import { warningMessages } from "../util/bpmnWarnings";
 import { BpmnDetails, type Change, type DetailedElement, type DetailsModel } from "./BpmnDetails";
 import type { TouchUpEditor, TouchUpState } from "./touchUp";
@@ -29,6 +30,9 @@ export interface BpmnEditorHandle extends TouchUpEditor {
 
 interface BpmnEditorProps {
   xml: string;
+  /** The id of the step to select as the touch-up begins. */
+  step?: string;
+  onStep?: (missing: boolean) => void;
   onRendered: (failure: string | null) => void;
   /** Drawn, but for these parts of the file. */
   onWarnings?: (warnings: string[]) => void;
@@ -66,7 +70,7 @@ interface Services {
   modeling: { layoutConnection(connection: DiagramElement, hints: object): void; updateWaypoints(connection: DiagramElement, waypoints: Point[]): void; updateModdleProperties(element: DetailedElement, target: Change["target"], properties: Change["properties"]): void };
   popupMenu: { isOpen(): boolean; close(): void; _ensureVisible(menu: HTMLElement, asked: Point): Point };
   searchPad: { isOpen(): boolean; open(): void; close(): void };
-  selection: { get(): DiagramElement[] };
+  selection: { get(): DiagramElement[]; select(element: object): void };
 }
 
 const NEW_DIAGRAM = `<?xml version="1.0" encoding="UTF-8"?>
@@ -271,7 +275,7 @@ class Session {
   }
 }
 
-const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEditor({ xml, onRendered, onWarnings, onChange, className = "h-full min-h-[24rem] w-full" }, ref) {
+const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEditor({ xml, step, onStep, onRendered, onWarnings, onChange, className = "h-full min-h-[24rem] w-full" }, ref) {
   const theme = useThemeContext();
   const container = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLDivElement>(null);
@@ -280,6 +284,8 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
   const session = useRef<Session | null>(null);
   const callbacks = useRef({ onRendered, onWarnings, onChange });
   callbacks.current = { onRendered, onWarnings, onChange };
+  const linked = useRef({ step, onStep });
+  linked.current = { step, onStep };
   const first = useRef(xml.trim() === "" ? NEW_DIAGRAM : xml);
 
   function current(): Session {
@@ -392,7 +398,11 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
         made.before = (await made.modeler.saveXML({ format: true })).xml ?? "";
         if (!open) return;
         session.current = made;
+        const { step: id, onStep: tell } = linked.current;
+        const found = id === undefined ? undefined : findStep(made.modeler, id);
         fit();
+        if (found) made.get("selection").select(found);
+        tell?.(id !== undefined && found === undefined);
         callbacks.current.onRendered(null);
         callbacks.current.onWarnings?.(warningMessages(warnings));
         callbacks.current.onChange(made.state());
