@@ -1,8 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import NavigatedViewer from "bpmn-js/lib/NavigatedViewer";
-import "bpmn-js/dist/assets/diagram-js.css";
-import "bpmn-js/dist/assets/bpmn-js.css";
-import "bpmn-js/dist/assets/bpmn-font/css/bpmn.css";
+import { useThemeContext } from "../theme/ThemeContext";
+import { adoptBpmnStyles, bpmnGround } from "../util/bpmnStyles";
 
 export interface BpmnCanvasHandle {
   saveSVG(): Promise<{ svg: string }>;
@@ -25,6 +24,7 @@ function fit(canvas: CanvasService, element: HTMLDivElement | null) {
 }
 
 const BpmnCanvas = forwardRef<BpmnCanvasHandle, BpmnCanvasProps>(function BpmnCanvas({ xml, onRendered, className = "h-full min-h-[24rem] w-full" }, ref) {
+  const theme = useThemeContext();
   const container = useRef<HTMLDivElement>(null);
   const viewer = useRef<NavigatedViewer | null>(null);
   const generation = useRef(0);
@@ -43,6 +43,7 @@ const BpmnCanvas = forwardRef<BpmnCanvasHandle, BpmnCanvasProps>(function BpmnCa
 
   useEffect(() => {
     if (!container.current) return;
+    adoptBpmnStyles(container.current);
     const instance = new NavigatedViewer({ container: container.current });
     viewer.current = instance;
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => {
@@ -95,7 +96,7 @@ const BpmnCanvas = forwardRef<BpmnCanvasHandle, BpmnCanvasProps>(function BpmnCa
     };
   }, [xml]);
 
-  return <div ref={container} className={`${className} bg-white`} data-testid="bpmn-canvas" />;
+  return <div ref={container} className={`${className} ${bpmnGround(theme)}`} data-testid="bpmn-canvas" />;
 });
 
 export default BpmnCanvas;

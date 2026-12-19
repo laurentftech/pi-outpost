@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BpmnBlock } from "./BpmnBlock";
 import { DrawioFilesContext, type DrawioFiles } from "./drawioFiles";
-import type { FileIo } from "../fileIo";
+import { FileIoError, type FileIo } from "../fileIo";
 import { ThemeContext } from "../theme/ThemeContext";
 
 vi.mock("./BpmnCanvas", async () => {
@@ -14,6 +14,33 @@ vi.mock("./BpmnCanvas", async () => {
       useImperativeHandle(ref, () => ({ saveSVG: async () => ({ svg: `<svg>${xml}</svg>` }) }), [xml]);
       useEffect(() => onRendered(xml === "broken" ? "bad XML" : null), [xml, onRendered]);
       return <div data-testid="bpmn-canvas-mock" data-xml={xml} className={className} />;
+    }),
+  };
+});
+
+const editor = vi.hoisted(() => ({
+  report: (_state: { dirty: boolean; canUndo: boolean; canRedo: boolean; bends?: number }) => {},
+  gesture: false,
+  commentsLost: false,
+  calls: [] as string[],
+}));
+
+vi.mock("./BpmnEditor", async () => {
+  const { forwardRef, useEffect, useImperativeHandle } = await import("react");
+  return {
+    default: forwardRef<unknown, { xml: string; onRendered: (failure: string | null) => void; onChange: typeof editor.report }>(function MockEditor({ xml, onRendered, onChange }, ref) {
+      editor.report = onChange;
+      useImperativeHandle(ref, () => ({
+        save: async () => ({ xml: `${xml}<!-- touched -->`, commentsLost: editor.commentsLost }),
+        markClean: () => onChange({ dirty: false, canUndo: true, canRedo: false, bends: 0 }),
+        undo: () => editor.calls.push("undo"),
+        redo: () => editor.calls.push("redo"),
+        removeBends: () => editor.calls.push("bends"),
+        cancelGesture: () => { const had = editor.gesture; editor.gesture = false; return had; },
+        saveSVG: async () => ({ svg: "<svg/>" }),
+      }), [onChange, xml]);
+      useEffect(() => onRendered(null), [onRendered]);
+      return <div data-testid="bpmn-editor-mock" data-xml={xml} />;
     }),
   };
 });
@@ -97,5 +124,131 @@ describe("BpmnBlock", () => {
     mount(<BpmnBlock path={PATH} variant="reply" />, { fileIo: fakeFileIo(), onOpenFile });
     fireEvent.click(await screen.findByRole("button", { name: "↗ open" }));
     expect(onOpenFile).toHaveBeenCalledWith(PATH);
+  });
+});
+
+describe("BPMN touch-up", () => {
+  const DIRTY = { dirty: true, canUndo: true, canRedo: false, bends: 2 };
+
+  async function touchUp(io = fakeFileIo(), onDirty?: (dirty: boolean) => void) {
+    const view = mount(<BpmnBlock path={PATH} xml={VALID} variant="viewer" onTouchUpDirtyChange={onDirty} />, { fileIo: io });
+    await screen.findByTestId("bpmn-canvas-mock");
+    fireEvent.click(screen.getByRole("button", { name: "✎ touch up" }));
+    await screen.findByTestId("bpmn-editor-mock");
+    return { io, view };
+  }
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  beforeEach(() => {
+    editor.gesture = false;
+    editor.commentsLost = false;
+    editor.calls = [];
+  });
+
+  it("BpmnTouchUpBarIsTheDrawioOne: same controls, same order, and each reaches the editor", async () => {
+    await touchUp();
+    expect(screen.getAllByRole("button").map((each) => each.textContent)).toEqual(["✓ save", "↶ undo", "↷ redo", "remove bends", "done"]);
+    for (const name of ["✓ save", "↶ undo", "↷ redo", "remove bends"]) expect(button(name)).toBeDisabled();
+    act(() => editor.report({ ...DIRTY, canRedo: true }));
+    expect(screen.getByTestId("bpmn-touchup-status")).toHaveTextContent("● unsaved");
+    for (const name of ["↶ undo", "↷ redo", "remove bends"]) fireEvent.click(button(name));
+    expect(editor.calls).toEqual(["undo", "redo", "bends"]);
+  });
+
+  it("saves against the time the touch-up began, then carries on without starting again", async () => {
+    const dirty = vi.fn();
+    const { io } = await touchUp(fakeFileIo(), dirty);
+    act(() => editor.report(DIRTY));
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    fireEvent.click(button("✓ save"));
+    await waitFor(() => expect(screen.getByTestId("bpmn-touchup-status")).toHaveTextContent("touching up"));
+    expect(io.write).toHaveBeenCalledWith(PATH, `${VALID}<!-- touched -->`, 1000);
+    expect(dirty).toHaveBeenLastCalledWith(false);
+    // The holder still shows the older text: not a change made elsewhere, so nothing is read again
+    expect(io.read).toHaveBeenCalledTimes(1);
+    act(() => editor.report(DIRTY));
+    fireEvent.click(button("✓ save"));
+    await waitFor(() => expect(io.write).toHaveBeenCalledTimes(2));
+    expect(io.write.mock.calls[1]![2]).toBe(1001);
+  });
+
+  it("BpmnFileChangedOnDiskIsNotOverwritten: a conflict is said and the touch-ups stay", async () => {
+    const io = fakeFileIo();
+    io.write.mockRejectedValue(new FileIoError("changed", "conflict"));
+    await touchUp(io);
+    act(() => editor.report(DIRTY));
+    fireEvent.click(button("✓ save"));
+    expect(await screen.findByTestId("bpmn-touchup-problem")).toHaveTextContent("was not saved");
+    expect(screen.getByTestId("bpmn-touchup-status")).toHaveTextContent("● unsaved");
+  });
+
+  it("UnsavedBpmnTouchUpIsNotLostSilently: done and Escape ask, and refusing keeps the touch-up", async () => {
+    await touchUp();
+    act(() => editor.report(DIRTY));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(button("done"));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("bpmn-editor-mock")).toBeInTheDocument();
+    confirm.mockReturnValue(true);
+    fireEvent.click(button("done"));
+    expect(screen.queryByTestId("bpmn-editor-mock")).toBeNull();
+    confirm.mockRestore();
+  });
+
+  it("BpmnEscapeCancelsTheGestureFirst: the first Escape is the gesture's, the next leaves", async () => {
+    await touchUp();
+    editor.gesture = true;
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByTestId("bpmn-editor-mock")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("bpmn-editor-mock")).toBeNull();
+  });
+
+  it("LostCommentsAreSaid: says so when a save could not keep the file's comments", async () => {
+    await touchUp();
+    editor.commentsLost = true;
+    act(() => editor.report(DIRTY));
+    fireEvent.click(button("✓ save"));
+    expect(await screen.findByRole("status")).toHaveTextContent("comments could not be kept");
+    editor.commentsLost = false;
+    act(() => editor.report(DIRTY));
+    fireEvent.click(button("✓ save"));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("AnEmptyBpmnFileStartsADiagram: says there is none, draws nothing, and offers the touch-up", async () => {
+    mount(<BpmnBlock path={PATH} xml="" variant="viewer" />, { fileIo: fakeFileIo("") });
+    expect(screen.getByTestId("bpmn-blank")).toHaveTextContent("no diagram yet");
+    expect(screen.queryByTestId("bpmn-canvas-mock")).toBeNull();
+    expect(button("⤓ download SVG")).toBeDisabled();
+    fireEvent.click(button("✎ touch up"));
+    expect(await screen.findByTestId("bpmn-editor-mock")).toHaveAttribute("data-xml", "");
+  });
+
+  it("starts again on a file saved elsewhere while nothing is unsaved", async () => {
+    const io = fakeFileIo();
+    const { view } = await touchUp(io);
+    const newer = VALID.replace("Review order", "Newer");
+    io.read.mockResolvedValue({ content: newer, mtimeMs: 2000 });
+    view.rerender(
+      <ThemeContext.Provider value="light">
+        <DrawioFilesContext.Provider value={{ serverUrl: "", fileIo: io }}><BpmnBlock path={PATH} xml={newer} variant="viewer" /></DrawioFilesContext.Provider>
+      </ThemeContext.Provider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("bpmn-editor-mock").getAttribute("data-xml")).toBe(newer));
+  });
+
+  it("is not offered in a reply's small block, on a draft, or where files cannot be written", async () => {
+    for (const [element, files] of [
+      [<BpmnBlock key="r" path={PATH} variant="reply" />, { fileIo: fakeFileIo() }],
+      [<BpmnBlock key="d" path={PATH} xml={VALID} variant="viewer" draft />, { fileIo: fakeFileIo() }],
+      [<BpmnBlock key="n" path={PATH} xml={VALID} variant="viewer" />, {}],
+    ] as const) {
+      const view = mount(element, files);
+      await screen.findByTestId("bpmn-canvas-mock");
+      expect(screen.queryByRole("button", { name: "✎ touch up" })).toBeNull();
+      view.unmount();
+    }
   });
 });

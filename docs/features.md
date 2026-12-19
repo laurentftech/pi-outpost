@@ -189,11 +189,25 @@
   has no diagram yet. Labels, styles, ids and the process itself are kept, and the file is
   written only when it ends up with fewer defects. It does not place shapes inside containers,
   nor BPMN diagrams with pools, lanes or groups; their connectors are still repaired
-- BPMN 2.0 diagrams: a `.bpmn` file opens read-only with `bpmn-js`, in rendered, split or
+- BPMN 2.0 diagrams: a `.bpmn` file opens drawn by `bpmn-js`, in rendered, split or
   source mode. Split mode redraws the draft, and a saved file replaces the drawing without
   leaving an older import on screen. A reply that references the workspace file as a picture
   (`![order](./diagrams/order.bpmn)`) draws it inline, with ⤢ enlarge, ⤓ download SVG,
   ⤓ download .bpmn and ↗ open. A missing or unreadable file names the path and the problem.
+  **✎ touch up**, in the file viewer and at full size, is a complete editor with the bar of the
+  draw.io touch-up: save, undo, redo, **remove bends** and done, with the same Escape. The palette
+  adds events, steps, gateways, sub-processes, data, groups and pools; a selected shape offers the
+  next step, the wrench that changes its type, lanes for a pool, an arrow to another shape and
+  delete. Shapes move and resize, arrows are bent and re-attached, a double-click retypes a name,
+  and Ctrl+C, Ctrl+V and Ctrl+F copy, paste and search. **Details**, at the top right, holds what
+  the drawing does not show: documentation, the condition of a flow, when a timer fires, the name
+  of a message, signal, error or escalation, and, with nothing selected, the process's name.
+  Drawing, palette and menus follow the light or dark theme; a downloaded SVG keeps the file's colours.
+  An empty `.bpmn` file starts from a start event. Deleting a step that stood
+  alone between two others joins them. Saving changes only what was touched, comments included,
+  and is refused if the file changed on disk meanwhile; when a comment could not be kept because
+  the file had to be written anew, the bar says so. Properties specific to one process engine are
+  kept but not edited here.
   Labels remain text, and displaying a diagram makes no request to a host named by its content.
   The agent writes both the process semantics and the `BPMNDiagram` display layout with the
   bundled `bpmn` skill, then runs `bpmn_check`: malformed XML, duplicate ids, unresolved flow
