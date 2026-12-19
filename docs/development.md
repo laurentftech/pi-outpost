@@ -456,8 +456,8 @@ behaviour broke.
 
 ## The demo on the README and the web page
 
-`npm run demo:record` records the demo again and `npm run demo:pictures` takes the draw.io and schedule
-pictures, in the light and dark themes, into `docs/demo/`. Run them after
+`npm run demo:record` records the demo again and `npm run demo:pictures` takes the draw.io, BPMN and
+schedule pictures (or those named: `-- bpmn`), in the light and dark themes, into `docs/demo/`. Run them after
 a visible change of the interface, then look at the result before committing it.
 
 It drives the real interface over a small project in `/tmp/sam`, which it creates and removes: the
@@ -470,6 +470,10 @@ runner works, ffmpeg, network access (one scene asks a public sea forecast) and 
 diagram drawn from requirements, touched up by hand, and what the sandbox asks or refuses. It writes
 `demo-engineering-light.gif` and `.mp4` into `docs/demo/`; `-- <directory> [light|dark]` names another
 directory and the theme. On Windows it runs too, with PowerShell and MXC, over `C:\sam`.
+
+`npm run demo:requirements` records the requirements film of the web page: notes in free text become
+requirements in a structured table, each linked to a step of a BPMN process corrected by hand. It takes
+the same arguments, records both themes by default, and writes the chapters' times beside each video.
 
 ## Releasing
 
