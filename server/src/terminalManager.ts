@@ -222,6 +222,7 @@ function endSession(session: TerminalSession): void {
       // A subscription the pty has already torn down on its own side.
     }
   }
+  closeInputOnKill(session.ptyProcess);
   try {
     session.ptyProcess.kill();
   } catch {
@@ -229,6 +230,26 @@ function endSession(session: TerminalSession): void {
   }
   killIfStillAlive(session.ptyProcess);
   void session.dispose?.().catch(() => {});
+}
+
+/**
+ * On Windows, node-pty (1.1.0) never closes the pipe it writes a terminal's input to: each
+ * terminal closed left a pipe and its handle in the server for as long as it ran.
+ *
+ * Closed right after node-pty's own teardown rather than here: `kill()` waits for a terminal
+ * still starting, behind the keystrokes queued for it, which need the pipe.
+ */
+function closeInputOnKill(ptyProcess: pty.IPty | PtyLike): void {
+  const agent = (ptyProcess as { _agent?: { kill?: () => void; inSocket?: { destroy?: () => void } } })._agent;
+  if (process.platform !== "win32" || typeof agent?.kill !== "function") return;
+  const kill = agent.kill.bind(agent);
+  agent.kill = () => {
+    try {
+      kill();
+    } finally {
+      agent.inSocket?.destroy?.();
+    }
+  };
 }
 
 /** How long a shell gets to act on SIGHUP before it is killed outright. */
