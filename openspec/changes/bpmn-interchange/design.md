@@ -22,6 +22,6 @@ The server reads and writes files as UTF-8. A declaration of another encoding is
 
 Two reference models have one: an edge that names no element, and references to a message that is not in the file. The check reports them; the viewer draws the rest.
 
-## The reference models stay where they are
+## The reference models are copied
 
-They are not copied: the tests read them from a clone named by `BPMN_MIWG_DIR`, and skip them without it, as CI does. What was learnt from them is tested on small files of our own, which hold the same habits.
+Reading them from a clone would leave CI without them. They are copied unchanged, line ends included, with their source, commit and licence. A small file of our own holds the same habits, so a failure can be read without going through a large diagram.

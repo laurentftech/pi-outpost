@@ -392,21 +392,20 @@ describe("the agent is told to show the diagram", () => {
   });
 });
 
-/**
- * The reference models of https://github.com/bpmn-miwg/bpmn-miwg-test-suite, when
- * BPMN_MIWG_DIR names the `Reference` folder of a clone. They are not in this repository.
- */
-const MIWG = process.env.BPMN_MIWG_DIR;
-/** What is really wrong in them. Every other one passes. */
+const MIWG = path.join(import.meta.dirname, "fixtures", "bpmn-miwg");
+/** What is really wrong in the reference models. Every other one passes. */
 const MIWG_DEFECTS: Record<string, RegExp[]> = {
   "C.7.0.bpmn": [/^has no resolvable bpmnElement$/],
   "C.8.1.bpmn": [1, 2, 3].map(() => /unresolved reference <triso:unspecified> on bpmn:outMessageRef/),
 };
 
-describe("the MIWG reference models", { skip: MIWG === undefined && "BPMN_MIWG_DIR is not set" }, () => {
-  for (const name of MIWG === undefined ? [] : readdirSync(MIWG).filter((each) => each.endsWith(".bpmn"))) {
+// openlore: scenario=ReferenceModelsPass spec=bpmn-diagrams
+describe("ReferenceModelsPass: the MIWG reference models, as other tools write them", () => {
+  const files = readdirSync(MIWG).filter((name) => name.endsWith(".bpmn"));
+  test("are all there", () => assert.equal(files.length, 22));
+  for (const name of files) {
     test(name, async () => {
-      const found = (await issues(readFileSync(path.join(MIWG!, name), "utf8"))).map(({ message }) => message);
+      const found = (await issues(readFileSync(path.join(MIWG, name), "utf8"))).map(({ message }) => message);
       const expected = MIWG_DEFECTS[name] ?? [];
       assert.equal(found.length, expected.length, found.join("\n"));
       expected.forEach((pattern, index) => assert.match(found[index]!, pattern));

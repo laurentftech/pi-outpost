@@ -6,6 +6,10 @@
 
 Diagrams written by other BPMN tools SHALL be checked, drawn and edited as those of this application are. `bpmn_check` SHALL report as errors only what is wrong in a file. The viewer SHALL draw what it can read of a file and name the rest. Saving a touch-up SHALL leave the file's text as it was wherever nothing was edited, whatever the editor changes on its own as it opens it.
 
+#### Scenario: ReferenceModelsPass
+- **WHEN** the 22 reference models of the BPMN Model Interchange Working Group are checked
+- **THEN** they pass, but for the two that hold a real defect, which is named
+
 #### Scenario: DataIsDrawnByItsReference
 - **WHEN** a data object has no shape and the reference to it has one
 - **THEN** the check reports nothing, and a reference without a shape is still an error
@@ -28,5 +32,5 @@ Diagrams written by other BPMN tools SHALL be checked, drawn and edited as those
 - **THEN** it is drawn, the viewer says so, and no touch-up is offered
 
 #### Scenario: DiagramsOfOtherToolsAreEdited
-- **WHEN** a shape is moved, or steps are renamed, added, changed and deleted, in a file with the habits of another tool, and it is saved
+- **WHEN** a shape is moved, or steps are renamed, added, changed and deleted, in any of the reference models, and it is saved
 - **THEN** the file keeps its own text and extensions for everything else, and opens again with the edits

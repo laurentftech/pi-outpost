@@ -41,3 +41,6 @@ web/public/vendor/**           -text
 deploy/docker/entrypoint.sh    text eol=lf
 deploy/docker/landstrip.cjs    text eol=lf
 deploy/docker/profiles/*.apparmor text eol=lf
+
+# Other tools' files, kept as they wrote them: their line ends are part of what is tested.
+server/test/fixtures/bpmn-miwg/*.bpmn -text linguist-vendored

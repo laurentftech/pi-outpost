@@ -303,18 +303,17 @@ const FOREIGN = `<?xml version="1.0" encoding="ISO-8859-1" standalone="yes"?>
 </definitions>
 `;
 
-/**
- * With BPMN_MIWG_DIR, also the reference models of https://github.com/bpmn-miwg/bpmn-miwg-test-suite,
- * from the `Reference` folder of a clone. They are not in this repository.
- */
-const MIWG = process.env.BPMN_MIWG_DIR;
+/** The reference models of the BPMN MIWG: their README says where they come from. */
+const MIWG = path.join(import.meta.dirname, "../../../server/test/fixtures/bpmn-miwg");
 const FILES: [name: string, text: string][] = [
   ["a file with their habits", FOREIGN],
-  ...(MIWG === undefined ? [] : readdirSync(MIWG).filter((name) => name.endsWith(".bpmn")).map((name): [string, string] => [name, readFileSync(path.join(MIWG, name), "utf8")])),
+  ...readdirSync(MIWG).filter((name) => name.endsWith(".bpmn")).map((name): [string, string] => [name, readFileSync(path.join(MIWG, name), "utf8")]),
 ];
 
 // openlore: scenario=DiagramsOfOtherToolsAreEdited spec=bpmn-diagrams
 describe("DiagramsOfOtherToolsAreEdited", () => {
+  it("has every reference model", () => expect(FILES).toHaveLength(23));
+
   it.each(FILES)("%s: a shape moved changes its drawing alone", async (_name, original) => {
     const { handle, onRendered } = await open(original);
     expect(onRendered).toHaveBeenLastCalledWith(null);

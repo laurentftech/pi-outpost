@@ -40,17 +40,8 @@ works before the package is built. Browser tests still import its built public e
 ## BPMN reference models
 
 The BPMN Model Interchange Working Group publishes [reference diagrams](https://github.com/bpmn-miwg/bpmn-miwg-test-suite/tree/master/Reference)
-to compare BPMN tools with. They are not copied here, and CI does not run on them. After a change to
-the BPMN check, viewer or editor, clone that repository elsewhere and name its `Reference` folder, by
-its absolute path:
-
-```sh
-export BPMN_MIWG_DIR=/path/to/bpmn-miwg-test-suite/Reference
-(cd server && node --import tsx --test test/bpmn.test.ts)
-(cd ui && npx vitest run src/components/BpmnEditor.test.tsx)
-```
-
-Each model is checked, opened, edited, saved and opened again.
+to compare BPMN tools with. A copy is in `server/test/fixtures/bpmn-miwg`, with its source and
+licence. The server suite checks each of the 22, and the UI suite opens, edits, saves and opens each again.
 
 ## What the coverage badge means
 
