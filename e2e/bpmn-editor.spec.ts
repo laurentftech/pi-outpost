@@ -15,6 +15,10 @@ const TOKEN = "bpmn-editor-token";
 const COMMENT = "<!-- agreed with the warehouse -->";
 const ORDER = BPMN_EXAMPLE.replace(/\r\n/g, "\n").replace("<bpmn:process", `${COMMENT}\n  <bpmn:process`);
 
+/** A reference to something the file does not hold, and an extension of another tool. */
+const FOREIGN = ORDER.replace("<bpmn:task ", `<bpmn:receiveTask id="Wait" messageRef="vendor:unspecified"><bpmn:extensionElements><v:meta xmlns:v="http://example.org/vendor" key="a &gt; b"></v:meta></bpmn:extensionElements></bpmn:receiveTask>
+    <bpmn:task `);
+
 let server: HarnessServer | undefined;
 let root = "";
 let errors: string[] = [];
@@ -22,7 +26,9 @@ const onDisk = (name = "order.bpmn") => readFile(path.join(root, name), "utf8");
 
 test.beforeAll(async () => {
   test.setTimeout(120_000);
-  root = await realpath(await makeWorkspace({ "order.bpmn": ORDER, "blank.bpmn": "" }));
+  root = await realpath(await makeWorkspace({ "order.bpmn": ORDER, "blank.bpmn": "", "latin.bpmn": "" }));
+  await writeFile(path.join(root, "foreign.bpmn"), FOREIGN);
+  await writeFile(path.join(root, "latin.bpmn"), Buffer.from(ORDER.replace("UTF-8", "ISO-8859-1").replace("Review order", "Vérifier"), "latin1"));
   server = await startServer(root, {
     terminal: { enabled: false },
     server: { allowedOrigins: [new URL(process.env.PI_E2E_HOST_URL!).origin] },
@@ -323,6 +329,48 @@ test("TheEmbeddedWidgetEditsToo: styled, with its icons, and its palette, drags 
   expect(xml).toMatch(/<bpmn:userTask id="\w+" name="Review order">/);
   expect(xml).toMatch(/<bpmn:task id="\w+" name="Pack order"/);
   expect(xml).toContain(COMMENT);
+  await noError(xml);
+});
+
+// openlore: scenario=UnreadPartsAreSaidAndKept spec=bpmn-diagrams
+// openlore: scenario=DiagramsOfOtherToolsAreEdited spec=bpmn-diagrams
+test("UnreadPartsAreSaidAndKept and DiagramsOfOtherToolsAreEdited: another tool's file is drawn, edited, and keeps the rest", async ({ page }) => {
+  const viewer = await open(page, "foreign.bpmn");
+  await expect(viewer.getByTestId("bpmn-unread")).toContainText("vendor:unspecified");
+  const at = await middle(viewer, "Task_Review");
+  await page.mouse.dblclick(at.x, at.y);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Approuvé à la main");
+  await page.mouse.click(at.x, at.y + 160);
+  await save(viewer);
+  const after = await onDisk("foreign.bpmn");
+  const lines = (text: string) => text.split("\n");
+  // The editor gives a step it renames an empty label, beside the name itself
+  const added = lines(after).filter((line) => !lines(FOREIGN).includes(line) && !/^\s*<bpmndi:BPMNLabel \/>\s*$/.test(line));
+  expect(added).toEqual([expect.stringContaining('name="Approuvé à la main"')]);
+  expect(lines(FOREIGN).filter((line) => !lines(after).includes(line))).toHaveLength(1);
+});
+
+// openlore: scenario=AMisreadFileIsNotTouchedUp spec=bpmn-diagrams
+test("AMisreadFileIsNotTouchedUp: a file that is not UTF-8 is drawn, says so, and offers no touch-up", async ({ page }) => {
+  await page.goto(`${server!.base}/?token=${TOKEN}`);
+  await page.getByTitle("Show files").click();
+  await page.getByText("latin.bpmn", { exact: true }).dblclick();
+  const viewer = page.getByTestId("file-bpmn");
+  await expect(shape(viewer, "Task_Review")).toBeVisible();
+  await expect(viewer.getByTestId("bpmn-unread")).toContainText("not UTF-8");
+  await expect(viewer.getByRole("button", { name: "✎ touch up" })).toHaveCount(0);
+});
+
+// openlore: scenario=DataIsDrawnByItsReference spec=bpmn-diagrams
+test("DataIsDrawnByItsReference: data added from the palette passes the agent's check", async ({ page }) => {
+  const viewer = await open(page);
+  const review = await middle(viewer, "Task_Review");
+  await drag(page, await centre(palette(viewer, "create.data-object")), { x: review.x, y: review.y + 130 });
+  await page.keyboard.press("Escape");
+  await save(viewer);
+  const xml = await onDisk();
+  expect(xml).toMatch(/<bpmn:dataObject id=/);
   await noError(xml);
 });
 

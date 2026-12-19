@@ -48,12 +48,14 @@ describe("BpmnCanvas", () => {
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 
-  it("reports import warnings instead of calling the diagram clean", async () => {
-    importXML.mockResolvedValue({ warnings: ["unresolved reference <Task_1>"] });
+  it("draws a file with parts it could not read, and names them", async () => {
+    importXML.mockResolvedValue({ warnings: [{ message: "unresolved reference <Task_1>" }, { message: "unsupported document encoding <ISO-8859-1>, falling back to UTF-8" }] });
     const onRendered = vi.fn();
-    render(<BpmnCanvas xml="<definitions />" onRendered={onRendered} />);
-    await waitFor(() => expect(onRendered).toHaveBeenCalledWith("unresolved reference <Task_1>"));
-    expect(zoom).not.toHaveBeenCalled();
+    const onWarnings = vi.fn();
+    render(<BpmnCanvas xml="<definitions />" onRendered={onRendered} onWarnings={onWarnings} />);
+    await waitFor(() => expect(onWarnings).toHaveBeenCalledWith(["unresolved reference <Task_1>"]));
+    expect(onRendered).toHaveBeenCalledWith(null);
+    expect(zoom).toHaveBeenCalled();
   });
 
   it("reports an import failure", async () => {

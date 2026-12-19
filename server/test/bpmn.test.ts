@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -389,5 +389,61 @@ describe("the agent is told to show the diagram", () => {
     assert.match(skill, /BPMNDiagram/);
     assert.match(skill, /Both are tools, not shell commands/);
     assert.match(skill, /xmlns:xsi="http:\/\/www\.w3\.org\/2001\/XMLSchema-instance"/);
+  });
+});
+
+/**
+ * The reference models of https://github.com/bpmn-miwg/bpmn-miwg-test-suite, when
+ * BPMN_MIWG_DIR names the `Reference` folder of a clone. They are not in this repository.
+ */
+const MIWG = process.env.BPMN_MIWG_DIR;
+/** What is really wrong in them. Every other one passes. */
+const MIWG_DEFECTS: Record<string, RegExp[]> = {
+  "C.7.0.bpmn": [/^has no resolvable bpmnElement$/],
+  "C.8.1.bpmn": [1, 2, 3].map(() => /unresolved reference <triso:unspecified> on bpmn:outMessageRef/),
+};
+
+describe("the MIWG reference models", { skip: MIWG === undefined && "BPMN_MIWG_DIR is not set" }, () => {
+  for (const name of MIWG === undefined ? [] : readdirSync(MIWG).filter((each) => each.endsWith(".bpmn"))) {
+    test(name, async () => {
+      const found = (await issues(readFileSync(path.join(MIWG!, name), "utf8"))).map(({ message }) => message);
+      const expected = MIWG_DEFECTS[name] ?? [];
+      assert.equal(found.length, expected.length, found.join("\n"));
+      expected.forEach((pattern, index) => assert.match(found[index]!, pattern));
+    });
+  }
+});
+
+describe("what other tools write is not a defect", () => {
+  // openlore: scenario=DataIsDrawnByItsReference spec=bpmn-diagrams
+  test("DataIsDrawnByItsReference: a data object needs no shape, its reference does", async () => {
+    const process = '<bpmn:dataObjectReference id="R" dataObjectRef="O"/><bpmn:dataObject id="O"/>';
+    assert.deepEqual(await issues(drawing({ process, shapes: { R: [100, 100, 36, 50] } })), []);
+    assert.deepEqual(await issues(drawing({ process, shapes: {} })), [{ elementId: "R", message: "has no BPMNShape or BPMNEdge in a BPMNPlane" }]);
+  });
+
+  // openlore: scenario=AnotherEncodingIsReadOrSaid spec=bpmn-diagrams
+  test("AnotherEncodingIsReadOrSaid: only characters lost in reading are an error", async () => {
+    const latin = VALID.replace('encoding="UTF-8"', 'encoding="ISO-8859-1"');
+    assert.notEqual(latin, VALID);
+    assert.deepEqual(await issues(latin), []);
+    const lost = Buffer.from(latin.replace("Review order", "Vérifier"), "latin1").toString("utf8");
+    const [issue, ...others] = await issues(lost);
+    assert.match(issue!.message, /not UTF-8.*save the file as UTF-8/);
+    assert.deepEqual(others, []);
+  });
+
+  // openlore: scenario=ACalledProcessMayBeDrawnOrNot spec=bpmn-diagrams
+  test("ACalledProcessMayBeDrawnOrNot: inside its expanded call activity, or nowhere", async () => {
+    const root = '<bpmn:process id="Called"><bpmn:task id="Inner"/></bpmn:process>';
+    const process = '<bpmn:callActivity id="Call" calledElement="Called"/>';
+    const call = (isExpanded: boolean) => ({ box: [100, 100, 300, 200] as Box, attributes: `isExpanded="${isExpanded}"` });
+    assert.deepEqual(await issues(drawing({ root, process, shapes: { Call: call(false) } })), []);
+    assert.deepEqual(await issues(drawing({ root, process, shapes: { Call: call(true), Inner: [150, 150, 100, 80] } })), []);
+    // Half in, or in an activity drawn closed, is one shape on another
+    assert.match((await issues(drawing({ root, process, shapes: { Call: call(true), Inner: [350, 150, 100, 80] } })))[0]!.message, /overlaps/);
+    assert.match((await issues(drawing({ root, process, shapes: { Call: call(false), Inner: [150, 150, 100, 80] } })))[0]!.message, /overlaps/);
+    // And a process nothing calls has been forgotten
+    assert.match((await issues(drawing({ root, process: '<bpmn:task id="A"/>', shapes: { A: [100, 100, 100, 80] } })))[0]!.message, /no BPMNShape/);
   });
 });

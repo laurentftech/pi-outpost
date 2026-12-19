@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { keepBpmnText } from "./bpmnKeepText";
+import { keepBpmnText, leavesOut, saysTheSame } from "./bpmnKeepText";
 
 const EXAMPLE = readFileSync(path.join(import.meta.dirname, "../../../skills/bpmn/example.bpmn"), "utf8").replace(/\r\n/g, "\n");
 
@@ -37,6 +37,14 @@ describe("keepBpmnText", () => {
     const { added, removed } = changedLines(COMMENTED, kept);
     expect(added).toEqual([expect.stringContaining('<dc:Bounds x="260" y="150" width="120" height="80" />')]);
     expect(removed).toHaveLength(1);
+  });
+
+  it("declares UTF-8, which is what is written, once there is an accent to misread", () => {
+    const original = COMMENTED.replace('encoding="UTF-8"', 'encoding="ISO-8859-1"');
+    const plain = rewritten(original);
+    const save = (name: string) => keepBpmnText(original, plain, plain.replace('name="Review order"', `name="${name}"`))!;
+    expect(save("Check order")).toContain('<?xml version="1.0" encoding="ISO-8859-1"?>');
+    expect(save("Vérifier")).toContain('<?xml version="1.0" encoding="UTF-8"?>');
   });
 
   it("keeps CRLF line ends, the declaration and a byte order mark", () => {
@@ -85,5 +93,31 @@ describe("keepBpmnText", () => {
     const before = rewritten(EXAMPLE);
     expect(keepBpmnText(EXAMPLE.replace("<bpmn:definitions", "<!DOCTYPE x>\n<bpmn:definitions"), before, before)).toBeNull();
     expect(keepBpmnText("<bpmn:definitions", before, before)).toBeNull();
+  });
+});
+
+describe("saysTheSame", () => {
+  const shape = (marker: string, x: number) => `<d><s id="G"${marker}><b x="${x}"/></s></d>`;
+  const marked = ' marker="true"';
+
+  it("lets stand what the editor already read differently, and nothing else", () => {
+    const opened = { original: shape("", 1), before: shape(marked, 1) };
+    expect(saysTheSame({ ...opened, after: shape(marked, 2), kept: shape("", 2) })).toBe(true);
+    expect(saysTheSame({ ...opened, after: shape(marked, 2), kept: shape("", 1) })).toBe(false);
+    expect(saysTheSame({ ...opened, after: shape(marked, 2), kept: shape(' marker="false"', 2) })).toBe(false);
+  });
+
+  it("minds the order of waypoints, and not that of steps", () => {
+    const flow = (points: string, steps: string) => `<d><p id="P">${steps}</p><e id="E">${points}</e></d>`;
+    const [a, b] = ['<waypoint x="1"/>', '<waypoint x="2"/>'];
+    const [s, t] = ['<task id="S"/>', '<task id="T"/>'];
+    const first = flow(a + b, s + t);
+    expect(saysTheSame({ original: first, before: first, after: flow(a + b, t + s), kept: first })).toBe(true);
+    expect(saysTheSame({ original: first, before: first, after: flow(b + a, s + t), kept: first })).toBe(false);
+  });
+
+  it("knows what the editor leaves out of a file", () => {
+    expect(leavesOut(shape("", 1), shape(marked, 1))).toBe(false);
+    expect(leavesOut(shape(marked, 1), shape("", 1))).toBe(true);
   });
 });

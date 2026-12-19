@@ -9,17 +9,20 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useReducer, useRef } from "react";
 import Modeler from "bpmn-js/lib/Modeler";
-import { keepBpmnText } from "../util/bpmnKeepText";
+import { keepBpmnText, leavesOut, saysTheSame } from "../util/bpmnKeepText";
 import { useThemeContext } from "../theme/ThemeContext";
 import { adoptBpmnStyles, bpmnGround } from "../util/bpmnStyles";
-import { warningText } from "../util/bpmnWarnings";
+import { warningMessages } from "../util/bpmnWarnings";
 import { BpmnDetails, type Change, type DetailedElement, type DetailsModel } from "./BpmnDetails";
 import type { TouchUpEditor, TouchUpState } from "./touchUp";
 
 export interface BpmnEditorHandle extends TouchUpEditor {
   saveSVG(): Promise<{ svg: string }>;
-  /** The edited diagram, in the text the file had wherever nothing changed; or written anew when that fails. */
-  save(): Promise<{ xml: string; commentsLost: boolean }>;
+  /**
+   * The edited diagram, in the text the file had wherever nothing changed; or written anew when
+   * that fails, with something of it `lost`: its comments, or what the editor does not read.
+   */
+  save(): Promise<{ xml: string; lost: boolean }>;
   /** Ends the innermost thing under way — a field, a label, a menu, the search, a tool or a drag; false when there was none. */
   cancelGesture(): boolean;
 }
@@ -27,6 +30,8 @@ export interface BpmnEditorHandle extends TouchUpEditor {
 interface BpmnEditorProps {
   xml: string;
   onRendered: (failure: string | null) => void;
+  /** Drawn, but for these parts of the file. */
+  onWarnings?: (warnings: string[]) => void;
   onChange: (state: TouchUpState) => void;
   className?: string;
 }
@@ -40,7 +45,6 @@ interface DiagramElement extends DetailedElement {
   target?: Box;
 }
 interface Box extends Point { width: number; height: number }
-interface Definitions { diagrams?: { plane?: { planeElement?: { id: string }[] } }[] }
 type Listener = (event: { trigger?: string }) => void;
 
 /** The services used here, typed as loosely as this file needs them. */
@@ -58,7 +62,7 @@ interface Services {
   eventBus: { on(event: string | string[], listener: Listener): void };
   hoverFix: { _findTargetGfx(event: Event): Element | null | undefined };
   layouter: { layoutConnection(connection: DiagramElement, hints: object): Point[] };
-  moddle: { create: DetailsModel["create"]; ids: { nextPrefixed(prefix: string): string }; fromXML(xml: string): Promise<{ rootElement: Definitions; warnings: unknown[] }>; toXML(element: unknown, options: object): Promise<{ xml: string }> };
+  moddle: { create: DetailsModel["create"]; ids: { nextPrefixed(prefix: string): string }; fromXML(xml: string): Promise<{ rootElement: unknown; warnings: unknown[] }>; toXML(element: unknown, options: object): Promise<{ xml: string }> };
   modeling: { layoutConnection(connection: DiagramElement, hints: object): void; updateWaypoints(connection: DiagramElement, waypoints: Point[]): void; updateModdleProperties(element: DetailedElement, target: Change["target"], properties: Change["properties"]): void };
   popupMenu: { isOpen(): boolean; close(): void; _ensureVisible(menu: HTMLElement, asked: Point): Point };
   searchPad: { isOpen(): boolean; open(): void; close(): void };
@@ -88,12 +92,10 @@ const interior = (points: Point[]) => points.slice(1, -1);
 const samePoints = (a: Point[], b: Point[]) =>
   a.length === b.length && a.every((point, index) => Math.abs(point.x - b[index]!.x) < 1 && Math.abs(point.y - b[index]!.y) < 1);
 
-/** A diagram written one way whatever the order of its shapes, which the editor changes as it reads them. */
-async function canonical(moddle: Services["moddle"], xml: string): Promise<string> {
+/** A diagram written the one way its library writes, with what of it could not be read. */
+async function canonical(moddle: Services["moddle"], xml: string): Promise<{ xml: string; unread: string[] }> {
   const { rootElement, warnings } = await moddle.fromXML(xml);
-  if (warnings.length > 0) throw new Error(warningText(warnings));
-  for (const { plane } of rootElement.diagrams ?? []) plane?.planeElement?.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return (await moddle.toXML(rootElement, {})).xml;
+  return { xml: (await moddle.toXML(rootElement, {})).xml, unread: warningMessages(warnings) };
 }
 
 /**
@@ -269,15 +271,15 @@ class Session {
   }
 }
 
-const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEditor({ xml, onRendered, onChange, className = "h-full min-h-[24rem] w-full" }, ref) {
+const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEditor({ xml, onRendered, onWarnings, onChange, className = "h-full min-h-[24rem] w-full" }, ref) {
   const theme = useThemeContext();
   const container = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLDivElement>(null);
   // What the details show is the diagram's own state, read again at each of its changes
   const [, redraw] = useReducer((count: number) => count + 1, 0);
   const session = useRef<Session | null>(null);
-  const callbacks = useRef({ onRendered, onChange });
-  callbacks.current = { onRendered, onChange };
+  const callbacks = useRef({ onRendered, onWarnings, onChange });
+  callbacks.current = { onRendered, onWarnings, onChange };
   const first = useRef(xml.trim() === "" ? NEW_DIAGRAM : xml);
 
   function current(): Session {
@@ -305,15 +307,22 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       if (after === undefined) throw new Error("the editor wrote nothing");
       // From the text first drawn, at every save: `before` is that text, not the last one saved
       const kept = keepBpmnText(first.current, before, after);
-      const anew = { xml: after, commentsLost: first.current.includes("<!--") };
-      if (kept === null) return anew;
-      // Trusted only if it reads back as exactly what was drawn
-      try {
-        if (await canonical(editing.get("moddle"), kept) === await canonical(editing.get("moddle"), after)) return { xml: kept, commentsLost: false };
-      } catch {
-        // Not readable: the editor's own text is
+      const moddle = editing.get("moddle");
+      const [original, drawn] = [await canonical(moddle, first.current), await canonical(moddle, before)];
+      if (kept !== null) {
+        try {
+          const read = await canonical(moddle, kept);
+          const edited = await canonical(moddle, after);
+          // Trusted only if it reads back as the same edit, and refers to nothing missing that neither text does
+          const unread = [...original.unread, ...edited.unread];
+          if (read.unread.every((each) => unread.includes(each)) && saysTheSame({ original: original.xml, before: drawn.xml, after: edited.xml, kept: read.xml })) {
+            return { xml: kept, lost: false };
+          }
+        } catch {
+          // Not readable: the editor's own text is
+        }
       }
-      return anew;
+      return { xml: after, lost: first.current.includes("<!--") || original.unread.length > 0 || leavesOut(original.xml, drawn.xml) };
     },
     markClean() {
       session.current?.markClean();
@@ -380,12 +389,12 @@ const BpmnEditor = forwardRef<BpmnEditorHandle, BpmnEditorProps>(function BpmnEd
       try {
         const { warnings } = await made.modeler.importXML(first.current);
         if (!open) return;
-        if (warnings.length > 0) throw new Error(warningText(warnings));
         made.before = (await made.modeler.saveXML({ format: true })).xml ?? "";
         if (!open) return;
         session.current = made;
         fit();
         callbacks.current.onRendered(null);
+        callbacks.current.onWarnings?.(warningMessages(warnings));
         callbacks.current.onChange(made.state());
         redraw();
       } catch (error) {

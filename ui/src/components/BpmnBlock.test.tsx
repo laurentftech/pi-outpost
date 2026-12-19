@@ -10,9 +10,9 @@ import { ThemeContext } from "../theme/ThemeContext";
 vi.mock("./BpmnCanvas", async () => {
   const { forwardRef, useEffect, useImperativeHandle } = await import("react");
   return {
-    default: forwardRef<{ saveSVG(): Promise<{ svg: string }> }, { xml: string; onRendered: (failure: string | null) => void; className?: string }>(function MockCanvas({ xml, onRendered, className }, ref) {
+    default: forwardRef<{ saveSVG(): Promise<{ svg: string }> }, { xml: string; onRendered: (failure: string | null) => void; onWarnings?: (warnings: string[]) => void; className?: string }>(function MockCanvas({ xml, onRendered, onWarnings, className }, ref) {
       useImperativeHandle(ref, () => ({ saveSVG: async () => ({ svg: `<svg>${xml}</svg>` }) }), [xml]);
-      useEffect(() => onRendered(xml === "broken" ? "bad XML" : null), [xml, onRendered]);
+      useEffect(() => { onRendered(xml === "broken" ? "bad XML" : null); onWarnings?.(xml === "partly" ? ["a", "b", "c", "d"] : []); }, [xml, onRendered, onWarnings]);
       return <div data-testid="bpmn-canvas-mock" data-xml={xml} className={className} />;
     }),
   };
@@ -21,7 +21,7 @@ vi.mock("./BpmnCanvas", async () => {
 const editor = vi.hoisted(() => ({
   report: (_state: { dirty: boolean; canUndo: boolean; canRedo: boolean; bends?: number }) => {},
   gesture: false,
-  commentsLost: false,
+  lost: false,
   calls: [] as string[],
 }));
 
@@ -31,7 +31,7 @@ vi.mock("./BpmnEditor", async () => {
     default: forwardRef<unknown, { xml: string; onRendered: (failure: string | null) => void; onChange: typeof editor.report }>(function MockEditor({ xml, onRendered, onChange }, ref) {
       editor.report = onChange;
       useImperativeHandle(ref, () => ({
-        save: async () => ({ xml: `${xml}<!-- touched -->`, commentsLost: editor.commentsLost }),
+        save: async () => ({ xml: `${xml}<!-- touched -->`, lost: editor.lost }),
         markClean: () => onChange({ dirty: false, canUndo: true, canRedo: false, bends: 0 }),
         undo: () => editor.calls.push("undo"),
         redo: () => editor.calls.push("redo"),
@@ -103,6 +103,19 @@ describe("BpmnBlock", () => {
     expect(screen.getByText("XML SOURCE")).toBeInTheDocument();
   });
 
+  it("UnreadPartsAreSaidAndKept: draws the rest and names what could not be read", async () => {
+    mount(<BpmnBlock path={PATH} xml="partly" variant="viewer" />, { fileIo: fakeFileIo() });
+    expect(await screen.findByTestId("bpmn-unread")).toHaveTextContent("Drawn without what could not be read: a; b; c and 1 more");
+    expect(screen.getByTestId("bpmn-canvas-mock")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "✎ touch up" })).toBeInTheDocument();
+  });
+
+  it("AMisreadFileIsNotTouchedUp: characters lost in reading would be lost in the file", async () => {
+    mount(<BpmnBlock path={PATH} xml={VALID.replace("Review order", "V\uFFFDrifier")} variant="viewer" />, { fileIo: fakeFileIo() });
+    expect(await screen.findByTestId("bpmn-unread")).toHaveTextContent("not UTF-8");
+    expect(screen.queryByRole("button", { name: "✎ touch up" })).toBeNull();
+  });
+
   it("DiagramControlsAreAvailable: enlarges and downloads SVG and the original BPMN", async () => {
     mount(<BpmnBlock path={PATH} xml={VALID} variant="viewer" />, { fileIo: fakeFileIo() });
     await screen.findByTestId("bpmn-canvas-mock");
@@ -141,7 +154,7 @@ describe("BPMN touch-up", () => {
 
   beforeEach(() => {
     editor.gesture = false;
-    editor.commentsLost = false;
+    editor.lost = false;
     editor.calls = [];
   });
 
@@ -207,11 +220,11 @@ describe("BPMN touch-up", () => {
 
   it("LostCommentsAreSaid: says so when a save could not keep the file's comments", async () => {
     await touchUp();
-    editor.commentsLost = true;
+    editor.lost = true;
     act(() => editor.report(DIRTY));
     fireEvent.click(button("✓ save"));
-    expect(await screen.findByRole("status")).toHaveTextContent("comments could not be kept");
-    editor.commentsLost = false;
+    expect(await screen.findByRole("status")).toHaveTextContent("could not be kept");
+    editor.lost = false;
     act(() => editor.report(DIRTY));
     fireEvent.click(button("✓ save"));
     await waitFor(() => expect(screen.queryByRole("status")).toBeNull());

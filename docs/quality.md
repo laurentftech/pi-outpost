@@ -37,6 +37,21 @@ right behaviour or that an untyped helper's declaration matches its implementati
 The e2e compiler resolves the embed package's API from its source, so type checking
 works before the package is built. Browser tests still import its built public entry point.
 
+## BPMN reference models
+
+The BPMN Model Interchange Working Group publishes [reference diagrams](https://github.com/bpmn-miwg/bpmn-miwg-test-suite/tree/master/Reference)
+to compare BPMN tools with. They are not copied here, and CI does not run on them. After a change to
+the BPMN check, viewer or editor, clone that repository elsewhere and name its `Reference` folder, by
+its absolute path:
+
+```sh
+export BPMN_MIWG_DIR=/path/to/bpmn-miwg-test-suite/Reference
+(cd server && node --import tsx --test test/bpmn.test.ts)
+(cd ui && npx vitest run src/components/BpmnEditor.test.tsx)
+```
+
+Each model is checked, opened, edited, saved and opened again.
+
 ## What the coverage badge means
 
 The badge is line coverage over the merged report: `server/src`, `shared/src` and `ui/src`,
