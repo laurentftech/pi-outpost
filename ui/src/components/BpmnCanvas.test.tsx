@@ -5,6 +5,8 @@ import NavigatedViewer from "bpmn-js/lib/NavigatedViewer";
 import BpmnCanvas, { type BpmnCanvasHandle } from "./BpmnCanvas";
 
 vi.mock("bpmn-js/lib/NavigatedViewer", () => ({ default: vi.fn() }));
+// jsdom has neither adopted stylesheets nor fonts; e2e/bpmn-editor.spec.ts checks them in a browser
+vi.mock("../util/bpmnStyles", () => ({ adoptBpmnStyles: vi.fn(), bpmnGround: () => "" }));
 
 const importXML = vi.fn();
 const destroy = vi.fn();

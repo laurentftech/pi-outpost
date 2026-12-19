@@ -19,14 +19,9 @@ import { DrawioFrame, type DrawioFrameHandle, type DrawioTouchUpState, type Draw
 import { DIAGRAM_ACTION, DIAGRAM_ACTIONS } from "./diagramControls";
 import { EnlargedView } from "./EnlargedView";
 import { useDrawioFiles } from "./drawioFiles";
-import { FileIoError } from "../fileIo";
+import { useTouchUp, type Where } from "./touchUp";
 import { spliceDrawioPage } from "../util/drawioSplice";
 import { drawioPageIndex } from "../util/drawioPages";
-
-type Where = "inline" | "enlarged";
-
-const CLEAN: DrawioTouchUpState = { dirty: false, canUndo: false, canRedo: false };
-const DISCARD = "Discard the unsaved touch-ups to this diagram?";
 
 /** The file's name without its folder or extension, for downloads. */
 function baseName(path: string): string {
@@ -78,7 +73,7 @@ export function DrawioBlock({
   /** Escape, wherever the keyboard is, means leaving the holder rather than ending the touch-up (a poster's diagram, opened over it). */
   onEscape?: () => void;
 }) {
-  const { serverUrl, fileIo, onOpenFile } = useDrawioFiles();
+  const { serverUrl, onOpenFile } = useDrawioFiles();
   const blockRef = useRef<HTMLDivElement>(null);
   const near = useNearViewport(blockRef, variant === "reply");
   const read = useFileText(path, xml === undefined, near);
@@ -86,23 +81,29 @@ export function DrawioBlock({
 
   const inline = useRef<DrawioFrameHandle>(null);
   const enlargedFrame = useRef<DrawioFrameHandle>(null);
-  const [enlarged, setEnlarged] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
-  // Touch-up: where it happens, the file it started from, and what the frame reports
-  const [touching, setTouching] = useState<Where | null>(null);
-  const baseline = useRef<{ content: string; mtimeMs: number } | null>(null);
-  const [state, setState] = useState<DrawioTouchUpState>(CLEAN);
-  const [saving, setSaving] = useState(false);
-  const savingRef = useRef(false);
-  const [problem, setProblem] = useState<{ message: string; conflict: boolean } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const frameOf = (where: Where) => (where === "inline" ? inline : enlargedFrame);
-  // A touch-up works on the file as it was read when it began, whatever the holder shows
-  const textFor = (where: Where) => (touching === where && baseline.current !== null ? baseline.current.content : text);
-  const canTouchUp = fileIo !== undefined;
-  const dirty = touching !== null && state.dirty;
+  const editors = { inline, enlarged: enlargedFrame };
+  const touchUp = useTouchUp<DrawioFrameHandle, DrawioTouchUpState>({
+    format: "drawio",
+    path,
+    text,
+    failed: failure !== null,
+    editors,
+    contentToSave: async (frame, startedFrom) => {
+      const saved = await frame.save();
+      return spliceDrawioPage(startedFrom, saved.page, saved.xml);
+    },
+    words: {
+      start: "Move boxes, re-attach wires and fix labels here; anything more in draw.io",
+      status: "touching up — drag boxes and wire ends, double-click a label",
+      removeBends: "Remove the bends of the selected wires — or of every wire of the page when none is selected — and let draw.io route them. Double-click a bend to remove just that one.",
+    },
+    onEscape: leaveOnEscape,
+    onDirtyChange: onTouchUpDirtyChange,
+  });
+  const { touching, state, setState, setNotice, enlarged, setEnlarged, closeEnlarged, onEscape, textFor } = touchUp;
   // The page asked for, as the viewer counts it; or why the file has no such page
   const start = useMemo(() => {
     if (page === undefined || text === null) return { index: 0, problem: null };
@@ -116,129 +117,19 @@ export function DrawioBlock({
   useEffect(() => {
     if (!startTouchUp || started.current || text === null || start.problem !== null) return;
     started.current = true;
-    void beginTouchUp("inline");
+    void touchUp.begin("inline");
   });
-  // The file saved from elsewhere (draw.io desktop, the agent) during a touch-up holding nothing
-  // unsaved: the touch-up starts again on it, drawn, rather than on a version that is gone. With
-  // touch-ups unsaved it waits, and their save is refused (DrawioTouchUpSaving).
-  const restartOn = useRef<Where | null>(null);
-  useEffect(() => {
-    if (touching === null || state.dirty || baseline.current === null || text === null || text === baseline.current.content) return;
-    restartOn.current = touching;
-    baseline.current = null;
-    setState(CLEAN);
-    setTouching(null);
-  }, [text, touching, state.dirty]);
-  useEffect(() => {
-    if (touching !== null || restartOn.current === null) return;
-    const where = restartOn.current;
-    restartOn.current = null;
-    void beginTouchUp(where);
-  });
-
-  useEffect(() => {
-    onTouchUpDirtyChange?.(dirty);
-  }, [dirty, onTouchUpDirtyChange]);
-  useEffect(() => () => onTouchUpDirtyChange?.(false), [onTouchUpDirtyChange]);
-
-  async function beginTouchUp(where: Where) {
-    if (fileIo === undefined || touching !== null) return;
-    setProblem(null);
-    setNotice(null);
-    try {
-      // The file as it is on disk now, with the time the save will be checked against
-      baseline.current = await fileIo.read(path);
-      setState(CLEAN);
-      setTouching(where);
-    } catch (error) {
-      setProblem({ message: error instanceof Error ? error.message : String(error), conflict: false });
-    }
-  }
-
-  function endTouchUp(): boolean {
-    if (dirty && !window.confirm(DISCARD)) return false;
-    setTouching(null);
-    setState(CLEAN);
-    setProblem(null);
-    setNotice(null);
-    baseline.current = null;
-    return true;
-  }
-
-  async function save() {
-    const where = touching;
-    const start = baseline.current;
-    if (where === null || start === null || fileIo === undefined || savingRef.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    setProblem(null);
-    try {
-      const page = await frameOf(where).current!.save();
-      const content = spliceDrawioPage(start.content, page.page, page.xml);
-      const { mtimeMs } = await fileIo.write(path, content, start.mtimeMs);
-      baseline.current = { content, mtimeMs };
-      frameOf(where).current?.markClean();
-    } catch (error) {
-      const conflict = error instanceof FileIoError && error.reason === "conflict";
-      setProblem({
-        message: conflict
-          ? "The file changed on disk, or was removed, since this touch-up began, so it was not saved. Leave without saving to see what is there now."
-          : `Could not save: ${error instanceof Error ? error.message : String(error)}`,
-        conflict,
-      });
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
-    }
-  }
-
   async function downloadSvg(where: Where) {
     setDownloadError(null);
     try {
-      const svg = await frameOf(where).current!.exportSvg();
+      const svg = await editors[where].current!.exportSvg();
       download(svgFileName(path, svg.name), svg.svg, "image/svg+xml;charset=utf-8");
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : String(error));
     }
   }
 
-  function closeEnlarged() {
-    if (touching === "enlarged" && !endTouchUp()) return;
-    setEnlarged(false);
-  }
-
-  const onPageLocked = useCallback(() => setNotice("Save or undo the touch-ups on this page before turning to another."), []);
-
-  // Escape belongs to this diagram while touching up or enlarged. Catch it before
-  // the file viewer closes the document underneath the diagram as well.
-  const endTouchUpRef = useRef(endTouchUp);
-  endTouchUpRef.current = endTouchUp;
-  // From the frame: "done" while touching up, else what Escape means around it — closing
-  // the full-size view
-  const closeEnlargedRef = useRef(closeEnlarged);
-  closeEnlargedRef.current = closeEnlarged;
-  const touchingRef = useRef(touching);
-  touchingRef.current = touching;
-  const enlargedRef = useRef(enlarged);
-  enlargedRef.current = enlarged;
-  const leaveRef = useRef(leaveOnEscape);
-  leaveRef.current = leaveOnEscape;
-  const onEscape = useCallback(() => {
-    if (leaveRef.current) leaveRef.current();
-    else if (touchingRef.current !== null) endTouchUpRef.current();
-    else if (enlargedRef.current) closeEnlargedRef.current();
-  }, []);
-  useEffect(() => {
-    if (touching === null && !enlarged) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onEscape();
-    }
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [touching, enlarged, onEscape]);
+  const onPageLocked = useCallback(() => setNotice("Save or undo the touch-ups on this page before turning to another."), [setNotice]);
 
   function downloads(where: Where) {
     return (
@@ -256,69 +147,31 @@ export function DrawioBlock({
   }
 
   function touchUpControls(where: Where) {
-    if (touching !== where) {
-      return canTouchUp && touching === null && failure === null ? (
-        <button type="button" className={DIAGRAM_ACTION} disabled={text === null} onClick={() => void beginTouchUp(where)}
-          title="Move boxes, re-attach wires and fix labels here; anything more in draw.io">
-          ✎ touch up
-        </button>
-      ) : null;
-    }
-    return (
-      <>
-        <button type="button" className={DIAGRAM_ACTION} disabled={!state.dirty || saving} onClick={() => void save()}>
-          {saving ? "saving…" : "✓ save"}
-        </button>
-        <button type="button" className={DIAGRAM_ACTION} disabled={!state.canUndo} onClick={() => frameOf(where).current?.undo()} title="Undo (⌘Z / Ctrl+Z)">
-          ↶ undo
-        </button>
-        <button type="button" className={DIAGRAM_ACTION} disabled={!state.canRedo} onClick={() => frameOf(where).current?.redo()} title="Redo (⇧⌘Z / Ctrl+Y)">
-          ↷ redo
-        </button>
-        <label className="inline-flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400" title="How the selected wires are drawn — or every wire of the page when none is selected — and new wires too">
-          wires
-          <select
-            className={DIAGRAM_ACTION}
-            aria-label="Wire style"
-            value={state.wireStyle ?? "orthogonal"}
-            onChange={(event) => {
-              const style = event.target.value as DrawioWireStyle | "mixed";
-              if (style !== "mixed") frameOf(where).current?.setWireStyle(style);
-            }}
-          >
-            <option value="straight">straight</option>
-            <option value="orthogonal">orthogonal</option>
-            <option value="curved">curved</option>
-            {state.wireStyle === "mixed" && <option value="mixed" disabled>mixed</option>}
-          </select>
-        </label>
-        <button
-          type="button"
+    return touchUp.controls(where, (
+      <label className="inline-flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400" title="How the selected wires are drawn — or every wire of the page when none is selected — and new wires too">
+        wires
+        <select
           className={DIAGRAM_ACTION}
-          disabled={!state.bends}
-          onClick={() => frameOf(where).current?.removeBends()}
-          title="Remove the bends of the selected wires — or of every wire of the page when none is selected — and let draw.io route them. Double-click a bend to remove just that one."
+          aria-label="Wire style"
+          value={state.wireStyle ?? "orthogonal"}
+          onChange={(event) => {
+            const style = event.target.value as DrawioWireStyle | "mixed";
+            if (style !== "mixed") editors[where].current?.setWireStyle(style);
+          }}
         >
-          remove bends
-        </button>
-        <button type="button" className={DIAGRAM_ACTION} onClick={() => endTouchUp()} title="Leave touch-up (Escape); unsaved touch-ups are asked about first">
-          done
-        </button>
-        <span className="text-xs text-zinc-500 dark:text-zinc-400" data-testid="drawio-touchup-status">
-          {state.dirty ? "● unsaved" : "touching up — drag boxes and wire ends, double-click a label"}
-        </span>
-      </>
-    );
+          <option value="straight">straight</option>
+          <option value="orthogonal">orthogonal</option>
+          <option value="curved">curved</option>
+          {state.wireStyle === "mixed" && <option value="mixed" disabled>mixed</option>}
+        </select>
+      </label>
+    ));
   }
 
   function messages(where: Where) {
     return (
       <>
-        {touching === where && problem && (
-          <span role="alert" data-testid="drawio-touchup-problem" className="text-red-600 dark:text-red-400">{problem.message}</span>
-        )}
-        {touching === where && notice && <span role="status" className="text-amber-700 dark:text-amber-300">{notice}</span>}
-        {touching === null && problem && <span role="alert" className="text-red-600 dark:text-red-400">Could not start touch-up: {problem.message}</span>}
+        {touchUp.messages(where)}
         {downloadError && <span role="alert" className="text-red-600 dark:text-red-400">Could not download SVG: {downloadError}</span>}
       </>
     );

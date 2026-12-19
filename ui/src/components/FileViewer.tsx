@@ -1255,7 +1255,7 @@ export function FileViewer({
         )}
         {loaded && edit === null && !splitting && !showGitDiff && bpmn && !showRaw && (
           <div className="h-full" data-testid="file-bpmn">
-            <BpmnBlock path={file.path} xml={loaded.content} variant="viewer" fallback={sourceView(false)} />
+            <BpmnBlock path={file.path} xml={loaded.content} variant="viewer" fallback={sourceView(false)} onTouchUpDirtyChange={setTouchUpDirty} />
           </div>
         )}
         {loaded && edit === null && !splitting && !showGitDiff && poster && !showRaw && (
@@ -1288,7 +1288,7 @@ export function FileViewer({
                 // The same frame as the full-width view, drawing the draft, on the same debounce.
                 <DrawioFrame xml={settledText} serverUrl={serverUrl} title={file.path} />
               ) : bpmn && !recognised ? (
-                <BpmnBlock path={file.path} xml={settledText} variant="viewer" />
+                <BpmnBlock path={file.path} xml={settledText} variant="viewer" draft />
               ) : html && !recognised ? (
                 // The same frame as the full-width view, drawing the draft, on the same debounce.
                 <HtmlPageFrame source={settledText} path={file.path} load={loadPageResource} onOpen={onReload} />

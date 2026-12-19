@@ -8,6 +8,7 @@
  * a design system does to anything it embeds.
  */
 import { expect, test, type Page } from "@playwright/test";
+import path from "node:path";
 
 /** The host page with the backend it should talk to. */
 async function openHost(page: Page, options: { server?: string; theme?: string } = {}): Promise<void> {
@@ -960,14 +961,14 @@ test.describe("embed workspace controls", () => {
 
     await control.click();
     await page.getByRole("button", { name: "inner/" }).click();
-    await expect(page.getByTestId("picker-path")).toHaveValue(`${workspace}/inner`);
+    await expect(page.getByTestId("picker-path")).toHaveValue(path.join(workspace, "inner"));
     await page.getByRole("button", { name: "Use this directory" }).click();
 
     // The root moved and the picker closed on the server's answer, not on the
     // click — and no second project appeared beside it.
     await expect(page.getByRole("button", { name: rootButton })).toHaveAttribute(
       "aria-label",
-      `Sandbox root: ${workspace}/inner`,
+      `Sandbox root: ${path.join(workspace, "inner")}`,
       { timeout: 20_000 },
     );
     await expect(page.getByTestId("server-path-picker")).toHaveCount(0);
@@ -986,7 +987,7 @@ test.describe("embed workspace controls", () => {
 
     await expect(page.getByTitle(projectButton)).toHaveAttribute(
       "title",
-      new RegExp(`^Project: ${second.split("/").at(-1)!}`),
+      new RegExp(`^Project: ${path.basename(second)}`),
       { timeout: 20_000 },
     );
   });
