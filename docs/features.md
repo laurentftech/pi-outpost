@@ -205,8 +205,9 @@
   Drawing, palette and menus follow the light or dark theme; a downloaded SVG keeps the file's colours.
   An empty `.bpmn` file starts from a start event. Deleting a step that stood
   alone between two others joins them. Saving changes only what was touched, comments included,
-  and is refused if the file changed on disk meanwhile; when a comment could not be kept because
-  the file had to be written anew, the bar says so. Properties specific to one process engine are
+  also in a file written by another BPMN tool, and is refused if the file changed on disk
+  meanwhile; when something could not be kept because the file had to be written anew, the bar
+  says so. A file with a part that cannot be read is drawn without it, and the viewer names it. Properties specific to one process engine are
   kept but not edited here.
   Labels remain text, and displaying a diagram makes no request to a host named by its content.
   The agent writes both the process semantics and the `BPMNDiagram` display layout with the

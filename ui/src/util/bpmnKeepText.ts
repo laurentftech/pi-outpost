@@ -29,35 +29,73 @@ function keyed(parent: Element): Map<string, Element> {
   return children;
 }
 
-/** Comments, CDATA, instructions, end tags and start tags: only a start tag begins with `<` and a name. */
+/** Comments, CDATA, instructions and tags. What lies between them is text. */
 const MARKUP = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/[^>]*>|<(?:[^"'>]|"[^"]*"|'[^']*')*>/g;
-const START_TAG = /^<[^!?/]/;
-
-/** Every element under `root`, itself included, in the order their start tags are written. */
-const inOrder = (root: Element): Element[] => [root, ...root.getElementsByTagName("*")];
-
-/** The document written out, each start tag as its file had it unless its attributes changed. */
-function write(root: Element, tags: Map<Element, string>, spaced: boolean): string {
-  const elements = inOrder(root);
-  let next = 0;
-  return new XMLSerializer().serializeToString(root).replace(MARKUP, (markup) => {
-    if (!START_TAG.test(markup)) return markup;
-    const own = tags.get(elements[next++]!);
-    const empty = markup.endsWith("/>");
-    if (own !== undefined && own.endsWith("/>") === empty) return own;
-    return empty && spaced ? markup.replace(/\s*\/>$/, " />") : markup;
-  });
-}
 
 const attributesOf = (element: Element) => [...element.attributes].map(({ name, value }) => `${name}=${value}`).join("\n");
+/** What a node holds of its own, to tell whether it changed. */
+const holds = (node: Node) => (node.nodeType === Node.ELEMENT_NODE ? attributesOf(node as Element) : node.nodeValue);
+
+/** Every node under `root`, itself included, as they come in the file. */
+function nodesOf(root: Element): Node[] {
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ALL);
+  const nodes: Node[] = [root];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  return nodes;
+}
+
+/** Each node with the text its file has for it — for an element, its start tag. Null when they do not match one for one. */
+function sourceOf(root: Element, text: string): Map<Node, { text: string; held: string | null }> | null {
+  const pieces: string[] = [];
+  let at = 0;
+  for (const { 0: markup, index } of text.matchAll(MARKUP)) {
+    if (index > at) pieces.push(text.slice(at, index));
+    if (!markup.startsWith("</")) pieces.push(markup);
+    at = index + markup.length;
+  }
+  const nodes = nodesOf(root);
+  if (nodes.length !== pieces.length) return null;
+  return new Map(nodes.map((node, index) => [node, { text: pieces[index]!, held: holds(node) }]));
+}
+
+const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const quoted = (text: string) => escaped(text).replace(/"/g, "&quot;").replace(/\n/g, "&#10;").replace(/\r/g, "&#13;").replace(/\t/g, "&#9;");
+
+/** Writes the document, each piece as its file had it unless it changed. Only what is new is put together here. */
+function write(root: Element, source: NonNullable<ReturnType<typeof sourceOf>>, close: string): string {
+  function name(element: Element): { name: string; declared: string } {
+    const { namespaceURI, localName, prefix } = element;
+    if (source.has(element)) return { name: element.nodeName, declared: "" };
+    // By the prefix this file gives the namespace, which need not be the editor's
+    if (element.parentElement!.isDefaultNamespace(namespaceURI)) return { name: localName, declared: "" };
+    const own = element.parentElement!.lookupPrefix(namespaceURI);
+    if (own !== null) return { name: `${own}:${localName}`, declared: "" };
+    return { name: element.nodeName, declared: ` xmlns${prefix ? `:${prefix}` : ""}="${quoted(namespaceURI ?? "")}"` };
+  }
+  function attribute(element: Element, { namespaceURI, localName, name: written, value, prefix }: Attr): string {
+    if (namespaceURI === null || namespaceURI === XMLNS || prefix === "xml") return ` ${written}="${quoted(value)}"`;
+    const own = element.lookupPrefix(namespaceURI);
+    return own !== null ? ` ${own}:${localName}="${quoted(value)}"` : ` xmlns:${prefix}="${quoted(namespaceURI)}" ${written}="${quoted(value)}"`;
+  }
+  function node(current: Node): string {
+    const own = source.get(current);
+    const same = own !== undefined && own.held === holds(current) ? own.text : undefined;
+    if (current.nodeType !== Node.ELEMENT_NODE) return same ?? escaped(current.nodeValue ?? "");
+    const element = current as Element;
+    const inside = [...element.childNodes].map(node).join("");
+    const { name: tag, declared } = name(element);
+    if (same !== undefined && (inside === "" || !same.endsWith("/>"))) return same.endsWith("/>") ? same : `${same}${inside}</${tag}>`;
+    const start = `<${tag}${declared}${[...element.attributes].map((each) => attribute(element, each)).join("")}`;
+    // A tag written in two halves stays so, as `<a></a>`
+    return inside === "" && !(own !== undefined && !own.text.endsWith("/>")) ? `${start}${close}` : `${start}>${inside}</${tag}>`;
+  }
+  return node(root);
+}
 
 function mergeAttributes(original: Element, before: Element | null, after: Element) {
   for (const attribute of after.attributes) {
-    if (attribute.namespaceURI === XMLNS) {
-      const prefix = attribute.prefix === null ? null : attribute.localName;
-      if (original.lookupNamespaceURI(prefix) !== attribute.value) original.setAttributeNS(XMLNS, attribute.name, attribute.value);
-      continue;
-    }
+    // The editor names namespaces its own way; what is new finds the file's prefix as it is written
+    if (attribute.namespaceURI === XMLNS) continue;
     if (before?.getAttributeNS(attribute.namespaceURI, attribute.localName) === attribute.value) continue;
     const held = original.getAttributeNodeNS(attribute.namespaceURI, attribute.localName);
     if (held) held.value = attribute.value;
@@ -140,9 +178,10 @@ function merge(original: Element, before: Element | null, after: Element) {
     if (blank(child.previousSibling)) child.previousSibling.remove();
     child.remove();
   }
-  // Order is drawing order: a shape brought to the front is written last. Only what the touch-up
-  // moved is, since the editor also orders shapes its own way as it reads them
-  const moved = movedKeys([...old.keys()], [...wanted.keys()]);
+  // In a plane, order is drawing order: a shape brought to the front is written last. Only what the
+  // touch-up moved is, since the editor also orders shapes its own way as it reads them. Elsewhere
+  // order means nothing, and the editor writes a step it merely moved after all the others
+  const moved = original.localName === "BPMNPlane" ? movedKeys([...old.keys()], [...wanted.keys()]) : new Set<string>();
   // The furthest child met so far: what comes next in the edited diagram goes after it
   let previous: Element | null = null;
   for (const [key, child] of wanted) {
@@ -151,7 +190,8 @@ function merge(original: Element, before: Element | null, after: Element) {
       merge(own, old.get(key) ?? null, child);
       if (moved.has(key) && previous !== null && !follows(previous, own)) moveAfter(previous, own);
       if (follows(previous, own)) previous = own;
-    } else if (!old.has(key)) {
+    } else if (!old.get(key)?.isEqualNode(child)) {
+      // New, or added by the editor as it read the file and changed since
       previous = insert(original, previous, child);
     }
   }
@@ -172,11 +212,54 @@ export function keepBpmnText(original: string, before: string, after: string): s
   if (!original.startsWith(`<${root.nodeName}`, prolog.length) || end === -1) return null;
   const epilog = original.slice(original.indexOf(">", end) + 1);
 
-  const written = original.slice(prolog.length).match(MARKUP)!.filter((markup) => START_TAG.test(markup));
-  const held = inOrder(root).map((element, index) => ({ element, tag: written[index]!, attributes: attributesOf(element) }));
+  const source = sourceOf(root, original.slice(prolog.length, original.indexOf(">", end) + 1));
+  if (source === null) return null;
   merge(root, old, edited);
-  const tags = new Map(held.filter(({ element, attributes }) => attributesOf(element) === attributes).map(({ element, tag }) => [element, tag]));
-  let xml = write(root, tags, /\s\/>/.test(original));
+  let xml = write(root, source, /\s\/>/.test(original) ? " />" : "/>");
   if (original.includes("\r\n")) xml = xml.replace(/\r?\n/g, "\r\n");
-  return prolog + xml + epilog;
+  // Written as UTF-8: a declaration of another encoding would have other tools misread the accents
+  const declared = [...(xml + epilog)].some((char) => char > "\u007F")
+    ? prolog.replace(/^(\uFEFF?<\?xml[^>]*?\bencoding\s*=\s*)(["'])(?!utf-8\2)[^"']*\2/i, "$1$2UTF-8$2")
+    : prolog;
+  return declared + xml + epilog;
+}
+
+/** What a diagram says, one fact at a time: each element and where it is, each attribute, each text. */
+function facts(xml: string): Map<string, number> {
+  const said = new Map<string, number>();
+  const say = (fact: string) => said.set(fact, (said.get(fact) ?? 0) + 1);
+  function visit(element: Element, place: string, rank: number) {
+    const id = element.getAttribute("id");
+    // Waypoints are the one list whose order says something and whose items have no name
+    const here = `${place}/${element.localName}${id !== null ? `#${id}` : element.localName === "waypoint" ? `[${rank}]` : ""}`;
+    say(here);
+    for (const { name, value } of element.attributes) if (!name.startsWith("xmlns")) say(`${here}@${name}=${value}`);
+    if (element.children.length === 0 && element.textContent) say(`${here}=${element.textContent}`);
+    // An element that has an id is found by it, wherever its ancestors are listed
+    [...element.children].forEach((child, index) => visit(child, id !== null ? `#${id}` : here, index));
+  }
+  const root = parse(xml);
+  if (root !== null) visit(root, "", 0);
+  return said;
+}
+
+/** The facts of `a` that `b` lacks. */
+function missing(a: Map<string, number>, b: Map<string, number>): Map<string, number> {
+  return new Map([...a].map(([fact, count]) => [fact, count - (b.get(fact) ?? 0)] as const).filter(([, count]) => count > 0));
+}
+
+/**
+ * Whether `kept` says what the edited diagram does, given all four written the same way. The
+ * editor already reads some files differently from what they hold — it adds a marker, drops a
+ * drawing it has no place for — and those differences alone may remain: they are not edits.
+ */
+export function saysTheSame({ original, before, after, kept }: Record<"original" | "before" | "after" | "kept", string>): boolean {
+  const [file, read, edited, result] = [original, before, after, kept].map(facts) as [Map<string, number>, Map<string, number>, Map<string, number>, Map<string, number>];
+  const within = (some: Map<string, number>, all: Map<string, number>) => [...some].every(([fact, count]) => (all.get(fact) ?? 0) >= count);
+  return within(missing(result, edited), missing(file, read)) && within(missing(edited, result), missing(read, file));
+}
+
+/** Whether the editor's own text of the file leaves out something the file holds. */
+export function leavesOut(original: string, before: string): boolean {
+  return missing(facts(original), facts(before)).size > 0;
 }

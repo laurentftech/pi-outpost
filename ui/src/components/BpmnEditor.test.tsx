@@ -2,7 +2,7 @@
  * The editor with the real `bpmn-js`, in a jsdom given the few SVG methods the library draws with.
  * What needs a laid-out page — dragging, menus in place, colours — is in `e2e/bpmn-editor.spec.ts`.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createRef } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -21,8 +21,11 @@ const ORDER = EXAMPLE
 
 /** The services a test drives in place of the mouse. */
 interface Services {
-  modeling: { moveElements(elements: unknown[], delta: { x: number; y: number }): void };
-  elementRegistry: { get(id: string): { waypoints: unknown[]; x: number } };
+  modeling: { moveElements(elements: unknown[], delta: { x: number; y: number }): void; updateProperties(element: unknown, properties: object): void; removeElements(elements: unknown[]): void };
+  bpmnReplace: { replaceElement(element: unknown, target: { type: string }): { id: string } };
+  elementFactory: { createShape(properties: { type: string }): unknown };
+  autoPlace: { append(source: unknown, shape: unknown): { id: string } };
+  elementRegistry: { get(id: string): { waypoints: unknown[]; x: number }; filter(keep: (element: { type: string; hidden?: boolean }) => boolean): unknown[] };
   selection: { select(element: unknown): void };
   directEditing: { activate(element: unknown): void; isActive(): boolean };
   popupMenu: { open(element: unknown, provider: string, position: object, options: object): void; isOpen(): boolean; _ensureVisible(menu: HTMLElement, asked: { x: number; y: number }): { x: number; y: number } };
@@ -54,6 +57,8 @@ beforeEach(() => {
     createSVGMatrix: { configurable: true, value: matrix },
     createSVGTransform: { configurable: true, value: transform },
     createSVGTransformFromMatrix: { configurable: true, value: transform },
+    getTotalLength: { configurable: true, value: () => 100 },
+    getPointAtLength: { configurable: true, value: () => ({ x: 0, y: 0 }) },
     createSVGPoint: { configurable: true, value: () => ({ x: 0, y: 0, matrixTransform: () => ({ x: 0, y: 0 }) }) },
     getComputedTextLength: { configurable: true, value: () => 40 },
   });
@@ -64,7 +69,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const name of ["transform", "getBBox", "getCTM", "getScreenCTM", "createSVGMatrix", "createSVGTransform", "createSVGTransformFromMatrix", "createSVGPoint", "getComputedTextLength"]) {
+  for (const name of ["transform", "getBBox", "getCTM", "getScreenCTM", "createSVGMatrix", "createSVGTransform", "createSVGTransformFromMatrix", "createSVGPoint", "getTotalLength", "getPointAtLength", "getComputedTextLength"]) {
     Reflect.deleteProperty(SVGElement.prototype, name);
   }
   vi.unstubAllGlobals();
@@ -74,13 +79,14 @@ afterEach(() => {
 async function open(xml = ORDER, container?: HTMLElement) {
   const ref = createRef<BpmnEditorHandle>();
   const onRendered = vi.fn<(failure: string | null) => void>();
+  const onWarnings = vi.fn<(warnings: string[]) => void>();
   const onChange = vi.fn<(state: TouchUpState) => void>();
   const view = render(
-    <ThemeContext.Provider value="light"><BpmnEditor ref={ref} xml={xml} onRendered={onRendered} onChange={onChange} /></ThemeContext.Provider>,
+    <ThemeContext.Provider value="light"><BpmnEditor ref={ref} xml={xml} onRendered={onRendered} onWarnings={onWarnings} onChange={onChange} /></ThemeContext.Provider>,
     container ? { container } : undefined,
   );
   await waitFor(() => expect(onRendered).toHaveBeenCalled());
-  return { ref, handle: ref.current!, onRendered, view, state: () => onChange.mock.lastCall![0] };
+  return { ref, handle: ref.current!, onRendered, onWarnings, view, state: () => onChange.mock.lastCall![0] };
 }
 
 const element = (id: string) => service("elementRegistry").get(id);
@@ -93,8 +99,8 @@ describe("BpmnEditor", () => {
     expect(state()).toMatchObject({ dirty: false, canUndo: false });
     move("Task_Review");
     expect(state()).toMatchObject({ dirty: true, canUndo: true, canRedo: false });
-    const { xml, commentsLost } = await handle.save();
-    expect(commentsLost).toBe(false);
+    const { xml, lost } = await handle.save();
+    expect(lost).toBe(false);
     expect(xml).toContain("<!-- the process -->");
     expect(xml).toContain('<dc:Bounds x="250" y="140" width="120" height="80" />');
     expect(state().dirty).toBe(true);
@@ -114,8 +120,8 @@ describe("BpmnEditor", () => {
     // A document type declaration is not something the text can be merged around
     const { handle } = await open(ORDER.replace(/(<\?xml[^>]*\?>)/, "$1\n<!DOCTYPE definitions>"));
     move("Task_Review");
-    const { xml, commentsLost } = await handle.save();
-    expect(commentsLost).toBe(true);
+    const { xml, lost } = await handle.save();
+    expect(lost).toBe(true);
     expect(xml).not.toContain("<!--");
     expect(xml).toContain('x="250" y="140"');
   });
@@ -149,10 +155,21 @@ describe("BpmnEditor", () => {
     act(() => { handle.markClean(); handle.removeBends(); });
   });
 
-  it("says in words what the file refers to and does not hold", async () => {
-    const { onRendered } = await open(ORDER.replace('targetRef="End_Reviewed"', 'targetRef="Nowhere"'));
-    expect(onRendered.mock.lastCall![0]).toContain("Nowhere");
-    expect(onRendered.mock.lastCall![0]).not.toContain("[object");
+  it("UnreadPartsAreSaidAndKept: edits a file that refers to something it does not hold, and keeps that reference", async () => {
+    const withUnknown = ORDER.replace('<bpmn:task id="Task_Review"', '<bpmn:receiveTask id="Task_Wait" messageRef="Nowhere" />\n    <bpmn:task id="Task_Review"');
+    const { handle, onRendered, onWarnings } = await open(withUnknown);
+    expect(onWarnings).toHaveBeenLastCalledWith([expect.stringContaining("Nowhere")]);
+    expect(onRendered).toHaveBeenLastCalledWith(null);
+    move("Task_Review");
+    expect((await handle.save()).xml).toContain('<bpmn:receiveTask id="Task_Wait" messageRef="Nowhere" />');
+  });
+
+  it("says when a save drops what could not be read", async () => {
+    const { handle } = await open(ORDER
+      .replace('<bpmn:task id="Task_Review"', '<bpmn:receiveTask id="Task_Wait" messageRef="Nowhere" />\n    <bpmn:task id="Task_Review"')
+      .replace(/(<\?xml[^>]*\?>)/, "$1\n<!DOCTYPE definitions>"));
+    move("Task_Review");
+    expect((await handle.save()).lost).toBe(true);
   });
 
   it("writes a field of the details when it is left, and counts it as unsaved before that", async () => {
@@ -248,4 +265,100 @@ describe("BpmnEditor", () => {
     view.unmount();
     host.remove();
   });
+});
+
+/**
+ * What other tools write and the editor does not: a namespace under two prefixes, no marker on a
+ * gateway, no diagram for a collapsed sub-process, an extension, steps in an order of their own.
+ */
+const FOREIGN = `<?xml version="1.0" encoding="ISO-8859-1" standalone="yes"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:v="http://example.org/vendor" id="D" targetNamespace="t">
+   <process id="P">
+      <task completionQuantity="1" id="A" name="First">
+         <extensionElements>
+            <v:meta key="colour" value="a &gt; b"></v:meta>
+         </extensionElements>
+         <outgoing>F1</outgoing>
+      </task>
+      <exclusiveGateway id="G"><incoming>F1</incoming><outgoing>F2</outgoing></exclusiveGateway>
+      <task id="B" name="Second"><extensionElements><v:meta key="b"/></extensionElements><incoming>F2</incoming></task>
+      <subProcess id="S" name="Closed"><task id="Inside"/></subProcess>
+      <task id="C" name="Third"/>
+      <sequenceFlow id="F1" sourceRef="A" targetRef="G"/>
+      <sequenceFlow id="F2" sourceRef="G" targetRef="B"/>
+   </process>
+   <bpmndi:BPMNDiagram id="Dia">
+      <bpmndi:BPMNPlane id="Pl" bpmnElement="P">
+         <bpmndi:BPMNShape id="A_di" bpmnElement="A"><dc:Bounds x="100.0" y="100.0" width="100.0" height="80.0"/></bpmndi:BPMNShape>
+         <bpmndi:BPMNShape id="G_di" bpmnElement="G"><dc:Bounds x="260.0" y="115.0" width="50.0" height="50.0"/></bpmndi:BPMNShape>
+         <bpmndi:BPMNShape id="B_di" bpmnElement="B"><dc:Bounds x="370.0" y="100.0" width="100.0" height="80.0"/></bpmndi:BPMNShape>
+         <bpmndi:BPMNShape id="S_di" bpmnElement="S" isExpanded="false"><dc:Bounds x="100.0" y="260.0" width="100.0" height="80.0"/></bpmndi:BPMNShape>
+         <bpmndi:BPMNShape id="C_di" bpmnElement="C"><dc:Bounds x="370.0" y="260.0" width="100.0" height="80.0"/></bpmndi:BPMNShape>
+         <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1"><di:waypoint x="200.0" y="140.0"/><di:waypoint x="260.0" y="140.0"/></bpmndi:BPMNEdge>
+         <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2"><di:waypoint x="310.0" y="140.0"/><di:waypoint x="370.0" y="140.0"/></bpmndi:BPMNEdge>
+      </bpmndi:BPMNPlane>
+   </bpmndi:BPMNDiagram>
+</definitions>
+`;
+
+/** The reference models of the BPMN MIWG: their README says where they come from. */
+const MIWG = path.join(import.meta.dirname, "../../../server/test/fixtures/bpmn-miwg");
+const FILES: [name: string, text: string][] = [
+  ["a file with their habits", FOREIGN],
+  ...readdirSync(MIWG).filter((name) => name.endsWith(".bpmn")).map((name): [string, string] => [name, readFileSync(path.join(MIWG, name), "utf8")]),
+];
+
+// openlore: scenario=DiagramsOfOtherToolsAreEdited spec=bpmn-diagrams
+describe("DiagramsOfOtherToolsAreEdited", () => {
+  it("has every reference model", () => expect(FILES).toHaveLength(23));
+
+  it.each(FILES)("%s: a shape moved changes its drawing alone", async (_name, original) => {
+    const { handle, onRendered } = await open(original);
+    expect(onRendered).toHaveBeenLastCalledWith(null);
+    const shape = service("elementRegistry").filter(({ type, hidden }) => /Task$/.test(type) && !hidden)[0]!;
+    act(() => service("modeling").moveElements([shape], { x: 0, y: 10 }));
+    const { xml, lost } = await handle.save();
+    expect(lost).toBe(false);
+    expect(xml).not.toBe(original);
+    const model = (text: string) => text.slice(0, text.search(/<(\w+:)?BPMNDiagram\b/));
+    expect(model(xml)).toBe(model(original));
+    const lines = (text: string) => text.split("\n");
+    for (const [from, to] of [[original, xml], [xml, original]] as const) {
+      const held = new Set(lines(to));
+      for (const line of lines(from).filter((each) => !held.has(each))) expect(line).toMatch(/Bounds|waypoint|BPMNLabel/);
+    }
+  }, 30_000);
+
+  it.each(FILES)("%s: steps renamed, changed, added and deleted leave the rest of the file", async (_name, original) => {
+    const { handle, view } = await open(original);
+    const tasks = () => service("elementRegistry").filter(({ type, hidden }) => /Task$/.test(type) && !hidden) as { id: string }[];
+    const [first, second, third] = tasks();
+    act(() => {
+      service("modeling").updateProperties(first, { name: "Vérifié & signé" });
+      const added = service("autoPlace").append(first, service("elementFactory").createShape({ type: "bpmn:UserTask" }));
+      service("modeling").updateProperties(added, { name: "Added" });
+      if (second) service("bpmnReplace").replaceElement(second, { type: "bpmn:ScriptTask" });
+      if (third) service("modeling").removeElements([third]);
+    });
+    const { xml, lost } = await handle.save();
+    expect(lost).toBe(false);
+    expect(xml).toContain('name="Vérifié &amp; signé"');
+    // In the file's own text, where everything still there keeps its extensions
+    expect(xml.slice(0, 300)).toBe(original.replace("ISO-8859-1", "UTF-8").slice(0, 300));
+    const extensions = (text: string) => new Map([...new DOMParser().parseFromString(text, "application/xml").querySelectorAll("[id]")]
+      .map((each) => [each.id, [...each.children].find(({ localName }) => localName === "extensionElements")?.outerHTML]));
+    const kept = extensions(xml);
+    for (const [id, held] of extensions(original)) {
+      if (held !== undefined && kept.has(id) && id !== second?.id) expect(kept.get(id), id).toBe(held);
+    }
+    view.unmount();
+    const again = await open(xml);
+    expect(again.onRendered).toHaveBeenLastCalledWith(null);
+    const named = service("elementRegistry").filter((each) => (each as unknown as { businessObject?: { name?: string } }).businessObject?.name === "Added");
+    expect(named).toHaveLength(1);
+    expect(service("elementRegistry").get(first!.id)).toBeDefined();
+    if (third) expect(service("elementRegistry").get(third.id)).toBeUndefined();
+  }, 30_000);
 });

@@ -56,8 +56,11 @@ export function BpmnBlock({ path, xml, variant, fallback, draft = false, onTouch
   const inlineEditor = useRef<BpmnEditorHandle>(null);
   const enlargedEditor = useRef<BpmnEditorHandle>(null);
   // A file just created: nothing to draw, and a touch-up starts its first diagram
+  // Read as UTF-8 with characters lost: saving would lose them in the file too
+  const misread = text?.includes("\uFFFD") ?? false;
   const blank = text !== null && text.trim() === "";
   const [failure, setFailure] = useState<string | null>(null);
+  const [unread, setUnread] = useState<string[]>([]);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const editors = { inline: inlineEditor, enlarged: enlargedEditor };
   const touchUp = useTouchUp<BpmnEditorHandle>({
@@ -65,11 +68,11 @@ export function BpmnBlock({ path, xml, variant, fallback, draft = false, onTouch
     path,
     text,
     failed: failure !== null,
-    offered: !draft,
+    offered: !draft && !misread,
     editors,
     async contentToSave(editor) {
-      const { xml: saved, commentsLost } = await editor.save();
-      touchUp.setNotice(commentsLost ? "The file was written out anew: its comments could not be kept." : null);
+      const { xml: saved, lost } = await editor.save();
+      touchUp.setNotice(lost ? "The file was written out anew: its comments, or parts the editor does not read, could not be kept." : null);
       return saved;
     },
     words: {
@@ -118,9 +121,9 @@ export function BpmnBlock({ path, xml, variant, fallback, draft = false, onTouch
       <ViewerErrorBoundary label="This BPMN diagram">
         <Suspense fallback={<div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">loading BPMN viewer…</div>}>
           {touching === where ? (
-            <BpmnEditor ref={editors[where]} xml={touchUp.textFor(where)!} onRendered={setFailure} onChange={touchUp.setState} className={className} />
+            <BpmnEditor ref={editors[where]} xml={touchUp.textFor(where)!} onRendered={setFailure} onWarnings={setUnread} onChange={touchUp.setState} className={className} />
           ) : (
-            <BpmnCanvas ref={where === "inline" ? inline : enlargedFrame} xml={text} onRendered={setFailure} className={className} />
+            <BpmnCanvas ref={where === "inline" ? inline : enlargedFrame} xml={text} onRendered={setFailure} onWarnings={setUnread} className={className} />
           )}
         </Suspense>
       </ViewerErrorBoundary>
@@ -173,6 +176,12 @@ export function BpmnBlock({ path, xml, variant, fallback, draft = false, onTouch
       {failure !== null && (
         <div role="alert" data-testid="bpmn-failure" className="border-b border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
           The diagram <code>{path}</code> could not be drawn: {failure}
+        </div>
+      )}
+      {failure === null && (unread.length > 0 || misread) && (
+        <div role="status" data-testid="bpmn-unread" className="border-b border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+          {misread && <p>Some characters of this file are not UTF-8, so it cannot be touched up. Save it as UTF-8 first.</p>}
+          {unread.length > 0 && <p title={unread.join("\n")}>Drawn without what could not be read: {unread.slice(0, 3).join("; ")}{unread.length > 3 && ` and ${unread.length - 3} more`}</p>}
         </div>
       )}
       {text === null || !near ? (

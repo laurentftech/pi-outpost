@@ -70,6 +70,21 @@ function warningIssue(warning: BpmnParseWarning): BpmnIssue {
   };
 }
 
+/**
+ * The file is read as UTF-8 whatever its declaration says, which the parser remarks on. Only a
+ * character that was lost that way is a defect.
+ */
+const isAboutEncoding = (warning: BpmnParseWarning) => /^unsupported document encoding/.test(warning.message);
+
+/** Processes a call activity names and no diagram shows: what is called can be left undrawn, as when it is in another file. */
+function calledUndrawn(processes: BpmnProcess[], displayed: Set<BpmnBaseElement>): Set<BpmnProcess> {
+  const called = new Set(processes.flatMap((process) => allFlowElements((process.flowElements ?? []) as unknown as BpmnFlowElement[]))
+    .filter((element) => typeOf(element) === "bpmn:CallActivity")
+    .map((element) => (element as { calledElement?: string }).calledElement?.replace(/^.*:/, "")));
+  return new Set(processes.filter((process) => called.has(process.id)
+    && !((process.flowElements ?? []) as unknown as BpmnFlowElement[]).some((element) => displayed.has(element))));
+}
+
 function finite(...values: Array<number | undefined>): boolean {
   return values.every((value) => typeof value === "number" && Number.isFinite(value));
 }
@@ -134,7 +149,7 @@ export async function checkBpmn(xml: string): Promise<BpmnReport> {
     throw new BpmnReadError("the root element is not bpmn:Definitions");
   }
 
-  const issues: BpmnIssue[] = parsed.warnings.map(warningIssue);
+  const issues: BpmnIssue[] = parsed.warnings.filter((warning) => !isAboutEncoding(warning)).map(warningIssue);
   const issueKeys = new Set(issues.map((issue) => `${issue.elementId ?? ""}\0${issue.message}`));
   const add = (elementId: string | undefined, message: string) => {
     const key = `${elementId ?? ""}\0${message}`;
@@ -142,6 +157,10 @@ export async function checkBpmn(xml: string): Promise<BpmnReport> {
     issueKeys.add(key);
     issues.push({ ...(elementId ? { elementId } : {}), message });
   };
+
+  if (xml.includes("\uFFFD")) {
+    add(undefined, "some characters are not UTF-8 and could not be read; save the file as UTF-8, with encoding=\"UTF-8\" in its XML declaration");
+  }
 
   for (const prefix of undeclaredPrefixes(xml)) {
     add(undefined, `the prefix \`${prefix}:\` is used but never declared; add ${prefix === "xsi" ? `xmlns:xsi="${XSI}"` : `its xmlns:${prefix}="…"`} to the root element`);
@@ -197,8 +216,10 @@ export async function checkBpmn(xml: string): Promise<BpmnReport> {
     checkBpmnLayout(plane, add);
   }
 
-  for (const element of flowElements) {
-    if (!displayedElements.has(element)) {
+  const undrawn = calledUndrawn(processes, displayedElements);
+  for (const element of processes.filter((process) => !undrawn.has(process)).flatMap((process) => process.flowElements ?? []) as unknown as BpmnFlowElement[]) {
+    // Data itself is never drawn: the references to it are
+    if (!displayedElements.has(element) && typeOf(element) !== "bpmn:DataObject") {
       add(element.id, "has no BPMNShape or BPMNEdge in a BPMNPlane");
     }
   }

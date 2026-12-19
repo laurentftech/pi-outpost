@@ -37,6 +37,12 @@ right behaviour or that an untyped helper's declaration matches its implementati
 The e2e compiler resolves the embed package's API from its source, so type checking
 works before the package is built. Browser tests still import its built public entry point.
 
+## BPMN reference models
+
+The BPMN Model Interchange Working Group publishes [reference diagrams](https://github.com/bpmn-miwg/bpmn-miwg-test-suite/tree/master/Reference)
+to compare BPMN tools with. A copy is in `server/test/fixtures/bpmn-miwg`, with its source and
+licence. The server suite checks each of the 22, and the UI suite opens, edits, saves and opens each again.
+
 ## What the coverage badge means
 
 The badge is line coverage over the merged report: `server/src`, `shared/src` and `ui/src`,

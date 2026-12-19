@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import NavigatedViewer from "bpmn-js/lib/NavigatedViewer";
 import { useThemeContext } from "../theme/ThemeContext";
 import { adoptBpmnStyles, bpmnGround } from "../util/bpmnStyles";
-import { warningText } from "../util/bpmnWarnings";
+import { warningMessages } from "../util/bpmnWarnings";
 
 export interface BpmnCanvasHandle {
   saveSVG(): Promise<{ svg: string }>;
@@ -11,6 +11,8 @@ export interface BpmnCanvasHandle {
 interface BpmnCanvasProps {
   xml: string;
   onRendered: (failure: string | null) => void;
+  /** Drawn, but for these parts of the file. */
+  onWarnings?: (warnings: string[]) => void;
   className?: string;
 }
 
@@ -24,7 +26,7 @@ function fit(canvas: CanvasService, element: HTMLDivElement | null) {
   canvas.zoom("fit-viewport", "auto");
 }
 
-const BpmnCanvas = forwardRef<BpmnCanvasHandle, BpmnCanvasProps>(function BpmnCanvas({ xml, onRendered, className = "h-full min-h-[24rem] w-full" }, ref) {
+const BpmnCanvas = forwardRef<BpmnCanvasHandle, BpmnCanvasProps>(function BpmnCanvas({ xml, onRendered, onWarnings, className = "h-full min-h-[24rem] w-full" }, ref) {
   const theme = useThemeContext();
   const container = useRef<HTMLDivElement>(null);
   const viewer = useRef<NavigatedViewer | null>(null);
@@ -33,6 +35,8 @@ const BpmnCanvas = forwardRef<BpmnCanvasHandle, BpmnCanvasProps>(function BpmnCa
   const drawn = useRef(false);
   const callback = useRef(onRendered);
   callback.current = onRendered;
+  const warn = useRef(onWarnings);
+  warn.current = onWarnings;
 
   useImperativeHandle(ref, () => ({
     async saveSVG() {
@@ -74,13 +78,10 @@ const BpmnCanvas = forwardRef<BpmnCanvasHandle, BpmnCanvasProps>(function BpmnCa
       try {
         const result = await current.importXML(xml);
         if (!active || mine !== generation.current) return;
-        if (result.warnings.length > 0) {
-          callback.current(warningText(result.warnings));
-          return;
-        }
         drawn.current = true;
         fit(current.get<CanvasService>("canvas"), container.current);
         callback.current(null);
+        warn.current?.(warningMessages(result.warnings));
       } catch (error) {
         if (!active || mine !== generation.current) return;
         drawn.current = false;

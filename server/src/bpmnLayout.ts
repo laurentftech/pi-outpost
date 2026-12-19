@@ -30,7 +30,7 @@ interface PlaneElement {
   waypoint?: Array<Partial<Point>>;
 }
 
-interface Shape { element: ModelElement; box: Box }
+interface Shape { element: ModelElement; box: Box; isExpanded?: boolean }
 
 export type AddIssue = (elementId: string | undefined, message: string) => void;
 
@@ -52,6 +52,19 @@ function isInside(element: ModelElement, ancestor: ModelElement): boolean {
 /** Nested or attached shapes share space by design: a sub-process and its content, a boundary event and its host. */
 function belongTogether(a: ModelElement, b: ModelElement): boolean {
   return a === b || a.attachedToRef === b || b.attachedToRef === a || isInside(a, b) || isInside(b, a);
+}
+
+function rootOf(element: ModelElement): ModelElement {
+  let root = element;
+  while (root.$parent && root.$type !== "bpmn:Process") root = root.$parent;
+  return root;
+}
+
+/** An expanded call activity shows, inside it, the process it calls, which is not its child in the file. */
+function showsCalled(outer: Shape, inner: Shape): boolean {
+  return outer.isExpanded === true && outer.element.$type === "bpmn:CallActivity" && rootOf(inner.element) !== rootOf(outer.element)
+    && inner.box.x >= outer.box.x && inner.box.x + inner.box.width <= outer.box.x + outer.box.width
+    && inner.box.y >= outer.box.y && inner.box.y + inner.box.height <= outer.box.y + outer.box.height;
 }
 
 /** How far outside its drawn outline a point is: a diamond and a circle leave the corners of their box empty. */
@@ -121,7 +134,7 @@ function checkOverlaps(shapes: Shape[], add: AddIssue): void {
       const b = sorted[next];
       const across = right - b.box.x;
       const down = Math.min(a.box.y + a.box.height, b.box.y + b.box.height) - Math.max(a.box.y, b.box.y);
-      if (down < 0 || belongTogether(a.element, b.element)) continue;
+      if (down < 0 || belongTogether(a.element, b.element) || showsCalled(a, b) || showsCalled(b, a)) continue;
       reported++;
       const verb = across > 0 && down > 0 ? "overlaps" : "touches";
       add(a.element.id, `${verb} <${b.element.id}>: it covers ${span(a.box)}, the other ${span(b.box)}; leave at least 40 units between them`);
@@ -169,8 +182,8 @@ export function checkBpmnLayout(plane: BpmndiBPMNPlane, add: AddIssue): void {
   };
 
   const shapes: Shape[] = [];
-  for (const { $type, bpmnElement, bounds } of elements) {
-    if ($type === "bpmndi:BPMNShape" && bpmnElement && usableBox(bounds) && !hidden(bpmnElement)) shapes.push({ element: bpmnElement, box: bounds });
+  for (const { $type, bpmnElement, bounds, isExpanded } of elements) {
+    if ($type === "bpmndi:BPMNShape" && bpmnElement && usableBox(bounds) && !hidden(bpmnElement)) shapes.push({ element: bpmnElement, box: bounds, isExpanded });
   }
   checkOverlaps(shapes, add);
 
