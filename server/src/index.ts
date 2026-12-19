@@ -218,6 +218,7 @@ import { createStructuredExchangeFigureToolDefinition } from "./structuredExchan
 import { createTimelineComparisonToolDefinition } from "./timelineComparisonTool.ts";
 import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { createBpmnCheckToolDefinition } from "./bpmnTool.ts";
+import { createDiagramArrangeToolDefinition } from "./diagramArrangeTool.ts";
 import { registerPendingWriteHooks } from "./pendingWrites.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
@@ -1942,6 +1943,7 @@ const makeCreateRuntime =
               }),
               createDrawioCheckToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
               createBpmnCheckToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
+              createDiagramArrangeToolDefinition({ cwd, writableRoot: await fs.realpath(cwd) }),
               createPosterCheckToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
               createPosterPicturesToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
               createStructuredExchangeToolDefinition({ projectRoot: cwd }),

@@ -10,7 +10,8 @@ metadata:
 
 A `.bpmn` file is XML with two parts that must agree: the process semantics and the
 BPMN Diagram Interchange (BPMN DI) that says where every element is drawn. Writing only
-`<bpmn:process>` produces a file that tools can parse but pi-outpost cannot draw.
+`<bpmn:process>` produces a file that tools can parse but pi-outpost cannot draw, until
+`diagram_arrange` has drawn it.
 
 Read `example.bpmn` beside this skill for a complete, checked starting point. You write
 the file with your ordinary file tools, check it with `bpmn_check` (you cannot see it
@@ -21,11 +22,16 @@ rendered), and show it in your reply, where it is drawn.
 1. Plan the process: start and end events, tasks, gateways and sequence flows. Name the
    reading direction and give every element a unique, stable id. Use one `BPMNDiagram`
    per file; split a complex model into separate files rather than hiding its layout.
-2. Read `example.bpmn`, then write the new `.bpmn` with both semantics and DI. Keep the
+2. Read `example.bpmn`, then write the new `.bpmn`. For a process without pools or lanes,
+   write the semantics only and leave `BPMNDiagram` out: the next step draws it. With pools
+   or lanes, write the DI too, as described below. Keep the
    namespaces and the `targetNamespace`. Do not add DOCTYPE, entities, scripts or
    external resources.
-3. Run `bpmn_check` after the write has returned. It is a tool, not a shell command: if it
-   is not in your tool list, load it with `tool_search`. Fix every error it names, and each
+3. Run `diagram_arrange` on the file, after the write has returned. It draws a process that
+   has no diagram, places badly placed shapes again and routes the flows; the process itself
+   is not touched. Its report ends with what `bpmn_check` finds. Run `bpmn_check` again after
+   any later edit. Both are tools, not shell commands: if one is not in your tool list, load
+   it with `tool_search`. Fix every error it names, and each
    warning you did not intend, then run it again until it reports a valid structure. It
    does not judge the process: reread the steps, decisions and end events yourself.
 4. Show it in your reply, as a picture of the file — the conversation draws it there:
@@ -83,7 +89,8 @@ rendered), and show it in your reply, where it is drawn.
 
 ## Display layout
 
-Put this after the process, with one shape for every flow node and one edge for every
+`diagram_arrange` writes this part for a process without pools, lanes or groups. Otherwise
+put it after the process yourself, with one shape for every flow node and one edge for every
 sequence flow:
 
 ```xml

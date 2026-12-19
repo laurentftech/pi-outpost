@@ -67,6 +67,10 @@ refuse or mis-draw and the layout warnings a reader would trip on — since the 
 see the rendered diagram. Write the diagram as XML with the ordinary file tools, then run
 `drawio_check` after every write or edit and fix what it reports.
 
+`diagram_arrange` fixes most of that for the agent: it rewrites the layout of a `.drawio` or
+`.bpmn` file in place, repairing connectors and placing badly placed shapes again, and draws
+a BPMN process that has no diagram yet. `bpmn_check` is the same check for `.bpmn` files.
+
 ## In pi-outpost
 
 The full `pi-outpost` package runs the same servers as `pi-outpost mcp office`, for those who

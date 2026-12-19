@@ -16,6 +16,8 @@ const attribute = (name: string, value: string | undefined) => (value === undefi
 function geometryXml(geometry: Geometry): string {
   const numbers = (["x", "y", "width", "height"] as const).map((name) => (geometry[name] === 0 ? "" : ` ${name}="${geometry[name]}"`)).join("");
   const inner = [
+    geometry.sourcePointAt === undefined ? "" : `<mxPoint x="${geometry.sourcePointAt.x}" y="${geometry.sourcePointAt.y}" as="sourcePoint"/>`,
+    geometry.targetPointAt === undefined ? "" : `<mxPoint x="${geometry.targetPointAt.x}" y="${geometry.targetPointAt.y}" as="targetPoint"/>`,
     geometry.points.length === 0 ? "" : `<Array as="points">${geometry.points.map((point) => `<mxPoint x="${point.x}" y="${point.y}"/>`).join("")}</Array>`,
     geometry.offset === undefined ? "" : `<mxPoint x="${geometry.offset.x}" y="${geometry.offset.y}" as="offset"/>`,
   ].join("");

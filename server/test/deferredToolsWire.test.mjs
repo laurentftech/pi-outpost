@@ -61,6 +61,7 @@ const steps = (...list) => `STEPS:${JSON.stringify(list)}`;
 const DIAGRAM_POSTER_STRUCTURE_SEARCHES = [
   ["check a draw.io diagram for errors", "drawio_check"],
   ["check a BPMN diagram for errors", "bpmn_check"],
+  ["arrange a diagram: repair its connectors, place its shapes", "diagram_arrange"],
   ["check a poster for errors", "poster_check"],
   ["look at the pictures inside a poster", "poster_pictures"],
   ["compare two planning timelines", "compare_timelines"],

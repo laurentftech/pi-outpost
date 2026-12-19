@@ -31,12 +31,13 @@ For another agent, `pi-outpost mcp office --write-skills <folder>` copies `pptx-
   with [`docs/structured-exchange-project-setup.md`](../docs/structured-exchange-project-setup.md).
 - **`drawio/`** — writing a draw.io diagram (`.drawio`) the user opens and edits in draw.io:
   the XML skeleton, shapes, connectors and containers that render everywhere, layout rules,
-  and the loop through `drawio_check`, since the agent cannot see the rendering, ending with
+  and the loop through `diagram_arrange`, which places shapes and repairs connectors, and
+  `drawio_check`, since the agent cannot see the rendering, ending with
   the diagram shown in the reply as a picture of the file, where the conversation draws it.
 - **`bpmn/`** — writing a BPMN 2.0 business process (`.bpmn`) with both process semantics
   and the `BPMNDiagram` layout needed to draw it: events, tasks, gateways, sequence flows,
-  pools and lanes, a complete checked example, and the loop through `bpmn_check`, ending
-  with the diagram shown in the reply as a picture of the file.
+  pools and lanes, a complete checked example, and the loop through `diagram_arrange`, which
+  draws a process written without its layout, and `bpmn_check`, ending with the diagram shown in the reply as a picture of the file.
 - **`posters/`** — making a poster, a worksheet or a slide as a `.poster.html` page the user
   opens in the file viewer's poster editor, retouches there and exports to Word or PowerPoint:
   the shared poster guide (the same words the Claude extension and the Open WebUI server give),

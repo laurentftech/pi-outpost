@@ -34,6 +34,7 @@ import { createImageLimitExtension } from "./modelImageLimit.ts";
 import { createDocxExtractToolDefinition } from "./docxTool.ts";
 import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { createBpmnCheckToolDefinition } from "./bpmnTool.ts";
+import { createDiagramArrangeToolDefinition } from "./diagramArrangeTool.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createMailExtractToolDefinition } from "./mailTool.ts";
@@ -177,6 +178,7 @@ export async function createPiOutpostTools(settings: PiOutpostToolsSettings): Pr
     // Always published, unlike the extractors: a diagram is asked for before any .drawio exists
     createDrawioCheckToolDefinition({ cwd, allowedRoots: common.allowedRoots }),
     createBpmnCheckToolDefinition({ cwd, allowedRoots: common.allowedRoots }),
+    createDiagramArrangeToolDefinition({ cwd, writableRoot: root }),
     createPosterCheckToolDefinition({ cwd, allowedRoots: common.allowedRoots }),
     createPosterPicturesToolDefinition({ cwd, allowedRoots: common.allowedRoots }),
     createStructuredExchangeToolDefinition({ projectRoot: root }),

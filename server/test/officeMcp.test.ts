@@ -28,6 +28,7 @@ const OFFICE_TOOLS = [
   "docx_extract", "docx_styles", "docx_create", "docx_update", "docx_restyle", "docx_render",
   "drawio_check",
   "bpmn_check",
+  "diagram_arrange",
 ];
 
 function text(result: { content: unknown }): string {

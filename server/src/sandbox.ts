@@ -64,6 +64,7 @@ import { createStructuredExchangeFigureToolDefinition } from "./structuredExchan
 import { createTimelineComparisonToolDefinition } from "./timelineComparisonTool.ts";
 import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { createBpmnCheckToolDefinition } from "./bpmnTool.ts";
+import { createDiagramArrangeToolDefinition } from "./diagramArrangeTool.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
@@ -356,6 +357,8 @@ export async function createSandboxedTools(
     const writeFactories: Array<(cwd: string) => ToolDefinition> = [
       (cwd) => createEditToolDefinition(cwd) as ToolDefinition,
       (cwd) => createWriteToolDefinition(cwd) as ToolDefinition,
+      // Rewrites a diagram in place: confined as `edit` is, and absent where nothing may be written.
+      (cwd) => createDiagramArrangeToolDefinition({ cwd, writableRoot: realWritableRoot }),
     ];
     tools.push(...writeFactories.map((create) => scopeToRoot(create(realRoot), realRoot, realWritableRoot, undefined, true, undefined, sandbox.automationWritable === true)));
   }

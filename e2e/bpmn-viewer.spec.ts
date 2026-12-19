@@ -302,3 +302,65 @@ test("TheAgentWritesChecksAndShowsBpmn: a real embedded turn writes, searches, c
     client.close();
   }
 });
+
+// openlore: scenario=TheAgentArrangesAndShows spec=diagram-arrange
+// openlore: scenario=AProcessWithoutADiagramIsDrawn spec=diagram-arrange
+test("TheAgentArrangesAndShows: a process written without a diagram is drawn, arranged again and survives its file's removal", async ({ page }) => {
+  test.setTimeout(90_000);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(String(error)));
+  const onDisk = path.join(agentRoot, BPMN_PATH);
+  const processOnly = BPMN_EXAMPLE.replace(/\s*<bpmndi:BPMNDiagram[\s\S]*<\/bpmndi:BPMNDiagram>/, "");
+  expect(processOnly).not.toContain("BPMNDiagram");
+  const client = connect(agentServer!.wsUrl());
+  const logged = async () => (await readFile(agentLog, "utf8")).split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line) as { tools: string[]; results: string[]; scripted: boolean; hint: boolean }).filter(({ hint }) => hint);
+  try {
+    await client.waitFor("hello", 30_000);
+    client.send({ type: "new_session" });
+    await client.waitFor("session_replaced", 30_000);
+    client.send({ type: "set_model", provider: "scripted-tools-test", id: "scripted-tools-test" });
+    await client.waitFor("model_changed");
+    await page.goto(`${agentServer!.base}/?token=${TOKEN}`);
+    const composer = page.getByRole("textbox", { name: /message pi/i });
+    await expect(composer).toBeEnabled();
+    const arrange = { tool: "diagram_arrange", args: { path: BPMN_PATH } };
+    await composer.fill(`Draw it. STEPS:${JSON.stringify([
+      { tool: "write", args: { path: BPMN_PATH, content: processOnly } },
+      { tool: "tool_search", args: { query: "arrange a diagram: repair its connectors, place its shapes" } },
+      arrange,
+      { tool: "diagram_arrange", args: { path: BPMN_PATH, layout: "flow", direction: "down" } },
+      arrange,
+    ])}`);
+    await composer.press("Enter");
+    const block = page.getByTestId("bpmn-block-reply").first();
+    await expect(block).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => labels(block), { timeout: 30_000 }).toContain("Review order");
+    expect(await block.locator(".djs-shape").count()).toBeGreaterThanOrEqual(3);
+    expect(await block.locator(".djs-connection").count()).toBe(2);
+
+    // One request per step and one for the reply
+    await expect.poll(async () => (await logged()).filter(({ scripted }) => scripted).length, { timeout: 30_000 }).toBe(6);
+    const requests = (await logged()).filter(({ scripted }) => scripted);
+    expect(requests[0]!.tools).not.toContain("diagram_arrange");
+    expect(requests[2]!.tools).toContain("diagram_arrange");
+    const reports = requests.at(-1)!.results.slice(2);
+    expect(reports[0]).toContain("was arranged");
+    expect(reports[0]).toContain("valid BPMN 2.0 structure and can be drawn");
+    expect(reports[0]).toContain(`![order](./${BPMN_PATH})`);
+    expect(reports[1]).toContain("as a flow downwards");
+    expect(reports[2]).toContain("was not changed");
+    const written = await readFile(onDisk, "utf8");
+    expect(written.replace(/ *<bpmndi:BPMNDiagram[\s\S]*<\/bpmndi:BPMNDiagram>\r?\n/, "")).toBe(processOnly);
+
+    // The file goes while the reply still shows it, and the agent arranges it all the same
+    await rm(onDisk);
+    await composer.fill(`Again. STEPS:${JSON.stringify([arrange])}`);
+    await composer.press("Enter");
+    await expect.poll(async () => (await logged()).at(-1)!.results.join("\n"), { timeout: 30_000 }).toContain(`No such file: ${BPMN_PATH}`);
+    await expect(page.getByTestId("bpmn-block-missing").first()).toBeVisible({ timeout: 30_000 });
+    await expect(composer).toBeEnabled();
+    expect(pageErrors).toEqual([]);
+  } finally {
+    client.close();
+  }
+});
