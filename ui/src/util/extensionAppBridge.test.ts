@@ -23,6 +23,13 @@ async function connected(overrides: Partial<ExtensionAppHost> = {}) {
   return { app, bridge, host, results };
 }
 
+/** A bridge spoken to message by message, as a page that does not use the SDK would. */
+function raw(overrides: Partial<ExtensionAppHost> = {}) {
+  const host: ExtensionAppHost = { theme: "light", input: {}, output: "text", data: { n: 1 }, call: vi.fn(async () => ({})), draft: vi.fn(), resize: vi.fn(), ...overrides };
+  const posted: Record<string, unknown>[] = [];
+  return { bare: new ExtensionAppBridge((message) => void posted.push(message), host), host, posted };
+}
+
 describe("ExtensionAppBridge", () => {
   // openlore: scenario=AnMcpAppsPageConnects spec=extension-apps
   it("opens with the SDK's client: theme, then the result's data", async () => {
@@ -57,6 +64,73 @@ describe("ExtensionAppBridge", () => {
     const bare = new ExtensionAppBridge((message) => posted.push(message), host);
     await bare.receive({ jsonrpc: "2.0", id: 1, method: "resources/read", params: { uri: "file:///etc" } });
     expect(posted).toMatchObject([{ id: 1, error: { code: -32601 } }]);
+  });
+
+  it("tells the page when the reader switches theme, once, and not before it listens", async () => {
+    const { app, bridge } = await connected();
+    const themes: unknown[] = [];
+    app.onhostcontextchanged = (context) => void themes.push(context.theme);
+    bridge.setTheme("light");
+    bridge.setTheme("dark");
+    await vi.waitFor(() => expect(themes).toEqual(["dark"]));
+
+    const { bare, posted } = raw();
+    bare.setTheme("dark");
+    expect(posted).toEqual([]);
+    await bare.receive({ jsonrpc: "2.0", id: 1, method: "ui/initialize" });
+    expect(posted).toMatchObject([{ id: 1, result: { hostContext: { theme: "dark" } } }]);
+  });
+
+  it("gives a page that was slow to listen only the newest data", async () => {
+    const { bare, posted } = raw();
+    bare.push({ n: 2 });
+    bare.push({ n: 3 });
+    expect(posted).toEqual([]);
+    const listening = { jsonrpc: "2.0", method: "ui/notifications/initialized" };
+    await bare.receive(listening);
+    await bare.receive(listening);
+    expect(posted.map((message) => message.method)).toEqual(["ui/notifications/tool-input", "ui/notifications/tool-result"]);
+    expect(posted[1]).toMatchObject({ params: { structuredContent: { n: 3 } } });
+  });
+
+  it("passes the page's height on, and no height that is not a number", async () => {
+    const { bare, host } = raw();
+    for (const params of [{ height: 300 }, { height: "300" }, { height: Number.NaN }, {}, undefined]) {
+      await bare.receive({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params });
+    }
+    expect(vi.mocked(host.resize).mock.calls).toEqual([[300]]);
+  });
+
+  it("ignores what is not a message of the protocol", async () => {
+    const { bare, host, posted } = raw();
+    for (const message of [null, "tools/call", [], { id: 1, method: "ping" }, { jsonrpc: "2.0", id: 1 }, { jsonrpc: "2.0", method: "tools/call", params: { name: "n" } }]) {
+      await bare.receive(message);
+    }
+    expect(posted).toEqual([]);
+    expect(host.call).not.toHaveBeenCalled();
+  });
+
+  it("refuses a call without a name, and wraps an answer that is not an object", async () => {
+    const { bare, host, posted } = raw({ call: vi.fn(async () => [1, 2]) });
+    await bare.receive({ jsonrpc: "2.0", id: "a", method: "tools/call", params: {} });
+    await bare.receive({ jsonrpc: "2.0", id: "b", method: "tools/call", params: { name: "n", arguments: "x" } });
+    await bare.receive({ jsonrpc: "2.0", id: "c", method: "ping" });
+    expect(posted).toMatchObject([
+      { id: "a", error: { code: -32000, message: "A call needs a name" } },
+      { id: "b", result: { structuredContent: { result: [1, 2] } } },
+      { id: "c", result: {} },
+    ]);
+    expect(vi.mocked(host.call).mock.calls).toEqual([["n", {}]]);
+  });
+
+  it("puts nothing in the draft for a message with no text, or far too much", async () => {
+    const { bare, host, posted } = raw();
+    for (const content of [undefined, [], [{ type: "image", data: "x" }], [{ type: "text", text: "  " }], [{ type: "text", text: "x".repeat(20_001) }]]) {
+      await bare.receive({ jsonrpc: "2.0", id: 1, method: "ui/message", params: { content } });
+    }
+    expect(posted).toHaveLength(5);
+    expect(posted.every((message) => (message.result as { isError?: boolean }).isError === true)).toBe(true);
+    expect(host.draft).not.toHaveBeenCalled();
   });
 
   it("answers nothing once closed", async () => {

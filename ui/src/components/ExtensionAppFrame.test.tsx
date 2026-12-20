@@ -31,4 +31,53 @@ describe("ExtensionAppFrame", () => {
     await waitFor(() => expect(given.call).toHaveBeenCalledTimes(1));
     expect(given.call).toHaveBeenCalledWith("mine", "t1", "n", { x: 1 });
   });
+
+  // openlore: scenario=APageThatLeavesItsFrameIsClosed spec=extension-apps
+  it("closes a page that loads a second time, and shows the tool's text", async () => {
+    // jsdom loads the page itself: that is the first load, seen on its way down to the frame.
+    const loaded = vi.fn();
+    document.addEventListener("load", loaded, true);
+    const given = access();
+    card(given);
+    const frame = (await screen.findByTestId("extension-app")) as HTMLIFrameElement;
+    await waitFor(() => expect(loaded).toHaveBeenCalledTimes(1));
+    document.removeEventListener("load", loaded, true);
+    const page = frame.contentWindow;
+    expect(screen.queryByTestId("extension-app-error")).toBeNull();
+    act(() => void frame.dispatchEvent(new Event("load")));
+    expect(screen.getByTestId("extension-app-error").textContent).toMatch(/left its frame[\s\S]*plain text/);
+    expect(screen.queryByTestId("extension-app")).toBeNull();
+    act(() => void window.dispatchEvent(new MessageEvent("message", { data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "n" } }, source: page })));
+    expect(given.call).not.toHaveBeenCalled();
+  });
+
+  it("takes the page's height within bounds, and keeps it while the card is folded", async () => {
+    card(access());
+    const frame = (await screen.findByTestId("extension-app")) as HTMLIFrameElement;
+    const resize = async (height: number) => {
+      await act(async () => void window.dispatchEvent(new MessageEvent("message", { data: { jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { height } }, source: frame.contentWindow })));
+      return frame.parentElement!.style.height;
+    };
+    expect(await resize(300.2)).toBe("301px");
+    expect(await resize(0)).toBe("301px");
+    expect(await resize(5)).toBe("60px");
+    expect(await resize(5000)).toBe("900px");
+  });
+
+  it("shows the tool's text where no application lends it an extension", () => {
+    render(<ToolCard item={item} />);
+    expect(screen.getByText("plain text")).toBeTruthy();
+    expect(screen.queryByTestId("extension-app")).toBeNull();
+  });
+
+  it("says a failure that is not an Error, and drops a page that arrives after the card is gone", async () => {
+    card(access({ open: () => Promise.reject("refused") }));
+    expect((await screen.findByTestId("extension-app-error")).textContent).toContain("refused");
+    let arrive!: (html: string) => void;
+    const { unmount } = card(access({ open: () => new Promise((resolve) => { arrive = resolve; }) }));
+    expect(screen.getByText("Loading…")).toBeTruthy();
+    unmount();
+    await act(async () => arrive("<p>late</p>"));
+    expect(screen.queryByTestId("extension-app")).toBeNull();
+  });
 });
