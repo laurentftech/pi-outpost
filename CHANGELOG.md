@@ -12,6 +12,7 @@ Releases before 0.41.0 are described on
 ### Added
 
 - **An extension can show its own interactive page in the conversation.** Tabs, a search, a graph to click, a form: the page is drawn in the tool's card and talks to its extension directly, without waiting for the agent. It runs in a closed frame, without network or access to the app, and can put text in your draft but never send it. It works with the embedded runtime and with `pi --mode rpc`. The [example](https://github.com/laurentftech/pi-outpost/tree/main/examples/rag-scope-app) lets you choose which documents a RAG covers and how far to follow their links, and the agent's next search keeps to them. To write yours, see the [guide](https://github.com/laurentftech/pi-outpost/blob/main/docs/integrations.md#an-interactive-page-of-your-own). ([#754](https://github.com/laurentftech/pi-outpost/pull/754))
+- **The agent can ask to read a single file outside the sandbox**, such as an application's log written directly in your home folder. Until now only a folder could be granted, and your home folder never is, so such a file stayed out of reach. You approve the file alone, read only; the hidden files in your home folder (`.netrc`, `.bashrc`…) are never granted, and writing still asks for a folder. **Always allow** on a file now applies to later commands too. See [the sandboxing guide](https://github.com/laurentftech/pi-outpost/blob/main/docs/sandboxing.md). ([#757](https://github.com/laurentftech/pi-outpost/pull/757))
 
 ### Changed
 

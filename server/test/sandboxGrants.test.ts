@@ -17,6 +17,10 @@ before(async () => {
   dir = await realpath(await mkdtemp(path.join(tmpdir(), "grants-")));
   for (const sub of ["home", "home/project", "home/project/.pi", "home/agent", "home/beside", "home/etc"]) await mkdir(path.join(dir, sub));
   await writeFile(path.join(dir, "home", "etc", "pi-outpost.json"), "{}");
+  // Files directly in the home directory: an app's log, and the user's credentials.
+  await writeFile(path.join(dir, "home", "app.log"), "log");
+  await writeFile(path.join(dir, "home", ".netrc"), "machine example.com password secret");
+  await writeFile(path.join(dir, "home", "beside", ".env"), "A=1");
   // A link pointing into the agent directory: a junction, which Windows makes without privilege.
   await symlink(path.join(dir, "home", "agent"), path.join(dir, "home", "beside", "into-agent"), process.platform === "win32" ? "junction" : "dir");
   context = {
@@ -100,7 +104,7 @@ describe("BroadOrLocalTargetsAreRefused", () => {
       assert.equal(check.ok, false, asked);
       return check.ok ? "" : check.refusals[0].why;
     };
-    assert.match(await refused(path.join(dir, "home")), /home directory/);
+    assert.match(await refused(path.join(dir, "home")), /home directory itself.*the one file to read/);
     assert.match(await refused(path.parse(dir).root), /drive's root/);
     assert.match(await refused(path.join(dir, "home", "project", ".pi")), /\.pi/);
     assert.match(await refused(path.join(dir, "home", "project", ".pi", "extensions")), /\.pi/);
@@ -197,4 +201,53 @@ describe("what the sandbox already gives is not asked for", () => {
     assert.deepEqual(merged, { hosts: ["a.com", "b.com"], directories: [{ path: "/x", access: "write" }] });
     assert.equal(describeGrant(merged), "host a.com, host b.com, read-write /x");
   });
+});
+
+// openlore: scenario=AFileInTheHomeDirectoryIsGrantedToRead spec=sandbox-approved-grants
+describe("AFileInTheHomeDirectoryIsGrantedToRead", () => {
+  test("a file directly in the home directory is asked for to read, alone — not its folder", async () => {
+    const check = await checkGrantRequest({ directories: [{ path: path.join(dir, "home", "app.log"), access: "read" }] }, context);
+    assert.ok(check.ok, JSON.stringify(check));
+    assert.deepEqual(check.grant.directories, [{ path: path.join(dir, "home", "app.log"), access: "read" }]);
+  });
+
+  test("a hidden file in a folder below the home directory is asked for like any other", async () => {
+    const check = await checkGrantRequest({ directories: [{ path: path.join(dir, "home", "beside", ".env"), access: "read" }] }, context);
+    assert.ok(check.ok, JSON.stringify(check));
+  });
+});
+
+// openlore: scenario=AFileIsNeverGrantedForWriting spec=sandbox-approved-grants
+test("AFileIsNeverGrantedForWriting: a write grant of an existing file is refused, naming the folder to ask for", async () => {
+  for (const asked of [path.join(dir, "home", "app.log"), path.join(dir, "home", "beside", ".env")]) {
+    const [refusal] = await refusedTargets({ directories: [{ path: asked, access: "write" }] });
+    assert.equal(refusal.target, asked);
+    assert.match(refusal.why, /read only: to write it, ask for the folder holding it/, asked);
+  }
+  // A file the sandbox already lets the command write is not refused: nothing is granted.
+  await writeFile(path.join(dir, "home", "project", "notes.md"), "x");
+  const inside = await checkGrantRequest({ directories: [{ path: path.join(dir, "home", "project", "notes.md"), access: "write" }] }, context);
+  assert.ok(inside.ok, JSON.stringify(inside));
+  assert.deepEqual(inside.grant.directories, []);
+  // A path that does not exist yet is still a directory to create: asked for, as before.
+  const notYet = await checkGrantRequest({ directories: [{ path: path.join(dir, "home", "beside", "out"), access: "write" }] }, context);
+  assert.ok(notYet.ok, JSON.stringify(notYet));
+});
+
+// openlore: scenario=AHiddenFileInTheHomeDirectoryIsNeverGranted spec=sandbox-approved-grants
+test("AHiddenFileInTheHomeDirectoryIsNeverGranted: refused even to read, by name or through a link", async () => {
+  const asked = [path.join(dir, "home", ".netrc")];
+  // A link elsewhere pointing at it is judged by where it points. Windows makes a file link only with privilege.
+  if (process.platform !== "win32") {
+    await symlink(path.join(dir, "home", ".netrc"), path.join(dir, "home", "beside", "netrc-link"));
+    asked.push(path.join(dir, "home", "beside", "netrc-link"));
+  }
+  for (const target of asked) {
+    const [refusal] = await refusedTargets({ directories: [{ path: target, access: "read" }] });
+    assert.equal(refusal.target, target);
+    assert.match(refusal.why, /hidden file in the home directory/, target);
+  }
+  // On Windows, the home directory is matched whatever the case it is named in.
+  const windows = await checkGrantRequest({ directories: [{ path: path.join(dir, "home", ".netrc"), access: "read" }] }, { ...context, platform: "win32", home: path.join(dir, "home").toUpperCase() });
+  assert.equal(windows.ok, false);
 });

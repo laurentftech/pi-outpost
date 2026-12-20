@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createRunWithGrantToolDefinition } from "../src/sandboxGrantTool.ts";
@@ -27,7 +27,8 @@ async function fixture(ask: (request: unknown) => Promise<string> = async () => 
       },
       log: (line: string) => logs.push(line),
     },
-    context: () => ({ root, allowWrite: false, home: path.join(root, "home") }),
+    // Beside the root, as a user's home is to a project it does not hold.
+    context: () => ({ root, allowWrite: false, home: `${root}-home` }),
     shellTool: "bash",
     run: async (...args: unknown[]) => {
       runs.push(args);
@@ -36,7 +37,7 @@ async function fixture(ask: (request: unknown) => Promise<string> = async () => 
   };
   const definition = createRunWithGrantToolDefinition(options as never);
   const execute = definition.execute as unknown as (...args: unknown[]) => Promise<{ content: Array<{ text?: string }>; details?: unknown }>;
-  return { root, outside, resolvedOutside, requests, logs, runs, execute, cleanup: () => rm(root, { recursive: true, force: true }) };
+  return { root, outside, resolvedOutside, requests, logs, runs, execute, cleanup: () => Promise.all([root, `${root}-home`].map((dir) => rm(dir, { recursive: true, force: true }))) };
 }
 
 describe("createRunWithGrantToolDefinition", () => {
@@ -61,6 +62,29 @@ describe("createRunWithGrantToolDefinition", () => {
       assert.deepEqual(f.runs[0]?.slice(1), [{ command: "pwd", timeout: undefined }, "call-1", signal, update, context]);
       assert.deepEqual(result.content.map((part) => part.text), ["The sandbox already gives what was asked: ran without a grant.", "result"]);
       assert.deepEqual(result.details, { code: 0 });
+    } finally {
+      await f.cleanup();
+    }
+  });
+
+  // openlore: scenario=AFileInTheHomeDirectoryIsGrantedToRead spec=sandbox-approved-grants
+  it("puts a file directly in the home directory to the user, alone, and tells the model how to ask for one", async () => {
+    const f = await fixture(async () => "approved-once");
+    try {
+      const home = `${f.root}-home`;
+      await mkdir(home);
+      await writeFile(path.join(home, "app.log"), "log");
+      const log = path.join(await realpath(home), "app.log");
+      const result = await f.execute("call-file", { command: "tail ~/app.log", reason: "read the app's log", directories: [{ path: path.join(home, "app.log"), access: "read" }] }, undefined, undefined, {});
+      assert.equal(f.requests.length, 1);
+      assert.deepEqual((f.requests[0] as { grant: unknown }).grant, { hosts: [], directories: [{ path: log, access: "read" }] });
+      assert.equal(f.runs.length, 1);
+      assert.match(result.content[0]?.text ?? "", new RegExp(`for this command: read ${log.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}\\.`));
+      // Asking for the home directory itself is refused, and the refusal says to name the file.
+      await assert.rejects(f.execute("call-home", { command: "tail ~/app.log", reason: "r", directories: [{ path: home, access: "read" }] }, undefined, undefined, {}), /home directory itself would undo the sandbox: name the directory, or the one file to read, inside it/);
+      assert.equal(f.requests.length, 1, "the refused request was not put to the user");
+      const definition = createRunWithGrantToolDefinition({ broker: {}, context: () => ({}), shellTool: "bash", run: async () => ({ content: [] }) } as never);
+      assert.match(definition.description, /A file directly in the home directory \(a log, a document\) is granted by naming that file, read only\./);
     } finally {
       await f.cleanup();
     }

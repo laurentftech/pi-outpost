@@ -1,0 +1,5 @@
+- [x] 1 A file is granted read only, alone (`sandboxGrants.ts`)
+- [x] 2 A write grant of a file, and a hidden file directly in the home directory, are refused before asking
+- [x] 3 The tool's description and guidelines name files
+- [x] 4 Under the real runners: the file is read, its neighbour and folder are not, nothing is written (landstrip here; MXC and Seatbelt in CI)
+- [x] 5 Guide (`docs/sandboxing.md`)

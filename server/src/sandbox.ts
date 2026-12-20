@@ -570,16 +570,16 @@ export { PI_BUILTIN_TOOL_NAMES };
  * from the registry altogether, whoever registered it.
  */
 /**
- * The user's always-allow directories as a grant for one launch: each checked again as a grant
- * request would be — a target that can never be granted takes no rule, even one made before it
- * became so — and each still an existing directory: a rule on one deleted since is left out
+ * The user's always-allow directories and files as a grant for one launch: each checked again as a
+ * grant request would be — a target that can never be granted takes no rule, even one made before it
+ * became so — and each still existing: a rule on one deleted since (a log rotated away) is left out
  * rather than handed to the runner, which would refuse to start.
  */
 export async function allowRuleGrant(rules: SandboxRulesStore, context: GrantContext): Promise<Grant> {
   const grants: Grant[] = [];
   for (const rule of await rules.rules().catch(() => [])) {
     if (rule.kind !== "directory" || rule.decision !== "allow") continue;
-    const exists = await fs.stat(rule.target).then((stat) => stat.isDirectory(), () => false);
+    const exists = await fs.stat(rule.target).then((stat) => stat.isDirectory() || stat.isFile(), () => false);
     if (!exists) continue;
     const check = await checkGrantRequest({ directories: [{ path: rule.target, access: rule.access }] }, context);
     if (check.ok) grants.push(check.grant);

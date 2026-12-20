@@ -1,6 +1,7 @@
 /**
  * Grants: what the user may let one command of the agent's confined shell — or every command of
- * one session — reach beyond the sandbox. Named hosts, and directories read or read-write.
+ * one session — reach beyond the sandbox. Named hosts, directories read or read-write, and single
+ * files read only.
  *
  * A grant is asked for by the agent and given only by a click in the interface. This module
  * decides what can be asked at all: some targets are refused before anyone is asked, whatever the
@@ -8,6 +9,7 @@
  * keys), the configuration file, an extension's `.pi` policy, and grants so broad they would undo
  * the sandbox (a drive's root, the home directory itself, the loopback).
  */
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { isAllowedHostPattern } from "./egressProxy.ts";
@@ -18,7 +20,10 @@ export type GrantAccess = "read" | "write";
 export type GrantScope = "once" | "session";
 
 export interface GrantedDirectory {
-  /** Absolute, symlinks resolved. */
+  /**
+   * Absolute, symlinks resolved. A directory, or one existing file granted read only: every
+   * runner takes a file in its read list as it takes the user's git configuration.
+   */
   path: string;
   access: GrantAccess;
 }
@@ -149,8 +154,30 @@ async function forbiddenDirectory(resolved: string, context: GrantContext, given
   if (asked.split(path.sep).includes(".pi")) return "a .pi directory may hold an extension's policy";
   if (path.parse(resolved).root === resolved) return "a drive's root would undo the sandbox";
   const home = await realResolve(context.home ?? homedir());
-  if (asked === comparable(home, platform)) return "the home directory itself would undo the sandbox: name the directory inside it";
+  if (asked === comparable(home, platform)) return "the home directory itself would undo the sandbox: name the directory, or the one file to read, inside it";
   return undefined;
+}
+
+/**
+ * Why an existing file may never be granted as asked, or undefined when it may. A file is granted
+ * read only: writing one file cannot be held alike by every runner — an editor, or a log that
+ * rotates, writes beside it and renames — so writing is asked for with its folder. A hidden file
+ * directly in the home directory is never granted, even to read: those are the user's credentials
+ * (`.netrc`, `.git-credentials`, `.npmrc`) and what their shell runs at start (`.bashrc`, `.profile`).
+ */
+async function forbiddenFile(resolved: string, access: GrantAccess, context: GrantContext): Promise<string | undefined> {
+  const platform = context.platform ?? process.platform;
+  const home = comparable(await realResolve(context.home ?? homedir()), platform);
+  if (comparable(path.dirname(resolved), platform) === home && path.basename(resolved).startsWith(".")) {
+    return "a hidden file in the home directory holds the user's credentials or what their shell runs";
+  }
+  if (access === "write") return "a single file is granted read only: to write it, ask for the folder holding it";
+  return undefined;
+}
+
+/** Whether a resolved path names an existing file (not a directory). One that does not exist is taken as a directory. */
+async function isFile(resolved: string): Promise<boolean> {
+  return stat(resolved).then((found) => !found.isDirectory(), () => false);
 }
 
 /**
@@ -184,7 +211,7 @@ export async function checkGrantRequest(
         : isWithin(root, resolved);
     // A target the agent should leave alone is still named, given or not: a `.pi` inside the root is
     // kept from the file tools only, and the answer is what tells the agent so.
-    const why = await forbiddenDirectory(resolved, context, given);
+    const why = (await forbiddenDirectory(resolved, context, given)) ?? (!given && (await isFile(resolved)) ? await forbiddenFile(resolved, asked.access, context) : undefined);
     if (why) {
       refusals.push({ target: asked.path, why });
       continue;

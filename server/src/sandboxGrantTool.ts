@@ -1,6 +1,6 @@
 /**
  * `run_with_grant`: the agent's confined shell, for one command that needs directories beyond the
- * sandbox — read or read-write — once the user has approved it.
+ * sandbox — read or read-write — or single files to read, once the user has approved it.
  *
  * Hosts are not asked for here: a command that connects to a host the list does not name has the
  * user asked by its proxy while the connection waits (`confinedBash.ts`), and the agent has no part
@@ -28,10 +28,10 @@ const parameters = Type.Object({
   directories: Type.Optional(
     Type.Array(
       Type.Object({
-        path: Type.String({ description: "Absolute, or relative to the sandbox root." }),
-        access: Type.Union([Type.Literal("read"), Type.Literal("write")], { description: "write is read-write." }),
+        path: Type.String({ description: "A directory, or one existing file to read. Absolute, or relative to the sandbox root." }),
+        access: Type.Union([Type.Literal("read"), Type.Literal("write")], { description: "write is read-write, for a directory only: a single file is granted read only." }),
       }),
-      { description: "Directories beyond the sandbox the command must read, or write." },
+      { description: "Directories beyond the sandbox the command must read or write, and single files it must read." },
     ),
   ),
   timeout: Type.Optional(Type.Number({ description: "Timeout in seconds, as for the shell tool." })),
@@ -87,7 +87,7 @@ export function createRunWithGrantToolDefinition(options: RunWithGrantOptions): 
     name: RUN_WITH_GRANT_TOOL,
     label: "Run with grant",
     description:
-      `Run one command of the confined shell with a grant: directories outside the sandbox it must read or write. ` +
+      `Run one command of the confined shell with a grant: directories outside the sandbox it must read or write, or single files it must read. ` +
       `The user approves or refuses every grant in the interface before anything runs, for this command only or for the rest of the session; ` +
       `without an answer nothing runs. Use it only after ${options.shellTool} was refused something the task needs, ` +
       `and ask for exactly that: a path outside the sandbox that was refused. The network is not asked for here: when a command ` +
@@ -97,12 +97,13 @@ export function createRunWithGrantToolDefinition(options: RunWithGrantOptions): 
       `What no grant allows is leaving the sandbox: ` +
       `opening the user's browser or another desktop application (Start-Process on a URL, start, explorer, open) is refused whatever is granted: ` +
       `tell the user to open it themselves. The agent directory, the configuration, .pi directories, the home directory itself, ` +
-      `a drive's root, IP addresses and localhost are never granted.`,
+      `a hidden file directly in it, a drive's root, IP addresses and localhost are never granted. ` +
+      `A file directly in the home directory (a log, a document) is granted by naming that file, read only.`,
     promptSnippet: "Run one command with directories beyond the sandbox, once the user approves",
     promptGuidelines: [
       `Use ${RUN_WITH_GRANT_TOOL} only when ${options.shellTool} was refused a path outside the sandbox that the task really needs; never to try what the sandbox refuses. For a host, just run the command: the user is asked when it connects.`,
       `Opening a page or an application on the user's desktop is never grantable: give the user the link instead.`,
-      `Ask for the narrowest grant: the one directory, read rather than write when reading is enough — but every directory the command needs in one request.`,
+      `Ask for the narrowest grant: the one file or the one directory, read rather than write when reading is enough — but everything the command needs in one request. To read a file whose folder is the home directory or too broad, name the file itself.`,
       `Say in reason, in one sentence, what the command does with it. If the user refuses, do not retry that grant within the same request: tell the user what is blocked. A new request from the user is a new question — when it needs a grant, ask for it, even for a place refused before.`,
     ],
     parameters,
