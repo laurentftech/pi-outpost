@@ -7,6 +7,16 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.83.0] - 2026-12-20
+
+### Added
+
+- **An extension can show its own interactive page in the conversation.** Tabs, a search, a graph to click, a form: the page is drawn in the tool's card and talks to its extension directly, without waiting for the agent. It runs in a closed frame, without network or access to the app, and can put text in your draft but never send it. It works with the embedded runtime and with `pi --mode rpc`. The [example](https://github.com/laurentftech/pi-outpost/tree/main/examples/rag-scope-app) lets you choose which documents a RAG covers and how far to follow their links, and the agent's next search keeps to them. To write yours, see the [guide](https://github.com/laurentftech/pi-outpost/blob/main/docs/integrations.md#an-interactive-page-of-your-own). ([#754](https://github.com/laurentftech/pi-outpost/pull/754))
+
+### Changed
+
+- **The comparison with pi, OpenCode and Kilo Code is up to date**, with their current versions and what each conversation costs before you type. ([#755](https://github.com/laurentftech/pi-outpost/pull/755))
+
 ## [0.82.0] - 2026-12-19
 
 ### Added
