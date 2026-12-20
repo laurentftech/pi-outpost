@@ -129,6 +129,8 @@ export type ChatItem = ChatItemProvenance &
        * document is held to no profile. Arrives after the item, in its own message.
        */
       structuredConformance?: StructuredConformance;
+      /** The interactive page this result is drawn in, and its data (`extensionApps.ts` on the server). */
+      app?: ExtensionAppView;
     }
   | {
       /** Extension-defined message (pi.sendMessage() with a customType) — see extensions.md#message-and-entry-rendering. */
@@ -290,6 +292,12 @@ export interface CommandInfo {
 }
 
 /** One completion of a command's arguments, as the command returned it. `value` replaces the arguments. */
+export interface ExtensionAppView {
+  /** The app an extension registered; its page is asked for with `extension_app_open`. */
+  id: string;
+  data: Record<string, unknown>;
+}
+
 export interface ArgumentCompletion {
   value: string;
   label: string;
@@ -1564,7 +1572,14 @@ export type ServerMessage =
       imagesOmitted?: number;
       /** Serialized structured-exchange document, when the tool declared one. */
       structured?: string;
+      app?: ExtensionAppView;
     }
+  /** The answer to `extension_app_open`: the page, or why there is none. */
+  | { type: "extension_app_page"; requestId: string; html?: string; error?: string }
+  /** The answer to `extension_app_call`: the extension's, or why there is none. */
+  | { type: "extension_app_result"; requestId: string; result?: unknown; error?: string }
+  /** New data for an app's open pages: every one, or the one drawn for `toolCallId`. */
+  | { type: "extension_app_data"; id: string; data: Record<string, unknown>; toolCallId?: string }
   /**
    * Whether a document already sent — by a `tool_end`, or in a snapshot's items —
    * conforms to its project's profile. Its own message because it needs a registry
@@ -2072,6 +2087,10 @@ export type ClientMessage =
   /** Put deleted entries back from the server's trash; answered by one `file_batch_result`. */
   | { type: "restore_deleted"; tokens: string[]; requestId: string }
   | { type: "search_files"; query: string; requestId: string }
+  /** The page of an app a tool result names. */
+  | { type: "extension_app_open"; requestId: string; id: string }
+  /** A call an app's page makes to the extension that registered it. */
+  | { type: "extension_app_call"; requestId: string; id: string; toolCallId: string; name: string; args: Record<string, unknown> }
   /** The completions of an extension command's arguments typed so far (`/name <argumentPrefix>`). */
   | { type: "complete_command_arguments"; requestId: string; name: string; argumentPrefix: string }
   /** Case-insensitive literal search of file contents under the browser root; a newer one supersedes it. */

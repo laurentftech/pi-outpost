@@ -82,7 +82,8 @@ function replaceFile(file: string, content: string): void {
   }
 }
 
-function address(): string {
+/** A local pipe or socket nobody else is on. */
+export function localAddress(): string {
   // Not under the agent directory: a Unix socket's path has room for about a hundred characters.
   return process.platform === "win32" ? `\\\\.\\pipe\\pi-outpost-${randomUUID()}` : path.join(mkdtempSync(path.join(tmpdir(), "pi-outpost-")), "s");
 }
@@ -203,7 +204,7 @@ async function open(agentDir: string): Promise<void> {
   process.env.NODE_OPTIONS = [options, `--import=${pathToFileURL(writeGuard(directory)).href}`].filter(Boolean).join(" ");
 
   const token = randomBytes(32).toString("hex");
-  let socket: string | undefined = address();
+  let socket: string | undefined = localAddress();
   const server = createServer((connection) => serve(connection, token, agentDir));
   await new Promise<void>((resolve) => {
     // Not worth refusing to start for: such a sub-agent is told the server is not reachable, and runs nothing.

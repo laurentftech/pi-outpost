@@ -1336,6 +1336,21 @@ describe("stale responses", () => {
     expect(result.current.state.fileSearch?.results).toEqual([]);
   });
 
+  // openlore: scenario=TheExtensionPushesData spec=extension-apps
+  it("gives an app's pushed data to the pages it is for", async () => {
+    const result = await connected();
+    const heard: string[] = [];
+    const { onData } = result.current.extensionApps;
+    onData("a", "t1", () => heard.push("a/t1"));
+    const stop = onData("a", "t2", () => heard.push("a/t2"));
+    onData("b", "t1", () => heard.push("b/t1"));
+    act(() => mockWs!.receive({ type: "extension_app_data", id: "a", data: {} }));
+    act(() => mockWs!.receive({ type: "extension_app_data", id: "a", data: {}, toolCallId: "t2" }));
+    stop();
+    act(() => mockWs!.receive({ type: "extension_app_data", id: "a", data: {} }));
+    expect(heard).toEqual(["a/t1", "a/t2", "a/t2", "a/t1"]);
+  });
+
   it("ALateAnswerIsDropped: keeps only the answer to the latest argument completion request", async () => {
     const result = await connected();
 

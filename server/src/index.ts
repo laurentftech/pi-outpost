@@ -21,6 +21,7 @@ import {
   type CreateAgentSessionRuntimeFactory,
   createAgentSessionFromServices,
   createAgentSessionServices,
+  createEventBus,
   createCodemodeExtension,
   createMcpExtension,
   createToolSearchExtension,
@@ -76,7 +77,7 @@ import {
 } from "./agentRuntime.ts";
 import { createEmbeddedRuntime } from "./embeddedRuntime.ts";
 import { createRpcRuntime } from "./rpcRuntime.ts";
-import { rpcResourceArgs, resolveToolsExtension } from "./rpcResourceArgs.ts";
+import { rpcResourceArgs, resolveAppRelayExtension, resolveToolsExtension } from "./rpcResourceArgs.ts";
 import { TOOLS_ENV_VAR, type PiOutpostToolsSettings } from "./piOutpostTools.ts";
 import { readInstalledPiSdkVersion } from "./piSdkVersion.ts";
 import os from "node:os";
@@ -166,6 +167,8 @@ import {
   validBaseUrl,
   validProviderId,
 } from "./credentials.ts";
+import { ExtensionAppRelay } from "./extensionAppRelay.ts";
+import { ExtensionApps, extensionAppField, setExtensionApps } from "./extensionApps.ts";
 import { assistantToItem, bashExecutionToItem, contentText, customMessageToItem, historyToItems, messageUsage, structuredExchangeField, toProgressFraction, toolResultImages, truncate, userMessageText } from "./convert.ts";
 
 import { HistoryUnavailableError, type HistoryContext, historyWindow, olderItemCount } from "./history.ts";
@@ -1810,11 +1813,15 @@ const makeCreateRuntime =
   // to pi (`extensionApproval.ts`). The rest waits for an answer, and is said.
   const gate = await extensionGate(cwd, AGENT_DIR, approvalStoreFor(AGENT_DIR, cwd));
   warnNotAllowed(gate.undecided);
+  // Listening before the extensions load: they register their apps as they do.
+  const eventBus = createEventBus();
+  const extensionApps = new ExtensionApps(eventBus);
   const services = await createAgentSessionServices({
     cwd,
     agentDir: config.agentDir,
     settingsManager: gate.settingsManager,
     resourceLoaderOptions: {
+      eventBus,
       ...(config.noExtensions ? { noExtensions: true } : {}),
       ...(allExtPaths.length > 0
         ? { additionalExtensionPaths: allExtPaths }
@@ -1875,6 +1882,7 @@ const makeCreateRuntime =
       ],
     },
   });
+  setExtensionApps(services, extensionApps);
   if (reloadResources) await services.resourceLoader.reload();
   publishInto?.setExtensionQuestions(gate.undecided);
   const extResult = services.resourceLoader.getExtensions();
@@ -2171,12 +2179,22 @@ async function buildRuntimeFor(target: Workspace): Promise<AgentRuntime> {
     // extensions, prompt templates, tool allowlist and system prompt — plus
     // pi-outpost's own tools, which exist nowhere else and travel as an extension.
     const toolsExtension = await resolveToolsExtension();
+    const appRelayExtension = await resolveAppRelayExtension();
+    // Not worth refusing to start for: without it, a card shows its tool's text.
+    const appRelay = await ExtensionAppRelay.open().catch((error: Error) => {
+      console.warn(`[pi] extension apps are not available: ${error.message}`);
+      return undefined;
+    });
     return await createRpcRuntime({
       settings: config.agentRuntime,
       cwd,
       agentDir: AGENT_DIR,
       sessionDir: SESSION_DIR,
+      ...(appRelay ? { appRelay } : {}),
       resourceArgs: [
+        // First: pi loads them in this order, before those it discovers, and an extension
+        // registers its app as it loads.
+        ...(appRelay ? ["--extension", appRelayExtension] : []),
         ...rpcResourceArgs(config, {
           bundledSkills: config.noSkills ? [] : BUNDLED_SKILLS,
           appendSystemPrompt: composeAppendSystemPrompt(config),
@@ -2759,6 +2777,24 @@ function commandPolicy(): CommandPolicy {
  * what they answer, so a composer that has typed on drops a late answer. A command the policy keeps
  * from users, or one the runtime does not list as completing, is never asked.
  */
+async function answerExtensionApp(workspace: Workspace, socket: WebSocket, message: Record<string, unknown>): Promise<void> {
+  const { requestId, id, toolCallId, name, args } = message;
+  if (typeof requestId !== "string" || typeof id !== "string") return;
+  const opens = message.type === "extension_app_open";
+  const type = opens ? "extension_app_page" as const : "extension_app_result" as const;
+  try {
+    const apps = workspace.agent.extensionApps;
+    if (!apps) throw new Error("This agent runtime does not run extension apps");
+    if (opens) return send(socket, { type: "extension_app_page", requestId, html: await apps.page(id) });
+    if (typeof toolCallId !== "string" || typeof name !== "string" || typeof args !== "object" || args === null || Array.isArray(args)) {
+      throw new Error("The call is malformed");
+    }
+    send(socket, { type: "extension_app_result", requestId, result: await apps.call(id, { name, args: args as Record<string, unknown>, toolCallId }) });
+  } catch (error) {
+    send(socket, { type, requestId, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 async function answerArgumentCompletions(
   workspace: Workspace,
   socket: WebSocket,
@@ -3830,6 +3866,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
         ...toolResultImages(event.content as never),
         ...(rendered ? { outputHtml: rendered.expanded, outputHtmlCollapsed: rendered.collapsed } : {}),
         ...structured,
+        ...(event.isError ? {} : extensionAppField(event.details)),
       });
       void announceStructuredConformance(workspace, [{ toolCallId: event.toolCallId, ...structured }]);
       void announceStructuredAppearance(workspace);
@@ -3984,6 +4021,9 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
         .catch(reportError);
       break;
     }
+    case "extension_app_data":
+      broadcast(workspace, { type: "extension_app_data", ...event.push });
+      break;
     case "extension_ui_request":
       // Only the four dialog methods block a turn. notify, setStatus, setWidget,
       // setTitle and set_editor_text are one-way — badging those would report a
@@ -6986,6 +7026,8 @@ const AGENT_COMMANDS = new Set<ClientMessage["type"]>([
   "edit_prompt",
   "list_tree",
   "extension_ui_response",
+  "extension_app_open",
+  "extension_app_call",
   "set_credential",
   "declare_provider",
   "update_config",
@@ -7367,6 +7409,10 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
     case "search_files":
     case "search_content":
       fileMessages.handle(workspace, socket, message);
+      break;
+    case "extension_app_open":
+    case "extension_app_call":
+      void answerExtensionApp(workspace, socket, message);
       break;
     case "complete_command_arguments":
       if (typeof message.requestId !== "string" || typeof message.name !== "string" || typeof message.argumentPrefix !== "string") return;

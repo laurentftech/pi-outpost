@@ -154,6 +154,7 @@ if (absent.length > 0) {
  * falls back to the TypeScript source beside rpcResourceArgs.ts, which a package lacks.
  */
 const runtime = [
+  ["dist/pi-outpost-app-relay.mjs", "the extension that carries extension apps out of that child"],
   ["dist/pi-outpost-tools.mjs", "the tools extension an `agentRuntime.mode: \"rpc\"` child is started with"],
   ["dist/mermaid-worker.mjs", "the worker docx_create and docx_update draw Mermaid diagrams in; without it they write the source"],
 ];

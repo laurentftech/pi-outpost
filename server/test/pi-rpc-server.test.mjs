@@ -48,7 +48,6 @@ test("RPC child is launched with the configured resources and pi-outpost's own t
     // Configuration the embedded runtime passes as objects has to be said out loud
     // here, or pi would discover its own resources instead of serving ours.
     assert.equal(after("--skill"), path.join(root, "my-skill"), "a configured skill must reach the child");
-    assert.equal(after("--extension"), path.join(root, "my-extension.ts"));
     assert.ok(argv.includes("--no-prompt-templates"));
     assert.equal(after("--prompt-template"), path.join(root, "prompts"));
     assert.equal(after("--tools"), "read,grep");
@@ -62,6 +61,9 @@ test("RPC child is launched with the configured resources and pi-outpost's own t
       `the bundled structured-exchange skill must reach the child, got ${JSON.stringify(skills)}`,
     );
     const extensions = argv.filter((arg, index) => argv[index - 1] === "--extension");
+    // pi loads them in this order, and an extension registers its app as it loads.
+    assert.match(extensions[0], /extensionAppRelayChild\.ts$/, "the app relay must be loaded before any other extension");
+    assert.equal(extensions[1], path.join(root, "my-extension.ts"));
     assert.ok(
       extensions.some((extension) => /piOutpostTools\.(ts|mjs)$|pi-outpost-tools\.mjs$/.test(extension)),
       `pi-outpost's tools extension must reach the child, got ${JSON.stringify(extensions)}`,

@@ -1830,6 +1830,7 @@ function reduce(state: AgentState, action: Action): AgentState {
           outputHtml: message.outputHtml,
           outputHtmlCollapsed: message.outputHtmlCollapsed,
           structured: message.structured,
+          app: message.app,
         }),
       };
     case "structured_conformance":
@@ -2406,6 +2407,9 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
   const uploadWaitersRef = useRef(new Map<string, { resolve: (path: string) => void; reject: (error: UploadError) => void }>());
   /** `fileIo` reads and writes awaiting their answer — see `fileIo.ts` for why not the reducer. */
   const fileIoWaitersRef = useRef(new Map<string, { resolve: (answer: { content?: string; mtimeMs?: number; path?: string; results?: FileSearchEntry[] }) => void; reject: (error: FileIoError) => void }>());
+  /** What extension apps' pages asked for and are waiting on, and those listening for pushed data. */
+  const appWaitersRef = useRef(new Map<string, { resolve: (answer: unknown) => void; reject: (error: Error) => void }>());
+  const appListenersRef = useRef(new Set<{ id: string; toolCallId: string; listener: (data: Record<string, unknown>) => void }>());
   /** `fileIo.onChanged` listeners, by path. */
   const fileListenersRef = useRef(new Map<string, Set<() => void>>());
   /**
@@ -2475,6 +2479,26 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
       socket.send(JSON.stringify(message));
     }
   }, []);
+
+  /** Extension apps (`ExtensionAppFrame`): stable, so a re-render never reopens a page. */
+  const extensionApps = useMemo(() => {
+    const ask = (message: { type: "extension_app_open"; id: string } | { type: "extension_app_call"; id: string; toolCallId: string; name: string; args: Record<string, unknown> }) =>
+      new Promise<unknown>((resolve, reject) => {
+        if (socketRef.current?.readyState !== WebSocket.OPEN) return reject(new Error("Not connected"));
+        const requestId = `app:${randomId()}`;
+        appWaitersRef.current.set(requestId, { resolve, reject });
+        sendMessage({ ...message, requestId });
+      });
+    return {
+      open: (id: string) => ask({ type: "extension_app_open", id }) as Promise<string>,
+      call: (id: string, toolCallId: string, name: string, args: Record<string, unknown>) => ask({ type: "extension_app_call", id, toolCallId, name, args }),
+      onData: (id: string, toolCallId: string, listener: (data: Record<string, unknown>) => void) => {
+        const entry = { id, toolCallId, listener };
+        appListenersRef.current.add(entry);
+        return () => void appListenersRef.current.delete(entry);
+      },
+    };
+  }, [sendMessage]);
 
   const watchSubAgent = useCallback((id: string | null) => sendMessage({ type: "watch_sub_agent", id }), [sendMessage]);
   const stopSubAgent = useCallback((id: string) => sendMessage({ type: "stop_sub_agent", id }), [sendMessage]);
@@ -2813,6 +2837,19 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
           }
           return;
         }
+        if (message.type === "extension_app_page" || message.type === "extension_app_result") {
+          const waiter = appWaitersRef.current.get(message.requestId);
+          appWaitersRef.current.delete(message.requestId);
+          if (message.error !== undefined) waiter?.reject(new Error(message.error));
+          else waiter?.resolve(message.type === "extension_app_page" ? (message.html ?? "") : message.result);
+          return;
+        }
+        if (message.type === "extension_app_data") {
+          for (const entry of [...appListenersRef.current]) {
+            if (entry.id === message.id && (message.toolCallId === undefined || message.toolCallId === entry.toolCallId)) entry.listener(message.data);
+          }
+          return;
+        }
         // A fileIo request is answered to its caller and nowhere else: it is not the open file
         if ((message.type === "file_content" || message.type === "file_written" || message.type === "arrangement_saved" || message.type === "file_browser_error") && fileIoWaitersRef.current.has(message.requestId)) {
           const waiter = fileIoWaitersRef.current.get(message.requestId)!;
@@ -3028,6 +3065,8 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
           waiter.reject(new UploadError("The connection dropped before the upload finished"));
         }
         uploadWaitersRef.current.clear();
+        for (const waiter of appWaitersRef.current.values()) waiter.reject(new Error("The connection was lost"));
+        appWaitersRef.current.clear();
         for (const waiter of fileIoWaitersRef.current.values()) {
           waiter.reject(new FileIoError("The connection dropped before the server answered"));
         }
@@ -3379,6 +3418,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     navigateTree: (entryId: string) => sendMessage({ type: "navigate_tree", entryId }),
     forkSession: (entryId: string) => sendMessage({ type: "fork_session", entryId }),
     /** Put text in the composer, replacing what it holds. */
+    extensionApps,
     prefillComposer: (text: string, notice?: string) => dispatch({ type: "composer_prefilled", text, ...(notice ? { notice } : {}) }),
     /** Replace the text of a prompt still waiting in the agent's queue. */
     editQueuedPrompt: (id: string, text: string) => sendMessage({ type: "edit_queued_prompt", id, text }),

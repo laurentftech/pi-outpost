@@ -122,6 +122,57 @@ terminal `MessageRenderer`: they fall back to pi's own default look, with any `d
 payload collapsed behind a toggle. Messages sent with `display: false` stay hidden, as in the
 TUI.
 
+### An interactive page of your own
+
+An extension can draw its own page in the conversation: tabs, a search, a graph to click, a form.
+The page talks to the extension directly, without a turn of the agent, so it can query your server
+as the reader types. [`examples/rag-scope-app`](https://github.com/laurentftech/pi-outpost/tree/main/examples/rag-scope-app)
+is a complete one: the reader chooses which documents a RAG covers and how far to follow their
+links, and the agent's next search is held to it. Load it with `extensionPaths` to try it.
+
+Register the app while the extension loads, then name it in a tool's result:
+
+```ts
+const app = {
+  id: "my-app",
+  html: () => readFileSync(new URL("./page.html", import.meta.url), "utf8"), // or a string
+  // Names and arguments are yours; what you return must be JSON.
+  onCall: async ({ name, args, toolCallId, signal }) => myServer(name, args, signal),
+  result: undefined, // filled in at once: { ok: true, app } or { ok: false, error }
+};
+pi.events.emit("pi-outpost:app-register:v1", app);
+// Later: app.result?.app?.push(data) updates every open page; push(data, toolCallId), one of them.
+
+pi.registerTool({
+  // …
+  execute: async () => ({
+    content: [{ type: "text", text: "What the model reads, and what the pi terminal shows" }],
+    details: { outpostApp: { id: "my-app", data: {} } },
+  }),
+});
+```
+
+In the page, use the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) client, or the
+thirty lines of `postMessage` at the top of the example's script:
+
+| The page | What happens |
+| --- | --- |
+| `tools/call` | your `onCall` answers; an object arrives as `structuredContent`, an error as `isError` |
+| `ui/notifications/tool-result` | it receives the result's `data`, then each `push`, as `structuredContent` |
+| `ui/message` | its text joins the draft in the composer; the reader sends it |
+| `ui/notifications/size-changed` | its height in the card, up to 900 px |
+| `hostContext.theme` | `light` or `dark`, then `host-context-changed` when the reader switches |
+
+- **The page is one file.** It runs in a sandboxed frame with no network: inline its scripts, styles
+  and images, and fetch through `onCall`. A page that leaves its frame is closed.
+- **Check what `onCall` receives**, as any input.
+- **Limits:** 8 MiB for the page, 2 MiB for each piece of data, 60 seconds for an answer.
+- **State:** folding the card keeps the page as it is; reloading the application draws it anew. Keep
+  what matters in the session with `pi.appendEntry()`, as the example does.
+- **Pi terminal:** nothing answers the registration, and the tool shows its text.
+- **[RPC](configuration.md#agent-runtimes):** works with the same extension, named in
+  `extensionPaths` or discovered by pi. One named in `agentRuntime.args` loads too early to register.
+
 ### Reporting progress from a tool
 
 A long-running tool can report how far along it is. From `execute`, call `onUpdate` with a

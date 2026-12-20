@@ -25,6 +25,7 @@ import { sessionUsage } from "./util/sessionUsage";
 import { repoForPath } from "./util/gitRepos";
 import { SubAgentPanel, SubAgentStrip } from "./components/SubAgents";
 import { ToolCard } from "./components/ToolCard";
+import { ExtensionAppContext } from "./components/ExtensionAppContext";
 import { createActionDispatch } from "./presentations/actions";
 import { UserMessage } from "./components/UserMessage";
 import { SendQueueNow } from "./components/SendQueueNow";
@@ -187,6 +188,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     removeQueuedPrompt,
     sendQueueNow,
     prefillComposer,
+    extensionApps,
     compact,
     loadOlderItems,
     fetchOlderItems,
@@ -537,6 +539,10 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     if (notice) prefillComposer(merged, notice);
     else prefillComposer(merged);
   };
+  // An extension app's page proposes text: it joins the draft, and the reader sends it.
+  const draftRef = useRef(restoreToComposer);
+  draftRef.current = restoreToComposer;
+  const extensionAppAccess = useMemo(() => ({ ...extensionApps, draft: (text: string) => draftRef.current(text) }), [extensionApps]);
   // The server refused it: the agent read the prompt first.
   const refusedEdit = state.queuedEditRefused;
   useEffect(() => {
@@ -1942,7 +1948,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                 if (item.kind === "tool") {
                   if (!filters.tools) return null;
                   return anchor(
-                    <ToolCard item={item} dispatch={toolActions} />,
+                    <ExtensionAppContext.Provider value={extensionAppAccess}>
+                      <ToolCard item={item} dispatch={toolActions} />
+                    </ExtensionAppContext.Provider>,
                     item.toolCallId ? `${state.sessionId}:${item.toolCallId}` : key,
                   );
                 }

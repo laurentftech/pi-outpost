@@ -60,6 +60,8 @@ export interface Presentation {
   extensionOwned?: boolean;
   /** Card opens expanded (the body is the point of the card, as for a diff). */
   startsExpanded?: boolean;
+  /** Folding hides the body instead of removing it: it holds what the reader is doing. */
+  keptWhenFolded?: boolean;
   /** Keep the call's potentially multiline input inside the expanded body. */
   compactHeader?: boolean;
   /**

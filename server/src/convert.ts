@@ -1,6 +1,7 @@
 /**
  * Conversion from SDK AgentMessage history to wire ChatItems.
  */
+import { extensionAppField } from "./extensionApps.ts";
 import path from "node:path";
 import { rewriteMentionedPathsSync } from "@pi-outpost/shared/mentions";
 import type { AssistantBlock, ChatItem, TurnUsage, WireImage } from "@pi-outpost/shared";
@@ -322,6 +323,7 @@ export function historyToItems(
             ? { outputHtml: rendered.expanded, outputHtmlCollapsed: rendered.collapsed }
             : {}),
           ...structuredExchangeField(message.details),
+          ...(message.isError ? {} : extensionAppField(message.details)),
         });
         break;
       }
