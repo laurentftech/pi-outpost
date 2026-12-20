@@ -17,6 +17,7 @@
  * other rather than silently no-op: a browser command that lands on a missing
  * capability is refused with a message naming the runtime, never dropped.
  */
+import type { ExtensionAppPush, ExtensionApps } from "./extensionApps.ts";
 import type {
   AgentResourceInfo,
   ArgumentCompletion,
@@ -172,6 +173,8 @@ export type RuntimeEvent =
   | { type: "extension_ui_request"; request: ExtensionUIRequest }
   /** That question waits no more, whoever or whatever ended it. A runtime that cannot tell does not say. */
   | { type: "extension_ui_settled"; id: string }
+  /** An extension sent new data to its app's open pages. */
+  | { type: "extension_app_data"; push: ExtensionAppPush }
   /** Something went wrong but the runtime is still usable (an extension threw, a command failed). */
   | { type: "error"; message: string }
   /** Fail-closed: the runtime is unusable from here on. Reported once. */
@@ -402,6 +405,8 @@ export interface AgentRuntime {
    */
   navigateTree?(entryId: string): Promise<{ cancelled: boolean; editorText?: string }>;
 
+  /** The apps the session's extensions registered. */
+  readonly extensionApps?: Pick<ExtensionApps, "page" | "call">;
   answerExtensionUI(response: ExtensionUIResponse): void;
   /** Drop every dialog an about-to-be-replaced session left an extension waiting on. */
   cancelPendingExtensionRequests(): void;

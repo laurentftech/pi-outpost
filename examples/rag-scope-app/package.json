@@ -1,0 +1,6 @@
+{
+  "name": "rag-scope-app",
+  "private": true,
+  "type": "module",
+  "pi": { "extensions": ["./index.ts"] }
+}

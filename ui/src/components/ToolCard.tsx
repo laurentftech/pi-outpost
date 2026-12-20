@@ -137,8 +137,8 @@ export function ToolCard({ item, dispatch = noopDispatch }: { item: ToolItem; di
           <Collapsed item={item} dispatch={dispatch} />
         </div>
       )}
-      {open && (
-        <div className="border-t border-zinc-200 px-3 py-2 dark:border-zinc-800">
+      {(open || presentation.keptWhenFolded === true) && (
+        <div hidden={!open} className="border-t border-zinc-200 px-3 py-2 dark:border-zinc-800">
           {failedRequest && (
             <>
               <RawBody item={item} />

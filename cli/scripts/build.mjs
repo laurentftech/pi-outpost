@@ -121,6 +121,16 @@ await esbuild.build({
   },
 });
 
+// The extension that carries extension apps out of that child (server/src/extensionAppRelay.ts).
+await esbuild.build({
+  entryPoints: [resolve(REPO_ROOT, "server/src/extensionAppRelayChild.ts")],
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  outfile: resolve(OUT_DIR, "pi-outpost-app-relay.mjs"),
+});
+
 // Mermaid, drawn by docx_create and docx_update without a browser, runs in a worker
 // thread started from its own file: server/src/mermaid.ts looks for it beside the
 // bundle that starts it, which is this folder for both bundles above. Mermaid is

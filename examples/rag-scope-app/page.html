@@ -1,0 +1,167 @@
+<style>
+  :root { --bg: #fff; --fg: #18181b; --dim: #52525b; --line: #d4d4d8; --on: #2563eb; --soft: #f4f4f5; color-scheme: light; }
+  :root.dark { --bg: #18181b; --fg: #f4f4f5; --dim: #a1a1aa; --line: #3f3f46; --on: #60a5fa; --soft: #27272a; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 4px; font: 14px system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  button, input { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: var(--soft); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:focus-visible, input:focus-visible, g:focus-visible { outline: 2px solid var(--on); }
+  button:disabled { opacity: .5; cursor: default; }
+  .tabs, .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  [role=tab][aria-selected=true] { border-color: var(--on); color: var(--on); }
+  .cols { display: flex; flex-wrap: wrap; gap: 12px; }
+  .cols > * { flex: 1 1 280px; min-width: 0; }
+  #query { width: 100%; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+  #docs { height: 210px; overflow: auto; margin-top: 6px; }
+  #docs label { display: flex; gap: 8px; padding: 4px; cursor: pointer; }
+  .dim { color: var(--dim); }
+  svg { width: 100%; height: 250px; border: 1px solid var(--line); border-radius: 6px; }
+  svg line { stroke: var(--line); } svg circle { fill: var(--soft); stroke: var(--dim); } svg .seed circle { fill: var(--on); stroke: var(--on); }
+  svg text { fill: var(--fg); font-size: 11px; text-anchor: middle; } svg g { cursor: pointer; }
+</style>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div class="cols">
+  <div>
+    <input id="query" type="search" placeholder="Search in this tab" aria-label="Search in this tab">
+    <div id="docs"></div>
+  </div>
+  <div>
+    <div class="bar"><label>Depth <input id="depth" type="range" min="0" max="4" value="1"></label> <output id="depthValue">1</output></div>
+    <svg id="graph" viewBox="0 0 400 250" role="group" aria-label="Documents in reach"></svg>
+  </div>
+</div>
+<div class="bar" style="margin:8px 0 0">
+  <button id="apply">Apply this scope</button>
+  <button id="ask">Add to my message</button>
+  <button id="clear">Whole corpus</button>
+  <span id="status" class="dim" role="status"></span>
+</div>
+<script>
+  // ── The line to pi-outpost: MCP Apps messages, JSON-RPC over postMessage ──
+  const waiting = new Map();
+  let nextId = 1;
+  const post = (message) => parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  const request = (method, params) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    waiting.set(id, { resolve, reject });
+    post({ id, method, params });
+  });
+  /** Call the extension: `onCall({ name, args })` on the other side. */
+  async function call(name, args) {
+    const result = await request("tools/call", { name, arguments: args });
+    if (result.isError) throw new Error(result.content[0]?.text ?? "The call failed");
+    return result.structuredContent;
+  }
+  addEventListener("message", ({ source, data }) => {
+    if (source !== parent || data?.jsonrpc !== "2.0") return;
+    if (data.method === "ui/notifications/tool-result") return result(data.params.structuredContent).catch(fail);
+    if (data.method === "ui/notifications/host-context-changed") return theme(data.params.theme);
+    const waiter = waiting.get(data.id);
+    if (!waiter) return;
+    waiting.delete(data.id);
+    if (data.error) waiter.reject(new Error(data.error.message));
+    else waiter.resolve(data.result);
+  });
+  const theme = (name) => name && document.documentElement.classList.toggle("dark", name === "dark");
+
+  // ── The view ──
+  const $ = (id) => document.getElementById(id);
+  const seeds = new Set();
+  let source = "", nodes = [], asked = 0, searched = 0;
+  const choice = () => ({ seeds: [...seeds], depth: Number($("depth").value) });
+  const fail = (error) => { $("status").textContent = error.message; };
+
+  // The tool's result only says to open: an old card asks what is in force now. A push carries it.
+  const result = async (data) => show(data.sources ? data : await call("state", {}));
+
+  function show({ applied, sources, maxDepth, total }) {
+    seeds.clear();
+    applied.seeds.forEach((id) => seeds.add(id));
+    $("depth").max = maxDepth;
+    $("depth").value = applied.depth;
+    $("status").textContent = applied.seeds.length ? "Scope in force" : `Scope in force: all ${total} documents`;
+    source ||= sources[0];
+    $("tabs").replaceChildren(...sources.map((name) => {
+      const tab = document.createElement("button");
+      tab.role = "tab";
+      tab.textContent = name;
+      tab.setAttribute("aria-selected", name === source);
+      tab.onclick = () => {
+        source = name;
+        for (const other of $("tabs").children) other.setAttribute("aria-selected", other === tab);
+        search();
+      };
+      return tab;
+    }));
+    search();
+    preview();
+  }
+
+  async function search() {
+    const turn = ++searched;
+    const { docs } = await call("search", { source, query: $("query").value });
+    if (turn !== searched) return; // a newer search is on its way
+    $("docs").replaceChildren(...docs.map((doc) => {
+      const label = document.createElement("label");
+      const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: seeds.has(doc.id) });
+      box.dataset.doc = doc.id;
+      box.onchange = () => toggle(doc.id);
+      label.append(box, `${doc.id} — ${doc.title}`);
+      return label;
+    }));
+    if (docs.length === 0) $("docs").textContent = "Nothing found.";
+  }
+
+  function toggle(id) {
+    if (!seeds.delete(id)) seeds.add(id);
+    for (const box of document.querySelectorAll("[data-doc]")) box.checked = seeds.has(box.dataset.doc);
+    $("status").textContent = "Not applied yet";
+    preview().catch(fail);
+  }
+
+  async function preview() {
+    $("depthValue").textContent = $("depth").value;
+    const turn = ++asked;
+    const graph = await call("preview", choice());
+    if (turn !== asked) return; // the choice has moved on since
+    nodes = graph.nodes;
+    const at = new Map();
+    const rings = Map.groupBy(nodes, (node) => node.distance);
+    for (const [distance, ring] of rings) ring.forEach((node, i) => {
+      const angle = (2 * Math.PI * i) / ring.length + distance * 0.7;
+      const radius = distance === 0 && ring.length === 1 ? 0 : 28 + distance * 34;
+      at.set(node.id, [200 + radius * 1.45 * Math.cos(angle), 122 + Math.min(radius, 104) * Math.sin(angle)]);
+    });
+    const draw = (name, attributes, ...children) => {
+      const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+      element.append(...children);
+      return element;
+    };
+    $("graph").replaceChildren(
+      ...graph.links.map(([a, b]) => draw("line", { x1: at.get(a)[0], y1: at.get(a)[1], x2: at.get(b)[0], y2: at.get(b)[1] })),
+      ...nodes.map((node) => {
+        const [x, y] = at.get(node.id);
+        const group = draw("g", { "data-node": node.id, tabindex: 0, role: "button", "aria-pressed": seeds.has(node.id), class: seeds.has(node.id) ? "seed" : "" },
+          draw("title", {}, `${node.title} (${node.source}), distance ${node.distance}`),
+          draw("circle", { cx: x, cy: y, r: 8 }), draw("text", { x, y: y + 19 }, node.id));
+        group.onclick = () => toggle(node.id);
+        group.onkeydown = (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); toggle(node.id); } };
+        return group;
+      }),
+    );
+    $("ask").disabled = nodes.length === 0;
+  }
+
+  $("query").oninput = () => search().catch(fail);
+  $("depth").oninput = () => { $("status").textContent = "Not applied yet"; preview().catch(fail); };
+  $("apply").onclick = () => call("apply", choice()).then(({ said }) => { $("status").textContent = `In force: ${said}`; }, fail);
+  $("clear").onclick = () => call("apply", { seeds: [], depth: 1 }).catch(fail);
+  $("ask").onclick = () => request("ui/message", { role: "user", content: [{ type: "text", text: `Documents: ${nodes.map((node) => node.id).join(", ")}` }] }).catch(fail);
+
+  request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "rag-scope", version: "1" }, appCapabilities: {} }).then(({ hostContext }) => {
+    theme(hostContext?.theme);
+    post({ method: "ui/notifications/initialized" });
+    new ResizeObserver(() => post({ method: "ui/notifications/size-changed", params: { height: document.body.scrollHeight } })).observe(document.body);
+  });
+</script>

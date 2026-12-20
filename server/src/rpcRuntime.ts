@@ -41,6 +41,7 @@ import { RuntimeUnsupportedError, toolUpdateEvent, UserShellRefusedError } from 
 import { COMMAND_RUNNING_REFUSAL, TURN_RUNNING_REFUSAL } from "./userShell.ts";
 import type { AgentRuntimeConfig } from "./config.ts";
 import { PiRpcProcess, probeAgentLabel, type RpcIncoming } from "./piRpcProcess.ts";
+import type { ExtensionAppRelay } from "./extensionAppRelay.ts";
 import { explainRejectedFlags } from "./rpcResourceArgs.ts";
 
 export interface RpcRuntimeOptions {
@@ -57,6 +58,8 @@ export interface RpcRuntimeOptions {
   resourceArgs?: string[];
   /** Extra environment for the child, e.g. the tools extension's settings. */
   env?: Record<string, string>;
+  /** The line to the child's extension apps; closed with the runtime. */
+  appRelay?: ExtensionAppRelay;
 }
 
 /** Dialog methods block an extension until the client answers; the rest are fire-and-forget. */
@@ -118,6 +121,10 @@ class RpcRuntime implements AgentRuntime {
 
   constructor(private readonly options: RpcRuntimeOptions) {}
 
+  get extensionApps(): ExtensionAppRelay | undefined {
+    return this.options.appRelay;
+  }
+
   get ok(): boolean {
     return this.failed === undefined;
   }
@@ -131,13 +138,15 @@ class RpcRuntime implements AgentRuntime {
   async start(): Promise<void> {
     const { settings, cwd, agentDir, sessionDir } = this.options;
     if (!settings.executable) throw new Error(`[pi] agentRuntime.mode is "rpc" but no executable is configured`);
+    const { appRelay } = this.options;
+    if (appRelay) appRelay.onPush = (push) => this.emit({ type: "extension_app_data", push });
     this.process = new PiRpcProcess({
       executable: settings.executable,
       args: [...settings.args, ...(this.options.resourceArgs ?? [])],
       cwd,
       agentDir,
       sessionDir,
-      ...(this.options.env ? { env: this.options.env } : {}),
+      env: { ...this.options.env, ...appRelay?.env },
       commandTimeoutMs: settings.commandTimeoutMs,
       shutdownGraceMs: settings.shutdownGraceMs,
       onRecord: (record) => this.enqueue(() => this.onRecord(record)),
@@ -149,6 +158,7 @@ class RpcRuntime implements AgentRuntime {
       // Never leave a half-started child behind: the operator gets an actionable
       // startup error and no orphaned process holding their session file open.
       await this.process.stop().catch(() => {});
+      appRelay?.close();
       // The child's own output, not just the cause: this error goes to the console
       // and stops startup, so nothing is leaked to a browser by including it — and
       // the flag a fork rejected is only ever named in there. Reading `this.failed`
@@ -934,6 +944,7 @@ class RpcRuntime implements AgentRuntime {
 
   async dispose(): Promise<void> {
     await this.process.stop();
+    this.options.appRelay?.close();
   }
 }
 

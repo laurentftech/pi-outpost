@@ -69,14 +69,19 @@ export function explainRejectedFlags(childOutput: string): string | undefined {
  * `present_structure` and the document extractors would look like the agent simply
  * choosing not to use them.
  */
-export async function resolveToolsExtension(): Promise<string> {
+export const resolveToolsExtension = (): Promise<string> => resolveOwnExtension("pi-outpost-tools.mjs", "piOutpostTools.ts");
+
+/** The extension that carries extension apps out of the child (see extensionAppRelay.ts). Loaded first. */
+export const resolveAppRelayExtension = (): Promise<string> => resolveOwnExtension("pi-outpost-app-relay.mjs", "extensionAppRelayChild.ts");
+
+async function resolveOwnExtension(bundle: string, source: string): Promise<string> {
   // `fileURLToPath`, never `url.pathname`: a pathname is percent-encoded and keeps
   // its leading slash, so a checkout under "~/My Projects/" yields "%20" and a
   // Windows path yields "/C:/…". Both fail every `access` below, and RPC mode would
   // refuse to start at all on a directory whose only sin is having a space in it.
   const candidates = [
-    new URL("./pi-outpost-tools.mjs", import.meta.url),
-    new URL("./piOutpostTools.ts", import.meta.url),
+    new URL(`./${bundle}`, import.meta.url),
+    new URL(`./${source}`, import.meta.url),
   ].map((url) => fileURLToPath(url));
   for (const candidate of candidates) {
     try {
@@ -87,8 +92,8 @@ export async function resolveToolsExtension(): Promise<string> {
     }
   }
   throw new Error(
-    `[pi] the RPC runtime needs pi-outpost's tools extension, and neither ${candidates.join(" nor ")} exists. ` +
-      `A packaged build must ship pi-outpost-tools.mjs next to the server bundle.`,
+    `[pi] the RPC runtime needs pi-outpost's own extension, and neither ${candidates.join(" nor ")} exists. ` +
+      `A packaged build must ship ${bundle} next to the server bundle.`,
   );
 }
 

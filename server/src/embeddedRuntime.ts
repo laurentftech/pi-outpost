@@ -50,6 +50,7 @@ import {
 } from "./userShell.ts";
 import { CredentialError, providerConfig, type ProviderDeclaration, storeApiKey, storeProvider } from "./credentials.ts";
 import { isCompactable } from "./compactable.ts";
+import { extensionAppsOf, type ExtensionApps } from "./extensionApps.ts";
 import { ExtensionUiBridge } from "./extensionUiBridge.ts";
 import { generateSessionTitle } from "./sessions.ts";
 
@@ -272,6 +273,10 @@ export class EmbeddedRuntime implements AgentRuntime {
 
   private get session(): AgentSession {
     return this.runtime.session;
+  }
+
+  get extensionApps(): ExtensionApps | undefined {
+    return extensionAppsOf(this.runtime.services);
   }
 
   private emit(event: RuntimeEvent): void {
@@ -689,6 +694,13 @@ export class EmbeddedRuntime implements AgentRuntime {
    * there is nobody to ask. Whether the caller waits for it is `bind()`'s decision.
    */
   private async bindExtensions(): Promise<void> {
+    const apps = this.extensionApps;
+    if (apps) {
+      apps.onPush = (push) => {
+        // An extension of a session since replaced may still hold its handle.
+        if (apps === this.extensionApps) this.emit({ type: "extension_app_data", push });
+      };
+    }
     await this.session.bindExtensions({
       // Cast: structurally satisfies ExtensionUIContext (verified against the SDK's
       // own RPC-mode implementation). The bridge also supplies a real SDK theme.

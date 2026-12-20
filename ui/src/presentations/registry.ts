@@ -7,6 +7,7 @@ import {
   rawPresentation,
   renderEnvelopePresentation,
 } from "./builtin";
+import { extensionAppPresentation } from "./ExtensionAppView";
 import { gitDiffPresentation } from "./GitDiffView";
 import { codeSearchPresentation } from "./CodeSearchView";
 import { structuredExchangePresentation } from "./StructuredExchangeView";
@@ -20,6 +21,8 @@ import type { Presentation, ToolItem } from "./types";
  */
 export const PRESENTATIONS: readonly Presentation[] = [
   codemodePresentation,
+  // An extension that drew a page for this result also outranks its own terminal rendering.
+  extensionAppPresentation,
   extensionHtmlPresentation,
   // Data a producer declared about itself, validated against the published
   // schema, outranks every entry below it — those infer a shape from output, and
