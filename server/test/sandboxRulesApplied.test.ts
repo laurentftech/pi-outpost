@@ -4,7 +4,7 @@
  * are `confinedBash.test.ts`'s.
  */
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -66,6 +66,17 @@ describe("rules applied", () => {
     await store.setRule({ kind: "host", target: "example.com", decision: "allow" });
     const grant = await allowRuleGrant(store, context());
     assert.deepEqual(grant, { hosts: [], directories: [{ path: beside, access: "read" }] });
+  });
+
+  // openlore: scenario=AnAlwaysAllowedFileReachesLaterLaunches spec=sandbox-approved-grants
+  test("an always-allowed file reaches later launches while it exists, read only, and not once it is gone", async () => {
+    const store = new SandboxRulesStore({ agentDir, root: path.join(base, "p-file") });
+    const log = path.join(beside, "app.log");
+    await writeFile(log, "log");
+    await store.setRule({ kind: "directory", target: log, access: "read", decision: "allow" });
+    assert.deepEqual(await allowRuleGrant(store, context()), { hosts: [], directories: [{ path: log, access: "read" }] });
+    await rm(log);
+    assert.deepEqual(await allowRuleGrant(store, context()), { hosts: [], directories: [] }, "a rotated-away log is not handed to the runner");
   });
 
   test("a revoked rule is not given to the next launch", async () => {

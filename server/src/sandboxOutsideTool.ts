@@ -63,7 +63,7 @@ export function createRunOutsideSandboxToolDefinition(options: RunOutsideSandbox
       `The user approves or refuses it in the interface before anything runs, for this command only — or, for a simple command, ` +
       `always for the prefix you propose. Without an answer nothing runs. Use it only when ${options.shellTool} failed because of the sandbox ` +
       `and nothing the sandbox can grant would do: git push or pull to a remote whose credential lives in the user's credential manager ` +
-      `(the MSYS2 note after a git failure), an SSH agent, the user's desktop. For a directory beyond the sandbox, use run_with_grant instead. ` +
+      `(the MSYS2 note after a git failure), an SSH agent, the user's desktop. For a directory beyond the sandbox, or a file to read, use run_with_grant instead. ` +
       `A rule covers only a simple command — no ;, |, &, redirection, $, quotes, parentheses or line breaks — so keep the command simple ` +
       `and run one command per call.`,
     promptSnippet: "Run one command outside the sandbox, with the user's rights, once the user approves",

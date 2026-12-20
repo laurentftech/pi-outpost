@@ -25,6 +25,7 @@ const { spawn } = require("node:child_process");
 const args = process.argv.slice(2);
 const policy = JSON.parse(fs.readFileSync(args[args.indexOf("-p") + 1], "utf8"));
 process.stdout.write("writable=" + JSON.stringify(policy.filesystem.allowWrite) + "\\n");
+process.stdout.write("readable=" + JSON.stringify(policy.filesystem.allowRead) + "\\n");
 const [shell, script] = args.slice(args.indexOf("--") + 1);
 spawn(shell, [script], { stdio: "inherit", env: process.env }).on("exit", (code) => process.exit(code ?? 1));
 `;
@@ -38,7 +39,7 @@ async function project() {
 }
 
 /** Starts a server whose agent takes `steps`, one tool call per round trip; `answer` plays the user. */
-async function run(t, { root, steps, sandbox = {}, answer, beforePrompt }) {
+async function run(t, { root, steps, sandbox = {}, answer, beforePrompt, env = {} }) {
   const log = path.join(path.dirname(root), `${path.basename(root)}-steps.json`);
   const server = await startServer(
     root,
@@ -48,6 +49,7 @@ async function run(t, { root, steps, sandbox = {}, answer, beforePrompt }) {
         BASH_CALL_LOG: log,
         BASH_CALL_STEPS: JSON.stringify(steps),
         NODE_OPTIONS: `--require "${DOCTOR.replaceAll("\\", "/")}"`,
+        ...env,
       },
     },
   );
@@ -73,6 +75,38 @@ const writableIn = (text, dir) => {
   const listed = JSON.parse(/writable=(\[.*\])/.exec(text)?.[1] ?? "[]");
   return listed.some((entry) => entry.replaceAll("\\", "/") === dir.replaceAll("\\", "/"));
 };
+
+// openlore: scenario=AFileInTheHomeDirectoryIsGrantedToRead spec=sandbox-approved-grants
+// openlore: scenario=AHiddenFileInTheHomeDirectoryIsNeverGranted spec=sandbox-approved-grants
+test("a file directly in the user's home is put to the user and reaches the launch alone; a hidden one and the home itself are never asked", async (t) => {
+  const { root } = await project();
+  // The server's own home: where `os.homedir()` points for it.
+  const home = path.join(path.dirname(root), `${path.basename(root)}-home`);
+  await mkdir(home, { recursive: true });
+  await writeFile(path.join(home, "app.log"), "log");
+  await writeFile(path.join(home, ".netrc"), "machine example.com password secret");
+  const log = path.join(await realpath(home), "app.log");
+  const read = (target) => ({ tool: "run_with_grant", args: { command: printWritable, reason: "read the app's log", directories: [{ path: target, access: "read" }] } });
+  const { results, client } = await run(t, {
+    root,
+    env: { HOME: home, USERPROFILE: home },
+    steps: [read(path.join(home, "app.log")), read(path.join(home, ".netrc")), read(home)],
+    answer: async (connection) => {
+      const { request } = await connection.waitFor("sandbox_grant_request", 60_000);
+      assert.deepEqual(request.grant, { hosts: [], directories: [{ path: log, access: "read" }] }, "the dialog shows the file alone");
+      connection.send({ type: "sandbox_grant_response", id: request.id, decision: "once" });
+    },
+  });
+  assert.match(results[0].text, /^Ran with the user's grant for this command: read /, results[0].text);
+  const readable = JSON.parse(/readable=(\[.*\])/.exec(results[0].text)?.[1] ?? "[]").map((entry) => entry.replaceAll("\\", "/"));
+  assert.ok(readable.includes(log.replaceAll("\\", "/")), `the file did not reach the launch: ${results[0].text}`);
+  assert.ok(!readable.includes((await realpath(home)).replaceAll("\\", "/")), "the home directory reached the launch");
+  assert.equal(results[1].isError, true);
+  assert.match(results[1].text, /Not asked: .*\.netrc — a hidden file in the home directory/);
+  assert.equal(results[2].isError, true);
+  assert.match(results[2].text, /home directory itself would undo the sandbox: name the directory, or the one file to read, inside it/);
+  assert.equal(client.received.filter((message) => message.type === "sandbox_grant_request").length, 1, "only the file was put to the user");
+});
 
 // openlore: scenario=TheToolComesWithAConfinedShell spec=sandbox-approved-grants
 test("TheToolComesWithAConfinedShell: a confined shell has run_with_grant beside it, saying the user approves", async (t) => {

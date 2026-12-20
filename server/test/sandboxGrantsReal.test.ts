@@ -1,6 +1,7 @@
 /**
- * Grants under the real runners: a directory beside the root, granted read-write or read only,
- * reached by the one command it was granted to, and refused to the next one.
+ * Grants under the real runners: a directory beside the root, granted read-write or read only, or
+ * a single file granted read only, reached by the one command it was granted to, and refused to
+ * the next one.
  *
  * One check for every runner, each where its environment names it: MXC on Windows (`MXC_EXEC`,
  * Windows PowerShell), MXC on Linux (`MXC_LXC_EXEC` with `MXC_LINUX_EXPECT=confined`, CI's
@@ -197,6 +198,33 @@ for (const { name, runner, shell, skip } of RUNNERS) {
       assert.doesNotMatch(output, /beside-marker|notes-marker/, output);
       assert.equal(existsSync(path.join(writable, "after.txt")), false, "a write landed beside the root without a grant");
       assert.equal(existsSync(path.join(readable, "after.txt")), false, "a write landed beside the root without a grant");
+    });
+
+    // openlore: scenario=AFileGrantReadsThatFileAlone spec=sandbox-approved-grants
+    test("AFileGrantReadsThatFileAlone: the granted file is read, its neighbour and its folder are not, and it is not written", async () => {
+      const folder = path.join(base, "home");
+      await mkdir(folder, { recursive: true });
+      const log = path.join(folder, "app.log");
+      await writeFile(log, "log-marker");
+      await writeFile(path.join(folder, "neighbour.log"), "neighbour-marker");
+      const command = powerShell
+        ? [
+            ...[log, path.join(folder, "neighbour.log")].map((file) => `try { Get-Content -Raw '${file}' -ErrorAction Stop } catch { 'read refused' }`),
+            `try { Add-Content -Path '${log}' -Value appended -ErrorAction Stop } catch { 'write refused' }`,
+            `try { Set-Content -Path '${path.join(folder, "new.txt")}' -Value x -ErrorAction Stop } catch { 'write refused' }`,
+          ].join("\n")
+        : [
+            ...[log, path.join(folder, "neighbour.log")].map((file) => `cat '${file}' || echo 'read refused'`),
+            `echo appended >> '${log}' || echo 'write refused'`,
+            `echo x > '${path.join(folder, "new.txt")}' || echo 'write refused'`,
+          ].join("\n");
+      const granted = await run(command, { hosts: [], directories: [{ path: log, access: "read" }] });
+      assert.match(granted, /log-marker/, granted);
+      assert.doesNotMatch(granted, /neighbour-marker/, `a file grant opened its folder: ${granted}`);
+      assert.equal(await readFile(log, "utf8"), "log-marker", "a read grant of a file wrote it");
+      assert.equal(existsSync(path.join(folder, "new.txt")), false, "a file grant let its folder be written");
+      const after = await run(command);
+      assert.doesNotMatch(after, /log-marker/, `the next command read the file without its grant: ${after}`);
     });
   });
 }

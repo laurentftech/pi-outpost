@@ -945,9 +945,18 @@ the next one is confined as before, even the same one run again. A read-write gr
 Ran with the user's grant for this command: read-write C:\work\beside.
 ```
 
+A single existing file can be asked for in place of a directory, read only: the command reads that file
+and nothing else in its folder. That is how a file directly in your home directory — an application's
+default log, `~/app.log` — is reached, since the home directory itself is never granted. Writing is
+asked for with a folder: a write grant of an existing file is refused, naming the folder to ask for.
+**Always allow** on a file gives it to later commands while it exists; once it is deleted (a log rotated
+away), the rule is skipped rather than handed to the runner.
+
 Some targets are refused before you are asked, whatever you would answer: the agent directory (the
 provider keys) and the configuration file, or a directory holding either; a `.pi` directory or anything
-inside one; a drive's root and your home directory itself; and, as hosts, IP addresses and `localhost`
+inside one; a drive's root and your home directory itself; a hidden file directly in your home directory
+(`.netrc`, `.git-credentials`, `.bashrc`: credentials, and what your shell runs), even to read; and, as
+hosts, IP addresses and `localhost`
 and the names under it. A program installed outside the sandbox runs once its folder is granted —
 "access denied" starting one is a refused path like any other, and the agent asks for that folder, read
 only. What no grant lets a command do is leave the sandbox — start your browser, a
