@@ -90,7 +90,7 @@ process.exit(0);
 describe("the files the SDK loads, inside the executable", () => {
   test("an image read with read reaches the model as an image", { timeout: 120_000 }, async () => {
     assert.deepEqual(await runBundled(READ, [inlineSeaAssets()]), [
-      { type: "text", text: "Read image file [image/png]" },
+      { type: "text", text: "Read image file picture.png [image/png]" },
       { type: "image", mimeType: "image/png" },
     ]);
   });
