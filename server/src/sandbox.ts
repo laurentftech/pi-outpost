@@ -27,6 +27,8 @@ import {
   type ExtensionContext,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
+// Not exported by the SDK: the places its file tools may open for a path. The guard has to ask the same function.
+import { readCandidates } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/path-utils.js";
 import {
   DEFAULT_DOCX_MAX_BYTES,
   DEFAULT_PDF_MAX_BYTES,
@@ -113,6 +115,18 @@ function withCwd<Context extends ExtensionContext>(ctx: Context, cwd: string): C
 }
 
 /**
+ * SECURITY: every place a tool may open for `target`, all of which must be allowed.
+ *
+ * pi's file tools do not open the path as typed: they expand `~`, decode a `file://` URL, convert
+ * a Git Bash drive path, and when the name is absent try other spellings of it (Unicode spaces,
+ * macOS names), any of which may be a link. pi-outpost's own tools take the path literally.
+ * Both readings are checked, so the guard never judges one file while the tool opens another.
+ */
+function placesOf(cwd: string, target: string): string[] {
+  return [...new Set([path.resolve(cwd, target), ...readCandidates(target, cwd).map((candidate) => candidate.absolutePath)])];
+}
+
+/**
  * Wrap `def` so every `path` argument — resolved relative to `cwd`, symlinks
  * included — must land inside `allowedRoot`. `cwd` is always the sandbox root
  * (paths the model sees are relative to it), and the call executes against that
@@ -141,16 +155,18 @@ function scopeToRoot(
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const target = (params as { path?: unknown }).path;
       if (typeof target === "string" && target !== "") {
-        const resolved = await realResolve(path.resolve(cwd, target));
-        const inAllowed = isWithin(allowedRoot, resolved);
-        const inException =
-          (readExceptions && isWithinAny(readExceptions, resolved)) ||
-          (!writes && extraReadRoots !== undefined && isWithinAny([...extraReadRoots()], resolved));
-        if (!inAllowed && !inException) {
-          throw new Error(`Access denied: "${target}" is outside the sandbox (${allowedRoot})`);
+        for (const place of placesOf(cwd, target)) {
+          const resolved = await realResolve(place);
+          const inAllowed = isWithin(allowedRoot, resolved);
+          const inException =
+            (readExceptions && isWithinAny(readExceptions, resolved)) ||
+            (!writes && extraReadRoots !== undefined && isWithinAny([...extraReadRoots()], resolved));
+          if (!inAllowed && !inException) {
+            throw new Error(`Access denied: "${target}" is outside the sandbox (${allowedRoot})`);
+          }
+          const refusal = writes ? piConfigWriteRefusal(allowedRoot, resolved, target, { automationWritable }) : undefined;
+          if (refusal !== undefined) throw new Error(refusal);
         }
-        const refusal = writes ? piConfigWriteRefusal(allowedRoot, resolved, target, { automationWritable }) : undefined;
-        if (refusal !== undefined) throw new Error(refusal);
       }
       return def.execute(toolCallId, params, signal, onUpdate, withCwd(ctx, cwd));
     },
