@@ -7,6 +7,17 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.84.0] - 2026-12-22
+
+### Added
+
+- **Copy and paste in posters.** Click the page and paste: a sentence copied from Word becomes a text box with its font, size, colours and emphasis, and a picture goes into the empty frame you selected, or onto the page. Pasted while you correct a text, it takes that text's size and colour. The editor tells you when a pasted font is not installed on your computer, or when pictures inside a copied text did not come along: copy those one at a time. An element of the poster can be copied too, and its copy now appears beside it instead of hidden exactly over it. In Claude Desktop, pi-outpost and Open WebUI. ([#762](https://github.com/laurentftech/pi-outpost/pull/762))
+- **OpenDyslexic in the poster editor's font list**, for computers where it is installed. ([#762](https://github.com/laurentftech/pi-outpost/pull/762))
+
+### Fixed
+
+- **A poster's page can no longer be lost in the editor.** Dragging it with the space bar held, pinching, or turning the wheel with Ctrl or ⌘ could carry it out of view or shrink it to nothing. ([#763](https://github.com/laurentftech/pi-outpost/pull/763))
+
 ## [0.83.1] - 2026-12-22
 
 ### Security
