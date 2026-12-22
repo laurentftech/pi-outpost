@@ -185,11 +185,13 @@ describe("the agent's bash under Seatbelt (sandbox-exec)", { skip }, () => {
       // Keep curl's error and compare the same endpoint outside the sandbox on failure:
       // HTTP 000 alone cannot distinguish DNS, TLS, confinement or an unavailable host.
       let diagnostic = result.output;
-      if (!/open=200/.test(result.output)) {
+      // Over HTTPS curl has a status only once the connection went through (a refused tunnel leaves 000).
+      // Any status will do: example.com answers some CI addresses with its own 403.
+      if (!/open=[1-5]\d\d/.test(result.output)) {
         const host = spawnSync("curl", ["-sS", "-o", "/dev/null", "-m", "20", "-w", "host=%{http_code}\n", "https://example.com/"], { encoding: "utf8", timeout: 25_000 });
         diagnostic += `\nOutside the sandbox (exit ${host.status}):\n${host.stdout ?? ""}${host.stderr ?? ""}${host.error?.message ?? ""}`;
       }
-      assert.match(result.output, /open=200/, diagnostic);
+      assert.match(result.output, /open=[1-5]\d\d/, diagnostic);
       assert.doesNotMatch(result.output, /other-local-service/, "a service on the loopback was reached");
       assert.match(result.output, /loopback=(?!0\b)\d+/, result.output);
     });

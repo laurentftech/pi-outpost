@@ -110,8 +110,10 @@ for (const { name, runner, skip } of RUNNERS.filter((entry) => ["MXC on Linux", 
     test("APosixRunnerAsksAboutAnUnlistedHost: allowed once, both connections go through, asked once, and said", async (t) => {
       if (!(await online())) return t.skip("this host does not reach example.com");
       const { output, questions } = await asked("approved-once");
-      assert.match(output, /first=200/, output);
-      assert.match(output, /second=200/, output);
+      // Over HTTPS curl has a status only once the connection went through (a refused tunnel leaves 000).
+      // Any status will do: example.com answers some CI addresses with its own 403.
+      assert.match(output, /first=[1-5]\d\d/, output);
+      assert.match(output, /second=[1-5]\d\d/, output);
       assert.deepEqual(questions, ["example.com"], "one question for the command, however many connections");
       assert.match(output, /\[pi-outpost\] network: the user allowed example\.com for this command\.\s*$/, output);
     });
@@ -120,7 +122,7 @@ for (const { name, runner, skip } of RUNNERS.filter((entry) => ["MXC on Linux", 
     test("APosixRunnerAppliesARefusal: refused, nothing goes through, and the note says not to retry", async (t) => {
       if (!(await online())) return t.skip("this host does not reach example.com");
       const { output, questions } = await asked("refused");
-      assert.doesNotMatch(output, /(first|second)=200/, output);
+      assert.doesNotMatch(output, /(first|second)=[1-5]\d\d/, output);
       assert.deepEqual(questions, ["example.com"]);
       assert.match(output, /\[pi-outpost\] network: the user refused example\.com\./, output);
       assert.match(output, /Do not retry a refused host for this request/, output);

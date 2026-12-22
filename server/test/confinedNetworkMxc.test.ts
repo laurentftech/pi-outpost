@@ -151,7 +151,9 @@ describe("the agent's powershell under MXC, network only to allowed hosts", { sk
           return "approved-once";
         },
       });
-      assert.match(output, /curl=200/, output);
+      // Over HTTPS curl has a status only once the connection went through (a refused tunnel leaves 000).
+      // Any status will do: example.com answers some CI addresses with its own 403.
+      assert.match(output, /curl=[1-5]\d\d/, output);
       assert.deepEqual(asked, ["example.com"]);
       assert.match(output, /\[pi-outpost\] network: the user allowed example\.com for this command\.\s*$/, output);
     });
@@ -159,7 +161,7 @@ describe("the agent's powershell under MXC, network only to allowed hosts", { sk
     // openlore: scenario=ARefusedConnectionFailsAndSaysWhy spec=sandbox-approved-grants
     test("refused: the connection is refused with the user's answer, and the note says not to retry", { timeout: 120_000 }, async () => {
       const output = await run(`${status}; curl.exe -s -v -m 20 --ssl-no-revoke https://example.com/ 2>&1 | Select-String '< HTTP'`, { askHost: async () => "refused" });
-      assert.doesNotMatch(output, /curl=200/, output);
+      assert.doesNotMatch(output, /curl=[1-5]\d\d/, output);
       assert.match(output, /< HTTP\/1\.1 403 the user refused example\.com/, output);
       assert.match(output, /\[pi-outpost\] network: the user refused example\.com\.\n\[pi-outpost\] Do not retry a refused host for this request: tell the user what it blocked\.\s*$/, output);
     });
@@ -184,7 +186,7 @@ describe("the agent's powershell under MXC, network only to allowed hosts", { sk
       try {
         const port = new URL(other.url).port;
         const output = await run(`'borrowed=' + (curl.exe -s -o NUL -m 10 --ssl-no-revoke -x http://127.0.0.1:${port} -w '%{http_code}' https://example.com/)`, { askHost: async () => "refused" });
-        assert.doesNotMatch(output, /borrowed=200/, `a command reached another command's proxy: ${output}`);
+        assert.doesNotMatch(output, /borrowed=[1-5]\d\d/, `a command reached another command's proxy: ${output}`);
       } finally {
         await other.close();
       }

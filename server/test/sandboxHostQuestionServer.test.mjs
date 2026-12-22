@@ -66,7 +66,9 @@ test(`the server asks about an unlisted host under ${RUNNER ? path.basename(RUNN
   assert.equal(request.kind, "connection");
   assert.deepEqual(request.grant.hosts, ["example.com"]);
   assert.match(request.command, /curl/);
-  assert.match(result, /fetched=200/, result);
+  // Over HTTPS curl has a status only once the connection went through (a refused tunnel leaves 000).
+  // Any status will do: example.com answers some CI addresses with its own 403.
+  assert.match(result, /fetched=[1-5]\d\d/, result);
   assert.match(result, /\[pi-outpost\] network: the user allowed example\.com for this command\./, result);
   assert.match(log, /\[sandbox\] grant approved once: host example\.com/, log);
 });
@@ -76,7 +78,7 @@ test(`a refusal through the server leaves the connection refused under ${RUNNER 
   const outcome = await ask(t, "refuse");
   if (!outcome) return;
   const { result, log } = outcome;
-  assert.doesNotMatch(result, /fetched=200/, result);
+  assert.doesNotMatch(result, /fetched=[1-5]\d\d/, result);
   assert.match(result, /\[pi-outpost\] network: the user refused example\.com\./, result);
   assert.match(log, /\[sandbox\] grant refused: host example\.com/, log);
 });
