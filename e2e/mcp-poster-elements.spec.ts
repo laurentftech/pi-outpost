@@ -646,6 +646,65 @@ test("AFittedPageCannotBeScrolledAway and AZoomedPageKeepsTheViewFilled: scrolli
   }
 });
 
+// openlore: scenario=ThePageDraggedByTheHandStays spec=poster-editor
+test("ThePageDraggedByTheHandStays: dragged far with the space bar held, fitted or zoomed in, the page fills the view it can fill", async ({ page }) => {
+  const { view } = await show(page, await createPoster("Hand"));
+  for (const zoomed of [0, 4]) {
+    for (let i = 0; i < zoomed; i++) await view.locator('button[data-action="zoom-in"]').click();
+    const area = (await view.locator(".poster-canvas").boundingBox())!;
+    const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
+    await page.mouse.click(middle.x, middle.y);
+    const before = await pageEdges(view);
+    for (const [dx, dy] of [[0, 280], [0, -280], [450, 0], [-450, 0]] as const) {
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.down("Space");
+        await page.mouse.move(middle.x, middle.y);
+        await page.mouse.down();
+        await page.mouse.move(middle.x + dx, middle.y + dy, { steps: 8 });
+        await page.mouse.up();
+        await page.keyboard.up("Space");
+      }
+      await page.waitForTimeout(200);
+      const edges = await pageEdges(view);
+      for (const [low, high] of [["left", "right"], ["top", "bottom"]] as const) {
+        const larger = before[low] + before[high] < 0;
+        for (const side of [low, high]) {
+          if (larger) expect(edges[side], `zoomed ${zoomed}, ${dx},${dy}, ${side}`).toBeLessThanOrEqual(17);
+          else expect(edges[side], `zoomed ${zoomed}, ${dx},${dy}, ${side}`).toBeGreaterThanOrEqual(-1);
+        }
+      }
+      // The hand does move a page larger than the view.
+      if (zoomed && dy > 0) expect(edges.top).not.toBeCloseTo(before.top, 0);
+    }
+  }
+});
+
+// openlore: scenario=APinchKeepsThePage spec=poster-editor
+test("APinchKeepsThePage: zoomed far out and far in with the wheel, the page stays in view between 10 % and 400 %", async ({ page }) => {
+  const { view } = await show(page, await createPoster("Pinch"));
+  const area = (await view.locator(".poster-canvas").boundingBox())!;
+  const frame = view.locator("iframe.gjs-frame");
+  const fitted = (await frame.boundingBox())!.width;
+  await page.mouse.move(area.x + area.width / 2 + 60, area.y + area.height / 2 + 60);
+  const turn = async (delta: number, times: number) => {
+    await page.keyboard.down("Control");
+    for (let i = 0; i < times; i++) await page.mouse.wheel(0, delta);
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(400);
+    return (await frame.boundingBox())!.width / 794;
+  };
+  // One notch is a step, not a jump to nothing.
+  const step = await turn(120, 1);
+  expect(step * 794).toBeLessThan(fitted);
+  expect(step * 794).toBeGreaterThan(fitted / 2);
+  expect(await turn(200, 30)).toBeCloseTo(0.1, 1);
+  for (const [side, value] of Object.entries(await pageEdges(view))) expect(value, `zoomed out, ${side}`).toBeGreaterThanOrEqual(-1);
+  expect(await turn(-200, 40)).toBeCloseTo(4, 0);
+  for (const [side, value] of Object.entries(await pageEdges(view))) expect(value, `zoomed in, ${side}`).toBeLessThanOrEqual(17);
+  await view.locator('button[data-action="zoom-fit"]').click();
+  await expect.poll(async () => (await frame.boundingBox())!.width).toBeCloseTo(fitted, 0);
+});
+
 test("the Format panel's number arrows step by one per click, whatever the pointer does between press and release", async ({ page }) => {
   const id = await createPoster("Font size", MENU);
   const { view, canvas } = await show(page, id);

@@ -187,6 +187,10 @@ export function sanitizePosterHtml(html: string): string {
   return holder.innerHTML;
 }
 
+/** The zoom's limits, in percent, whether by the buttons or by a pinch. */
+const MIN_ZOOM = 10;
+const MAX_ZOOM = 400;
+
 /** The longest side a picture keeps once placed: sharp when printed at A4, small enough to embed. */
 const PICTURE_MAX_SIDE = 1200;
 
@@ -1354,6 +1358,9 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
       status(canSave ? "Double-click a text to correct it; drag a selected element to move it." : "Double-click a text to correct it, then export. Changes are not saved here.");
       void fillPictureFrames(opened);
     });
+    // The page dragged by the hand, the space bar held down.
+    // At the end as well: letting go puts the page back where the mouse left it.
+    opened.on("canvas:move canvas:move:end", () => requestAnimationFrame(keepPageInView));
     opened.on("update", () => {
       if (editor === opened) syncDirty();
     });
@@ -1368,11 +1375,11 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     undo: () => editor?.UndoManager.undo(),
     redo: () => editor?.UndoManager.redo(),
     "zoom-out": () => {
-      editor?.Canvas.setZoom(Math.max(10, editor.Canvas.getZoom() / 1.25));
+      editor?.Canvas.setZoom(Math.max(MIN_ZOOM, editor.Canvas.getZoom() / 1.25));
       requestAnimationFrame(keepPageInView);
     },
     "zoom-in": () => {
-      editor?.Canvas.setZoom(Math.min(400, editor.Canvas.getZoom() * 1.25));
+      editor?.Canvas.setZoom(Math.min(MAX_ZOOM, editor.Canvas.getZoom() * 1.25));
       requestAnimationFrame(keepPageInView);
     },
     "zoom-fit": () => fitZoom(),
@@ -1403,6 +1410,23 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
   // and the fit correct each other on a runner a pixel apart, the page never still under a click.
   const afterGesture = () => requestAnimationFrame(keepPageInView);
   canvasArea.addEventListener("wheel", afterGesture, { passive: true });
+  // A pinch, or the wheel with Ctrl or Cmd, zooms by its raw distance in GrapesJS: one notch of a
+  // mouse wheel brought the zoom to zero or below, and the page was gone. The same gesture is
+  // given again with a distance that keeps the zoom within its limits.
+  const limited = new WeakSet<Event>();
+  canvasArea.addEventListener("wheel", (event) => {
+    if (!editor || !canvasReady || !(event.ctrlKey || event.metaKey) || limited.has(event)) return;
+    const zoom = editor.Canvas.getZoom();
+    const wanted = zoom * (1 - Math.min(Math.max(event.deltaY, -25), 20) / 100);
+    const deltaY = (1 - Math.min(Math.max(wanted, MIN_ZOOM), MAX_ZOOM) / zoom) * 100;
+    if (deltaY === event.deltaY) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { bubbles, clientX, clientY, ctrlKey, metaKey } = event;
+    const again = new WheelEvent("wheel", { bubbles, cancelable: true, clientX, clientY, ctrlKey, metaKey, deltaY });
+    limited.add(again);
+    event.target!.dispatchEvent(again);
+  }, { capture: true, passive: false });
   const onResize = () => fitZoom();
   window.addEventListener("resize", onResize);
   // The canvas also changes size without the window doing so: the bar wrapping onto a
