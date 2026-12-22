@@ -187,6 +187,10 @@ export function sanitizePosterHtml(html: string): string {
   return holder.innerHTML;
 }
 
+/** The zoom's limits, in percent, whether by the buttons or by a pinch. */
+const MIN_ZOOM = 10;
+const MAX_ZOOM = 400;
+
 /** The longest side a picture keeps once placed: sharp when printed at A4, small enough to embed. */
 const PICTURE_MAX_SIDE = 1200;
 
@@ -336,10 +340,6 @@ const TEXT_SECTOR = {
     { extend: "line-height", units: [], step: 0.1, min: 0.5, max: 5 },
   ] as (string | PropertyTypes)[],
 };
-
-/** The zoom's limits, in percent, whether by the buttons or by a pinch. */
-const MIN_ZOOM = 10;
-const MAX_ZOOM = 400;
 
 /** An opaque `rgb()` as the browser computes it, written as the #rrggbb a person would type. */
 function hexColour(colour: string): string {
