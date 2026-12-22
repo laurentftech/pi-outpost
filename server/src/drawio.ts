@@ -9,6 +9,17 @@ import { DrawioReadError, MAX_INFLATED_PAGE_BYTES, readDrawio as readShared, typ
 export * from "@pi-outpost/shared/drawio/read";
 export { checkPages, describeDrawioReport, FIX_ORDER, SAME_LINE, SHARED_RUN } from "@pi-outpost/shared/drawio/check";
 
+/**
+ * Largest diagram opened, by the agent's tools and in the file viewer: a `.drawio` file is text,
+ * but holds the pictures the person put in (drawio-diagrams, AFileWithPicturesOpensAndSaves).
+ */
+export const DRAWIO_MAX_BYTES = 16 * 1024 * 1024;
+
+/** Whether a file is a draw.io diagram, by its name, as the viewer knows it. */
+export function isDrawioPath(file: string): boolean {
+  return /\.(drawio|dio)$/i.test(file);
+}
+
 /** The model of a compressed page: base64 → raw inflate → URI-decoded XML. */
 export function inflatePage(text: string): string {
   const compact = text.replace(/\s+/g, "");

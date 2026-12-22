@@ -13,7 +13,9 @@
  *   on disk before the tool runs; a marker naming no picture blocks the call, saying so.
  *
  * Only a read the tool itself allowed is rewritten: a refused one (outside the sandbox, a missing
- * file) keeps its refusal. `bash` reading the file is not covered; the posters skill says to use
+ * file) keeps its refusal. A `.drawio` file, whose touch-up embeds pictures the same way, is
+ * treated alike, with `diagram-picture:N` (drawio-diagrams: TheAgentReadsADiagramWithPictures,
+ * TheAgentEditsADiagramWithPictures). `bash` reading the file is not covered; the posters skill says to use
  * `read`. Loaded in the embedded runtime and, through piOutpostTools.ts, in an RPC child.
  */
 import { readFile } from "node:fs/promises";
@@ -21,9 +23,36 @@ import os from "node:os";
 import path from "node:path";
 import { DEFAULT_MAX_BYTES, formatSize, truncateHead, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { POSTER_SUFFIX, PosterRefusal } from "@pi-outpost/posters/format";
-import { hidePictures, restorePictures } from "@pi-outpost/posters/markers";
+import { hideDiagramPictures, hidePictures, restoreDiagramPictures, restorePictures } from "@pi-outpost/posters/markers";
+import { isDrawioPath } from "./drawio.ts";
 
-const isPosterPath = (given: unknown): given is string => typeof given === "string" && given.toLowerCase().endsWith(POSTER_SUFFIX);
+/** How the pictures of one kind of file are hidden and put back. */
+interface PicturedFormat {
+  hide(text: string): { text: string; pictures: string[] };
+  restore(text: string, pictures: readonly string[]): string;
+}
+
+const POSTER: PicturedFormat = {
+  hide(text) {
+    const { html, pictures } = hidePictures(text, "");
+    return { text: html, pictures };
+  },
+  restore: (text, pictures) => restorePictures(text, "", pictures).html,
+};
+
+const DIAGRAM: PicturedFormat = {
+  hide(text) {
+    const { xml, pictures } = hideDiagramPictures(text);
+    return { text: xml, pictures };
+  },
+  restore: restoreDiagramPictures,
+};
+
+function formatOf(given: unknown): PicturedFormat | undefined {
+  if (typeof given !== "string") return undefined;
+  if (given.toLowerCase().endsWith(POSTER_SUFFIX)) return POSTER;
+  return isDrawioPath(given) ? DIAGRAM : undefined;
+}
 
 /** The file a tool's `path` names, as pi's tools resolve it: `~`, or relative to the session's directory. A leading `@` is part of the name (pi 1.11). */
 function resolved(cwd: string, given: string): string {
@@ -31,10 +60,10 @@ function resolved(cwd: string, given: string): string {
   return path.resolve(cwd, home);
 }
 
-/** The pictures in the poster file, in marker order; none when it has none or cannot be read. */
-async function picturesOf(file: string): Promise<string[]> {
+/** The pictures in the file, in marker order; none when it has none or cannot be read. */
+async function picturesOf(file: string, format: PicturedFormat): Promise<string[]> {
   const text = await readFile(file, "utf8").catch(() => undefined);
-  return text === undefined ? [] : hidePictures(text, "").pictures;
+  return text === undefined ? [] : format.hide(text).pictures;
 }
 
 /** What `read` answers for `text` with the call's offset and limit, as the tool words it. */
@@ -59,26 +88,30 @@ function readAnswer(text: string, shownPath: string, offset?: number, limit?: nu
 
 export function registerPosterPictureHooks(pi: ExtensionAPI): void {
   pi.on("tool_result", async (event, ctx) => {
-    if (event.toolName !== "read" || event.isError || !isPosterPath(event.input.path)) return undefined;
-    const text = await readFile(resolved(ctx.cwd, event.input.path), "utf8").catch(() => undefined);
+    const format = formatOf(event.input.path);
+    if (event.toolName !== "read" || event.isError || format === undefined) return undefined;
+    const given = event.input.path as string;
+    const text = await readFile(resolved(ctx.cwd, given), "utf8").catch(() => undefined);
     if (text === undefined) return undefined;
-    const hidden = hidePictures(text, "");
+    const hidden = format.hide(text);
     if (hidden.pictures.length === 0) return undefined;
     const { offset, limit } = event.input as { offset?: number; limit?: number };
-    return { content: [{ type: "text", text: readAnswer(hidden.html, event.input.path, offset, limit) }] };
+    return { content: [{ type: "text", text: readAnswer(hidden.text, given, offset, limit) }] };
   });
 
   pi.on("tool_call", async (event, ctx) => {
-    if ((event.toolName !== "write" && event.toolName !== "edit") || !isPosterPath(event.input.path)) return undefined;
-    const pictures = await picturesOf(resolved(ctx.cwd, event.input.path));
+    if ((event.toolName !== "write" && event.toolName !== "edit")) return undefined;
+    const format = formatOf(event.input.path);
+    if (format === undefined) return undefined;
+    const pictures = await picturesOf(resolved(ctx.cwd, event.input.path as string), format);
     try {
       if (event.toolName === "write") {
         const input = event.input as { content: string };
-        input.content = restorePictures(input.content, "", pictures).html;
+        input.content = format.restore(input.content, pictures);
       } else {
         for (const edit of (event.input as { edits: Array<{ oldText: string; newText: string }> }).edits) {
-          edit.oldText = restorePictures(edit.oldText, "", pictures).html;
-          edit.newText = restorePictures(edit.newText, "", pictures).html;
+          edit.oldText = format.restore(edit.oldText, pictures);
+          edit.newText = format.restore(edit.newText, pictures);
         }
       }
     } catch (error) {

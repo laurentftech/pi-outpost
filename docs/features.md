@@ -169,7 +169,10 @@
   diagram without reloading its viewer when the surrounding text or find controls change.
   **✎ touch up**, in the file viewer and at full size, makes it editable in place: move and resize
   boxes, drag a wire's end to another box or draw a new one from a box's connection points,
-  retype a label, delete, undo (⌘/Ctrl+Z), choose how wires are drawn (straight, orthogonal or
+  retype a label, delete, undo (⌘/Ctrl+Z), add pictures (paste one, drop files on the diagram, or
+  **insert picture**: each is scaled down and kept inside the file), copy, cut, paste and duplicate
+  (⌘/Ctrl+D) shapes, from draw.io or another diagram too, **send to back** or **bring to front**,
+  choose how wires are drawn (straight, orthogonal or
   curved: the selected ones, or every wire of the page when none is selected, and new ones, which
   start in the style most of the page's wires have), remove the bends of those wires, or one bend
   with a click on its handle then Delete — then save, which rewrites only the page shown and is

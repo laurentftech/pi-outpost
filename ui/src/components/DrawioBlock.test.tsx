@@ -211,7 +211,7 @@ describe("DrawioBlock touch-up", () => {
   it("SavingKeepsTheRestOfTheFile: the page the frame returns is spliced into the file read at the start, under its modification time", async () => {
     const { io, sent, answer, types, onTouchUpDirtyChange } = await touchUp();
     expect(io.read).toHaveBeenCalledWith(PATH);
-    expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true }, "*");
+    expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true, insert: true }, "*");
     const save = screen.getByRole("button", { name: "✓ save" });
     expect(save).toBeDisabled();
     answer({ type: DRAWIO_MESSAGE.CHANGED, dirty: true, canUndo: true, canRedo: false });
@@ -364,7 +364,7 @@ describe("DrawioBlock opened from a poster", () => {
       const { sent } = await frame();
       expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.RENDER, xml: TWO_PAGES, dark: false, page: 1 }, "*");
       // Touch-up began on the file as read, with its controls, and the frame was told
-      await waitFor(() => expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true }, "*"));
+      await waitFor(() => expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true, insert: true }, "*"));
       expect(screen.getByRole("button", { name: "✓ save" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /touch up/ })).toBeNull();
       view.unmount();
@@ -391,13 +391,13 @@ describe("DrawioBlock touch-up and a file saved from elsewhere", () => {
     mount(<DrawioBlock path={PATH} variant="viewer" startTouchUp />, { fileIo: io });
     await screen.findByTitle(PATH);
     const { sent } = await frame();
-    await waitFor(() => expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true }, "*"));
+    await waitFor(() => expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true, insert: true }, "*"));
     sent.mockClear();
     io.read.mockResolvedValue({ content: ELSEWHERE, mtimeMs: 5000 });
     io.changed(PATH);
     // Left, drawing the new file, then begun again on it
     await waitFor(() => expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: false, xml: ELSEWHERE, dark: false }, "*"));
-    await waitFor(() => expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true }, "*"));
+    await waitFor(() => expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true, insert: true }, "*"));
     expect(screen.getByRole("button", { name: "✓ save" })).toBeInTheDocument();
   });
 
@@ -406,7 +406,7 @@ describe("DrawioBlock touch-up and a file saved from elsewhere", () => {
     mount(<DrawioBlock path={PATH} variant="viewer" startTouchUp />, { fileIo: io });
     await screen.findByTitle(PATH);
     const { sent, answer } = await frame();
-    await waitFor(() => expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true }, "*"));
+    await waitFor(() => expect(sent).toHaveBeenCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true, insert: true }, "*"));
     answer({ type: DRAWIO_MESSAGE.CHANGED, dirty: true, canUndo: true, canRedo: false });
     await screen.findByText("● unsaved");
     sent.mockClear();

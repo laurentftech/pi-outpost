@@ -96,8 +96,8 @@ export function DrawioBlock({
       return spliceDrawioPage(startedFrom, saved.page, saved.xml);
     },
     words: {
-      start: "Move boxes, re-attach wires and fix labels here; anything more in draw.io",
-      status: "touching up — drag boxes and wire ends, double-click a label",
+      start: "Move boxes, re-attach wires, fix labels and add pictures here; anything more in draw.io",
+      status: "touching up — drag boxes and wire ends, double-click a label, paste or drop a picture",
       removeBends: "Remove the bends of the selected wires — or of every wire of the page when none is selected — and let draw.io route them. Double-click a bend to remove just that one.",
     },
     onEscape: leaveOnEscape,
@@ -129,6 +129,7 @@ export function DrawioBlock({
     }
   }
 
+  const pictureInput = useRef<HTMLInputElement>(null);
   const onPageLocked = useCallback(() => setNotice("Save or undo the touch-ups on this page before turning to another."), [setNotice]);
 
   function downloads(where: Where) {
@@ -147,7 +148,18 @@ export function DrawioBlock({
   }
 
   function touchUpControls(where: Where) {
-    return touchUp.controls(where, (
+    const editor = editors[where];
+    return touchUp.controls(where, (<>
+      <button type="button" className={DIAGRAM_ACTION} onClick={() => { pictureInput.current!.value = ""; pictureInput.current!.click(); }}
+        title="Add a picture from this computer — or paste one, or drop it on the diagram">
+        insert picture
+      </button>
+      <button type="button" className={DIAGRAM_ACTION} disabled={!state.selected} onClick={() => editor.current?.order("back")} title="Put the selection behind everything else, as a background">
+        send to back
+      </button>
+      <button type="button" className={DIAGRAM_ACTION} disabled={!state.selected} onClick={() => editor.current?.order("front")} title="Put the selection in front of everything else">
+        bring to front
+      </button>
       <label className="inline-flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400" title="How the selected wires are drawn — or every wire of the page when none is selected — and new wires too">
         wires
         <select
@@ -156,7 +168,7 @@ export function DrawioBlock({
           value={state.wireStyle ?? "orthogonal"}
           onChange={(event) => {
             const style = event.target.value as DrawioWireStyle | "mixed";
-            if (style !== "mixed") editors[where].current?.setWireStyle(style);
+            if (style !== "mixed") editor.current?.setWireStyle(style);
           }}
         >
           <option value="straight">straight</option>
@@ -165,7 +177,7 @@ export function DrawioBlock({
           {state.wireStyle === "mixed" && <option value="mixed" disabled>mixed</option>}
         </select>
       </label>
-    ));
+    </>));
   }
 
   function messages(where: Where) {
@@ -212,6 +224,19 @@ export function DrawioBlock({
         ? "my-2 flex flex-col gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900"
         : "flex h-full flex-col"}
     >
+      {/* One for both frames: chosen for the one being touched up */}
+      <input
+        ref={pictureInput}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        data-testid="drawio-picture-input"
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          if (touching !== null && files.length > 0) editors[touching].current?.insertPictures(files);
+        }}
+      />
       {variant === "viewer" && controls}
       {start.problem !== null && (
         <p role="alert" data-testid="drawio-block-page-problem" className="px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200">
@@ -228,6 +253,8 @@ export function DrawioBlock({
           title={path}
           fallback={frameFallback}
           editing={touching === "inline"}
+          insertable
+          onNotice={setNotice}
           onTouchUpChange={setState}
           onPageLocked={onPageLocked}
           onEscape={onEscape}
@@ -243,7 +270,9 @@ export function DrawioBlock({
         open={enlarged}
         onClose={closeEnlarged}
         anchorRef={blockRef}
-        actions={<>{downloads("enlarged")}{touchUpControls("enlarged")}{messages("enlarged")}</>}
+        // As wide as the diagram and two lines high, whatever it says: its words change with each
+        // touch-up, and the diagram must not move under the pointer for it
+        actions={<div className="flex min-h-12 w-0 min-w-full flex-wrap content-start items-center gap-3">{downloads("enlarged")}{touchUpControls("enlarged")}{messages("enlarged")}</div>}
       >
         {text !== null && (
           <div style={{ width: "90vw", height: "75vh" }}>
@@ -254,6 +283,8 @@ export function DrawioBlock({
               title={`${path}, full size`}
               fallback={frameFallback}
               editing={touching === "enlarged"}
+              insertable
+              onNotice={setNotice}
               onTouchUpChange={setState}
               onPageLocked={onPageLocked}
               onEscape={onEscape}

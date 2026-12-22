@@ -19,6 +19,11 @@
  * frame keeps the history and answers `SAVE` with the shown page's model, its original
  * attributes put back; the parent splices it into the file (`drawioSplice`). Isolation is
  * unchanged: the policy, the sandbox and the source check on messages are the same.
+ *
+ * What touch-up adds (`insert` in `EDIT`): pictures, pasted, dropped or chosen in the bar,
+ * scaled down here and embedded in the file in draw.io's own form, since the policy lets no
+ * URL in and a file must carry what it shows; and shapes copied as the `<mxGraphModel>` text
+ * draw.io itself puts in the clipboard, so they go from one diagram to another.
  */
 
 export const DRAWIO_MESSAGE = {
@@ -30,7 +35,7 @@ export const DRAWIO_MESSAGE = {
   RENDERED: "pi-outpost:drawio-rendered",
   /** Frame → parent: `{ type, message }` — the text could not be drawn, and why. */
   FAILED: "pi-outpost:drawio-failed",
-  /** Parent → frame: `{ type, on, xml?, dark? }` — touch-up on or off. Off redraws `xml` (else the last text), edits dropped. */
+  /** Parent → frame: `{ type, on, insert?, xml?, dark? }` — touch-up on or off; `insert` lets it add pictures and shapes. Off redraws `xml` (else the last text), edits dropped. */
   EDIT: "pi-outpost:drawio-edit",
   /** Parent → frame: answer with `SAVED`. */
   SAVE: "pi-outpost:drawio-save",
@@ -46,7 +51,13 @@ export const DRAWIO_MESSAGE = {
   WIRE_STYLE: "pi-outpost:drawio-wire-style",
   /** Parent → frame: remove the waypoints of the selected wires, else of every wire of the page. */
   REMOVE_BENDS: "pi-outpost:drawio-remove-bends",
-  /** Frame → parent: `{ type, dirty, canUndo, canRedo, wireStyle }` — after each touch-up, undo, redo, save or selection; `wireStyle` is the style of the wires a choice would change, or `mixed`. */
+  /** Parent → frame: `{ type, files }` — place these picture files in the middle of what is shown. */
+  INSERT_PICTURES: "pi-outpost:drawio-insert-pictures",
+  /** Parent → frame: `{ type, back }` — send the selection behind everything, or bring it in front. */
+  ORDER: "pi-outpost:drawio-order",
+  /** Frame → parent: `{ type, message }` — something to tell the reader, or `""` when what was said no longer holds. */
+  NOTICE: "pi-outpost:drawio-notice",
+  /** Frame → parent: `{ type, dirty, canUndo, canRedo, wireStyle, bends, selected }` — after each touch-up, undo, redo, save or selection; `wireStyle` is the style of the wires a choice would change, or `mixed`; `selected` how many things are selected. */
   CHANGED: "pi-outpost:drawio-changed",
   /** Frame → parent: `{ type, page, xml }` — the shown page's `<mxGraphModel>`, to splice into the file. */
   SAVED: "pi-outpost:drawio-saved",
@@ -141,6 +152,8 @@ div.mxRubberband { position: absolute; overflow: hidden; border: 1px solid #29b6
   // The last text and theme posted: leaving touch-up redraws them, dropping the edits
   var last = null;
   var editing = false;
+  // Whether touch-up may add pictures and shapes: not where only places are read back
+  var inserting = false;
   // Touch-up state for the viewer drawn now: its history, keys and saved point
   var touch = null;
 
@@ -221,7 +234,7 @@ div.mxRubberband { position: absolute; overflow: hidden; border: 1px solid #29b6
     var undo = touch.undo;
     // A label being typed is an edit too: leaving now would drop it
     var typing = viewer !== null && viewer.graph.isEditing();
-    tell({ type: M.CHANGED, dirty: typing || undo.indexOfNextAdd !== touch.clean, canUndo: undo.canUndo(), canRedo: undo.canRedo(), wireStyle: viewer === null ? null : targetWireStyle(viewer.graph), bends: viewer === null ? 0 : targetBends(viewer.graph) });
+    tell({ type: M.CHANGED, dirty: typing || undo.indexOfNextAdd !== touch.clean, canUndo: undo.canUndo(), canRedo: undo.canRedo(), wireStyle: viewer === null ? null : targetWireStyle(viewer.graph), bends: viewer === null ? 0 : targetBends(viewer.graph), selected: viewer === null ? 0 : viewer.graph.getSelectionCount() });
   }
 
   // Wire styles as draw.io's Waypoints menu sets them (Menus.js, edgeStyleChange): the keys
@@ -350,6 +363,219 @@ div.mxRubberband { position: absolute; overflow: hidden; border: 1px solid #29b6
     setNewWireStyle(graph, name);
     changed();
   }
+
+  // The longest side a picture keeps, in pixels: sharp at several times the size it is placed
+  // at, small enough to embed
+  var PICTURE_MAX_SIDE = 800;
+  // The longest side it is placed at, in the diagram's units: a little more than a box
+  var PICTURE_PLACED_SIDE = 160;
+  // How far a copy lands from what it copies, and a picture from one already there
+  var STEP = 20;
+
+  function notice(message) { tell({ type: M.NOTICE, message: message }); }
+
+  function isPicture(file) { return /^image\\//.test(file.type); }
+
+  // createImageBitmap refuses what a browser still shows (an SVG file, some PNGs): an <img> then
+  function decoded(file) {
+    return createImageBitmap(file).then(function (bitmap) {
+      return { source: bitmap, width: bitmap.width, height: bitmap.height };
+    }, function () {
+      var url = URL.createObjectURL(file);
+      var image = new Image();
+      image.src = url;
+      return image.decode().then(function () {
+        URL.revokeObjectURL(url);
+        // An SVG without a size of its own decodes at 0 × 0
+        return { source: image, width: image.naturalWidth || PICTURE_MAX_SIDE, height: image.naturalHeight || PICTURE_MAX_SIDE };
+      }, function (error) {
+        URL.revokeObjectURL(url);
+        throw error;
+      });
+    });
+  }
+
+  // The picture as the file will hold it: scaled down, PNG where it may be transparent
+  function embedded(file) {
+    return decoded(file).then(function (picture) {
+      var scale = Math.min(1, PICTURE_MAX_SIDE / Math.max(picture.width, picture.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(picture.width * scale));
+      canvas.height = Math.max(1, Math.round(picture.height * scale));
+      canvas.getContext("2d").drawImage(picture.source, 0, 0, canvas.width, canvas.height);
+      var transparent = /^image\\/(png|gif|webp|svg\\+xml)$/.test(file.type);
+      return { src: transparent ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", 0.85), width: picture.width, height: picture.height };
+    });
+  }
+
+  // Places picture files, centred on a point of the window: one undoable change
+  function placePictures(files, clientX, clientY) {
+    if (touch === null || !inserting || viewer === null) return;
+    var pictures = files.filter(isPicture);
+    if (pictures.length === 0) {
+      notice("Only pictures can be added to a diagram.");
+      return;
+    }
+    var current = touch;
+    var page = viewer.currentPage;
+    Promise.all(pictures.map(function (file) { return embedded(file).catch(function () { return null; }); })).then(function (read) {
+      // Touch-up ended, or another page was turned to, while the pictures were read
+      if (touch !== current || viewer === null || viewer.currentPage !== page) return;
+      var usable = read.filter(function (picture) { return picture !== null; });
+      if (usable.length > 0) addPictures(usable, clientX, clientY);
+      notice(usable.length === read.length ? "" : read.length === 1 ? "This file could not be read as a picture." : (read.length - usable.length) + " of these files could not be read as pictures.");
+    });
+  }
+
+  function addPictures(pictures, clientX, clientY) {
+    var graph = viewer.graph;
+    if (graph.isEditing()) graph.stopEditing(false);
+    var model = graph.getModel();
+    var parent = graph.getDefaultParent();
+    var box = graph.container.getBoundingClientRect();
+    var centre = {
+      x: (clientX - box.left + graph.container.scrollLeft) / graph.view.scale - graph.view.translate.x,
+      y: (clientY - box.top + graph.container.scrollTop) / graph.view.scale - graph.view.translate.y,
+    };
+    var taken = function (x, y) {
+      return model.getChildren(parent).some(function (cell) {
+        var other = model.getGeometry(cell);
+        return model.isVertex(cell) && other !== null && other.x === x && other.y === y;
+      });
+    };
+    var added = [];
+    model.beginUpdate();
+    try {
+      pictures.forEach(function (picture) {
+        var scale = Math.min(1, PICTURE_PLACED_SIDE / Math.max(picture.width, picture.height));
+        var width = Math.max(1, Math.round(picture.width * scale));
+        var height = Math.max(1, Math.round(picture.height * scale));
+        var x = Math.max(0, graph.snap(centre.x - width / 2));
+        var y = Math.max(0, graph.snap(centre.y - height / 2));
+        while (taken(x, y)) { x += STEP; y += STEP; }
+        // draw.io's own style for a picture; no ";base64" in it, since ";" ends a style's value
+        var style = "shape=image;verticalLabelPosition=bottom;labelBackgroundColor=default;verticalAlign=top;aspect=fixed;imageAspect=0;image=" + picture.src.replace(";base64,", ",") + ";";
+        added.push(graph.insertVertex(parent, null, "", x, y, width, height, style));
+      });
+    } finally {
+      model.endUpdate();
+    }
+    graph.setSelectionCells(added);
+    touch.focus();
+  }
+
+  // The selection as draw.io copies it: an <mxGraphModel> of the shapes, with the wires that
+  // join two of them, selected or not. A wire with an end left behind stays behind: it would
+  // hang loose. Null when no shape is selected.
+  function selectionXml(graph) {
+    var model = graph.getModel();
+    var shapes = model.getTopmostCells(graph.getSelectionCells()).filter(function (cell) {
+      return model.isVertex(cell) && !model.isEdge(model.getParent(cell));
+    });
+    if (shapes.length === 0) return null;
+    var inside = function (cell) {
+      for (; cell; cell = model.getParent(cell)) if (shapes.indexOf(cell) !== -1) return true;
+      return false;
+    };
+    var wires = pageWires(graph).filter(function (wire) {
+      return !inside(wire) && inside(model.getTerminal(wire, true)) && inside(model.getTerminal(wire, false));
+    });
+    var clones = graph.cloneCells(mxUtils.sortCells(shapes.concat(wires), true));
+    var copy = new mxGraphModel();
+    var layer = copy.getChildAt(copy.getRoot(), 0);
+    clones.forEach(function (cell) { if (cell !== null) copy.add(layer, cell); });
+    return mxUtils.getXml(new mxCodec(mxUtils.createXmlDocument()).encode(copy));
+  }
+
+  // The cells a copied text holds, from here or from draw.io, which encodes it; null for any other text
+  function cellsIn(text) {
+    var xml = text.trim();
+    if (/^%3CmxGraphModel/i.test(xml)) {
+      try { xml = decodeURIComponent(xml); } catch (error) { return null; }
+    }
+    if (!/^<mxGraphModel[\\s>]/.test(xml)) return null;
+    var doc = new DOMParser().parseFromString(xml, "text/xml");
+    if (doc.getElementsByTagName("parsererror").length > 0) return null;
+    var model = new mxGraphModel();
+    new mxCodec(doc).decode(doc.documentElement, model);
+    var cells = [];
+    var root = model.getRoot();
+    for (var i = 0; i < model.getChildCount(root); i++) cells = cells.concat(model.getChildren(model.getChildAt(root, i)) || []);
+    cells = cells.filter(function (cell) { return !model.isEdge(cell) || (model.getTerminal(cell, true) !== null && model.getTerminal(cell, false) !== null); });
+    return cells.length > 0 ? cells : null;
+  }
+
+  // Adds copies of the cells beside where they were, selected: one undoable change
+  function addCells(cells, offset) {
+    var graph = viewer.graph;
+    var added = graph.importCells(cells, offset, offset, graph.getDefaultParent());
+    graph.setSelectionCells(added);
+    var state = added.length > 0 ? graph.view.getState(added[0]) : null;
+    if (state && state.shape && state.shape.node) state.shape.node.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  // Not while a label is typed: the keys are the label's then
+  function canAdd() { return touch !== null && inserting && viewer !== null && !viewer.graph.isEditing(); }
+
+  function onCopy(event) {
+    if (!canAdd() || !event.clipboardData) return;
+    var graph = viewer.graph;
+    var xml = selectionXml(graph);
+    if (xml === null) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", xml);
+    var cut = event.type === "cut";
+    touch.pasted = { text: xml, times: cut ? -1 : 0 };
+    if (cut) graph.deleteCells(graph.getDeletableCells(graph.getSelectionCells()));
+  }
+
+  function onPaste(event) {
+    if (!canAdd() || !event.clipboardData) return;
+    event.preventDefault();
+    var text = event.clipboardData.getData("text/plain");
+    var cells = cellsIn(text);
+    if (cells !== null) {
+      // Each paste of the same copy one step further, rather than hidden under the last
+      var before = touch.pasted && touch.pasted.text === text ? touch.pasted.times : -1;
+      touch.pasted = { text: text, times: before + 1 };
+      addCells(cells, STEP * (before + 1));
+      notice("");
+      return;
+    }
+    var pictures = Array.prototype.slice.call(event.clipboardData.files).filter(isPicture);
+    if (pictures.length > 0) placePictures(pictures, window.innerWidth / 2, window.innerHeight / 2);
+    else notice("Nothing to paste here: copy a picture, or shapes of a diagram.");
+  }
+
+  function duplicate() {
+    if (!canAdd()) return;
+    var xml = selectionXml(viewer.graph);
+    var cells = xml === null ? null : cellsIn(xml);
+    if (cells !== null) addCells(cells, STEP);
+  }
+
+  function order(back) {
+    if (touch === null || viewer === null || viewer.graph.isSelectionEmpty()) return;
+    var graph = viewer.graph;
+    if (graph.isEditing()) graph.stopEditing(false);
+    graph.orderCells(back, mxUtils.sortCells(graph.getSelectionCells(), true));
+    changed();
+  }
+
+  // A file dropped on a page that does not take it is opened by the browser, in place of the
+  // diagram or in a new tab: refused, always, and taken while touching up
+  function onDrag(event) {
+    if (!event.dataTransfer || Array.prototype.indexOf.call(event.dataTransfer.types, "Files") === -1) return;
+    event.preventDefault();
+    var taken = touch !== null && inserting;
+    event.dataTransfer.dropEffect = taken ? "copy" : "none";
+    if (event.type === "drop" && taken) placePictures(Array.prototype.slice.call(event.dataTransfer.files), event.clientX, event.clientY);
+  }
+  document.addEventListener("dragover", onDrag);
+  document.addEventListener("drop", onDrag);
+  document.addEventListener("copy", onCopy);
+  document.addEventListener("cut", onCopy);
+  document.addEventListener("paste", onPaste);
 
   // The viewer holds back the editing core it bundles; this lets it go, for the page shown
   function startTouchUp() {
@@ -486,6 +712,12 @@ div.mxRubberband { position: absolute; overflow: hidden; border: 1px solid #29b6
     var history = function (event) {
       if (graph.isEditing() || !(event.metaKey || event.ctrlKey) || event.altKey) return;
       var key = (event.key || "").toLowerCase();
+      // draw.io's own key for it; the browser's would bookmark the page
+      if (key === "d" && inserting) {
+        event.preventDefault();
+        duplicate();
+        return;
+      }
       if (key !== "z" && key !== "y") return;
       event.preventDefault();
       undoOrRedo(key === "y" || event.shiftKey);
@@ -497,8 +729,10 @@ div.mxRubberband { position: absolute; overflow: hidden; border: 1px solid #29b6
     // typed, which has the keyboard already
     // A frame cannot always take the keyboard from its parent by itself (a headless
     // browser, a window not in front): the parent is asked to focus it too
-    var focus = function () {
+    var focus = function (event) {
       if (graph.isEditing()) return;
+      // The graph is only as large as its drawing: a press below it is one on nothing too
+      if (event && (event.target === document.body || event.target === document.documentElement)) graph.clearSelection();
       container.focus({ preventScroll: true });
       tell({ type: M.FOCUS });
     };
@@ -604,6 +838,7 @@ div.mxRubberband { position: absolute; overflow: hidden; border: 1px solid #29b6
     if (data.type === M.RENDER && typeof data.xml === "string") render(data.xml, data.dark === true, data.page);
     else if (data.type === M.EDIT) {
       editing = data.on === true;
+      inserting = editing && data.insert === true;
       if (editing) startTouchUp();
       // The text to come back to, when the parent has a newer one (a save landed); else the last
       else if (typeof data.xml === "string") render(data.xml, data.dark === true);
@@ -617,6 +852,8 @@ div.mxRubberband { position: absolute; overflow: hidden; border: 1px solid #29b6
     else if (data.type === M.EXPORT_SVG) exportSvg();
     else if (data.type === M.WIRE_STYLE && typeof data.style === "string") applyWireStyle(data.style);
     else if (data.type === M.REMOVE_BENDS) removeBends();
+    else if (data.type === M.INSERT_PICTURES && Array.isArray(data.files)) placePictures(data.files, window.innerWidth / 2, window.innerHeight / 2);
+    else if (data.type === M.ORDER) order(data.back === true);
   });
 
   if (typeof GraphViewer === "undefined") {

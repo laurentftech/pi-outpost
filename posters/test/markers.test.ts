@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PosterRefusal } from "../src/format.ts";
-import { hidePictures, restorePictures } from "../src/markers.ts";
+import { hideDiagramPictures, hidePictures, restoreDiagramPictures, restorePictures } from "../src/markers.ts";
 
 const BREAD = `data:image/png;base64,${"iVBOR".repeat(4000)}`;
 const SUN = `data:image/jpeg;base64,${"/9j/4".repeat(3000)}`;
@@ -70,4 +70,20 @@ test("An inventory repeated many times, or left unclosed, is handled in linear t
   assert.deepEqual(restorePictures(hostile, "", []), { html: hostile, css: "" });
   assert.equal(restorePictures("<!-- poster pictures: a --><!-- poster pictures: b -->\n<p>y</p>", "", []).html, "<p>y</p>");
   assert.ok(performance.now() - started < 1000);
+});
+
+test("Diagram pictures: in a style and in an HTML label, hidden and put back exactly; an icon drawn in SVG stays", () => {
+  const style = `data:image/png,${"iVBOR".repeat(4000)}==`;
+  const icon = "data:image/svg+xml,PHN2Zy8+";
+  const xml = `<mxfile>\n<mxCell id="a" style="shape=image;image=${style};opacity=50;"/><mxCell id="b" value="&lt;img src=&quot;${BREAD}&quot;&gt;"/><mxCell id="c" style="image=${icon};"/>\n</mxfile>\n`;
+  const hidden = hideDiagramPictures(xml);
+  assert.deepEqual(hidden.pictures, [style, BREAD]);
+  assert.match(hidden.xml, /^<!-- diagram pictures: diagram-picture:1 \(cell a\) \d+ kB; diagram-picture:2 \(cell b\) 15 kB\./);
+  assert.ok(hidden.xml.includes('style="shape=image;image=diagram-picture:1;opacity=50;"'));
+  assert.ok(hidden.xml.includes("&quot;diagram-picture:2&quot;") && hidden.xml.includes(icon));
+  assert.equal(restoreDiagramPictures(hidden.xml, hidden.pictures), xml);
+  const wrapped = `<object label="" id="logo">\n  <mxCell style="shape=image;image=${style};" vertex="1"/></object>`;
+  assert.match(hideDiagramPictures(wrapped).xml, /diagram-picture:1 \(cell logo\)/);
+  assert.deepEqual(hideDiagramPictures("<mxfile/>"), { xml: "<mxfile/>", pictures: [] });
+  assert.throws(() => restoreDiagramPictures("image=diagram-picture:3;", [style]), /diagram-picture:3 names no picture of this diagram \(it has diagram-picture:1 to diagram-picture:1\)/);
 });

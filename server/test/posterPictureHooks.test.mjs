@@ -111,3 +111,41 @@ test("A marker naming no picture of the file blocks the write, and the file is u
   assert.match(results[0].text, /poster-picture:9 names no picture of this poster \(it has poster-picture:1 to poster-picture:2\)/);
   assert.equal(await readFile(path.join(project, "menu.poster.html"), "utf8"), POSTER);
 });
+
+const TREE = `data:image/png,${"iVBOR".repeat(60_000)}`;
+const DIAGRAM = [
+  '<mxfile>',
+  '  <diagram id="p" name="Farm">',
+  '    <mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>',
+  `      <mxCell id="tree" value="" style="shape=image;aspect=fixed;image=${TREE};opacity=50;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="160" height="80" as="geometry"/></mxCell>`,
+  '      <mxCell id="barn" value="Barn" style="rounded=1;html=1;" vertex="1" parent="1"><mxGeometry x="200" y="0" width="120" height="60" as="geometry"/></mxCell>',
+  "    </root></mxGraphModel>",
+  "  </diagram>",
+  "</mxfile>",
+  "",
+].join("\n");
+
+// openlore: scenario=TheAgentReadsADiagramWithPictures spec=drawio-diagrams
+test("TheAgentReadsADiagramWithPictures: a marker in place of the data, the rest of the style and the file as it is", async (t) => {
+  const { results } = await agentRuns(t, { "farm.drawio": DIAGRAM }, [{ name: "read", arguments: { path: "farm.drawio" } }]);
+  assert.equal(results[0].isError, false);
+  assert.ok(!results[0].text.includes("iVBOR"), "no picture data reaches the model");
+  assert.match(results[0].text, /^<!-- diagram pictures: diagram-picture:1 \(cell tree\) \d+ kB\./);
+  assert.ok(results[0].text.includes('style="shape=image;aspect=fixed;image=diagram-picture:1;opacity=50;"'));
+  assert.ok(results[0].text.includes('<mxCell id="barn" value="Barn"'));
+});
+
+// openlore: scenario=TheAgentEditsADiagramWithPictures spec=drawio-diagrams
+test("TheAgentEditsADiagramWithPictures: an edit and a rewrite keep the picture; a marker naming none is refused and nothing is written", async (t) => {
+  const marked = (label) => DIAGRAM.replace(TREE, "diagram-picture:1").replace('value="Barn"', `value="${label}"`);
+  const { project, results } = await agentRuns(t, { "farm.drawio": DIAGRAM, "copy.drawio": DIAGRAM, "bad.drawio": DIAGRAM }, [
+    { name: "edit", arguments: { path: "farm.drawio", edits: [{ oldText: "image=diagram-picture:1;opacity=50;", newText: "image=diagram-picture:1;opacity=80;" }] } },
+    { name: "write", arguments: { path: "copy.drawio", content: `<!-- diagram pictures: diagram-picture:1 (cell tree) 300 kB. -->\n${marked("Stable")}` } },
+    { name: "write", arguments: { path: "bad.drawio", content: marked("Lost").replace("diagram-picture:1", "diagram-picture:4") } },
+  ]);
+  assert.equal(await readFile(path.join(project, "farm.drawio"), "utf8"), DIAGRAM.replace("opacity=50", "opacity=80"));
+  assert.equal(await readFile(path.join(project, "copy.drawio"), "utf8"), DIAGRAM.replace("Barn", "Stable"));
+  assert.equal(results[2].isError, true);
+  assert.match(results[2].text, /diagram-picture:4 names no picture of this diagram \(it has diagram-picture:1 to diagram-picture:1\)/);
+  assert.equal(await readFile(path.join(project, "bad.drawio"), "utf8"), DIAGRAM);
+});
