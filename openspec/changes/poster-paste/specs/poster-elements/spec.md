@@ -67,7 +67,7 @@ Pasting a picture SHALL fill the selected frame when it is empty, and otherwise 
 
 ### Requirement: PasteSaysWhatIsMissing
 
-After a paste, the editor SHALL say which fonts this computer does not have, that pictures inside a copied text did not come along, and that nothing could be pasted.
+After a paste, the editor SHALL say which fonts this computer does not have, that pictures inside a copied text did not come along, that a text is taller than the page, and that nothing could be pasted.
 
 #### Scenario: WhatCouldNotComeAlongIsSaid
 - **WHEN** the person pastes a text in a font not installed, holding a picture, then a clipboard with nothing usable

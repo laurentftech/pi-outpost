@@ -22,6 +22,7 @@ const LESSON = {
 
 /** Two sentences and a list as Word writes them, in a font its stylesheet names. */
 const word = (font = "OpenDyslexic") => `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta name=Generator content="Microsoft Word 15"><style><!--
+ @import url("https://example.org/word.css");
  @font-face {font-family:${font}; panose-1:0 0 5 0 0 0 0 0 0 0;}
  p.MsoNormal {margin:0cm; font-size:12.0pt; font-family:${font}; mso-fareast-language:EN-US;}
 --></style></head><body lang=FR><!--StartFragment--><p class=MsoNormal>People light a <b>big fire</b>.<o:p></o:p></p>
@@ -210,10 +211,16 @@ test("WhatCouldNotComeAlongIsSaid: a missing font, pictures inside the text, and
   await expect(canvas.locator(".poster-text")).toHaveCount(1);
   await expect(status(view)).toContainText("NoSuchFont is not installed on this computer");
   await expect(status(view)).toContainText("copy and paste each one on its own");
+  // Taller than the page: from its top, not centred beyond it.
+  await other.copies({ "text/plain": Array.from({ length: 90 }, (_, line) => `Line ${line}`).join("\n") });
+  await paste(page);
+  await expect(canvas.locator(".poster-text")).toHaveCount(2);
+  await expect(status(view)).toContainText("taller than the page");
+  expect((await canvas.locator(".poster-text").last().evaluate((text) => text.getBoundingClientRect().y))).toBe(0);
   await other.copies({ "application/x-nothing": "x" });
   await paste(page);
   await expect(status(view)).toContainText("Nothing to paste here");
-  await expect(canvas.locator(".poster-text")).toHaveCount(1);
+  await expect(canvas.locator(".poster-text")).toHaveCount(2);
 });
 
 // openlore: scenario=ACopiedElementIsAddedBesideIt spec=poster-elements

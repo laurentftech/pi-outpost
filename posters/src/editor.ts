@@ -763,7 +763,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
   function place(opened: Editor, definition: Record<string, unknown>, width: number, height: number, at?: { x: number; y: number }, cssHeight?: string): Component | undefined {
     const page = size();
     const centre = at ?? { x: page.width / 2, y: page.height / 2 };
-    const clamp = (value: number, room: number) => Math.round(Math.min(Math.max(value, 0), room));
+    const clamp = (value: number, room: number) => Math.round(Math.max(Math.min(value, room), 0));
     let left = clamp(centre.x - width / 2, page.width - width);
     let top = clamp(centre.y - height / 2, page.height - height);
     // Inserted where something placed is already centred, it steps down and right, as
