@@ -251,8 +251,12 @@ test("ShapesPastedFromDrawio: the text draw.io copies is pasted as shapes; other
   // Typed into a label, the same text is the label's
   const delta = await middleOf(label(graph, "Delta"));
   await page.mouse.dblclick(delta.x, delta.y);
+  const editor = graph.locator(".mxCellEditor");
+  await expect(editor).toBeVisible();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.press("ControlOrMeta+V");
+  // The browser reads the clipboard after the key: a click before it lands would end the label first
+  await expect(editor).toHaveText("a shopping list");
   await page.mouse.click(spot.x, spot.y);
   await expect(graph.getByText("a shopping list").last()).toBeVisible();
 });
