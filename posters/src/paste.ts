@@ -106,9 +106,9 @@ export function readHtml(html: string): PastedText {
   const parsed = new DOMParser().parseFromString(html, "text/html");
   const rules: CSSStyleRule[] = [];
   for (const source of parsed.querySelectorAll("style")) {
-    // A stylesheet read and applied to nothing. Word wraps its own in an HTML comment.
+    // A stylesheet read and applied to nothing. Word wraps its own in `<!--` and `-->`, which CSS ignores.
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync((source.textContent ?? "").replace(/<!--|-->/g, ""));
+    sheet.replaceSync(source.textContent ?? "");
     for (const rule of sheet.cssRules) if ("selectorText" in rule) rules.push(rule as CSSStyleRule);
   }
   const lines: Run[][] = [[]];
