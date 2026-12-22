@@ -83,7 +83,8 @@ describe("drawioFramePage", () => {
   });
 
   it("carries scripts that parse: they are written inside a string, where a lost backslash breaks them all", () => {
-    const scripts = [...drawioFramePage(VIEWER).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]!);
+    const page = new DOMParser().parseFromString(drawioFramePage(VIEWER), "text/html");
+    const scripts = [...page.querySelectorAll("script:not([src])")].map((script) => script.textContent!);
     expect(scripts).toHaveLength(2);
     // Parsed, never run
     for (const script of scripts) expect(() => new Script(script)).not.toThrow();
