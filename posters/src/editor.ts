@@ -165,6 +165,34 @@ const wholePictures: Plugin = (editor) => {
   });
 };
 
+/** What may stand among the words of a text without making it a container of other elements. */
+const AMONG_WORDS = new Set(["a", "abbr", "b", "br", "code", "em", "font", "i", "img", "mark", "s", "small", "span", "strong", "sub", "sup", "svg", "u"]);
+
+/** Whether `element` holds words of its own, with nothing beside them but words, marks and pictures. */
+function holdsText(element: Element): boolean {
+  if (element.namespaceURI !== "http://www.w3.org/1999/xhtml" || element.classList.contains(PASTED_RUN)) return false;
+  // These have types of their own that already are texts
+  if (element.tagName === "A" || element.tagName === "LABEL") return false;
+  if (![...element.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim() !== "")) return false;
+  const among = (parent: Element): boolean =>
+    [...parent.children].every((child) => {
+      const name = child.tagName.toLowerCase();
+      return AMONG_WORDS.has(name) && (name === "svg" || among(child));
+    });
+  return among(element);
+}
+
+/**
+ * Texts GrapesJS does not take for texts, which could then be moved but never corrected: words
+ * beside an empty element (a box to tick drawn with a `<span>`), beside a picture, or in a
+ * table's cell.
+ */
+const textsBesideOthers: Plugin = (editor) => {
+  editor.Components.addType("poster-text-beside", {
+    isComponent: (element) => (element.nodeType === 1 && holdsText(element) ? { type: "text" } : undefined),
+  });
+};
+
 const DROPPED_ELEMENTS = "script, iframe, frame, object, embed, base, meta, link, form, portal";
 const URL_ATTRIBUTES = ["href", "src", "xlink:href", "action", "formaction", "data", "srcset", "poster"];
 
@@ -1375,7 +1403,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
       // Styles go to the selected element itself, not a class it shares with others.
       selectorManager: { componentFirst: true },
       deviceManager: { devices: [{ id: "page", name: "Page", width: `${width}px`, height: `${height}px`, widthMedia: "" }] },
-      plugins: [parserPostCSS, wholePictures],
+      plugins: [parserPostCSS, wholePictures, textsBesideOthers],
       // Blocks and pictograms move by a translation, which keeps the layout the model wrote.
       dragMode: "translate",
       // A drawing lets the mouse through to the element holding it (wholePictures).

@@ -17,6 +17,7 @@ Releases before 0.41.0 are described on
 ### Fixed
 
 - **A poster's page can no longer be lost in the editor.** Dragging it with the space bar held, pinching, or turning the wheel with Ctrl or ⌘ could carry it out of view or shrink it to nothing. ([#763](https://github.com/laurentftech/pi-outpost/pull/763))
+- **Texts beside a box to tick, an icon or a picture, and in table cells, can be corrected in the poster editor.** A double-click did not open them. ([#768](https://github.com/laurentftech/pi-outpost/pull/768))
 
 ## [0.83.1] - 2026-12-22
 
