@@ -38,7 +38,7 @@ test("ADrawioFileIsDrawn: a file draw.io wrote is drawn, compressed page and all
 test("EveryPageIsReachable: the viewer's own toolbar moves to the second page", async ({ page }) => {
   const frame = await openDiagram(page, "two-pages.drawio");
   await expect.poll(() => labels(frame)).toEqual(["Client", "API gateway"]);
-  await frame.locator('[title="Next Page"]').click();
+  await frame.locator('[title="Next page"]').click();
   await expect.poll(() => labels(frame)).toEqual(["Remote image", "Remote font"]);
 });
 
@@ -53,7 +53,7 @@ test("TheViewerNeverReachesTheNetwork: remote image and font refused, opaque ori
   page.on("requestfailed", (request) => refused.push(request.url()));
   const frame = await openDiagram(page, "two-pages.drawio");
   await expect.poll(() => labels(frame)).toContain("Client");
-  await frame.locator('[title="Next Page"]').click();
+  await frame.locator('[title="Next page"]').click();
   await expect.poll(() => labels(frame)).toContain("Remote image");
   await expect.poll(() => refused.some((url) => url.startsWith("https://example.com/"))).toBe(true);
   expect(answered).toEqual([]);

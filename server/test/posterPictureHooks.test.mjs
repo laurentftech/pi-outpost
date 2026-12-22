@@ -67,6 +67,18 @@ test("TheAgentReadsAPosterFileWithPictures: markers and their inventory in place
   assert.match(slice.text, /\[\d+ more lines in file\. Use offset=3 to continue\.\]$/);
 });
 
+test("A poster whose name starts with @ is read and written as itself, not as the file named without it", async (t) => {
+  const other = POSTER.replace(BREAD, SUN);
+  const { project, results } = await agentRuns(t, { "@menu.poster.html": POSTER, "menu.poster.html": other }, [
+    { name: "read", arguments: { path: "@menu.poster.html" } },
+    { name: "edit", arguments: { path: "@menu.poster.html", edits: [{ oldText: 'alt="bread" src="poster-picture:1"', newText: 'alt="loaf" src="poster-picture:1"' }] } },
+  ]);
+  assert.match(results[0].text, /poster-picture:1 \(bread\) 225 kB/);
+  assert.equal(results[1].isError, false, results[1].text);
+  assert.equal(await readFile(path.join(project, "@menu.poster.html"), "utf8"), POSTER.replace('alt="bread"', 'alt="loaf"'));
+  assert.equal(await readFile(path.join(project, "menu.poster.html"), "utf8"), other);
+});
+
 test("A poster without pictures, and a file that is not a poster, read exactly as read reads them", async (t) => {
   const plain = POSTER.replace(` src="${BREAD}"`, "").replace(`<img alt="sun" src="${SUN}">`, "");
   const page = `<p>A page</p><img src="${SUN.slice(0, 200)}">\n`;

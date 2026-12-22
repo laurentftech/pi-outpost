@@ -25,10 +25,9 @@ import { hidePictures, restorePictures } from "@pi-outpost/posters/markers";
 
 const isPosterPath = (given: unknown): given is string => typeof given === "string" && given.toLowerCase().endsWith(POSTER_SUFFIX);
 
-/** The file a tool's `path` names, as pi's tools resolve it: an `@` mention, `~`, or relative to the session's directory. */
+/** The file a tool's `path` names, as pi's tools resolve it: `~`, or relative to the session's directory. A leading `@` is part of the name (pi 1.11). */
 function resolved(cwd: string, given: string): string {
-  const named = given.startsWith("@") ? given.slice(1) : given;
-  const home = named === "~" || named.startsWith("~/") ? path.join(os.homedir(), named.slice(1)) : named;
+  const home = given === "~" || given.startsWith("~/") ? path.join(os.homedir(), given.slice(1)) : given;
   return path.resolve(cwd, home);
 }
 
