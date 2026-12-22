@@ -7,6 +7,16 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.83.1] - 2026-12-22
+
+### Security
+
+- **The agent's file tools could leave the sandbox.** A path written as `~/…` or `file://…` was checked as a file of the project, then opened where it really points: the agent could read files outside the sandbox and, where writing is allowed, create or change them. Every version up to 0.83.0 is affected: update. ([GHSA-5x78-v44p-4hpf](https://github.com/laurentftech/pi-outpost/security/advisories/GHSA-5x78-v44p-4hpf), [#759](https://github.com/laurentftech/pi-outpost/pull/759))
+
+### Changed
+
+- **Pi 1.11.0**, with Claude Opus 5.6 and Sonnet 5.6, and the draw.io viewer 33.0.7. A file whose name starts with `@` or holds a wide space can now be read and written. ([#758](https://github.com/laurentftech/pi-outpost/pull/758))
+
 ## [0.83.0] - 2026-12-20
 
 ### Added
