@@ -72,6 +72,8 @@ test("ABangRunsTheCommand: every page sees it run and end, the session records i
   asking.send({ type: "set_model", ...MODEL });
   await asking.waitFor("model_changed");
   await turn(asking, "before");
+  // The other page hears of that turn on a connection of its own, maybe later
+  await watching.waitFor("agent_end", 30_000);
 
   const seen = { asking: asking.received.length, watching: watching.received.length };
   asking.send({ type: "user_bash", command: "echo hi", excludeFromContext: false });
