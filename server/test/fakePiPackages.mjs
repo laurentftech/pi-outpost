@@ -73,7 +73,8 @@ async function registry(t, tarballs, others = {}) {
   const server = createServer((request, response) => {
     state.requests += 1;
     const url = new URL(request.url, "http://registry");
-    const base = `http://127.0.0.1:${server.address().port}`;
+    // Where the request arrived, not server.address(): that is null once the server is closing
+    const base = `http://127.0.0.1:${request.socket.localPort}`;
     if (url.pathname === `/${NAME}`) {
       const versions = {};
       for (const version of state.published) {
