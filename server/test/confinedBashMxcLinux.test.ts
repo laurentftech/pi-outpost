@@ -174,7 +174,9 @@ describe("the agent's bash under MXC on Linux", { skip: skip || (EXPECT !== "con
     test("without allowedHosts the network is open", async (t) => {
       if (!online) return t.skip("this host does not reach registry.npmjs.org");
       const result = await bash(`echo "open=$(curl -s -o /dev/null -m 20 -w '%{http_code}' https://example.com/)"`);
-      assert.match(result.output, /open=200/, result.output);
+      // Over HTTPS curl has a status only once the connection went through (a refused tunnel leaves 000).
+      // Any status will do: example.com answers some CI addresses with its own 403.
+      assert.match(result.output, /open=[1-5]\d\d/, result.output);
     });
   });
 });
