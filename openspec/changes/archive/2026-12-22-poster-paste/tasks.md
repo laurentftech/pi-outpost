@@ -14,4 +14,4 @@
 
 ## 3. In Claude Desktop
 
-- [ ] 3.1 On the Mac she uses: paste a sentence in OpenDyslexic and a picture from Word 16.78, on the page and into a text.
+- [x] 3.1 On the Mac she uses: paste a sentence in OpenDyslexic and a picture from Word 16.78, on the page and into a text. Done on 2026-12-22: the maintainer tried the extension built from this change and reported that it works.
