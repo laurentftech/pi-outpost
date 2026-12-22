@@ -24,6 +24,7 @@ import parserModule from "grapesjs-parser-postcss";
 import { FORMATS, pageOf, type PosterFormat } from "./format.ts";
 import { DOCX_MEDIA_TYPE, PPTX_MEDIA_TYPE, exportFileName, posterDocx, posterPptx } from "./office.ts";
 import { pagePicture } from "./picture.ts";
+import { PASTED_RUN, fontInstalled, pastedFonts, pastedMarkup, readClipboard, sharedLook, type PastedText } from "./paste.ts";
 import { DRAWIO_ATTRIBUTE, DRAWIO_PAGE_ATTRIBUTE, PICTURE_FILE_ATTRIBUTE, svgPicture, type DiagramChoice } from "./diagrams.ts";
 
 export interface OpenedPoster {
@@ -136,6 +137,11 @@ const wholePictures: Plugin = (editor) => {
   const inert = { selectable: false, hoverable: false, draggable: false, droppable: false, layerable: false };
   editor.Components.addType("svg", { model: { defaults: inert } });
   editor.Components.addType("svg-in", { model: { defaults: inert } });
+  // A press on a pasted word is a press on the text it is part of.
+  editor.Components.addType(PASTED_RUN, {
+    isComponent: (element) => Boolean(element.classList?.contains(PASTED_RUN)),
+    model: { defaults: { ...inert, copyable: false } },
+  });
   const imageAttributes = editor.Components.getType("image")!.model.prototype.getAttrToHTML;
   editor.Components.addType("image", {
     model: {
@@ -336,6 +342,9 @@ const TEXT_SECTOR = {
     { extend: "line-height", units: [], step: 0.1, min: 0.5, max: 5 },
   ] as (string | PropertyTypes)[],
 };
+
+/** Offered in the Format panel beside GrapesJS's fonts: teachers write whole worksheets in it. */
+const DYSLEXIC_FONT = "OpenDyslexic, Verdana, sans-serif";
 
 /** An opaque `rgb()` as the browser computes it, written as the #rrggbb a person would type. */
 function hexColour(colour: string): string {
@@ -650,6 +659,12 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     if (host.save && !shown?.readOnly && editable) status(changed ? "Unsaved changes." : "No unsaved changes.");
   }
 
+  /** Says what was just added, after "Unsaved changes.", which the update that follows would put over it. */
+  function statusOfChange(message: string, kind: "error" | "ok") {
+    syncDirty();
+    status(message, kind);
+  }
+
   async function doSave() {
     if (!host.save || !shown || shown.readOnly || saving || !dirty) return;
     const poster = current();
@@ -737,7 +752,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
       const side = Math.round(size().width / 3);
       place(opened, { type: "image", src: source, attributes: { alt: "" } }, side, side, at, "auto");
     }
-    status("Picture placed: drag it to move it, pull a corner to resize it, then save.", "ok");
+    statusOfChange("Picture placed: drag it to move it, pull a corner to resize it, then save.", "ok");
   }
 
   /**
@@ -767,7 +782,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     // takes the poster's font and colours; the page itself when the poster has no single one.
     const wrapper = opened.getWrapper()!;
     const outer = wrapper.components().length === 1 ? wrapper.components().at(0) : wrapper;
-    const [added] = outer.append({ ...definition, dmode: "absolute", style: { position: "absolute", left: `${left}px`, top: `${top}px`, width: `${width}px`, height: cssHeight ?? `${height}px` } });
+    const [added] = outer.append({ ...definition, dmode: "absolute", style: { ...(definition.style as Record<string, string> | undefined), position: "absolute", left: `${left}px`, top: `${top}px`, width: `${width}px`, height: cssHeight ?? `${height}px` } });
     if (added) opened.select(added);
     return added;
   }
@@ -790,6 +805,143 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
       selection.selectAllChildren(box);
     }, 0);
     status("Text box added: type your text, then drag it into place.", "ok");
+  }
+
+  /** Pasted text in a box of its own, as wide as its lines ask, wholly on the page when it fits there. */
+  function placeText(opened: Editor, text: PastedText): boolean {
+    const page = size();
+    const look = sharedLook(text);
+    const markup = pastedMarkup(text, Object.keys(look));
+    const lengths = text.lines.map((line) => line.reduce((sum, run) => sum + run.text.length, 0));
+    const long = Math.max(...lengths) > 60 || lengths.length > 8;
+    const style: Record<string, string> = { "font-size": long ? "20px" : "32px", ...look };
+    const width = Math.round(page.width * (long ? 0.6 : 1 / 3));
+    // Measured where it will stand, in the poster's own font when the text brings none.
+    const wrapper = opened.getWrapper()!;
+    const around = (wrapper.components().length === 1 ? wrapper.components().at(0) : wrapper).getEl()!;
+    const trial = around.ownerDocument.createElement("div");
+    trial.className = "poster-text";
+    for (const [name, value] of Object.entries({ ...style, position: "absolute", width: `${width}px` })) trial.style.setProperty(name, value);
+    trial.innerHTML = markup;
+    around.append(trial);
+    const height = trial.offsetHeight;
+    trial.remove();
+    place(opened, { type: "text", tagName: "div", classes: ["poster-text"], components: markup, resizable: RESIZE_WIDTH, style }, width, height, undefined, "auto");
+    return height <= page.height;
+  }
+
+  /** What the person last copied from the poster, and where it stood: it may be gone when they paste. */
+  let copied: { token: string; pastes: number; elements: Array<{ component: Component; parent: Component; left: number; top: number; width: number; height: number; box: DOMRect; styles: Array<ReturnType<Component["getStyle"]>> }> } | undefined;
+
+  /** Whether the person is typing: in a text of the poster, or in a field of the bar or the panels. */
+  function typing(event: Event): boolean {
+    return Boolean((event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"]'));
+  }
+
+  /**
+   * Copies the selected elements. The clipboard gets their text, for other applications, and a
+   * token: what is pasted is always what was copied last, here or elsewhere. GrapesJS's own copy
+   * is off (see `open`): it never saw the clipboard, and pasted an old element beside new text.
+   */
+  function onCopy(event: ClipboardEvent) {
+    const opened = editor;
+    if (!opened || !canvasReady || !event.clipboardData || typing(event)) return;
+    // A message of the editor's own, selected to be copied.
+    if ((event.currentTarget as Document) === root.ownerDocument && root.ownerDocument.getSelection()?.isCollapsed === false) return;
+    const elements = opened.getSelectedAll().flatMap((component) => {
+      const element = component.getEl() as HTMLElement | undefined;
+      const parent = component.parent();
+      if (!element || !parent || !component.get("copyable")) return [];
+      const drawn = element.ownerDocument.defaultView!.getComputedStyle(element);
+      return [{ component, parent, left: element.offsetLeft, top: element.offsetTop, width: Math.ceil(parseFloat(drawn.width)) || element.offsetWidth, height: Math.ceil(parseFloat(drawn.height)) || element.offsetHeight, box: element.getBoundingClientRect(), styles: [component, ...component.find("*")].map((part) => part.getStyle()) }];
+    });
+    if (elements.length === 0) return;
+    event.preventDefault();
+    copied = { token: Math.random().toString(36).slice(2), pastes: 0, elements };
+    const note = document.implementation.createHTMLDocument("").createElement("div");
+    note.dataset.posterCopy = copied.token;
+    note.textContent = elements.map(({ component }) => component.getEl()?.textContent?.trim() ?? "").join("\n");
+    event.clipboardData.setData("text/html", note.outerHTML);
+    event.clipboardData.setData("text/plain", note.textContent);
+    status("Copied: paste it to add another one.", "ok");
+  }
+
+  /**
+   * Adds a copy of what was copied, a little below and to the right of it, over the page: beside
+   * it in its parent, so the poster's rules still reach it, but out of the layout, which stays.
+   */
+  function pasteCopied(opened: Editor) {
+    const page = size();
+    copied!.pastes += 1;
+    const step = 24 * copied!.pastes;
+    const shift = (start: number, length: number, room: number) => {
+      const wanted = start + length + step <= room ? start + step : start - step;
+      return Math.round(Math.min(Math.max(wanted, 0), Math.max(0, room - length)) - start);
+    };
+    const wrapper = opened.getWrapper()!;
+    const added = copied!.elements.flatMap(({ component, parent, left, top, width, height, box, styles: drawn }) => {
+      const home = parent.getEl()?.isConnected ? parent : wrapper;
+      const [copy] = home.append(component.clone());
+      if (!copy) return [];
+      // An element deleted since it was copied took its own styles with it.
+      for (const [index, part] of [copy, ...copy.find("*")].entries()) if (drawn[index]) part.addStyle(drawn[index]);
+      copy.addStyle({
+        position: "absolute",
+        margin: "0",
+        left: `${left + shift(box.x, box.width, page.width)}px`,
+        top: `${top + shift(box.y, box.height, page.height)}px`,
+        width: `${width}px`,
+        height: component.is("text") ? "auto" : `${height}px`,
+      });
+      copy.setDragMode("absolute");
+      return [copy];
+    });
+    opened.select(added);
+    statusOfChange("Copy added: drag it into place.", "ok");
+  }
+
+  /**
+   * Pastes what the clipboard holds: into the text being corrected, else onto the page. The
+   * paste event is the only way to it: a host's frame may not read the clipboard on its own.
+   */
+  function onPaste(event: ClipboardEvent) {
+    const opened = editor;
+    const data = event.clipboardData;
+    if (!opened || !shown || !canvasReady || !data) return;
+    const writing = typing(event);
+    // A field of the bar or the panels takes its text as any field does.
+    if (writing && event.currentTarget === root.ownerDocument) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!writing && copied && data.getData("text/html").includes(`data-poster-copy="${copied.token}"`)) {
+      pasteCopied(opened);
+      return;
+    }
+    const pasted = readClipboard(data);
+    if (!pasted) {
+      status("Nothing to paste here: copy some text, or one picture on its own.", "error");
+      return;
+    }
+    if (pasted.kind === "picture") {
+      // Into the selected frame while it is empty; a filled one is kept, or the second of two
+      // pictures pasted in a row would replace the first, still selected.
+      const selected = opened.getSelected() as (Component & { isDefaultSrc?: () => boolean }) | undefined;
+      void placePicture(pasted.file, !writing && selected?.is("image") && selected.isDefaultSrc?.() ? selected : undefined);
+      return;
+    }
+    const { text } = pasted;
+    let fits = true;
+    if (writing) {
+      // The text's own size and colour stay: only the font and the emphasis come along.
+      opened.Canvas.getDocument()!.execCommand("insertHTML", false, pastedMarkup(text, ["font-size", "color"]));
+    } else fits = placeText(opened, text);
+    const missing = pastedFonts(text).filter((font) => !fontInstalled(font));
+    const problems = [
+      missing.length > 0 && `${missing.join(", ")} is not installed on this computer, so another font is shown.`,
+      text.pictures > 0 && "The pictures in it did not come along: copy and paste each one on its own.",
+      !fits && "It is taller than the page: widen it, or make it smaller in Format.",
+    ].filter(Boolean);
+    statusOfChange(["Text pasted.", ...(problems.length ? problems : writing ? [] : ["Drag it into place, double-click it to correct it."])].join(" "), problems.length ? "error" : "ok");
   }
 
   function insertShape(name: ShapeName) {
@@ -1184,6 +1336,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     title.textContent = poster.title;
     editor?.destroy();
     editor = undefined;
+    copied = undefined;
     canvasReady = false;
     editable = canEdit();
     const canSave = Boolean(host.save) && !poster.readOnly && editable;
@@ -1254,6 +1407,11 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     opened.on("load", () => {
       if (editor !== opened) return;
       canvasReady = true;
+      // Copying and pasting go through the clipboard (onCopy, onPaste).
+      opened.Keymaps.remove("core:copy");
+      opened.Keymaps.remove("core:paste");
+      const fonts = opened.StyleManager.getProperty("text", "font-family") as PropertySelect | undefined;
+      if (fonts) offeredFont(fonts, DYSLEXIC_FONT);
       // An element placed by left and top (a picture put on the page, or one the model wrote
       // so) moves by them; the drag mode is not kept in the markup, so it is set on every open.
       const canvasWindow = opened.Canvas.getWindow()!;
@@ -1282,6 +1440,9 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
         const component = opened.getWrapper()!.find("img").find((candidate) => candidate.getEl() === pressed);
         if (!component?.get("draggable")) return;
         event.preventDefault();
+        // The press refused, the browser would leave the keyboard where it was: in Claude's own
+        // message box, which then took what was pasted.
+        canvasWindow.focus();
         pressedPicture = { component, event };
       }, true);
       canvasDocument.addEventListener("mousemove", (event) => {
@@ -1336,6 +1497,8 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
       canvasDocument.addEventListener("input", () => {
         if (editor === opened) setTimeout(syncDirty, 0);
       }, true);
+      canvasDocument.addEventListener("copy", onCopy, true);
+      canvasDocument.addEventListener("paste", onPaste, true);
       canvasDocument.addEventListener("dragover", (event) => {
         if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
       }, true);
@@ -1398,6 +1561,9 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
   const editorDocument = root.ownerDocument;
   editorDocument.addEventListener("dragover", refuseDrop);
   editorDocument.addEventListener("drop", refuseDrop);
+  // The keyboard is in the editor's own document after a press on the bar or beside the page.
+  editorDocument.addEventListener("copy", onCopy);
+  editorDocument.addEventListener("paste", onPaste);
   // The person scrolls or pinches over the page: kept in view once GrapesJS has moved it. Only
   // the person's own gestures: reacting to every canvas move, fitting included, made the clamp
   // and the fit correct each other on a runner a pixel apart, the page never still under a click.
@@ -1434,6 +1600,8 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
       window.removeEventListener("resize", onResize);
       editorDocument.removeEventListener("dragover", refuseDrop);
       editorDocument.removeEventListener("drop", refuseDrop);
+      editorDocument.removeEventListener("copy", onCopy);
+      editorDocument.removeEventListener("paste", onPaste);
       editorDocument.removeEventListener("keydown", closeDiagramsOnEscape);
       canvasSize.disconnect();
       editor?.destroy();

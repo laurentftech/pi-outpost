@@ -114,6 +114,14 @@ or without them, and also works on the free plan.
   Picture…** does the same, into the selected frame or in the middle of the page. Pictures are
   shrunk to 1200 pixels on their longest side and kept inside the poster file; a frame loses its
   dashed border once filled.
+- **Copy and paste** (⌘C and ⌘V, Ctrl+C and Ctrl+V on Windows): click the page first. Text copied
+  from Word becomes a text box with its font, size, colours, bold, italic and underline. While you
+  are correcting a text, it goes in at the cursor instead, at that text's size and colour. A picture
+  goes into the selected frame if it is empty, else onto the page. Copy pictures one at a time:
+  those inside a copied Word passage do not come along. An element of the poster can be copied too.
+- **OpenDyslexic** is in Format's font list. As with any font, it must be installed on the computer
+  that shows the poster; the editor tells you when a pasted font is not. The Word and PowerPoint
+  exports are pictures, so they keep the look anywhere.
 - **Insert ▾** also adds a **text box** (type straight away) or a **shape**: rectangle, rounded
   rectangle, ellipse, triangle, arrow, line, star, speech bubble. With a shape selected,
   **Format › Shape** sets its fill, its line and the line's width. **Double-click a shape** to

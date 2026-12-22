@@ -143,7 +143,8 @@
   guided by the bundled `posters` skill — opens in the poster editor. Double-click a text to
   correct it (it rewraps), drag a pictogram, change colours, fonts and sizes in **Format**, undo,
   zoom and fit. **Insert ▾** adds your own pictures (also by double-clicking an empty frame the
-  agent laid out, or by dropping a file on the page), text boxes and shapes; pictures are shrunk
+  agent laid out, or by dropping a file on the page), text boxes and shapes; text and pictures
+  copied elsewhere can also be pasted, Word text keeping its font and emphasis; pictures are shrunk
   to 1200 px and kept inside the file, and the agent reads each one as a short marker
   (`poster-picture:1`) that it keeps when it edits the poster; with a model that reads images,
   `poster_pictures` lets it look at them. The agent checks each poster it writes with `poster_check` —
