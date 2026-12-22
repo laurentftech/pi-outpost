@@ -59,6 +59,35 @@ test("APosterFileOpensInTheEditor and TouchUpsReachTheAgent: drawn in the editor
   }
 });
 
+test("text pasted from Word in the file viewer becomes a text box, and reaches the file", async ({ page }) => {
+  const file = path.join(process.env.PI_E2E_PRIMARY_PROJECT!, POSTER);
+  const original = await fs.readFile(file, "utf8");
+  try {
+    const editor = await openPoster(page);
+    const canvas = editor.frameLocator("iframe.gjs-frame");
+    await expect(canvas.locator(".rule.c1 h2")).toHaveText("I raise my hand", { timeout: 20_000 });
+    // The composer copies it, as another application would, markup and all.
+    const composer = page.getByRole("textbox").last();
+    await composer.click();
+    await page.evaluate(() => document.addEventListener("copy", (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      event.clipboardData!.setData("text/html", `<style><!-- p.MsoNormal {font-size:12.0pt; font-family:OpenDyslexic;} --></style><p class=MsoNormal>We are <b>kind</b>.</p>`);
+    }, { capture: true, once: true }));
+    await page.keyboard.press("ControlOrMeta+C");
+    await canvas.locator(".motto").click();
+    await page.keyboard.press("ControlOrMeta+V");
+    const pasted = canvas.locator(".poster-text");
+    await expect(pasted).toHaveText("We are kind.");
+    expect(await pasted.evaluate((box) => [getComputedStyle(box).fontFamily, getComputedStyle(box).fontSize])).toEqual(["OpenDyslexic, sans-serif", "16px"]);
+    await editor.locator('button[data-action="save"]').click();
+    await expect(editor.locator(".poster-status")).toHaveText(/Saved/);
+    await expect.poll(async () => readPage(await fs.readFile(file, "utf8")).html).toContain("poster-text");
+  } finally {
+    await fs.writeFile(file, original);
+  }
+});
+
 /** The poster file with its first card's title replaced, as the agent would write it. */
 function withTitle(page: string, title: string): string {
   return page.replace("I raise my hand", title);

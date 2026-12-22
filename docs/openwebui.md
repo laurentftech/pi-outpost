@@ -243,7 +243,8 @@ file viewer and the Claude Desktop extension.
 - **Pictures, text and shapes.** With the same-origin setting on, **Insert ▾** adds a picture
   from the user's computer, a text box, or a shape (rectangle, ellipse, arrow, star, speech
   bubble…). The model can lay out empty picture frames, which the user fills by double-clicking
-  or by dropping a file on them. Pictures are scaled to 1200 px on their longest side and kept
+  or by dropping a file on them. Text and pictures copied elsewhere, Word included, are pasted
+  with Ctrl+V or ⌘V after a click on the page. Pictures are scaled to 1200 px on their longest side and kept
   inside the poster. When the user saves, `get_poster` shows each picture to the model as a short
   marker (`poster-picture:1`), never as data, and `update_poster` puts the pictures back from
   those markers. A poster with pictures still downloads as one Word page or one slide. Asked to

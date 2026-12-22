@@ -212,7 +212,8 @@ describe("BpmnEditor", () => {
   it("ends one thing at a time: a field, a menu, the search, a name being typed", async () => {
     const { handle } = await open();
     expect(handle.cancelGesture()).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+    // Drawn is said just before the details are: they come with the next render.
+    fireEvent.click(await screen.findByRole("button", { name: /Details/ }));
     act(() => screen.getByLabelText("Documentation").focus());
     act(() => expect(handle.cancelGesture()).toBe(true));
     expect(screen.getByLabelText("Documentation")).not.toHaveFocus();
