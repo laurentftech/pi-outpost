@@ -12,13 +12,12 @@
 import path from "node:path";
 import { Type } from "typebox";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { checkDrawio, describeDrawioReport, DrawioReadError } from "./drawio.ts";
+import { checkDrawio, describeDrawioReport, DRAWIO_MAX_BYTES, DrawioReadError } from "./drawio.ts";
 import { writesSettled } from "./pendingWrites.ts";
 import { isWithinAny, realResolve } from "./pathConfinement.ts";
 import { readFileSafely } from "./readFileSafely.ts";
 
-/** Largest diagram this tool opens. draw.io files are text; a bigger one is not a diagram anyone reads. */
-export const DRAWIO_MAX_BYTES = 16 * 1024 * 1024;
+export { DRAWIO_MAX_BYTES };
 
 export interface DrawioToolOptions {
   /** Paths the model gives are resolved against this. */

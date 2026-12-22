@@ -10,7 +10,7 @@ metadata:
 
 A `.drawio` file is XML. You write it with your ordinary file tools, check it with
 `drawio_check` (you cannot see it rendered), and show it in your reply, where it is drawn.
-The user can touch it up there — move boxes, re-attach wires, fix labels — and opens it in
+The user can touch it up there — move boxes, re-attach wires, fix labels, add pictures — and opens it in
 draw.io desktop for anything more ("open in draw.io" in the file viewer).
 
 ## The loop
@@ -150,7 +150,9 @@ to the container's top-left corner**. Keep it inside the container: below the ti
 ## Changing an existing diagram
 
 Read the file first. Keep the ids you do not change, so the user's own edits and
-references survive. A page whose `<diagram>` holds an opaque block of text instead of
+references survive. The user can add pictures in touch-up: `read` shows each as a marker,
+`image=diagram-picture:1`, in place of its data. Keep the marker as it is to keep the
+picture; you can move or resize its cell. Use `read`, not `bash`, which would print the data. A page whose `<diagram>` holds an opaque block of text instead of
 `<mxGraphModel>` is compressed: `drawio_check` reads it, but you cannot edit it as text.
 Ask the user to save it uncompressed (in draw.io: File → Properties → uncheck
 "Compressed"), or rewrite that page in full.

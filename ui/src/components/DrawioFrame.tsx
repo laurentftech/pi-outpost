@@ -29,6 +29,8 @@ export interface DrawioTouchUpState {
   wireStyle?: DrawioWireStyle | "mixed";
   /** How many waypoints those wires hold: what removing their bends would take away. */
   bends?: number;
+  /** How many shapes and wires are selected. */
+  selected?: number;
 }
 
 export interface DrawioFrameHandle {
@@ -42,6 +44,10 @@ export interface DrawioFrameHandle {
   setWireStyle(style: DrawioWireStyle): void;
   /** Removes the waypoints of the selected wires, or of every wire of the page when none is selected: one undoable change. */
   removeBends(): void;
+  /** Places picture files in the middle of what is shown, embedded in the file: one undoable change. */
+  insertPictures(files: File[]): void;
+  /** Sends the selection behind everything else, or brings it in front: one undoable change. */
+  order(place: "back" | "front"): void;
   /** The shown page as a standalone SVG document, with the page's name when it has one. */
   exportSvg(): Promise<{ page: number; name: string | null; svg: string }>;
 }
@@ -53,6 +59,13 @@ interface DrawioFrameProps {
   fallback?: ReactNode;
   /** Touch-up mode. */
   editing?: boolean;
+  /**
+   * Whether touch-up adds things: pictures, and copies of shapes. Off where only places are read
+   * back from the frame (a structured document's figure), which would lose what was added.
+   */
+  insertable?: boolean;
+  /** Something to tell the reader about what they pasted or dropped; null when it no longer holds. */
+  onNotice?: (message: string | null) => void;
   onTouchUpChange?: (state: DrawioTouchUpState) => void;
   /** A page change was refused: the shown page has unsaved touch-ups. */
   onPageLocked?: () => void;
@@ -70,7 +83,7 @@ interface DrawioFrameProps {
 const ANSWER_TIMEOUT_MS = 10_000;
 
 export const DrawioFrame = forwardRef<DrawioFrameHandle, DrawioFrameProps>(function DrawioFrame(
-  { xml, serverUrl, title, fallback, editing = false, onTouchUpChange, onPageLocked, onEscape, onRendered, className = "flex h-full min-h-[24rem] flex-col", page: startPage },
+  { xml, serverUrl, title, fallback, editing = false, insertable = false, onNotice, onTouchUpChange, onPageLocked, onEscape, onRendered, className = "flex h-full min-h-[24rem] flex-col", page: startPage },
   ref,
 ) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -81,8 +94,8 @@ export const DrawioFrame = forwardRef<DrawioFrameHandle, DrawioFrameProps>(funct
   const [failure, setFailure] = useState<string | null>(null);
   // Answers awaited from the frame, one per kind: a second request supersedes the first
   const waiting = useRef(new Map<string, { resolve: (data: never) => void; reject: (error: Error) => void }>());
-  const callbacks = useRef({ onTouchUpChange, onPageLocked, onEscape, onRendered });
-  callbacks.current = { onTouchUpChange, onPageLocked, onEscape, onRendered };
+  const callbacks = useRef({ onTouchUpChange, onPageLocked, onEscape, onRendered, onNotice });
+  callbacks.current = { onTouchUpChange, onPageLocked, onEscape, onRendered, onNotice };
   // What the frame has drawn, so leaving touch-up draws a newer text exactly once
   const drawn = useRef<{ xml: string; dark: boolean } | null>(null);
   const wasEditing = useRef(editing);
@@ -113,6 +126,8 @@ export const DrawioFrame = forwardRef<DrawioFrameHandle, DrawioFrameProps>(funct
     redo: () => post({ type: DRAWIO_MESSAGE.REDO }),
     setWireStyle: (style) => post({ type: DRAWIO_MESSAGE.WIRE_STYLE, style }),
     removeBends: () => post({ type: DRAWIO_MESSAGE.REMOVE_BENDS }),
+    insertPictures: (files) => post({ type: DRAWIO_MESSAGE.INSERT_PICTURES, files }),
+    order: (place) => post({ type: DRAWIO_MESSAGE.ORDER, back: place === "back" }),
     exportSvg: () => ask<{ page: number; name: string | null; svg: string }>(DRAWIO_MESSAGE.EXPORT_SVG, DRAWIO_MESSAGE.SVG),
   }));
 
@@ -138,7 +153,9 @@ export const DrawioFrame = forwardRef<DrawioFrameHandle, DrawioFrameProps>(funct
       } else if (data.type === DRAWIO_MESSAGE.CHANGED) {
         const wireStyle = ["straight", "orthogonal", "curved", "mixed"].includes(data.wireStyle as string) ? (data.wireStyle as DrawioWireStyle | "mixed") : undefined;
         const bends = typeof data.bends === "number" && Number.isFinite(data.bends) ? data.bends : undefined;
-        callbacks.current.onTouchUpChange?.({ dirty: data.dirty === true, canUndo: data.canUndo === true, canRedo: data.canRedo === true, ...(wireStyle ? { wireStyle } : {}), ...(bends === undefined ? {} : { bends }) });
+        callbacks.current.onTouchUpChange?.({ dirty: data.dirty === true, canUndo: data.canUndo === true, canRedo: data.canRedo === true, ...(wireStyle ? { wireStyle } : {}), ...(bends === undefined ? {} : { bends }), ...(typeof data.selected === "number" ? { selected: data.selected } : {}) });
+      } else if (data.type === DRAWIO_MESSAGE.NOTICE && typeof data.message === "string") {
+        callbacks.current.onNotice?.(data.message === "" ? null : data.message);
       } else if (data.type === DRAWIO_MESSAGE.FOCUS) {
         // Only while touching up: the frame asks on its own mousedown, so the reader is in it
         if (frame.current !== null && document.activeElement !== frame.current) frame.current.focus({ preventScroll: true });
@@ -172,7 +189,7 @@ export const DrawioFrame = forwardRef<DrawioFrameHandle, DrawioFrameProps>(funct
         drawn.current = { xml, dark };
         post({ type: DRAWIO_MESSAGE.RENDER, xml, dark, ...(startPage === undefined ? {} : { page: startPage }) });
       }
-      if (!wasEditing.current) post({ type: DRAWIO_MESSAGE.EDIT, on: true });
+      if (!wasEditing.current) post({ type: DRAWIO_MESSAGE.EDIT, on: true, insert: insertable });
       wasEditing.current = true;
       return;
     }

@@ -19,17 +19,27 @@ const MARKER = /poster-picture:(\d+)/g;
 const INVENTORY_OPEN = "<!-- poster pictures:";
 
 /**
+ * A picture in a draw.io file: in a style, where `;` ends it and draw.io leaves out `;base64`
+ * (`image=data:image/png,iVBOR…;`), or in an HTML label, escaped (`&quot;` ends it).
+ */
+const DIAGRAM_PICTURE = /data:image\/[\w.+-]+(?:;base64)?,[^;"'&()<>\s]+/g;
+const DIAGRAM_MARKER = /diagram-picture:(\d+)/g;
+const DIAGRAM_INVENTORY_OPEN = "<!-- diagram pictures:";
+/** Shorter than this is an icon drawn in a line of SVG, which costs the model less than a marker explains. */
+const DIAGRAM_PICTURE_MIN = 500;
+
+/**
  * The text without any inventory comment. Searched, not matched with a pattern: a pattern
  * between the comment's opening and `-->` is polynomial on a text repeating the opening
  * (CodeQL js/polynomial-redos), and this is text a model sends.
  */
-function withoutInventory(text: string): string {
+function withoutInventory(text: string, opening = INVENTORY_OPEN): string {
   let out = "";
   let from = 0;
   for (;;) {
-    const start = text.indexOf(INVENTORY_OPEN, from);
+    const start = text.indexOf(opening, from);
     if (start === -1) return out + text.slice(from);
-    const end = text.indexOf("-->", start + INVENTORY_OPEN.length);
+    const end = text.indexOf("-->", start + opening.length);
     if (end === -1) return out + text.slice(from);
     out += text.slice(from, start);
     from = end + 3;
@@ -99,6 +109,53 @@ export function restorePictures(html: string, css: string, pictures: readonly st
       return picture;
     });
   return { html: restore(withoutInventory(html)), css: restore(css) };
+}
+
+/** What a marker of a diagram is called for the model: the cell that shows the picture. */
+function cellAt(xml: string, index: number): string | undefined {
+  const start = xml.lastIndexOf("<", index);
+  const end = xml.indexOf(">", index);
+  if (start === -1 || end === -1) return undefined;
+  const own = /\bid="([^"]+)"/.exec(xml.slice(start, end))?.[1];
+  if (own !== undefined) return own;
+  // A cell with properties of its own is wrapped: the <object> just before it carries the id
+  const wrapper = xml.lastIndexOf("<", start - 1);
+  return wrapper === -1 ? undefined : /^<(?:object|UserObject)\b[^>]*?\bid="([^"]+)"/.exec(xml.slice(wrapper, start))?.[1];
+}
+
+/**
+ * A draw.io file with each embedded picture replaced by `diagram-picture:N`, and an inventory at
+ * its top naming the cell that shows each (drawio-diagrams, TheAgentReadsADiagramWithPictures).
+ * A file without pictures comes back exactly as it was.
+ */
+export function hideDiagramPictures(xml: string): { xml: string; pictures: string[] } {
+  const pictures: string[] = [];
+  const entries: string[] = [];
+  const text = withoutInventory(xml, DIAGRAM_INVENTORY_OPEN);
+  const hidden = text.replace(DIAGRAM_PICTURE, (picture, index: number) => {
+    if (picture.length < DIAGRAM_PICTURE_MIN) return picture;
+    pictures.push(picture);
+    const cell = cellAt(text, index);
+    entries.push(`diagram-picture:${pictures.length}${cell ? ` (cell ${cell})` : ""} ${sizeOf(picture)}`);
+    return `diagram-picture:${pictures.length}`;
+  });
+  if (pictures.length === 0) return { xml, pictures };
+  const inventory = `${DIAGRAM_INVENTORY_OPEN} ${entries.join("; ")}. Each marker stands for a picture in the file; keep it exactly as it is to keep the picture, remove its cell to remove the picture. -->\n`;
+  return { xml: inventory + hidden, pictures };
+}
+
+/** The draw.io file with each marker replaced by its picture, and the inventory removed; a marker naming no picture is refused. */
+export function restoreDiagramPictures(xml: string, pictures: readonly string[]): string {
+  return withoutInventory(xml, DIAGRAM_INVENTORY_OPEN).replace(DIAGRAM_MARKER, (marker, number: string) => {
+    const picture = pictures[Number(number) - 1];
+    if (picture === undefined) {
+      throw new PosterRefusal(
+        `${marker} names no picture of this diagram${pictures.length ? ` (it has diagram-picture:1 to diagram-picture:${pictures.length})` : " (it has none)"}: keep the markers exactly as you read them`,
+        { marker, pictures: pictures.length },
+      );
+    }
+    return picture;
+  });
 }
 
 /** How many pictures one look shows a model: each costs it about a thousand tokens. */

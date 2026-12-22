@@ -185,7 +185,8 @@ describe("BPMN touch-up", () => {
     fireEvent.click(button("✓ save"));
     await waitFor(() => expect(screen.getByTestId("bpmn-touchup-status")).toHaveTextContent("touching up"));
     expect(io.write).toHaveBeenCalledWith(PATH, `${VALID}<!-- touched -->`, 1000);
-    expect(dirty).toHaveBeenLastCalledWith(false);
+    // Reported by an effect, which may run after the status is drawn.
+    await waitFor(() => expect(dirty).toHaveBeenLastCalledWith(false));
     // The holder still shows the older text: not a change made elsewhere, so nothing is read again
     expect(io.read).toHaveBeenCalledTimes(1);
     act(() => editor.report(DIRTY));

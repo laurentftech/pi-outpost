@@ -304,6 +304,19 @@ describe("file browser", () => {
       assert.equal(await reasonOf(() => readFileForPreview(root, "menu.html")), "too-large");
     });
 
+    // openlore: scenario=AFileWithPicturesOpensAndSaves spec=drawio-diagrams
+    test("opens and saves a draw.io diagram holding pictures up to 16 MB, and refuses one above, saying what to do", async () => {
+      const page = (kilobytes: number) => `<mxGraphModel><root><mxCell id="0" style="image=data:image/png,${"A".repeat(kilobytes * 1024)};"/></root></mxGraphModel>`;
+      for (const name of ["farm.drawio", "farm.DIO"]) {
+        writeFileSync(path.join(root, name), page(3 * 1024));
+        const opened = await readFileForPreview(root, name);
+        const saved = await writeFileFromBrowser(root, undefined, name, page(4 * 1024), opened.mtimeMs);
+        assert.ok(saved.size > 4 * 1024 * 1024);
+        const refused = await errorOf(() => writeFileFromBrowser(root, undefined, name, page(17 * 1024), saved.mtimeMs));
+        assert.match(refused.message, /larger than the 16\.0 MB a diagram may hold: shrink or remove some of its pictures/);
+      }
+    });
+
     test("refuses a poster above its ceiling, saying to shrink or remove pictures", async () => {
       const page = `<!doctype html><img src="data:image/png;base64,${"A".repeat(POSTER_FILE_MAX_BYTES)}">`;
       writeFileSync(path.join(root, "huge.poster.html"), page);

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { Script } from "node:vm";
 import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createRef } from "react";
@@ -81,10 +82,20 @@ describe("drawioFramePage", () => {
     expect(page).not.toMatch(/<link|@import|url\(/);
   });
 
+  it("carries scripts that parse: they are written inside a string, where a lost backslash breaks them all", () => {
+    const scripts = [...drawioFramePage(VIEWER).matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]!);
+    expect(scripts).toHaveLength(2);
+    // Parsed, never run
+    for (const script of scripts) expect(() => new Script(script)).not.toThrow();
+    // What a lost backslash turns these into would still parse
+    expect(scripts[1]).toContain("/^<mxGraphModel[\\s>]/");
+    expect(scripts[1]).toContain("svg\\+xml)$/");
+  });
+
   it("relies on editing machinery the vendored viewer still has", () => {
     // A jgraph release that drops one of these breaks touch-up: caught here, not by a reader
     const viewer = readFileSync(path.resolve(import.meta.dirname, "../../../web/public/vendor/drawio/viewer-static.min.js"), "utf8");
-    for (const name of ["mxUndoManager", "mxKeyHandler", "mxCodec", "mxCellEditor", "getPrettyXml", "Graph.decompress", "Graph.prototype.getSvg", "updateGraphXml"]) {
+    for (const name of ["mxGraphModel", "importCells", "orderCells", "cloneCells", "sortCells", "mxUndoManager", "mxKeyHandler", "mxCodec", "mxCellEditor", "getPrettyXml", "Graph.decompress", "Graph.prototype.getSvg", "updateGraphXml"]) {
       expect(viewer).toContain(name);
     }
   });
@@ -196,7 +207,7 @@ describe("DrawioFrame touch-up", () => {
     const { sent, rerender } = mountEditing({ editing: false });
     expect(types(sent)).toEqual([DRAWIO_MESSAGE.RENDER]);
     rerender({ editing: true });
-    expect(sent).toHaveBeenLastCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true }, "*");
+    expect(sent).toHaveBeenLastCalledWith({ type: DRAWIO_MESSAGE.EDIT, on: true, insert: false }, "*");
   });
 
   it("holds a new text back while touching up, and draws it on leaving, once", () => {

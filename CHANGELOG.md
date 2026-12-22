@@ -12,10 +12,12 @@ Releases before 0.41.0 are described on
 ### Added
 
 - **Copy and paste in posters.** Click the page and paste: a sentence copied from Word becomes a text box with its font, size, colours and emphasis, and a picture goes into the empty frame you selected, or onto the page. Pasted while you correct a text, it takes that text's size and colour. The editor tells you when a pasted font is not installed on your computer, or when pictures inside a copied text did not come along: copy those one at a time. An element of the poster can be copied too, and its copy now appears beside it instead of hidden exactly over it. In Claude Desktop, pi-outpost and Open WebUI. ([#762](https://github.com/laurentftech/pi-outpost/pull/762))
+- **Pictures in draw.io diagrams.** While touching up a diagram, paste a picture, drop files on it, or use **insert picture**. Each is scaled down and kept inside the `.drawio` file, so it opens anywhere; **send to back** makes one a background. Shapes can be copied, cut, pasted and duplicated (⌘/Ctrl+D) with the arrows between them, from draw.io or another diagram too. A `.drawio` file now opens and saves up to 16 MB instead of 1 MB. The agent sees a short marker in place of each picture, and keeps it when it changes the diagram. ([#767](https://github.com/laurentftech/pi-outpost/pull/767))
 - **OpenDyslexic in the poster editor's font list**, for computers where it is installed. ([#762](https://github.com/laurentftech/pi-outpost/pull/762))
 
 ### Fixed
 
+- **A file dropped on a draw.io diagram no longer opens in a new tab.** ([#767](https://github.com/laurentftech/pi-outpost/pull/767))
 - **A poster's page can no longer be lost in the editor.** Dragging it with the space bar held, pinching, or turning the wheel with Ctrl or ⌘ could carry it out of view or shrink it to nothing. ([#763](https://github.com/laurentftech/pi-outpost/pull/763))
 
 ## [0.83.1] - 2026-12-22
