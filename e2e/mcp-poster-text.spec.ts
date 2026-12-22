@@ -20,6 +20,7 @@ const WORKSHEET = {
 <table><tr><th class="head">Verb</th><td class="cell">decide</td><td class="ticked"><span class="ans"></span>hide</td></tr></table>
 <p class="icon"><svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#b4440e"/></svg> Light a bonfire</p>
 <p class="pictured"><img class="photo" src="${DOT}" alt="dot"> A barrel</p>
+<video class="film" width="60" height="40">No video here</video>
 <div class="row"><span class="caption">Caption:</span><span class="line"></span></div>
 </div>`,
   css: `.page { padding: 30px; font-family: Verdana, sans-serif; font-size: 20px; }
@@ -86,8 +87,9 @@ test("ATextBesideABoxIsCorrected: beside a box to tick, an icon or a picture, an
   });
 });
 
-test("A picture beside a text is still selected, and still replaced by a double-click", async ({ page }) => {
+test("A picture beside a text is still selected, and still replaced by a double-click; a video stays a video", async ({ page }) => {
   const { canvas } = await show(page, await createPoster("Beside", WORKSHEET));
+  await expect(canvas.locator(".film")).toHaveAttribute("data-gjs-type", "video");
   await canvas.locator(".photo").click();
   await expect(canvas.locator(".photo")).toHaveClass(/gjs-selected/);
   const chooser = page.waitForEvent("filechooser");

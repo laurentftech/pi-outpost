@@ -171,8 +171,8 @@ const AMONG_WORDS = new Set(["a", "abbr", "b", "br", "code", "em", "font", "i", 
 /** Whether `element` holds words of its own, with nothing beside them but words, marks and pictures. */
 function holdsText(element: Element): boolean {
   if (element.namespaceURI !== "http://www.w3.org/1999/xhtml" || element.classList.contains(PASTED_RUN)) return false;
-  // These have types of their own that already are texts
-  if (element.tagName === "A" || element.tagName === "LABEL") return false;
+  // GrapesJS has types of its own for these; the words in a video are only shown without it
+  if (["A", "LABEL", "SCRIPT", "VIDEO"].includes(element.tagName)) return false;
   if (![...element.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim() !== "")) return false;
   const among = (parent: Element): boolean =>
     [...parent.children].every((child) => {
