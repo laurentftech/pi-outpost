@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { expect, test, type FrameLocator, type Page } from "@playwright/test";
 import { readAllZipEntries } from "@pi-outpost/office/zip.ts";
 import { pageOf, readPage } from "@pi-outpost/posters/format";
+import { pageAtRest } from "./mcp-poster-host.ts";
 
 const POSTER = path.join("posters", "Class rules.poster.html");
 
@@ -99,6 +100,8 @@ test("a picture file dragged from the desktop onto a poster in the file viewer l
     await fs.writeFile(picture, await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 200 } }));
     const pictures = canvas.locator('img[src^="data:image/"]');
     const before = await pictures.count();
+    // Aimed once the page has stopped being centred, or the card moves from under the pointer
+    await pageAtRest(editor);
     // The browser's own drag of a file, routed through the frames as the desktop's is.
     const card = (await canvas.locator(".rule.c1").boundingBox())!;
     const at = { x: card.x + card.width / 2, y: card.y + card.height / 2 };
@@ -107,7 +110,6 @@ test("a picture file dragged from the desktop onto a poster in the file viewer l
     for (const type of ["dragEnter", "dragOver", "drop"] as const) await browser.send("Input.dispatchDragEvent", { type, ...at, data });
     await expect(pictures).toHaveCount(before + 1);
     const placed = (await pictures.last().boundingBox())!;
-    // Against the card it was dropped on: the page itself may be centred again meanwhile
     const now = (await canvas.locator(".rule.c1").boundingBox())!;
     expect(Math.abs(placed.x + placed.width / 2 - (now.x + now.width / 2))).toBeLessThan(2);
     expect(Math.abs(placed.y + placed.height / 2 - (now.y + now.height / 2))).toBeLessThan(2);
