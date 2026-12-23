@@ -4,7 +4,7 @@
 
 ### Requirement: PosterFilesInTheFolderArePosters
 
-A `.poster.html` file in the chosen folder that has no history SHALL be listed by `list_posters`, and SHALL become a poster at revision 1 when it is first opened, under its own file name, its pictures kept and the file unchanged. A file that is not a usable poster SHALL be refused when opened, with the reason, and left as it is. Links and hidden files SHALL be ignored.
+A `.poster.html` file in the chosen folder that has no history SHALL be listed by `list_posters`, and SHALL become a poster at revision 1 when it is first opened, under its own file name, its pictures kept and the file unchanged. A file that is not a usable poster SHALL be refused when opened, with the reason, and left as it is. Links and hidden files SHALL be ignored. An id `list_posters` gave SHALL keep designating the same file while the server runs.
 
 #### Scenario: ADroppedPosterIsListedAndOpened
 - **GIVEN** a poster file holding a picture, put in the folder by hand
@@ -25,6 +25,11 @@ A `.poster.html` file in the chosen folder that has no history SHALL be listed b
 - **GIVEN** two dropped files whose names give the same id, one of them the id a new poster would take
 - **WHEN** the model lists them, creates that new poster, then opens each id it was given
 - **THEN** each id opens its own file
+
+#### Scenario: AListedIdKeepsItsFile
+- **GIVEN** a dropped file that was listed
+- **WHEN** another file whose name gives the same id arrives before the first is opened
+- **THEN** the id listed still opens the first file, or nothing once that file is gone, and the newcomer has an id of its own
 
 #### Scenario: ALinkIsNotFollowed
 - **GIVEN** a link in the folder, named as a poster, to a poster file outside it

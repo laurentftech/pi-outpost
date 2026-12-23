@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { CREATION_EXAMPLE } from "@pi-outpost/apps-core/descriptions";
-import { pageOf, readPage } from "@pi-outpost/posters/format";
+import { MAX_POSTER_BYTES, pageOf, readPage } from "@pi-outpost/posters/format";
 import { POSTER_EXAMPLE, POSTER_GUIDE } from "@pi-outpost/posters/guide";
 import { posterDocx } from "@pi-outpost/posters/office";
 import { createPosterServer, viewUriFor } from "../src/posters/server.ts";
@@ -344,6 +344,40 @@ test("DroppedFilesWithOneNameEachOpen: files competing for one id, and a new pos
   assert.match((await call("get_poster", { id: ids["Menu.poster.html"] })).json.html as string, /Second/);
   assert.match((await call("get_poster", { id: ids["Menu!.poster.html"] })).json.html as string, /First/);
   assert.match((await call("get_poster", { id: "menu-3" })).json.html as string, /Third/);
+});
+
+// openlore: scenario=AListedIdKeepsItsFile spec=mcp-poster-app
+test("AListedIdKeepsItsFile: a file arriving after the listing does not take the id given, even once the first is gone", async () => {
+  const { call, folder } = await connect(await folderWith({ "Menu.poster.html": pageSaying("First"), "Lunch.poster.html": pageSaying("Lunch") }));
+  await call("list_posters");
+  // "!" sorts before ".": listed afresh, these two would come first and take the ids.
+  await fs.writeFile(path.join(folder, "Menu!.poster.html"), pageSaying("Second"));
+  await fs.writeFile(path.join(folder, "Lunch!.poster.html"), pageSaying("Other lunch"));
+  await fs.rm(path.join(folder, "Lunch.poster.html"));
+  assert.match((await call("get_poster", { id: "menu" })).json.html as string, /First/);
+  assert.match((await call("get_poster", { id: "menu-2" })).json.html as string, /Second/);
+  const gone = await call("get_poster", { id: "lunch" });
+  assert.equal(gone.isError, true);
+  assert.match(gone.json.error as string, /no poster "lunch"/);
+  assert.match((await call("get_poster", { id: "lunch-2" })).json.html as string, /Other lunch/);
+});
+
+test("a listed file is revised without being opened first: what was received stays as revision 1", async () => {
+  const { call, folder } = await connect(await folderWith({ "Menu.poster.html": pageSaying("Received") }));
+  await call("list_posters");
+  const revised = await call("update_poster", { ...poster("Menu"), id: "menu", base_revision: 1, html: "<h1>Rewritten</h1>" });
+  assert.equal(revised.isError, undefined, revised.text);
+  assert.equal(revised.json.revision, 2);
+  assert.match(await fs.readFile(path.join(folder, "Menu.poster.html"), "utf8"), /Rewritten/);
+  assert.match((await call("get_poster", { id: "menu", revision: 1 })).json.html as string, /Received/);
+});
+
+test("a file too large to be a poster is refused with the reason and gets no history", async () => {
+  const { call, folder } = await connect(await folderWith({ "Big.poster.html": "x".repeat(MAX_POSTER_BYTES + 100_001) }));
+  const refused = await call("get_poster", { id: "big" });
+  assert.equal(refused.isError, true);
+  assert.match(refused.json.error as string, /"Big\.poster\.html" cannot be opened: it is larger than a poster may be/);
+  assert.deepEqual(await fs.readdir(folder), ["Big.poster.html"]);
 });
 
 // openlore: scenario=ALinkIsNotFollowed spec=mcp-poster-app

@@ -18,6 +18,7 @@
  * never read back, so a hand edit of it is replaced by the next revision. Work on the
  * folder is serialised in-process: the host runs one server per folder.
  */
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { POSTER_SUFFIX, PosterRefusal, MAX_POSTER_BYTES, checkPoster, pageOf, readPage, slugOf, type PosterContent } from "@pi-outpost/posters/format";
@@ -76,6 +77,8 @@ async function exists(file: string): Promise<boolean> {
 
 export class LocalPosterStore {
   private readonly locks = new Map<string, Promise<unknown>>();
+  /** The id given to each file not taken in yet: a file arriving later must not take it over. */
+  private readonly given = new Map<string, string>();
 
   private constructor(readonly root: string) {}
 
@@ -181,13 +184,13 @@ export class LocalPosterStore {
 
   /**
    * The poster files that have no history, by the id each will have. Ids are given in name
-   * order past those taken, so taking one file in does not change the others'. Links are not
-   * followed: they could lead out of the folder.
+   * order past those taken, and kept while the server runs, so neither taking a file in nor
+   * adding one changes the others'. Links are not followed: they could lead out of the folder.
    */
   private async waitingFiles(): Promise<Map<string, string>> {
-    const ids = new Set(await this.histories());
+    const taken = new Set(await this.histories());
     const known = new Set<string>();
-    for (const id of ids) {
+    for (const id of taken) {
       if (!POSTER_ID.test(id)) continue;
       const meta = await this.readMeta(id).catch(() => undefined);
       if (typeof meta?.file === "string") known.add(meta.file.normalize("NFC"));
@@ -196,12 +199,17 @@ export class LocalPosterStore {
       .filter((entry) => entry.isFile() && !entry.name.startsWith(".") && entry.name.endsWith(POSTER_SUFFIX) && !known.has(entry.name.normalize("NFC")))
       .map((entry) => entry.name)
       .sort();
+    const ids = new Set([...taken, ...this.given.values()]);
     const waiting = new Map<string, string>();
     for (const file of files) {
-      const base = slugOf(file.slice(0, -POSTER_SUFFIX.length));
-      let id = base;
-      for (let n = 2; ids.has(id); n++) id = `${base}-${n}`;
-      ids.add(id);
+      let id = this.given.get(file);
+      if (id === undefined || taken.has(id)) {
+        const base = slugOf(file.slice(0, -POSTER_SUFFIX.length));
+        id = base;
+        for (let n = 2; ids.has(id); n++) id = `${base}-${n}`;
+        ids.add(id);
+        this.given.set(file, id);
+      }
       waiting.set(id, file);
     }
     return waiting;
@@ -214,14 +222,20 @@ export class LocalPosterStore {
       // Unknown, or taken in by another call while this one waited.
       if (file === undefined) return this.readMeta(id);
       const source = this.inside(path.join(this.root, file));
-      const { size, mtime } = await fs.stat(source);
-      if (size > MAX_PAGE_BYTES) throw new PosterRefusal(`"${file}" cannot be opened: it is larger than a poster may be`, { bytes: size, limit: MAX_POSTER_BYTES });
+      // One handle for the size and the text: the file measured is the file read. Never a link put there since.
+      const handle = await fs.open(source, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
       let page;
+      let mtime: Date;
       try {
-        page = readPage(await fs.readFile(source, "utf8"));
+        const stat = await handle.stat();
+        if (stat.size > MAX_PAGE_BYTES) throw new PosterRefusal("it is larger than a poster may be", { bytes: stat.size, limit: MAX_POSTER_BYTES });
+        mtime = stat.mtime;
+        page = readPage(await handle.readFile("utf8"));
       } catch (error) {
         if (error instanceof PosterRefusal) throw new PosterRefusal(`"${file}" cannot be opened: ${error.message}`, error.details);
         throw error;
+      } finally {
+        await handle.close();
       }
       const { title, ...content } = page;
       const at = mtime.toISOString();
