@@ -20,20 +20,21 @@ and remaining work for OpenSSF criteria.
 
 ## Current standing
 
-As of 8 November 2026: passing 100%, silver 67%, gold 39% (entry last updated on 7 November). OpenSSF Scorecard: 7.3, from a scan run on 8 November before v0.61.0 was published. The public entry lists every answer
+As of 23 December 2026: passing 100%, silver 71%, gold 43% (entry last updated on 23 December). OpenSSF Scorecard: 7.3, from a scan run on 8 November before v0.61.0 was published. The public entry lists every answer
 and its justification. Supporting evidence for the checks this repository runs is in
 [Code quality and verification](quality.md).
 
 The Security Baseline entry was audited and saved on **8 November 2026**, against criteria
-**v2026.08.28**. All 64 controls have a recorded answer and justification; none is unknown.
+**v2026.08.28**. All 64 controls have a recorded answer and justification; none is unknown. Four
+answers moved to Met on **23 December 2026** (#771); the table includes them.
 
 [![OpenSSF Baseline](https://www.bestpractices.dev/projects/16423/baseline)](https://www.bestpractices.dev/en/projects/16423/baseline-1)
 
 | Security Baseline level | Met | N/A | Unmet | Site progress | Status |
 | --- | ---: | ---: | ---: | ---: | --- |
 | [Level 1](https://www.bestpractices.dev/en/projects/16423/baseline-1) | 23 | 1 | 0 | 24/24 (100%) | Achieved |
-| [Level 2](https://www.bestpractices.dev/en/projects/16423/baseline-2) | 15 | 0 | 4 | 15/19 (79%) | Not achieved |
-| [Level 3](https://www.bestpractices.dev/en/projects/16423/baseline-3) | 10 | 1 | 10 | 11/21 (52%) | Not achieved |
+| [Level 2](https://www.bestpractices.dev/en/projects/16423/baseline-2) | 16 | 0 | 3 | 16/19 (84%) | Not achieved |
+| [Level 3](https://www.bestpractices.dev/en/projects/16423/baseline-3) | 13 | 1 | 7 | 14/21 (67%) | Not achieved |
 
 These are the controls specific to each level, not cumulative totals. Site progress counts both
 Met and N/A; higher levels also require the preceding levels. The badge is a voluntary
@@ -57,7 +58,8 @@ Evidence checked for this update:
 
 ## Security Baseline — remaining work
 
-Each row corresponds to an Unmet answer saved on the public entry. Completion means the change
+Each row corresponds to an answer that the November audit saved as Unmet; a row marked Done is now
+Met on the public entry. Completion means the change
 and its evidence are public, the relevant enforcement has been checked, and the answer has been
 updated. The Level 2 work comes first; Level 3 also depends on it.
 
@@ -68,16 +70,16 @@ updated. The Level 2 work comes first; Level 3 also depends on it.
 | `OSPS-LE-01.01` | MIT licensing does not require a legal authorization assertion on every commit; there is no mandatory DCO/CLA check. | Adopt a per-commit attestation process, document it in CONTRIBUTING, and require a check that accepts valid assertions and refuses missing ones. | Maintainer decision |
 | `OSPS-QA-06.01` | Documentation-only PRs can merge without running a test suite. Tests on main run after acceptance. | Run an appropriate automated test suite before every merge, including documentation-only changes, and require its result through `CI ok`. | To do |
 | `OSPS-SA-02.01` | The HTTP route inventory includes `/files/download`, absent from the reference documentation; the WebSocket protocol lacks a complete external message reference. | Document inputs, outputs, authentication and errors for the actual HTTP/WebSocket inventory; check it against production routes and protocol types. Keep the existing CLI, embedding, MCP and OpenAPI references aligned. | To do |
-| `OSPS-VM-01.01` | SECURITY.md describes coordinated disclosure but explicitly promises no response timeframe. | Publish a realistic response/acknowledgement target and escalation process. Distinguish that target from a universal fix deadline. | In progress |
+| `OSPS-VM-01.01` | SECURITY.md describes coordinated disclosure but explicitly promises no response timeframe. | Publish a realistic response/acknowledgement target and escalation process. Distinguish that target from a universal fix deadline. | Done (#771) |
 
 ### Level 3
 
 | Criterion | Observed gap | Completion evidence | Status |
 | --- | --- | --- | --- |
-| `OSPS-AC-04.02` | CodeQL requests `packages: read` for private packs and `actions: read` for private repositories, although this public configuration uses neither. | Remove unused scopes or document a concrete requirement; verify the real analysis still uploads results. Review each privileged job against its activity. | In progress |
-| `OSPS-BR-01.04` | The scenario-coverage step interpolates a collaborator-controlled base ref into a shell script. | Pass it through a quoted environment variable and validate its use; exercise unusual valid refs. Apply the same review to other trusted inputs. | In progress |
+| `OSPS-AC-04.02` | CodeQL requests `packages: read` for private packs and `actions: read` for private repositories, although this public configuration uses neither. | Remove unused scopes or document a concrete requirement; verify the real analysis still uploads results. Review each privileged job against its activity. | Done (#771) |
+| `OSPS-BR-01.04` | The scenario-coverage step interpolates a collaborator-controlled base ref into a shell script. | Pass it through a quoted environment variable and validate its use; exercise unusual valid refs. Apply the same review to other trusted inputs. | Done (#771) |
 | `OSPS-BR-07.02` | Credential hygiene and deployment-key rotation are documented, but no policy covers storage, access and rotation of the project's own development/CI/publication credentials. | Publish that policy, including OIDC, remaining credentials, rotation/revocation responsibilities and recovery. | Maintainer decision |
-| `OSPS-GV-04.01` | Governance requires roles to be documented before access is granted, but does not define collaborator review before elevated access. | Define review criteria, decision authority and least-privilege access scope in GOVERNANCE; apply the review before granting access. | In progress |
+| `OSPS-GV-04.01` | Governance requires roles to be documented before access is granted, but does not define collaborator review before elevated access. | Define review criteria, decision authority and least-privilege access scope in GOVERNANCE; apply the review before granting access. | Done (#771) |
 | `OSPS-QA-02.02` | Compiled SEA distributions are released without SBOMs. A source lockfile and a provenance bundle are different artifacts. | Generate and deliver an SBOM for every compiled release asset; check its components against what the build actually embeds. | To do |
 | `OSPS-QA-07.01` | The ruleset requires zero approving reviews. | Establish a second human reviewer and require at least one non-author human approval before merge. Automated and AI reviews do not satisfy this criterion. | Waiting for volunteers |
 | `OSPS-VM-04.02` | Dependabot alert 82 (`GHSA-g3hv-75wg-m249`, minimatch via API Extractor) has a written non-exploitability rationale but no VEX document. | Publish a VEX statement with the affected component/version, status and rationale; maintain it as the component or reachability changes. | To do |
@@ -184,3 +186,4 @@ versioned formats where needed, and a tested migration procedure.
 | 2026-11-08 | Coverage measured over unit and integration suites and the full `server/src` and `shared/src` inventory (#461): statements 95.0%, branches 87.3%, functions 96.3%, thresholds 94/86/95. |
 | 2026-11-08 | Coverage through one converter for the server and UI suites (#465): `shared/src` credited by both, lines of code only, three scopes with their own thresholds. Vitest 5.1.0 (#464). |
 | 2026-12-23 | Prepared four Baseline gaps: response targets in SECURITY (`OSPS-VM-01.01`), review before elevated access in GOVERNANCE (`OSPS-GV-04.01`), the base ref passed as checked data (`OSPS-BR-01.04`) and the unused scopes removed from CodeQL and the fuzzing workflows (`OSPS-AC-04.02`). The entry is updated after merge. |
+| 2026-12-23 | #771 merged and the entry updated: `OSPS-VM-01.01`, `OSPS-GV-04.01`, `OSPS-BR-01.04` and `OSPS-AC-04.02` are Met. The three CodeQL analyses uploaded their results with the reduced scopes. Level 2 is at 16/19 (84%), Level 3 at 14/21 (67%). |
