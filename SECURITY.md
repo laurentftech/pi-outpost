@@ -18,8 +18,18 @@ and the access an attacker needs. Use test data and remove credentials and priva
 If the private form is unavailable, open a public issue asking for a private contact channel,
 without describing the vulnerability or attaching sensitive data. Do not send secrets in an issue.
 
-Maintainers assess reports and coordinate fixes and disclosure through the private advisory.
-Response and remediation times depend on availability and impact; no fixed deadline is promised.
+The maintainer assesses reports and coordinates fixes and disclosure through the private advisory:
+
+- **Acknowledgement**: within 14 days of the report.
+- **Initial assessment** (confirmed, declined, or what is still missing): within 30 days of the report.
+- **Fix**: as soon as impact and availability allow, with no fixed deadline. The advisory is updated
+  when the plan or the timing changes.
+
+If there is no acknowledgement after 14 days, comment on the advisory; if that also goes unanswered,
+open a public issue that asks for a reply to a private report, without any detail of the
+vulnerability. One person maintains this project, so these are targets rather than a service-level
+agreement.
+
 Please agree on disclosure timing through that channel rather than publishing an unreviewed exploit.
 
 When a confirmed vulnerability in pi-outpost is fixed, the advisory is published with its GHSA

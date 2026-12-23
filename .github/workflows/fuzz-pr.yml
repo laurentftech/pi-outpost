@@ -17,7 +17,8 @@ on:
       - .github/workflows/fuzz-pr.yml
   workflow_dispatch:
 
-permissions: read-all
+permissions:
+  contents: read
 
 jobs:
   fuzz:
