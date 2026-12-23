@@ -20,6 +20,23 @@ no access; see [CONTRIBUTING.md](CONTRIBUTING.md) for how to propose a change.
 There are no other roles at present. When volunteers join, their role, access and
 responsibilities will be added here before they receive any permission.
 
+### Granting access
+
+Elevated access means any permission beyond contributing from a fork: write or administration
+rights on the repository, approving or merging changes, publishing packages or releases, and access
+to secrets or private vulnerability reports. Before it is granted, the maintainer reviews the person:
+
+- a public record of accepted contributions or reviews in this project, or in work the maintainer
+  can check;
+- a GitHub account whose history is consistent with the person who asks;
+- conduct in line with the [code of conduct](CODE_OF_CONDUCT.md);
+- two-factor authentication as required under [Security](#security), confirmed by the person;
+- a stated need for the access.
+
+The maintainer alone decides, and grants the least permission the role needs. The role is recorded
+on this page by pull request before the permission is given. Access is reviewed when a role
+changes, and removed when it is no longer needed or the account may be compromised.
+
 ## Decisions
 
 The maintainer decides. A substantial feature or architectural change starts as an issue that

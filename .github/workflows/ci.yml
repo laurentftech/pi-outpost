@@ -204,8 +204,13 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
       - name: Spec scenarios are accounted for
         if: matrix.os == 'ubuntu-latest'
+        # The branch name is data: it reaches the shell through the environment, is checked,
+        # and is fetched by its full ref so that it can never be read as an option.
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
         run: |
-          git fetch --no-tags --depth=1 origin ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+          git check-ref-format "refs/heads/$BASE_REF"
+          git fetch --no-tags --depth=1 origin "refs/heads/$BASE_REF"
           node scripts/check-scenario-coverage.mjs --base FETCH_HEAD
 
   # Every other job runs Node 26. Node 24 is still supported, so this one runs the oldest
