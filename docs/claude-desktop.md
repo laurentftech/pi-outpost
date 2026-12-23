@@ -155,6 +155,12 @@ Posters/
 
 An export never replaces an earlier one, in case you added things to it in Word or PowerPoint.
 
+**A poster from elsewhere**, made in pi-outpost or sent by a colleague: put its `.poster.html` file
+in this folder and ask Claude to show it. It opens in the editor with its pictures, and keeps its
+name. Correct it in the editor from then on: a change made to the file in another program is
+replaced by the next save. A file you rename yourself is taken for a new poster; ask Claude to
+rename it instead.
+
 If the editor ever stays invisible under Claude's answer, turn on **Debug log** under
 *Settings › Extensions › Posters (pi-outpost) › Configure*: the extension then writes what Claude
 Desktop asked of it to `.posters/debug.log` in your folder.

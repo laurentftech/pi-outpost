@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { CREATION_EXAMPLE } from "@pi-outpost/apps-core/descriptions";
-import { readPage } from "@pi-outpost/posters/format";
+import { pageOf, readPage } from "@pi-outpost/posters/format";
 import { POSTER_EXAMPLE, POSTER_GUIDE } from "@pi-outpost/posters/guide";
 import { posterDocx } from "@pi-outpost/posters/office";
 import { createPosterServer, viewUriFor } from "../src/posters/server.ts";
@@ -276,4 +276,83 @@ test("TheModelSeesWhatAFrameHolds and PicturesAreNotSentUnasked: asked, the pict
   assert.equal(seen.content[4]!.mimeType, "image/jpeg");
   // The JSON part is still markers only.
   assert.ok(!seen.content[0]!.text!.includes("base64"));
+});
+
+type Listed = { posters: Array<{ id: string; title: string; revision: number; file: string }> };
+
+/** Poster files put in a folder by hand, before any server knows them. */
+async function folderWith(files: Record<string, string>): Promise<string> {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "outpost-dropped-"));
+  temporary.push(folder);
+  for (const [name, content] of Object.entries(files)) await fs.writeFile(path.join(folder, name), content);
+  return folder;
+}
+
+const pageSaying = (text: string) => pageOf(text, { html: `<h1>${text}</h1>`, css: "h1 { color: red; }", format: "A4-portrait" });
+
+// openlore: scenario=ADroppedPosterIsListedAndOpened spec=mcp-poster-app
+test("ADroppedPosterIsListedAndOpened: a file without history is listed, then opens as revision 1 with its pictures, unchanged", async () => {
+  const name = "New Orleans - 10 things.poster.html";
+  const page = pageOf("New Orleans: 10 things?", { ...poster(), html: withPictures(POSTER_EXAMPLE.html) });
+  const { call, folder } = await connect(await folderWith({ [name]: page }));
+  const listed = (await call("list_posters")).json as unknown as Listed;
+  assert.deepEqual(listed.posters.map(({ id, title, revision, file }) => ({ id, title, revision, file })), [{ id: "new-orleans-10-things", title: "New Orleans - 10 things", revision: 1, file: name }]);
+  assert.deepEqual(await fs.readdir(folder), [name], "listing writes nothing");
+  const id = listed.posters[0]!.id;
+  // Shown twice at once: taken in once.
+  const [shown, again] = await Promise.all([call("show_poster", { id }), call("show_poster", { id })]);
+  assert.equal(shown.isError, undefined, shown.text);
+  assert.deepEqual(again.structuredContent, shown.structuredContent);
+  assert.equal(shown.structuredContent?.title, "New Orleans: 10 things?");
+  assert.equal(shown.structuredContent?.revision, 1);
+  assert.equal(shown.structuredContent?.css, POSTER_EXAMPLE.css);
+  assert.deepEqual((await call("poster_pictures", { id, revision: 1 })).structuredContent?.pictures, [BREAD, PHOTO]);
+  assert.equal((await call("get_poster", { id })).json.last_changed_by, "whoever put the file in the folder");
+  assert.equal(await fs.readFile(path.join(folder, name), "utf8"), page);
+  assert.deepEqual((await fs.readdir(folder)).sort(), [".posters", name]);
+  assert.equal(((await call("list_posters")).json as unknown as Listed).posters.length, 1);
+});
+
+// openlore: scenario=AnUnusableFileIsRefused spec=mcp-poster-app
+test("AnUnusableFileIsRefused: opened, it is refused with the reason and left alone; the other posters still open", async () => {
+  const files = {
+    "Good.poster.html": pageSaying("Good"),
+    "Plain.poster.html": "<!doctype html><p>a web page</p>",
+    "Scripted.poster.html": pageSaying("Scripted").replace("<h1>", "<script>alert(1)</script><h1>"),
+  };
+  const { call, folder } = await connect(await folderWith(files));
+  assert.equal(((await call("list_posters")).json as unknown as Listed).posters.length, 3);
+  for (const [id, reason] of [["plain", /"Plain\.poster\.html" cannot be opened: this is not a poster/], ["scripted", /"Scripted\.poster\.html" cannot be opened: a poster holds no script/]] as const) {
+    const refused = await call("show_poster", { id });
+    assert.equal(refused.isError, true);
+    assert.match(refused.json.error as string, reason);
+  }
+  assert.match((await call("get_poster", { id: "good" })).json.html as string, /<h1>Good<\/h1>/);
+  assert.deepEqual(await fs.readdir(path.join(folder, ".posters")), ["good"], "a refused file gets no history");
+  for (const [name, content] of Object.entries(files)) assert.equal(await fs.readFile(path.join(folder, name), "utf8"), content);
+});
+
+// openlore: scenario=DroppedFilesWithOneNameEachOpen spec=mcp-poster-app
+test("DroppedFilesWithOneNameEachOpen: files competing for one id, and a new poster after them, each open under the id given", async () => {
+  const { call } = await connect(await folderWith({ "Menu!.poster.html": pageSaying("First"), "Menu.poster.html": pageSaying("Second") }));
+  const listed = (await call("list_posters")).json as unknown as Listed;
+  const ids = Object.fromEntries(listed.posters.map(({ file, id }) => [file, id]));
+  assert.deepEqual(Object.values(ids).sort(), ["menu", "menu-2"]);
+  const created = await call("create_poster", { ...poster("Menu"), html: "<h1>Third</h1>" });
+  assert.deepEqual([created.json.id, created.json.file], ["menu-3", "Menu (2).poster.html"]);
+  // The last one first: taking a file in must not move the ids of the others.
+  assert.match((await call("get_poster", { id: ids["Menu.poster.html"] })).json.html as string, /Second/);
+  assert.match((await call("get_poster", { id: ids["Menu!.poster.html"] })).json.html as string, /First/);
+  assert.match((await call("get_poster", { id: "menu-3" })).json.html as string, /Third/);
+});
+
+// openlore: scenario=ALinkIsNotFollowed spec=mcp-poster-app
+test("ALinkIsNotFollowed: a link to a poster outside the folder is neither listed nor opened", { skip: process.platform === "win32" && "creating a link needs elevation" }, async () => {
+  const outside = await folderWith({ "Secret.poster.html": pageSaying("Secret") });
+  const { call, folder } = await connect(await folderWith({}));
+  await fs.symlink(path.join(outside, "Secret.poster.html"), path.join(folder, "Secret.poster.html"));
+  assert.deepEqual(((await call("list_posters")).json as unknown as Listed).posters, []);
+  const refused = await call("get_poster", { id: "secret" });
+  assert.equal(refused.isError, true);
+  assert.match(refused.json.error as string, /no poster "secret"/);
 });
