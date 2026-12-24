@@ -1,6 +1,6 @@
 # The MXC Linux (Bubblewrap) tests on Rocky Linux 9, to compare with scripts/mxc-linux (Debian).
 # Built like scripts/mxc-linux/test.sh: from the working tree, piped as the build context.
-FROM node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255 AS node
+FROM node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be AS node
 FROM rockylinux:9@sha256:03303863808e9cd79f0c58c833db3e5f9cde9f2abe16804a267b05dc54af86e4
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
