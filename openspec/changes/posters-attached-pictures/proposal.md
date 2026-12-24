@@ -26,7 +26,7 @@ Out of scope: the picture folder and card made for Claude Desktop, whose extensi
 ## Impact
 
 - `server/src/`: a new tool beside `posterPicturesTool.ts`, registered in the three runtimes and in `DEFERRED_TOOLS`; writing goes through `assertWritableDestination` (`extractionOutput.ts`).
-- `posters/src/editor.ts`: the size of a picture filled on opening. `skills/posters/SKILL.md`: the rule on the person's own pictures. `posters/src/guide.ts` is shared with hosts that cannot do this, and stays as it is.
+- `posters/src/editor.ts`: the size of a picture filled on opening. `skills/posters/SKILL.md`: the rule on the person's own pictures. `posters/src/guide.ts`, shared with hosts that cannot do this, said that an attached picture can never be placed; it now says that it takes a tool giving attached pictures as files.
 - `composer-file-upload` is unchanged: an image within the limit is still attached without a copy.
 - Docs: `docs/features.md`, `CHANGELOG.md`.
 - No new permission: files are written only where the agent may already write.

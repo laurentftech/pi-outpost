@@ -35,7 +35,7 @@ The tool is deferred like `poster_pictures`, found through `tool_search`, so a c
 
 ### 6. Pictures filled on opening are sized to their frame
 
-A border of 24 photos at 1200 pixels weighs around 8 MB, which a poster may not exceed, and saving would fail after the agent had done everything right. When the editor fills a raster on opening, it scales it to three times the frame's drawn size, at most 1200 pixels: about 288 dots per inch in print. 24 photos in frames of 90 pixels should then weigh well under 1 MB; task 2.2 measures it.
+A border of 24 photos at 1200 pixels weighs around 8 MB, which a poster may not exceed, and saving would fail after the agent had done everything right. When the editor fills a raster on opening, it scales it to three times the frame's drawn size, at most 1200 pixels: about 288 dots per inch in print. Measured in the e2e: 24 frames of 90 pixels filled with 3000-pixel images of noise, which compress worse than photos, make a file of 1.7 MB.
 
 The cost: enlarging such a picture a lot in the editor blurs it. The file is still in the project, and can be inserted again. A picture the person inserts from the menu keeps the 1200-pixel limit, since its final size is not known.
 
@@ -45,5 +45,5 @@ A tool called from a sub-agent in its own process gets a context with no branch 
 
 ## Risks
 
-- **The model does not reach for the tool.** The first trials of the Claude Desktop card failed that way. Only a live run shows it, hence task 4.2.
+- **The model does not reach for the tool.** The first trials of the Claude Desktop card failed that way. Only a live run shows it: `live-run.md`.
 - **Pictures attached from the file viewer** also travel as bytes without their path. They can be saved again under a second name, a duplicate that does no harm.

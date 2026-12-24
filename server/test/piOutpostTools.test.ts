@@ -177,7 +177,7 @@ describe("createPiOutpostTools", () => {
 
   test("returns the tools the agent needs, in the documented order", async () => {
     const tools = await createPiOutpostTools({ cwd: root, maxBytes: VALID.maxBytes });
-    assert.equal(tools.length, 26 + WORD_COMPARE.length);
+    assert.equal(tools.length, 27 + WORD_COMPARE.length);
     const names = tools.map((t) => t.name);
     assert.deepEqual(names, [
       "pdf_extract",
@@ -205,6 +205,7 @@ describe("createPiOutpostTools", () => {
       "diagram_arrange",
       "poster_check",
       "poster_pictures",
+      "attached_pictures",
       "present_structure",
       "present_project_model",
       "work_plan",
@@ -282,7 +283,7 @@ describe("default export (extension entry)", () => {
 
       await piOutpostExtension(pi);
 
-      assert.equal(registered.length, 26 + WORD_COMPARE.length);
+      assert.equal(registered.length, 27 + WORD_COMPARE.length);
       // The RPC child hides a poster's pictures from the agent as the embedded runtime does,
       // switches tool_search on as a session starts, offers /btw, which closes its panel
       // when the session changes, tracks the writes in flight so drawio_check waits for them,
@@ -331,6 +332,7 @@ describe("default export (extension entry)", () => {
           "diagram_arrange",
           "poster_check",
           "poster_pictures",
+          "attached_pictures",
           "present_structure",
           "present_project_model",
           "work_plan",
