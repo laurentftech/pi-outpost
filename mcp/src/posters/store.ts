@@ -3,7 +3,7 @@
  * hidden beside it.
  *
  *     <folder>/Class rules.poster.html            the poster, as @pi-outpost/posters writes it
- *     <folder>/Class rules.docx, … .pptx          exports, never written over one already there
+ *     <folder>/Class rules.pdf, .docx, .pptx      exports, never written over one already there
  *     <folder>/.posters/class-rules/1.json …      every revision: { html, css, format, by, at }
  *     <folder>/.posters/class-rules/meta.json     id, title, revision, file name, dates
  *
@@ -297,9 +297,9 @@ export class LocalPosterStore {
 
   /**
    * Writes an exported file beside the poster, named after it, never over a file already
-   * there — the person may have added to an earlier export in Word or PowerPoint.
+   * there — the person may have added to an earlier export.
    */
-  async saveExport(id: string, extension: "docx" | "pptx", bytes: Uint8Array): Promise<string> {
+  async saveExport(id: string, extension: "pdf" | "docx" | "pptx", bytes: Uint8Array): Promise<string> {
     const meta = await this.readMeta(id);
     const stem = meta.file.slice(0, -POSTER_SUFFIX.length);
     return this.locked(`export:${stem}`, async () => {

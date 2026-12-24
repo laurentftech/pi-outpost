@@ -1,6 +1,6 @@
 ---
 name: posters
-description: Make a poster, a worksheet, a slide or any one-page visual (a class poster, a vocabulary sheet, a timetable, an announcement) as a .poster.html file the user opens in the file viewer, retouches there — corrects a text, moves a pictogram, changes a colour — and exports to Word to print or PowerPoint to show. Use whenever the user asks for a poster, an affiche, a printable sheet, a visual, or a slide made to look designed, or to change an existing .poster.html file.
+description: Make a poster, a worksheet, a slide or any one-page visual (a class poster, a vocabulary sheet, a timetable, an announcement) as a .poster.html file the user opens in the file viewer, retouches there — corrects a text, moves a pictogram, changes a colour — and exports to PDF or Word to print or PowerPoint to show. Use whenever the user asks for a poster, an affiche, a printable sheet, a visual, or a slide made to look designed, or to change an existing .poster.html file.
 license: MIT
 metadata:
   version: "1.0"
@@ -11,7 +11,7 @@ metadata:
 A poster is one page of HTML and CSS in a `.poster.html` file. You write it with your
 ordinary file tools; the user opens it in the file viewer, where it is drawn in the poster
 editor: they double-click a text to correct it, drag a pictogram, change colours, add their
-own pictures, text boxes and shapes from **Insert**, save, and export it to Word (an A4 page
+own pictures, text boxes and shapes from **Insert**, save, and export it to PDF, Word (an A4 page
 to print) or PowerPoint (a slide to show). You cannot see it rendered.
 
 ## The loop
@@ -69,7 +69,7 @@ How to write a poster:
 - No external images, fonts or links: nothing is fetched.
 - Fonts: system fonts only, e.g. "Arial Rounded MT Bold", "Trebuchet MS", Verdana, Arial, sans-serif.
 - No script, and no event attributes (onclick…): they are removed.
-- The person exports the poster to Word (to print) or PowerPoint (to show) from the editor, as a picture of the page: texts are corrected in the editor, not in Word.
+- The person exports the poster to PDF or Word (to print) or PowerPoint (to show) from the editor, as a picture of the page: texts are corrected in the editor, not in the exported file.
 
 ## The skeleton
 

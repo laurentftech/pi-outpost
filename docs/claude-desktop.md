@@ -79,7 +79,7 @@ delete it yourself if you no longer want it.
 
 A second extension, **Posters (pi-outpost)**, lets Claude make posters, worksheets and slides that
 you then touch up yourself, in the conversation: correct a word, move a pictogram, change a colour.
-Then export the poster to **Word**, to print it, or to **PowerPoint**, to show it. Claude starts
+Then export the poster to **PDF** or **Word**, to print it, or to **PowerPoint**, to show it. Claude starts
 from your version when you ask it for more changes. It installs on its own, beside the plannings
 or without them, and also works on the free plan.
 
@@ -145,8 +145,9 @@ file small. Such repeats cannot be replaced one by one in the editor: ask Claude
   goes into the selected frame if it is empty, else onto the page. Copy pictures one at a time:
   those inside a copied Word passage do not come along. An element of the poster can be copied too.
 - **OpenDyslexic** is in Format's font list. As with any font, it must be installed on the computer
-  that shows the poster; the editor tells you when a pasted font is not. The Word and PowerPoint
-  exports are pictures, so they keep the look anywhere.
+  that shows the poster; the editor tells you when a pasted font is not. The PDF, Word
+  and PowerPoint exports are pictures, so they keep the look anywhere; the web page needs the font
+  where it is opened.
 - **Insert ▾** also adds a **text box** (type straight away) or a **shape**: rectangle, rounded
   rectangle, ellipse, triangle, arrow, line, star, speech bubble. With a shape selected,
   **Format › Shape** sets its fill, its line and the line's width. **Double-click a shape** to
@@ -158,9 +159,10 @@ file small. Such repeats cannot be replaced one by one in the editor: ask Claude
   always stays in view.
 - **💾 Save** (the first button) is disabled until you make a change, then keeps your version: Claude starts from it. If Claude changed the poster in the meantime,
   the save is refused and says so, rather than overwriting either version.
-- **↓ word** makes an A4 (or A3) page with narrow margins, to print. **↓ powerpoint** makes a
-  16:9 slide. Both carry the poster **as a picture**: correct the texts in the editor, then export again.
-  The file is downloaded, and also kept beside the poster in your folder. **↓ html** gives the
+- **Export ▾** offers four files. **PDF** is a page the size of the poster, to print or send.
+  **Word** is an A4 (or A3) page with narrow margins, to print. **PowerPoint** is a 16:9 slide.
+  These three carry the poster **as a picture**: correct the texts in the editor, then export again.
+  The file is downloaded, and also kept beside the poster in your folder. **Web page** gives the
   page itself, to print from a browser.
 - **Full screen** gives the editor the whole window, with the Format panel open.
 
@@ -196,7 +198,7 @@ Desktop asked of it to `.posters/debug.log` in your folder.
 For developers: the server is `mcp/` in this repository, an [MCP Apps](https://github.com/modelcontextprotocol/ext-apps)
 server over stdio. `npm run pack --workspace @pi-outpost/mcp-apps` builds `mcp/dist/pi-outpost-plannings.mcpb` and
 `mcp/dist/pi-outpost-posters.mcpb`, and `npm run test:bundle --workspace @pi-outpost/mcp-apps` starts both
-packed servers over stdio. The posters editor, format, guide and Word/PowerPoint export are
+packed servers over stdio. The posters editor, format, guide and PDF/Word/PowerPoint export are
 `posters/` (`@pi-outpost/posters`), shared with pi-outpost and the Open WebUI server. It shares
 its planning gate, update operations, guide and tool descriptions with the
 [Open WebUI server](openwebui.md), through `apps-core/`.

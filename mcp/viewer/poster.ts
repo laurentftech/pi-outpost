@@ -5,7 +5,7 @@
  * - The host sends show_poster's result; its structured content is the poster to open.
  * - Saving calls `save_poster` with the revision the editor opened; a refusal (the model,
  *   or another card, saved since) is said, never overwritten.
- * - An exported Word or PowerPoint file is kept beside the poster through `save_export`
+ * - An exported PDF, Word or PowerPoint file is kept beside the poster through `save_export`
  *   and offered to the person through the host's download (`ui/download-file`), under the
  *   poster's name as written: an encoded space stays `%20` in the name Claude gives it.
  * - The editor follows the host's theme and display mode.
@@ -61,7 +61,7 @@ async function deliver(file: DeliveredFile): Promise<string> {
   const poster = shown!;
   const blob = base64Of(file.bytes);
   let kept: string | undefined;
-  const kind = file.name.endsWith(".docx") ? "docx" : file.name.endsWith(".pptx") ? "pptx" : undefined;
+  const kind = /\.(pdf|docx|pptx)$/.exec(file.name)?.[1];
   if (kind) {
     const saved = await app.callServerTool({ name: "save_export", arguments: { id: poster.id, kind, bytes: blob } });
     kept = saved.isError ? undefined : (saved.structuredContent as { file?: string } | undefined)?.file;

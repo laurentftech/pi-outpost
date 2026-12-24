@@ -223,6 +223,7 @@ const html = String(readBack.html ?? "");
 note(`   get_poster: ${(html.match(/data:image\//g) ?? []).length} embedded pictures, ${Math.round(html.length / 1024)} kB of markup returned to the model`);
 const download = page.waitForEvent("console", { timeout: 1 }).catch(() => undefined);
 void download;
+await view.locator("button[data-action=export]").click();
 await view.locator("button[data-action=word]").click();
 await page.waitForFunction(() => (window as unknown as { hostLog: Array<{ method: string }> }).hostLog.some((entry) => entry.method === "ui/download-file"), undefined, { timeout: 30_000 });
 const delivered = await page.evaluate(() => (window as unknown as { hostLog: Array<{ method: string; params: unknown }> }).hostLog.find((entry) => entry.method === "ui/download-file")!.params);

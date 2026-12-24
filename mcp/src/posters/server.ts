@@ -2,7 +2,7 @@
  * The posters MCP server: posters the model composes in HTML and CSS, shown in the
  * conversation in an editor where the person retouches them — corrects a text, moves a
  * pictogram, changes a colour — saves, so the model's next change starts from her version,
- * and exports to Word or PowerPoint.
+ * and exports to PDF, Word or PowerPoint.
  *
  * The model never writes editor code: the editor is this extension's view, from
  * @pi-outpost/posters. It writes the poster once (create_poster), reads it back with the
@@ -10,7 +10,7 @@
  * The guide in the descriptions is the one every host gives.
  *
  * The view saves through `save_poster` with the revision it loaded — a save over a newer
- * revision is refused rather than overwriting it — and keeps the Word and PowerPoint files
+ * revision is refused rather than overwriting it — and keeps the PDF, Word and PowerPoint files
  * it builds through `save_export`. Both are tools only the view can call. They declare no
  * resourceUri: an app-only tool that also named the view left Claude Desktop drawing no
  * view at all for the tool that shows it.
@@ -242,7 +242,7 @@ export function createPosterServer(options: ServerOptions): McpServer {
     "show_poster",
     {
       title: "Show a poster to the user",
-      description: "Shows a poster in the conversation, in an editor where the user can correct texts, move pictograms, change colours, save, and export it to Word (to print) or PowerPoint (to show).",
+      description: "Shows a poster in the conversation, in an editor where the user can correct texts, move pictograms, change colours, save, and export it to PDF or Word (to print) or PowerPoint (to show).",
       inputSchema: z.object({ id }),
       _meta: { ui: { resourceUri: VIEW_URI } },
     },
@@ -406,17 +406,17 @@ export function createPosterServer(options: ServerOptions): McpServer {
   server.registerTool(
     "save_export",
     {
-      title: "Keep an exported Word or PowerPoint file",
-      description: "Called by the poster editor with the Word or PowerPoint file it built, to keep it beside the poster. Not for the model.",
-      inputSchema: z.object({ id, kind: z.enum(["docx", "pptx"]), bytes: z.string().describe("The file, base64.") }),
+      title: "Keep an exported PDF, Word or PowerPoint file",
+      description: "Called by the poster editor with the PDF, Word or PowerPoint file it built, to keep it beside the poster. Not for the model.",
+      inputSchema: z.object({ id, kind: z.enum(["pdf", "docx", "pptx"]), bytes: z.string().describe("The file, base64.") }),
       _meta: { ui: { visibility: ["app"] } },
     },
     async ({ id: posterId, kind, bytes }): Promise<CallToolResult> => {
       called("save_export");
       try {
         const file = Buffer.from(bytes, "base64");
-        // Both are zip packages: anything else is not an export.
-        if (file.length < 4 || file.length > MAX_EXPORT_BYTES || file.readUInt32LE(0) !== 0x04034b50) throw new PosterRefusal("this is not a Word or PowerPoint file of a usable size");
+        // A PDF says so in its first bytes, the two others are zip packages: anything else is not an export.
+        if (file.length < 4 || file.length > MAX_EXPORT_BYTES || file.readUInt32LE(0) !== (kind === "pdf" ? 0x46445025 : 0x04034b50)) throw new PosterRefusal(`this is not a ${kind === "pdf" ? "PDF" : "Word or PowerPoint"} file of a usable size`);
         const saved = await store.saveExport(posterId, kind, file);
         return { ...text(`Saved as "${saved}" in ${store.root}.`), structuredContent: { file: saved, folder: store.root } };
       } catch (error) {
