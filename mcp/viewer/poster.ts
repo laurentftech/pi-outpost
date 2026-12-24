@@ -10,6 +10,9 @@
  *   poster's name as written: an encoded space stays `%20` in the name Claude gives it.
  * - The editor follows the host's theme and display mode.
  *
+ * show_pictures' result draws the card of the picture folder instead (pictureCard.ts), which
+ * the editor's Insert menu also opens over the page.
+ *
  * The sandboxed frame has no storage worth the name, so nothing is kept here: the server
  * is the only store.
  */
@@ -19,6 +22,8 @@ import { mountEditor, type DeliveredFile } from "@pi-outpost/posters/editor";
 import type { PosterFormat } from "@pi-outpost/posters/format";
 import { restorePictures } from "@pi-outpost/posters/markers";
 import "@pi-outpost/posters/editor.css";
+import { pictureCard, type FolderPicture, type PictureCardHost } from "./pictureCard.ts";
+import "./pictureCard.css";
 
 /** show_poster's structured content (`ShownPoster` in src/posters/server.ts). */
 interface ShownPoster {
@@ -69,6 +74,22 @@ async function deliver(file: DeliveredFile): Promise<string> {
   return file.name.endsWith(".html") ? `The printable page is in your posters folder: ${poster.file}` : "The file could not be saved or downloaded here.";
 }
 
+/** The server and the model, as the picture card reaches them. */
+const cardHost: Pick<PictureCardHost, "call" | "added"> = {
+  async call(tool, args) {
+    const result = await app.callServerTool({ name: tool, arguments: args });
+    if (result.isError) throw new Error(refusalOf(result));
+    return result.structuredContent as Record<string, unknown>;
+  },
+  added(names) {
+    // Where the host takes it, the next message finds Claude informed. The message itself is the
+    // person's to write; the card says what to ask in any case, so a refusal here costs nothing.
+    if (!app.getHostCapabilities()?.updateModelContext) return;
+    const text = names.length > 0 ? `The user has added to their picture folder: ${names.map((name) => `"${name}"`).join(", ")}. list_pictures gives the marker of each, and shows them if asked.` : "The user removed the pictures they had just added to their picture folder.";
+    void app.updateModelContext({ content: [{ type: "text", text }] }).catch(() => undefined);
+  },
+};
+
 const editor = mountEditor(document.getElementById("root")!, {
   async save({ html, css, base }) {
     const poster = shown!;
@@ -78,6 +99,10 @@ const editor = mountEditor(document.getElementById("root")!, {
     return { saved: true, revision, message: `Saved (revision ${revision}). Claude will start from this version.` };
   },
   deliver,
+  picturePanel(use) {
+    const card = pictureCard({ ...cardHost, ...use });
+    return { element: card.element, open: () => void card.open() };
+  },
   toggleFullscreen() {
     const mode = app.getHostContext()?.displayMode === "fullscreen" ? "inline" : "fullscreen";
     void app
@@ -95,6 +120,15 @@ function followHost() {
 
 app.ontoolresult = async (result) => {
   if (result.isError || !result.structuredContent) return;
+  const card = result.structuredContent as { card?: string; folder?: string; pictures?: FolderPicture[] };
+  if (card.card === "pictures" && Array.isArray(card.pictures)) {
+    // The editor, not needed here, goes with its fixed height: the card takes its own.
+    editor.destroy();
+    const { element, open } = pictureCard(cardHost);
+    document.getElementById("root")!.replaceChildren(element);
+    await open({ folder: card.folder ?? "", pictures: card.pictures });
+    return;
+  }
   const content = result.structuredContent as unknown as ShownPoster;
   if (typeof content.id !== "string" || typeof content.html !== "string") return;
   shown = content;

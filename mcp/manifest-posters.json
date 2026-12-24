@@ -64,6 +64,14 @@
     {
       "name": "show_poster",
       "description": "Shows a poster in an editor you can retouch it in."
+    },
+    {
+      "name": "list_pictures",
+      "description": "Lists the pictures you added, to place them in posters."
+    },
+    {
+      "name": "show_pictures",
+      "description": "Shows your pictures in a card where you add or remove some."
     }
   ],
   "compatibility": {

@@ -100,8 +100,31 @@ or without them, and also works on the free plan.
 - *"Make the title bigger and add a rule about tidying up."* (Claude reads your touch-ups first)
 - *"Rename this poster 'Menu du jour'."* (its file in your folder is renamed too)
 - *"A menu poster with four frames for my pictures, and draw a door in one corner."* Claude lays
-  out empty frames, which you fill in the editor: it can see a picture you attach to the
-  conversation, but it cannot put it in the poster itself. It can draw simple illustrations.
+  out empty frames, which you fill in the editor. It can draw simple illustrations.
+- *"Show me my pictures"*, then *"Put them all around my poster."* See the next section.
+
+### Your own pictures
+
+A picture attached to the conversation never reaches the extension: Claude sees it, and cannot pass
+it on. Give your pictures to the extension instead, and Claude places them itself, in a new poster
+or in one you have already finished:
+
+1. Ask *"show me my pictures"*. Claude also does it by itself when you attach pictures for a poster.
+2. **Drop your pictures on the card**, several at once, or click **Add pictures…**. Each is shrunk to
+   1200 pixels on its longest side and kept in the `Images` folder, shared by all your posters.
+3. Ask for what you want: *"put them all around the poster"*, *"use the rose as a pattern in the
+   background"*. If the poster is open in the editor, save it first: Claude does not see unsaved
+   changes.
+
+You can also copy pictures into `Images` from the Finder or the Explorer: PNG, JPEG, GIF and WebP, up
+to 20 MB each. Show the card once if Claude says one is too large: the card prepares a smaller copy
+and leaves your file as it is.
+
+To remove pictures, click them on the card, then **Remove…**. They are erased from your computer, for
+good. Posters already using them keep them. Claude cannot erase any.
+
+In a border, Claude may draw a repeated picture as a pattern of the poster's style, which keeps the
+file small. Such repeats cannot be replaced one by one in the editor: ask Claude to change them.
 
 ### In the editor
 
@@ -114,6 +137,8 @@ or without them, and also works on the free plan.
   Picture…** does the same, into the selected frame or in the middle of the page. Pictures are
   shrunk to 1200 pixels on their longest side and kept inside the poster file; a frame loses its
   dashed border once filled.
+- **Insert ▾ › My pictures…** opens the pictures of your `Images` folder over the page: add some,
+  remove some, or click one, then **Put on the page**. It goes into the picture you had selected, if any.
 - **Copy and paste** (⌘C and ⌘V, Ctrl+C and Ctrl+V on Windows): click the page first. Text copied
   from Word becomes a text box with its font, size, colours, bold, italic and underline. While you
   are correcting a text, it goes in at the cursor instead, at that text's size and colour. A picture
@@ -150,6 +175,7 @@ pictures.
 Posters/
   Class rules.poster.html   ← the poster: opens and prints in any browser
   Class rules.docx          ← a Word export; a second one is "Class rules (2).docx"
+  Images/                   ← your own pictures, for every poster
   .posters/                 ← every earlier version (hidden)
 ```
 

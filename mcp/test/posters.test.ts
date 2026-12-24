@@ -131,7 +131,7 @@ test("TheModelIsNotOfferedSaving: saving and exporting are tools only the view c
     assert.equal(ui?.resourceUri, undefined, name);
   }
   const forModel = tools.filter((tool) => !(tool._meta as { ui?: { visibility?: string[] } } | undefined)?.ui?.visibility?.every((who) => who === "app")).map((tool) => tool.name);
-  assert.deepEqual(forModel.sort(), ["create_poster", "get_poster", "list_posters", "show_poster", "update_poster"]);
+  assert.deepEqual(forModel.sort(), ["create_poster", "get_poster", "list_pictures", "list_posters", "show_pictures", "show_poster", "update_poster"]);
 });
 
 // openlore: scenario=AWordExportIsDownloaded spec=mcp-poster-app

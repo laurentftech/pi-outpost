@@ -94,6 +94,20 @@ export interface PosterHost {
     /** The file `path` names, with its media type. */
     read(path: string): Promise<{ type: string; bytes: Uint8Array }>;
   };
+  /**
+   * Present when the host keeps a folder of the person's pictures (the Claude extension): Insert
+   * offers "My pictures…", which draws the host's own panel over the page.
+   */
+  picturePanel?: (editor: PicturePanelUse) => { element: HTMLElement; open(): void };
+}
+
+/** What a host's picture panel asks of the editor it is drawn over. */
+export interface PicturePanelUse {
+  /** Puts a picture into the picture selected when the panel opened, if `alone`, else onto the page. */
+  place(picture: Blob, alone: boolean): Promise<void>;
+  /** Whether the poster holds changes not saved. */
+  unsaved(): boolean;
+  close(): void;
 }
 
 export interface PosterEditor {
@@ -508,6 +522,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     menuItem("picture", "Picture…", "A picture of yours: into the selected picture, or onto the page"),
     // Only where the host can read the project: elsewhere the menu holds no item it cannot honour.
     ...(host.pictures ? [menuItem("project-picture", "Picture from the project…", "A picture file of the project, SVG kept sharp: into the selected picture, or onto the page")] : []),
+    ...(host.picturePanel ? [menuItem("my-pictures", "My pictures…", "The pictures you keep for your posters: add some, or put them on the page")] : []),
     ...(host.diagrams ? [menuItem("diagram", "draw.io diagram…", "A page of one of the project's draw.io diagrams: into the selected picture, or onto the page")] : []),
     menuItem("text", "Text", "A text box in the middle of the page"),
     element("hr"),
@@ -1286,6 +1301,35 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     else status(`${filled === 1 ? `The ${one} is` : `${filled} ${one}s are`} in ${filled === 1 ? "its frame" : "their frames"}, drawn from the project: save to keep ${filled === 1 ? "it" : "them"} in the file.`, "ok");
   }
 
+  // The host's picture panel, over the page; made on first use.
+  let panel: { element: HTMLElement; open(): void } | undefined;
+  let panelTarget: Component | undefined;
+  function closePictures() {
+    if (panel) panel.element.hidden = true;
+  }
+  function openPictures() {
+    if (!editor || !host.picturePanel) return;
+    const selected = editor.getSelected();
+    panelTarget = selected?.is("image") ? selected : undefined;
+    if (!panel) {
+      panel = host.picturePanel({
+        async place(picture, alone) {
+          const target = alone && panelTarget?.getEl()?.isConnected ? panelTarget : undefined;
+          await placePicture(picture, target);
+        },
+        unsaved: () => dirty,
+        close: () => {
+          closePictures();
+          insertButton.focus();
+        },
+      });
+      panel.element.classList.add("poster-pictures");
+      work.append(panel.element);
+    }
+    panel.element.hidden = false;
+    panel.open();
+  }
+
   function setMenu(open: boolean) {
     // The diagram list sits where the menu opens: any move of the menu closes it, and drops a
     // listing still on its way.
@@ -1306,6 +1350,8 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     } else if (choice === "diagram" || choice === "project-picture") {
       const selected = editor?.getSelected();
       void chooseSource(choice === "diagram" ? "diagram" : "file", selected?.is("image") ? selected : undefined);
+    } else if (choice === "my-pictures") {
+      openPictures();
     } else if (choice === "text") {
       insertText();
     } else if (choice.startsWith("shape:")) {
@@ -1369,6 +1415,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     editor?.destroy();
     editor = undefined;
     copied = undefined;
+    closePictures();
     canvasReady = false;
     editable = canEdit();
     const canSave = Boolean(host.save) && !poster.readOnly && editable;

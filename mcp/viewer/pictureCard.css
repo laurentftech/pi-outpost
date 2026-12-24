@@ -1,0 +1,29 @@
+/* The picture card, in the poster editor's colours (editor.css), light and dark. */
+.picture-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--bg); color: var(--fg); border: 2px dashed transparent; box-sizing: border-box; }
+.picture-card[data-drop] { border-color: var(--pressed-line); background: var(--pressed); }
+.picture-card [hidden] { display: none !important; }
+.picture-card-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.picture-card-bar strong { margin-right: auto; }
+.picture-card button { font: inherit; color: inherit; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--button); cursor: pointer; }
+.picture-card button:hover:not(:disabled) { background: var(--button-hover); }
+.picture-card button:focus-visible { outline: 2px solid var(--pressed-line); outline-offset: 1px; }
+.picture-card button:disabled { opacity: 0.6; cursor: default; }
+.picture-card button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.picture-card button.primary:hover:not(:disabled) { background: #1a5fcc; }
+.picture-card button.danger { background: #cf222e; border-color: #cf222e; color: #fff; }
+.picture-card button.danger:hover:not(:disabled) { background: #b01c27; }
+.picture-card p { margin: 0; }
+.picture-card-hint { color: var(--muted); overflow-wrap: anywhere; }
+.picture-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; min-height: 130px; max-height: 420px; overflow-y: auto; padding: 3px; align-content: start; }
+.poster-pictures .picture-card-grid { flex: 1; max-height: none; }
+.picture-card button.picture-card-tile { display: flex; flex-direction: column; gap: 4px; padding: 6px; align-items: stretch; min-width: 0; }
+.picture-card button.picture-card-tile[aria-pressed="true"] { background: var(--pressed); border-color: var(--pressed-line); box-shadow: 0 0 0 1px var(--pressed-line); }
+.picture-card-tile img, .picture-card-blank { height: 84px; width: 100%; object-fit: contain; }
+.picture-card-blank { display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.picture-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.picture-card-empty { grid-column: 1 / -1; align-self: center; text-align: center; color: var(--muted); padding: 45px 10px; }
+.picture-card-confirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; background: var(--notice); border: 1px solid var(--line); border-radius: 6px; }
+.picture-card-confirm span { flex: 1 1 260px; }
+.picture-card-status { min-height: 1.4em; color: var(--muted); overflow-wrap: anywhere; }
+.picture-card-status[data-kind="error"] { color: var(--error); }
+.picture-card-status[data-kind="ok"] { color: var(--ok); }

@@ -5,7 +5,7 @@
 - A tool call carries what the model writes, which is text. An attached picture never reaches the server, on any plan.
 - `update_poster` already puts back any picture of the poster its marker names, as many times as the marker is written, in the markup or in a `url()`. Measured on the real server with two pictures of 150 kB: twenty `<img>` make a 4.0 MB file, the same twenty drawn by two stylesheet rules 0.4 MB. A poster may hold 8 MB.
 - The editor already has a `pictures` host interface (`list`, `read`), used by pi-outpost for the project's files. The extension does not connect it.
-- The server is plain JavaScript in a bundle and cannot resize a picture. The view can: `embeddablePicture`, 1200 px.
+- The server is plain JavaScript in a bundle and cannot resize a picture. The view can: `embeddablePicture`, 1200 px. Its arguments and answers are JSON, so a 20 MB file crosses in parts.
 
 ## Decisions
 
@@ -19,6 +19,8 @@
 
 The need appears when the pictures are attached, often before there is a poster. `show_pictures` uses the same view resource as `show_poster`; the structured content says which of the two to draw. One bundle, one URI.
 
+In the editor the panel is the host's own element, given through a new `picturePanel` in the editor's host interface. The `pictures` interface pi-outpost uses is a list of project paths a frame may name; it has nothing to add, remove or select with. pi-outpost and Open WebUI do not give the panel, and their menu is unchanged.
+
 ### 3. The marker is the file's name
 
 `folder-picture:Rose%20rouge.png`: the name percent-encoded, quotes and parentheses included, so it stands in an attribute and in `url()`. `list_pictures` gives each marker ready to copy. Nothing to number, so a file arriving later changes no other's marker.
@@ -27,7 +29,7 @@ The server replaces the markers when it writes, beside `poster-picture:N`. Once 
 
 ### 4. Prepared by the view, original untouched
 
-The card shrinks what is dropped on it before sending it. For a file put in the folder by hand, it makes on opening a copy of at most 1200 px and a small one to look at, in the hidden `.posters/pictures`, keyed by the file's name, size and date. The server embeds the prepared copy when there is one, else the file itself up to 3 MB. Above that it refuses, and tells the model to call `show_pictures`, which prepares it: the refusal has a way out.
+The card shrinks what is dropped on it before sending it. For a file put in the folder by hand, it makes on opening a copy of at most 1200 px and a small one to look at, in the hidden `.posters/.pictures` (a name no poster's history can have), keyed by the file's name, size and date. The server embeds the prepared copy when there is one, else the file itself up to 3 MB. Above that it refuses, and tells the model to call `show_pictures`, which prepares it: the refusal has a way out. A model that shows the card and writes again at once would come before the copy: for twenty seconds after the card is shown, the write waits for it.
 
 ### 5. Looking costs tokens and has a size limit
 
@@ -57,5 +59,5 @@ Nothing new in the server: `update_poster` starts from the revision read, touch-
 
 - **Claude may still lay out empty frames.** Descriptions influence, they do not oblige. Checked with a real model without file access, on the original request (task 5.2).
 - **Dropping several files on the card in Claude Desktop** is assumed from the single drop that works in the editor. To be checked there; a button choosing several files is there in any case.
-- **Size of a tool answer in Claude Desktop** when eight pictures are returned: to be measured before the small copies' size is fixed.
+- **Size of a tool answer in Claude Desktop** when eight pictures are returned: small copies of 400 pixels in WebP, a few tens of kB each, keep it low. To be checked there.
 - **Background pictures are not moved one by one** like an `<img>`: the guidance keeps the stylesheet for repeated decoration.

@@ -26,7 +26,8 @@ Out of scope: receiving the attachment itself (no host passes it to an extension
 ## Impact
 
 - `mcp/src/posters/`: a picture store beside `store.ts`, two tools for the model and app-only ones for the view in `server.ts`.
-- `mcp/viewer/poster.ts`: the card, and the editor's existing `pictures` host interface connected to the folder.
+- `mcp/viewer/poster.ts`: the card, and `pictureCard.ts`, the card, also given to the editor.
+- `posters/src/editor.ts`: a place for a host's own picture panel, opened from the Insert menu.
 - `posters/src/markers.ts`: the folder marker. `posters/src/guide.ts`: one sentence, shared by the three hosts, that says no more than is true in each.
 - Tests: `mcp/test/posters.test.ts`, `posters/test/`, a new `e2e/mcp-poster-pictures.spec.ts`.
 - Docs: `docs/claude-desktop.md`, `CHANGELOG.md`.

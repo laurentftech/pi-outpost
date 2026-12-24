@@ -18,7 +18,7 @@ declare global {
   interface Window {
     hostLog: HostLogEntry[];
     relayToolCall: (params: unknown) => Promise<CallToolResult>;
-    startHost: (options: { html: string; toolInput: Record<string, unknown>; toolResult: CallToolResult; theme: "light" | "dark"; downloadFile?: boolean; sandbox?: string }) => Promise<void>;
+    startHost: (options: { html: string; toolInput: Record<string, unknown>; toolResult: CallToolResult; theme: "light" | "dark"; downloadFile?: boolean; modelContext?: boolean; sandbox?: string }) => Promise<void>;
     /** The reader switches the host's theme while the view is open. */
     setHostTheme: (theme: "light" | "dark") => void;
   }
@@ -27,7 +27,7 @@ declare global {
 window.hostLog = [];
 const record = (method: string, params: unknown) => window.hostLog.push({ method, params });
 
-window.startHost = async ({ html, toolInput, toolResult, theme, downloadFile, sandbox }) => {
+window.startHost = async ({ html, toolInput, toolResult, theme, downloadFile, modelContext = true, sandbox }) => {
   const iframe = document.createElement("iframe");
   iframe.id = "view";
   // Scripts only by default, stricter than the spec's allow-scripts + allow-same-origin on a
@@ -39,7 +39,7 @@ window.startHost = async ({ html, toolInput, toolResult, theme, downloadFile, sa
   const bridge = new AppBridge(
     null,
     { name: "e2e-host", version: "1" },
-    { serverTools: {}, updateModelContext: { text: {} }, ...(downloadFile ? { downloadFile: {} } : {}) },
+    { serverTools: {}, ...(modelContext ? { updateModelContext: { text: {} } } : {}), ...(downloadFile ? { downloadFile: {} } : {}) },
     { hostContext: { theme, platform: "web", displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"], containerDimensions: { maxHeight: 6000 } } },
   );
   bridge.oncalltool = async (params) => {
