@@ -8,6 +8,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { pageOf, readPage } from "@pi-outpost/posters/format";
+import { POSTER_EXAMPLE } from "@pi-outpost/posters/guide";
 import { readAllZipEntries } from "@pi-outpost/office/zip.ts";
 import { canvasFrame, hostLog, json, rewrite, usePosterHost } from "./mcp-poster-host.ts";
 
@@ -236,4 +238,19 @@ test("Monkey: double-clicking Save adds one revision; theme, full screen and exp
   await rewrite(page, canvas, ".rule.c4 h2", "Saved twice in a row");
   await view.locator('button[data-action="save"]').click();
   await expect(view.locator(".poster-status")).toHaveText(/Saved \(revision 3\)/);
+});
+
+// openlore: scenario=ADroppedPosterIsRetouched spec=mcp-poster-app
+test("ADroppedPosterIsRetouched: a file put in the folder by hand is corrected and saved in place", async ({ page }) => {
+  const file = path.join(folder(), "Dropped by hand.poster.html");
+  await fs.writeFile(file, pageOf("Dropped by hand", POSTER_EXAMPLE));
+  const listed = json(await callTool("list_posters", {})).posters as Array<{ id: string; file: string }>;
+  const id = listed.find((entry) => entry.file === "Dropped by hand.poster.html")!.id;
+  const { view, canvas } = await show(page, id);
+  await rewrite(page, canvas, ".rule.c3 h2", "Corrected by hand");
+  await view.locator('button[data-action="save"]').click();
+  await expect(view.locator(".poster-status")).toHaveText(/Saved \(revision 2\)\./);
+  expect(readPage(await fs.readFile(file, "utf8")).html).toContain("Corrected by hand");
+  expect((await fs.readdir(folder())).filter((name) => name.startsWith("Dropped by hand"))).toEqual(["Dropped by hand.poster.html"]);
+  expect(json(await callTool("get_poster", { id, revision: 1 })).html).toBe(POSTER_EXAMPLE.html);
 });

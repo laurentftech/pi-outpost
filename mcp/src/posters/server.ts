@@ -22,7 +22,7 @@ import { z } from "zod";
 import { FORMAT_NAMES, type PosterFormat } from "@pi-outpost/posters/format";
 import { POSTER_GUIDE } from "@pi-outpost/posters/guide";
 import { MAX_SEEN_PICTURES, hidePictures, pictureKind, restorePictures, seeablePicture } from "@pi-outpost/posters/markers";
-import { PosterRefusal, type LocalPosterStore, type PosterRevision } from "./store.ts";
+import { PosterRefusal, authorName, type LocalPosterStore, type PosterRevision } from "./store.ts";
 
 export const SERVER_NAME = "pi-outpost-posters";
 
@@ -90,7 +90,7 @@ function answer(revision: PosterRevision) {
     current_revision: revision.current,
     format: revision.format,
     file: revision.file,
-    last_changed_by: revision.by === "user" ? "the user, in the editor" : "the model",
+    last_changed_by: authorName(revision.by),
   };
 }
 
@@ -124,7 +124,7 @@ export function createPosterServer(options: ServerOptions): McpServer {
 
   server.registerTool(
     "list_posters",
-    { title: "List the user's posters", description: "Lists the posters in the user's folder: id, title, revision, file.", annotations: { readOnlyHint: true } },
+    { title: "List the user's posters", description: "Lists the posters in the user's folder: id, title, revision, file. A .poster.html file the user put in the folder is listed too: open it by its id, never copy it through create_poster.", annotations: { readOnlyHint: true } },
     async () => {
       called("list_posters");
       return text({ folder: store.root, posters: await store.list() });

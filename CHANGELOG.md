@@ -7,6 +7,12 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [Unreleased]
+
+### Added
+
+- **Posters put in the folder by hand open in Claude Desktop.** A `.poster.html` file made in pi-outpost or sent by a colleague is now listed by the Posters extension and opens in its editor, pictures included, without a copy.
+
 ## [0.84.0] - 2026-12-22
 
 ### Added
