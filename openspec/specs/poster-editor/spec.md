@@ -133,3 +133,16 @@ An element holding words of its own beside empty elements, icons, pictures or em
 - **WHEN** the reader double-clicks each text, changes a word and saves
 - **THEN** the poster holds the new words, with the boxes, the icon and the picture still beside them
 - **AND** one undo takes a correction back
+
+### Requirement: ExportsAreInOneMenu
+
+The editor SHALL offer its exports in one **Export** menu: PDF, Word, PowerPoint and web page, in every host and also where the poster cannot be edited.
+
+#### Scenario: TheExportMenuOffersEveryFormat
+- **WHEN** the person opens the Export menu
+- **THEN** it lists PDF, Word, PowerPoint and web page, inside the window even when that is narrow, and choosing one closes the menu and makes that file
+
+#### Scenario: OneMenuAtATime
+- **GIVEN** the Export menu open
+- **WHEN** the person opens Insert, presses Escape, or presses anywhere else, the page included
+- **THEN** the Export menu closes
