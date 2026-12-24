@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
-import { discoverRepos, gitStatus, type GitRepo } from "../src/git.ts";
+import { discoverRepos, gitDirOf, gitStatus, type GitRepo } from "../src/git.ts";
 import { createGitMetadataWatcher } from "../src/gitMetadataWatcher.ts";
 
 const roots: string[] = [];
@@ -55,6 +55,40 @@ describe("git metadata watcher", () => {
     await settle();
     watcher.close();
     assert.ok(seen.length >= 1, "a checkout is announced");
+  });
+
+  // The watch is opened in the background, after git said where each directory is: seconds on a
+  // slow machine, while the client already shows a status.
+  // openlore: scenario=AnOutsideCommitIsAnnounced spec=git
+  test("AnOutsideCommitIsAnnounced: also one made while the watch was being set up", async () => {
+    const { root, repos } = await repository();
+    // Older than the call, whatever the file system's timestamp granularity.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const seen: string[] = [];
+    let ready = () => {};
+    const held = new Promise<void>((resolve) => { ready = resolve; });
+    const watcher = createGitMetadataWatcher({
+      onChange: (id) => seen.push(id),
+      coalesceMs: 40,
+      gitDirOf: async (repo) => {
+        const dir = await gitDirOf(repo);
+        await held;
+        return dir;
+      },
+    });
+    const watching = watcher.watch(repos);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    writeFileSync(path.join(root, "a.txt"), "two\n");
+    git(root, "commit", "-qam", "second");
+    ready();
+    await watching;
+    await new Promise((resolve) => setTimeout(resolve, 240));
+    assert.deepEqual(seen, [""]);
+    // Nothing more to say to the next scan of the same repositories.
+    await watcher.watch(repos);
+    await new Promise((resolve) => setTimeout(resolve, 240));
+    watcher.close();
+    assert.deepEqual(seen, [""]);
   });
 
   // openlore: scenario=ReadingTheStatusIsNotAChange spec=git

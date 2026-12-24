@@ -15,6 +15,7 @@ Releases before 0.41.0 are described on
 
 ### Fixed
 
+- **A commit made just as a project opens is shown.** One made in a terminal while pi-outpost was starting to watch the repository was missed, and the branch and changes stayed out of date until the next one.
 - **A poster with many small photos can be saved.** Photos the agent places in a poster are now sized to their frames; a border of two dozen could go over the 8 MB a poster may hold. ([#781](https://github.com/laurentftech/pi-outpost/pull/781))
 
 ## [0.86.0] - 2026-12-24
