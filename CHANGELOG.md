@@ -7,11 +7,11 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
-## [Unreleased]
+## [0.86.0] - 2026-12-24
 
 ### Added
 
-- **Your own pictures in posters, placed by Claude.** In Claude Desktop, a picture attached to the conversation cannot reach the Posters extension. Ask Claude to show your pictures and drop them on the card, several at once: Claude then places them itself, in a new poster or around one already finished. They are kept in an `Images` folder shared by all your posters. You can remove them from the card, and open the same panel from the editor with **Insert ▾ › My pictures…**.
+- **Your own pictures in posters, placed by Claude.** In Claude Desktop, a picture attached to the conversation cannot reach the Posters extension. Ask Claude to show your pictures and drop them on the card, several at once: Claude then places them itself, in a new poster or around one already finished. They are kept in an `Images` folder shared by all your posters. You can remove them from the card, and open the same panel from the editor with **Insert ▾ › My pictures…**. ([#778](https://github.com/laurentftech/pi-outpost/pull/778))
 
 ## [0.85.0] - 2026-12-24
 
