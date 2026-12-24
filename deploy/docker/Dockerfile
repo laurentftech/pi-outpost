@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Full coding app, distinct from openwebui/Dockerfile's tool server.
-FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 ARG PI_OUTPOST_VERSION=0.59.1
 ARG PI_OUTPOST_PACKAGE
 ARG LANDSTRIP_VERSION=0.22.6
