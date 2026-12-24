@@ -146,6 +146,14 @@ test("Exports are kept beside the poster under its name, spaces kept, never over
   const second = await call("save_export", { id, kind: "docx", bytes });
   assert.equal(second.structuredContent?.file, "Prepositions of Place (2).docx");
   assert.deepEqual(new Uint8Array(await fs.readFile(path.join(folder, "Prepositions of Place.docx"))), docx);
+  const pdf = Buffer.from("%PDF-1.4 a page");
+  assert.equal((await call("save_export", { id, kind: "pdf", bytes: pdf.toString("base64") })).structuredContent?.file, "Prepositions of Place.pdf");
+  assert.equal((await call("save_export", { id, kind: "pdf", bytes: pdf.toString("base64") })).structuredContent?.file, "Prepositions of Place (2).pdf");
+  assert.deepEqual(await fs.readFile(path.join(folder, "Prepositions of Place.pdf")), pdf);
+  // Each kind takes its own bytes only.
+  assert.equal((await call("save_export", { id, kind: "pdf", bytes })).isError, true);
+  assert.equal((await call("save_export", { id, kind: "docx", bytes: pdf.toString("base64") })).isError, true);
+  assert.equal((await fs.readdir(folder)).filter((name) => /\.(pdf|docx)$/.test(name)).length, 4);
   const notZip = await call("save_export", { id, kind: "pptx", bytes: Buffer.from("not a zip").toString("base64") });
   assert.equal(notZip.isError, true);
   assert.equal((await fs.readdir(folder)).filter((name) => name.endsWith(".pptx")).length, 0);

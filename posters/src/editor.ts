@@ -1,7 +1,7 @@
 /**
  * The poster editor every host shows: GrapesJS over the poster the model wrote, cut down to
  * what retouching needs — click a text to correct it, drag a block or a pictogram, change a
- * colour, a font or a size, undo, zoom and fit, save, export to Word or PowerPoint.
+ * colour, a font or a size, undo, zoom and fit, save, export to PDF, Word, PowerPoint or a web page.
  *
  * A host mounts it in a page of its own (the MCP view, pi-outpost's editor frame, the Open
  * WebUI embed) and supplies what differs: whether and how it saves, how a file reaches the
@@ -22,8 +22,9 @@
 import { grapesjs, type Component, type Editor, type IsVisibleFn, type Plugin, type Property, type PropertyComposite, type PropertySelect, type PropertyTypes } from "grapesjs";
 import parserModule from "grapesjs-parser-postcss";
 import { FORMATS, pageOf, type PosterFormat } from "./format.ts";
+import { PDF_MEDIA_TYPE, posterPdf } from "./pdf.ts";
 import { DOCX_MEDIA_TYPE, PPTX_MEDIA_TYPE, exportFileName, posterDocx, posterPptx } from "./office.ts";
-import { pagePicture } from "./picture.ts";
+import { pagePicture, pagePixels } from "./picture.ts";
 import { PASTED_RUN, fontInstalled, pastedFonts, pastedMarkup, readClipboard, sharedLook, type PastedText } from "./paste.ts";
 import { DRAWIO_ATTRIBUTE, DRAWIO_PAGE_ATTRIBUTE, PICTURE_FILE_ATTRIBUTE, svgPicture, type DiagramChoice } from "./diagrams.ts";
 
@@ -517,7 +518,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
   const style = button("style", "Format", "Change the selected element's colours, fonts and sizes", { "aria-pressed": "false" });
   const insert = element("span", { class: "poster-insert" });
   const insertButton = button("insert", "Insert ▾", "Insert a picture, a text box or a shape", { "aria-haspopup": "menu", "aria-expanded": "false" });
-  const insertMenu = element("div", { class: "poster-menu", role: "menu", hidden: "" });
+  const insertMenu = element("div", { class: "poster-menu", role: "menu", "aria-label": "Insert", hidden: "" });
   const menuItem = (action: string, label: string, help: string) => {
     const item = element("button", { type: "button", role: "menuitem", "data-insert": action, title: help });
     item.append(element("span", {}, label));
@@ -541,18 +542,22 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
   const diagramMenu = element("div", { class: "poster-diagrams", role: "menu", "aria-label": "draw.io diagrams", hidden: "" });
   insert.append(insertButton, insertMenu, diagramMenu);
   const pictureInput = element("input", { type: "file", accept: "image/*", hidden: "", "aria-hidden": "true" });
-  // Save is an icon, first of the controls: it keeps the poster, where the three
-  // downloads beside the exports make files of it; alike, they read as one kind of action.
+  // Save is an icon, first of the controls: it keeps the poster, where Export makes files of it.
   const save = button("save", "", "Save your changes", { class: "primary poster-icon", "aria-label": "Save" });
   save.append(FLOPPY());
   save.disabled = true;
-  const word = button("word", "↓ word", "Download an A4 page to print, the poster as a picture", { "aria-label": "Download for Word" });
-  const powerpoint = button("powerpoint", "↓ powerpoint", "Download a slide to show, the poster as a picture", { "aria-label": "Download for PowerPoint" });
-  const htmlFile = button("html", "↓ html", "Download the poster as a web page, to print from a browser", { "aria-label": "Download as a web page" });
-  const downloads = element("span", { class: "poster-downloads", role: "group", "aria-label": "Download" });
-  downloads.append(word, powerpoint, htmlFile);
+  const exports = element("span", { class: "poster-insert" });
+  const exportButton = button("export", "Export ▾", "Download the poster as a file", { "aria-haspopup": "menu", "aria-expanded": "false" });
+  const exportMenu = element("div", { class: "poster-menu", role: "menu", "aria-label": "Export", hidden: "" });
+  exportMenu.append(
+    button("pdf", "PDF", "A page the size of the poster, to print or send", { role: "menuitem" }),
+    button("word", "Word", "An A4 or A3 page with margins, to print, the poster as a picture", { role: "menuitem" }),
+    button("powerpoint", "PowerPoint", "A slide to show, the poster as a picture", { role: "menuitem" }),
+    button("html", "Web page", "The poster's own page, its texts still text, to open or print from a browser", { role: "menuitem" }),
+  );
+  exports.append(exportButton, exportMenu);
   const fullscreen = button("fullscreen", "Full screen", "Full screen");
-  bar.append(title, save, undo, redo, zoom, style, insert, downloads, fullscreen, pictureInput);
+  bar.append(title, save, undo, redo, zoom, style, insert, exports, fullscreen, pictureInput);
   const work = element("main", { class: "poster-work" });
   const canvasArea = element("div", { class: "poster-canvas" });
   const gjs = element("div", { class: "poster-gjs" });
@@ -750,14 +755,18 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     }
   }
 
-  async function exportTo(kind: "docx" | "pptx" | "html") {
+  async function exportTo(kind: "pdf" | "docx" | "pptx" | "html") {
     if (!shown) return;
     const poster = current()!;
     const opened = shown;
-    const name = kind === "html" ? exportFileName(opened.title, "docx").replace(/\.docx$/, ".html") : exportFileName(opened.title, kind);
+    const name = exportFileName(opened.title, kind);
     let file: DeliveredFile;
     if (kind === "html") {
       file = { name, mediaType: "text/html", bytes: new TextEncoder().encode(pageOf(opened.title, { ...poster, format: opened.format })) };
+    } else if (kind === "pdf") {
+      status("Making the PDF…");
+      const pixels = await pagePixels(size(), poster.html, poster.css);
+      file = { name, mediaType: PDF_MEDIA_TYPE, bytes: await posterPdf(opened.title, opened.format, pixels) };
     } else {
       status(`Making the ${kind === "docx" ? "Word" : "PowerPoint"} file…`);
       const picture = await pagePicture(size(), poster.html, poster.css);
@@ -1341,10 +1350,32 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     // listing still on its way.
     diagramMenu.hidden = true;
     diagramListing += 1;
+    setExportMenu(false);
     insertMenu.hidden = !open;
     insertButton.setAttribute("aria-expanded", String(open));
     if (open) (insertMenu.querySelector("button") as HTMLButtonElement | null)?.focus();
   }
+
+  function setExportMenu(open: boolean) {
+    if (open) setMenu(false);
+    exportMenu.hidden = !open;
+    exportButton.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    // Under its button, or ending with it where the window is too narrow for that.
+    exportMenu.style.left = "0";
+    exportMenu.style.right = "auto";
+    if (exportMenu.getBoundingClientRect().right > innerWidth) {
+      exportMenu.style.left = "auto";
+      exportMenu.style.right = "0";
+    }
+    (exportMenu.querySelector("button") as HTMLButtonElement | null)?.focus();
+  }
+
+  exportMenu.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    setExportMenu(false);
+    exportButton.focus();
+  });
 
   insertMenu.addEventListener("click", (event) => {
     const choice = (event.target as HTMLElement).closest<HTMLElement>("[data-insert]")?.dataset.insert;
@@ -1386,6 +1417,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
   root.ownerDocument.addEventListener("keydown", closeDiagramsOnEscape);
   document.addEventListener("mousedown", (event) => {
     if ((!insertMenu.hidden || !diagramMenu.hidden) && !insert.contains(event.target as Node)) setMenu(false);
+    if (!exportMenu.hidden && !exports.contains(event.target as Node)) setExportMenu(false);
   });
 
   pictureInput.addEventListener("change", () => {
@@ -1432,7 +1464,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     const notes = [
       host.notice,
       poster.notice,
-      editable ? undefined : (host.cannotEditNotice ?? "Editing is not available here: this frame may not reach the editor's canvas. The poster is shown as it is, and Word and PowerPoint export still work."),
+      editable ? undefined : (host.cannotEditNotice ?? "Editing is not available here: this frame may not reach the editor's canvas. The poster is shown as it is, and Export still works."),
     ];
     notice.textContent = notes.filter(Boolean).join(" ");
     notice.hidden = notice.textContent === "";
@@ -1572,7 +1604,7 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
       wireTailHandle(opened, canvasDocument);
       // Scrolling with the pointer over the page reaches the canvas's own document, not the editor's.
       canvasDocument.addEventListener("wheel", () => requestAnimationFrame(keepPageInView), { passive: true });
-      // A press in the page closes the Insert menu, as a press anywhere else in the editor does.
+      // A press in the page closes an open menu, as a press anywhere else in the editor does.
       canvasDocument.addEventListener("mousedown", () => setMenu(false));
       canvasDocument.addEventListener("mouseup", () => {
         pressedPicture = undefined;
@@ -1615,6 +1647,12 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     });
   }
 
+  const exportAs = (kind: "pdf" | "docx" | "pptx" | "html") => {
+    setExportMenu(false);
+    exportButton.focus();
+    void exportTo(kind).catch((error: Error) => status(error.message, "error"));
+  };
+
   const actions: Record<string, () => void> = {
     undo: () => editor?.UndoManager.undo(),
     redo: () => editor?.UndoManager.redo(),
@@ -1630,9 +1668,11 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     style: () => setPanel(page.dataset.posterPanel !== "open"),
     insert: () => setMenu(Boolean(insertMenu.hidden)),
     save: () => void doSave(),
-    word: () => void exportTo("docx").catch((error: Error) => status(error.message, "error")),
-    powerpoint: () => void exportTo("pptx").catch((error: Error) => status(error.message, "error")),
-    html: () => void exportTo("html").catch((error: Error) => status(error.message, "error")),
+    export: () => setExportMenu(Boolean(exportMenu.hidden)),
+    pdf: () => exportAs("pdf"),
+    word: () => exportAs("docx"),
+    powerpoint: () => exportAs("pptx"),
+    html: () => exportAs("html"),
     fullscreen: () => host.toggleFullscreen?.(),
   };
   bar.addEventListener("click", (event) => {

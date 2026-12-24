@@ -92,7 +92,7 @@ export function whyNotDrawn(svg: string): string {
   return `a page of ${(svg.length / 1024 / 1024).toFixed(1)} MB with ${pictures} picture${pictures === 1 ? "" : "s"}`;
 }
 
-export async function pagePicture(page: PageSize, html: string, css: string): Promise<PagePicture> {
+async function drawPage(page: PageSize, html: string, css: string): Promise<{ canvas: HTMLCanvasElement; context: CanvasRenderingContext2D }> {
   const scale = pictureScale(page);
   const width = Math.round(page.width * scale);
   const height = Math.round(page.height * scale);
@@ -112,8 +112,20 @@ export async function pagePicture(page: PageSize, html: string, css: string): Pr
   context.fillStyle = "#fff";
   context.fillRect(0, 0, width, height);
   context.drawImage(image, 0, 0, width, height);
+  return { canvas, context };
+}
+
+export async function pagePicture(page: PageSize, html: string, css: string): Promise<PagePicture> {
+  const { canvas } = await drawPage(page, html, css);
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((made) => (made ? resolve(made) : reject(new Error("this browser could not encode the picture"))), "image/png"),
   );
-  return { png: new Uint8Array(await blob.arrayBuffer()), width, height };
+  return { png: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height };
+}
+
+/** The same drawing as its pixels, for a file that does not hold a PNG: the PDF. */
+export async function pagePixels(page: PageSize, html: string, css: string): Promise<{ rgba: Uint8ClampedArray; width: number; height: number }> {
+  const { canvas, context } = await drawPage(page, html, css);
+  const { width, height } = canvas;
+  return { rgba: context.getImageData(0, 0, width, height).data, width, height };
 }

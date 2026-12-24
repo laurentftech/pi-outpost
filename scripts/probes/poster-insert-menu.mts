@@ -51,7 +51,7 @@ const frame = async (): Promise<Frame> => {
   throw new Error("no canvas frame");
 };
 await view.locator("button[data-action=insert]").click();
-console.log("menu:", (await view.locator(".poster-menu [role=menuitem]").allTextContents()).join(" | "));
+console.log("menu:", (await view.locator('.poster-menu[aria-label="Insert"] [role=menuitem]').allTextContents()).join(" | "));
 await page.screenshot({ path: path.join(out, "menu.png") });
 await view.locator("[data-insert=text]").click();
 await page.keyboard.type("Bon appétit !");

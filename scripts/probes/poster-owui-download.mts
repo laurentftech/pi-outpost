@@ -1,5 +1,5 @@
 /**
- * Probe: ↓ word and ↓ powerpoint in an Open WebUI embed (he saw no Office file come out).
+ * Probe: the Export menu's files in an Open WebUI embed (he saw no Office file come out).
  * The real show_poster page, from the tool server's own routes in this process, in a
  * srcdoc frame sandboxed exactly as Open WebUI 0.12.3 draws tool embeds — with and without
  * the same-origin setting — then each download button clicked, and what came out reported.
@@ -36,11 +36,12 @@ for (const sandbox of ["allow-scripts allow-popups allow-downloads", "allow-scri
   await tab.setContent(`<!doctype html><body style="margin:0"><iframe id="embed" sandbox="${sandbox}" style="width:1000px;height:900px;border:0"></iframe></body>`);
   await tab.evaluate((html) => ((document.getElementById("embed") as HTMLIFrameElement).srcdoc = html), page);
   const embed = tab.frameLocator("#embed");
-  await embed.locator('button[data-action="word"]').waitFor({ timeout: 30_000 });
+  await embed.locator('button[data-action="export"]').waitFor({ timeout: 30_000 });
   await tab.waitForTimeout(1500);
   const results: Record<string, unknown> = {};
-  for (const action of ["word", "powerpoint", "html"]) {
+  for (const action of ["pdf", "word", "powerpoint", "html"]) {
     const download = tab.waitForEvent("download", { timeout: 15_000 }).catch(() => undefined);
+    await embed.locator('button[data-action="export"]').click();
     await embed.locator(`button[data-action="${action}"]`).click();
     const file = await download;
     let head = "";

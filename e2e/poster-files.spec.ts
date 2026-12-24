@@ -11,6 +11,8 @@ import { expect, test, type FrameLocator, type Page } from "@playwright/test";
 import { readAllZipEntries } from "@pi-outpost/office/zip.ts";
 import { pageOf, readPage } from "@pi-outpost/posters/format";
 import { pageAtRest } from "./mcp-poster-host.ts";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
+import { exportPoster, readPosterPdf } from "./posterExport.ts";
 
 const POSTER = path.join("posters", "Class rules.poster.html");
 
@@ -263,7 +265,7 @@ test("AnAgentsFrameIsFilledOnOpen, TheNamedPageIsDrawn and ADiagramSurvivesTheEx
 
     // The page picture the Word export carries shows the diagram where its frame is.
     const download = page.waitForEvent("download", { timeout: 30_000 });
-    await editor.locator('button[data-action="word"]').click();
+    await exportPoster(editor, "word");
     const docx = await fs.readFile((await (await download).path())!);
     const png = readAllZipEntries(docx, { maxEntries: 50, maxInflatedBytes: 60_000_000, maxTotalBytes: 100_000_000 }).get("word/media/poster.png")!;
     const inked = await page.evaluate(async (base64) => {
@@ -401,7 +403,7 @@ test("Insert → draw.io diagram: offered with their pages, onto the page, into 
     const limits = { maxEntries: 50, maxInflatedBytes: 60_000_000, maxTotalBytes: 100_000_000 };
     for (const [action, extension, entry] of [["word", "docx", "word/media/poster.png"], ["powerpoint", "pptx", "ppt/media/poster.png"]] as const) {
       const download = page.waitForEvent("download", { timeout: 30_000 });
-      await editor.locator(`button[data-action="${action}"]`).click();
+      await exportPoster(editor, action);
       const file = await download;
       expect(file.suggestedFilename()).toBe(`Our class rules.${extension}`);
       const entries = readAllZipEntries(await fs.readFile((await file.path())!), limits);
@@ -521,7 +523,7 @@ test("Insert → Picture from the project: offered, an SVG kept as it is, a larg
     const limits = { maxEntries: 50, maxInflatedBytes: 60_000_000, maxTotalBytes: 100_000_000 };
     for (const [action, entry] of [["word", "word/media/poster.png"], ["powerpoint", "ppt/media/poster.png"]] as const) {
       const download = page.waitForEvent("download", { timeout: 30_000 });
-      await editor.locator(`button[data-action="${action}"]`).click();
+      await exportPoster(editor, action);
       const file = await download;
       const entries = readAllZipEntries(await fs.readFile((await file.path())!), limits);
       const picture = entries.get(entry) ?? [...entries].find(([name]) => name.endsWith(".png"))?.[1];
@@ -566,11 +568,99 @@ test("APowerPointExportDownloads: the browser downloads a .pptx named after the 
   const editor = await openPoster(page);
   await expect(editor.frameLocator("iframe.gjs-frame").locator(".rule h2").first()).toBeVisible({ timeout: 20_000 });
   const download = page.waitForEvent("download", { timeout: 30_000 });
-  await editor.locator('button[data-action="powerpoint"]').click();
+  await exportPoster(editor, "powerpoint");
   const file = await download;
   expect(file.suggestedFilename()).toBe("Our class rules.pptx");
   const bytes = await fs.readFile((await file.path())!);
   expect(bytes.readUInt32LE(0)).toBe(0x04034b50);
+});
+
+// openlore: scenario=APdfDownloads spec=poster-files
+// openlore: scenario=APdfIsThePosterItself spec=poster-documents
+test("APdfDownloads: one page of the poster's paper, its picture the Word export's to the pixel, an unsaved edit included", async ({ page }) => {
+  const editor = await openPoster(page);
+  const heading = editor.frameLocator("iframe.gjs-frame").locator(".rule h2").first();
+  await expect(heading).toBeVisible({ timeout: 20_000 });
+  const read = async (action: "pdf" | "word") => {
+    const download = page.waitForEvent("download", { timeout: 30_000 });
+    await exportPoster(editor, action);
+    const file = await download;
+    return { name: file.suggestedFilename(), bytes: await fs.readFile((await file.path())!) };
+  };
+  const before = await readPosterPdf((await read("pdf")).bytes);
+  await heading.dblclick();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("Never saved");
+  const exported = await read("pdf");
+  expect(exported.name).toBe("Our class rules.pdf");
+  const pdf = await readPosterPdf(exported.bytes);
+  expect(pdf.pages).toBe(1);
+  expect(pdf.title).toBe("Our class rules");
+  expect([pdf.width, pdf.height].map((side) => Math.round((side * 25.4) / 72))).toEqual([210, 297]);
+  expect([pdf.picture.width, pdf.picture.height]).toEqual([2481, 3509]);
+  expect(Buffer.compare(pdf.picture.rgb, before.picture.rgb)).not.toBe(0);
+
+  const png = readAllZipEntries((await read("word")).bytes, { maxEntries: 50, maxInflatedBytes: 60_000_000, maxTotalBytes: 100_000_000 }).get("word/media/poster.png")!;
+  const drawn = await loadImage(png);
+  const canvas = createCanvas(drawn.width, drawn.height);
+  canvas.getContext("2d").drawImage(drawn, 0, 0);
+  const rgba = canvas.getContext("2d").getImageData(0, 0, drawn.width, drawn.height).data;
+  let different = 0;
+  for (let from = 0, to = 0; from < rgba.length; from += 4, to += 3) {
+    if (rgba[from] !== pdf.picture.rgb[to] || rgba[from + 1] !== pdf.picture.rgb[to + 1] || rgba[from + 2] !== pdf.picture.rgb[to + 2]) different += 1;
+  }
+  expect(different).toBe(0);
+});
+
+// openlore: scenario=TheExportMenuOffersEveryFormat spec=poster-editor
+// openlore: scenario=OneMenuAtATime spec=poster-editor
+test("Monkey: the Export menu offers every format, gives way to Insert, and closes from everywhere", async ({ page }) => {
+  const editor = await openPoster(page);
+  const canvas = editor.frameLocator("iframe.gjs-frame");
+  await expect(canvas.locator(".rule h2").first()).toBeVisible({ timeout: 20_000 });
+  const button = editor.locator('button[data-action="export"]');
+  const menu = editor.getByRole("menu", { name: "Export", exact: true });
+  const insert = editor.locator('[data-insert="text"]');
+  await expect(menu).toBeHidden();
+  await button.click();
+  await expect(menu.getByRole("menuitem")).toHaveText(["PDF", "Word", "PowerPoint", "Web page"]);
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+
+  await editor.locator('button[data-action="insert"]').click();
+  await expect(menu).toBeHidden();
+  await expect(insert).toBeVisible();
+  await button.click();
+  await expect(insert).toBeHidden();
+  await expect(menu).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await canvas.locator(".motto").click();
+  await expect(menu).toBeHidden();
+  await button.click();
+  await editor.locator(".poster-title").click();
+  await expect(menu).toBeHidden();
+  await button.dblclick();
+  await expect(menu).toBeHidden();
+
+  // A narrow window: the bar wraps, and the menu stays inside it.
+  await page.setViewportSize({ width: 620, height: 800 });
+  await button.click();
+  const inside = await menu.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+  });
+  expect(inside).toBe(true);
+
+  // From the keyboard, straight to the first format; the menu is closed when the file comes.
+  const download = page.waitForEvent("download", { timeout: 30_000 });
+  await page.keyboard.press("Enter");
+  expect((await download).suggestedFilename()).toBe("Our class rules.pdf");
+  await expect(menu).toBeHidden();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
 });
 
 test("ATextPastedFromWordIsExported: Word's markup and control characters do not stop the Word and PowerPoint exports", async ({ page }) => {
@@ -585,7 +675,7 @@ test("ATextPastedFromWordIsExported: Word's markup and control characters do not
     await expect(editor.frameLocator("iframe.gjs-frame").locator(".title")).toBeVisible({ timeout: 20_000 });
     for (const [action, entry] of [["word", "word/media/poster.png"], ["powerpoint", "ppt/media/poster.png"]] as const) {
       const download = page.waitForEvent("download", { timeout: 30_000 });
-      await editor.locator(`button[data-action="${action}"]`).click();
+      await exportPoster(editor, action);
       const bytes = await fs.readFile((await (await download).path())!);
       await expect(editor.locator(".poster-status")).not.toHaveAttribute("data-kind", "error");
       const png = readAllZipEntries(bytes, { maxEntries: 50, maxInflatedBytes: 60_000_000, maxTotalBytes: 100_000_000 }).get(entry)!;
@@ -640,7 +730,7 @@ test("APosterCannotReachTheApplication: a handler in the poster does not run, no
     await expect.poll(() => refused.some((entry) => entry.startsWith("https://example.com/leak.png"))).toBe(true);
     // ARemoteImageIsNotFetched: exporting draws the page too, and still fetches nothing.
     const download = page.waitForEvent("download", { timeout: 30_000 });
-    await editor.locator('button[data-action="word"]').click();
+    await exportPoster(editor, "word");
     await download;
     expect(answered).toEqual([]);
     // The editor page carries the policy that holds its canvas.

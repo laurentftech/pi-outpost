@@ -12,6 +12,7 @@ import { pageOf, readPage } from "@pi-outpost/posters/format";
 import { POSTER_EXAMPLE } from "@pi-outpost/posters/guide";
 import { readAllZipEntries } from "@pi-outpost/office/zip.ts";
 import { canvasFrame, hostLog, json, rewrite, usePosterHost } from "./mcp-poster-host.ts";
+import { exportPoster, readPosterPdf } from "./posterExport.ts";
 
 const { callTool, createPoster, show, folder } = usePosterHost();
 
@@ -195,10 +196,10 @@ test("TheBottomOfAZoomedPageIsReachable: scrolling over a zoomed page brings its
 test("AWordExportIsDownloaded and TheExportMatchesTheEditor: kept in the folder, downloaded under the poster's name, unsaved edits included", async ({ page }) => {
   const id = await createPoster("Prepositions of Place");
   const { view, canvas } = await show(page, id);
-  await view.locator('button[data-action="word"]').click();
+  await exportPoster(view, "word");
   await expect(view.locator(".poster-status")).toHaveText(/Downloaded, and kept in your posters folder as "Prepositions of Place\.docx"\./, { timeout: 30_000 });
   await rewrite(page, canvas, ".rule.c1 h2", "An edit that was never saved");
-  await view.locator('button[data-action="word"]').click();
+  await exportPoster(view, "word");
   await expect(view.locator(".poster-status")).toHaveText(/as "Prepositions of Place \(2\)\.docx"/, { timeout: 30_000 });
   const downloads = (await hostLog(page)).filter((entry) => entry.method === "ui/download-file");
   const resources = downloads.map((entry) => (entry.params.contents as Array<{ resource: { uri: string; mimeType: string; blob: string } }>)[0]!.resource);
@@ -214,10 +215,26 @@ test("AWordExportIsDownloaded and TheExportMatchesTheEditor: kept in the folder,
   expect(first.equals(second)).toBe(false);
   expect(json(await callTool("get_poster", { id })).revision).toBe(1);
   // The HTML export holds the edited text itself.
-  await view.locator('button[data-action="html"]').click();
+  await exportPoster(view, "html");
   await expect.poll(async () => (await hostLog(page)).filter((entry) => entry.method === "ui/download-file").length).toBe(3);
   const html = ((await hostLog(page)).filter((entry) => entry.method === "ui/download-file")[2]!.params.contents as Array<{ resource: { blob: string } }>)[0]!.resource.blob;
   expect(Buffer.from(html, "base64").toString("utf8")).toContain("An edit that was never saved");
+});
+
+// openlore: scenario=APdfIsKeptAndDownloaded spec=mcp-poster-app
+test("APdfIsKeptAndDownloaded: in the folder and through the host, the same bytes, numbered the second time", async ({ page }) => {
+  const id = await createPoster("Rules to print");
+  const { view } = await show(page, id);
+  await exportPoster(view, "pdf");
+  await expect(view.locator(".poster-status")).toHaveText('Downloaded, and kept in your posters folder as "Rules to print.pdf".', { timeout: 30_000 });
+  await exportPoster(view, "pdf");
+  await expect(view.locator(".poster-status")).toHaveText(/as "Rules to print \(2\)\.pdf"/, { timeout: 30_000 });
+  const download = (await hostLog(page)).find((entry) => entry.method === "ui/download-file")!;
+  const { resource } = (download.params.contents as Array<{ resource: { uri: string; mimeType: string; blob: string } }>)[0]!;
+  expect([resource.uri, resource.mimeType]).toEqual(["file:///Rules to print.pdf", "application/pdf"]);
+  const kept = await fs.readFile(path.join(folder(), "Rules to print.pdf"));
+  expect(kept.equals(Buffer.from(resource.blob, "base64"))).toBe(true);
+  expect((await readPosterPdf(kept)).title).toBe("Rules to print");
 });
 
 test("Monkey: double-clicking Save adds one revision; theme, full screen and export during a save change nothing saved", async ({ page }) => {
@@ -227,7 +244,7 @@ test("Monkey: double-clicking Save adds one revision; theme, full screen and exp
   await view.locator('button[data-action="save"]').dblclick();
   await page.evaluate(() => window.setHostTheme("dark"));
   await view.locator('button[data-action="fullscreen"]').click();
-  await view.locator('button[data-action="powerpoint"]').click();
+  await exportPoster(view, "powerpoint");
   await expect(view.locator(".poster-status")).toHaveText(/Downloaded|kept/, { timeout: 30_000 });
   const read = json(await callTool("get_poster", { id }));
   expect(read.revision).toBe(2);
