@@ -556,9 +556,10 @@ by hand, on `main`.
    The workflow refuses to publish when the tag disagrees with the packages' versions,
    and skips a package already on npm at that version.
 8. **Watch the run** (`gh run watch`). The executables for macOS arm64, Linux x64 and
-   Windows x64 build first and gate the publish; the publish job then reruns typecheck,
-   lint, both suites, the CSS, embed and CLI checks and the e2e suite before anything reaches
-   npm.
+   Windows x64, the server and UI suites, and the e2e suite in three shards run side by side
+   and all gate the publish; the publish job then reruns typecheck, lint and the CSS, embed and
+   CLI checks before anything reaches npm. If one of them fails for want of a runner, *Re-run
+   failed jobs* repeats that job alone, then publishes.
 9. **Check the result.** `npm view pi-outpost@X.Y.Z version` and
    `npm view @pi-outpost/embed@X.Y.Z version`. The CLI is about 25 MB and can take a few
    minutes to show on npm after the publish log says it is done — trust the log before an
@@ -605,7 +606,9 @@ by hand, on `main`.
 
 The executables can be built from any branch without publishing anything, to check a
 change to the single-executable build before it meets a tag: run the *Release* workflow by
-hand (`gh workflow run release.yml --ref <branch>`), `executables_only` left on.
+hand (`gh workflow run release.yml --ref <branch>`), `executables_only` left on. With
+`-f executables_only=false` it also runs the tests a release waits for, and still publishes
+nothing.
 
 OpenSpec changes are archived when their PR merges, not at release time — from `main`,
 never from the feature branch, or the main specs would claim what `main` does not have.
