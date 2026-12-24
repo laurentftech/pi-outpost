@@ -35,6 +35,28 @@ The extension SHALL keep the person's pictures in an `Images` folder inside the 
 - **WHEN** the person opens the pictures from the Insert menu, adds one and puts it on the page
 - **THEN** it is in `Images` and on the page, and the correction is still there
 
+### Requirement: PicturesAreRemovedFromTheCard
+
+The person SHALL be able to select one or several pictures in the card and remove them, after a confirmation in the card saying how many files will be erased from the computer. Removing SHALL erase the files and their prepared copies, and SHALL change no poster. A file changed since the card showed it SHALL be kept and named. The model SHALL have no tool to remove a picture.
+
+#### Scenario: SeveralPicturesAreRemoved
+- **GIVEN** five pictures in the card, one of them placed in a poster
+- **WHEN** the person selects that one and another, asks to remove them and confirms
+- **THEN** both files and their copies are gone, the three others remain, and the poster still shows its picture
+
+#### Scenario: RemovingAsksFirst
+- **WHEN** the person asks to remove a picture and does not confirm
+- **THEN** nothing is erased
+
+#### Scenario: AReplacedFileIsNotErased
+- **GIVEN** a picture shown in the card, then replaced in the folder under the same name
+- **WHEN** the person removes it from the card
+- **THEN** the new file is kept, and the card says it has changed and shows it
+
+#### Scenario: TheModelCannotRemove
+- **WHEN** the model lists the extension's tools
+- **THEN** none of them removes a picture
+
 ### Requirement: ClaudeIsToldOfAddedPictures
 
 After pictures are added, the view SHALL give the model their names where the host accepts context from a view, SHALL say in the card what to ask next in every host, and SHALL NOT send a message in the person's name.
@@ -66,6 +88,11 @@ After pictures are added, the view SHALL give the model their names where the ho
 - **GIVEN** `Rose rouge.png` in `Images`
 - **WHEN** the model creates a poster with its marker in an image, then the file is deleted
 - **THEN** the poster shows the picture, and reading it returns a `poster-picture` marker and no picture data
+
+#### Scenario: AFinishedPosterIsDecorated
+- **GIVEN** a poster the person has corrected and saved in the editor, and pictures then added from the card
+- **WHEN** the model reads it and updates it with those pictures around
+- **THEN** the new revision holds the pictures and the person's corrections, and the revision before is kept
 
 #### Scenario: ABorderStoresEachPictureOnce
 - **GIVEN** two pictures of `Images` drawn by two stylesheet rules
@@ -102,6 +129,19 @@ The descriptions of the tools that write a poster SHALL tell the model that a pi
 - **GIVEN** a model with no tool of its own to reach files
 - **WHEN** the person attaches two pictures and asks for a poster with them all around
 - **THEN** it shows the card and explains, and once they are added creates the poster with both around it
+
+### Requirement: AFinishedPosterCanBeDecorated
+
+The descriptions of the tools that write a poster SHALL tell the model, when it adds pictures to a poster already made, to keep the person's touch-ups, to make room for a border and to cover no text. Opened from an editor with unsaved changes, the pictures panel SHALL say to save before asking Claude.
+
+#### Scenario: TheToolsSayHowToDecorateAFinishedPoster
+- **WHEN** the description of `update_poster` is read
+- **THEN** it says to keep the touch-ups, make room for a border and cover no text
+
+#### Scenario: UnsavedChangesAreMentioned
+- **GIVEN** a poster open in the editor with an unsaved correction
+- **WHEN** the person adds pictures from the panel
+- **THEN** the panel says to save before asking Claude to place them
 
 ## MODIFIED Requirements
 

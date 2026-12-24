@@ -41,6 +41,18 @@ After a drop the view calls `updateModelContext` where the host declares it, so 
 
 Names only, never paths. Regular files directly in `Images`; links and hidden files ignored; opened once, without following links, measured and read through the same handle. PNG, JPEG, GIF and WebP, recognised by their first bytes and not their extension. `Images` itself being a link is refused.
 
+### 8. Removing is the person's, and final
+
+The card removes selected pictures after a second press in the card itself: a sandboxed frame has no `confirm()`. The question says the files are erased from the computer, since a photo put there by hand may be the only copy. The prepared copies go too. Posters are untouched: they hold their own (decision 3).
+
+The tool is app-only, so the model cannot erase a file. The view sends the size and date it showed: a file replaced since is refused rather than erased unseen.
+
+*Alternative:* a hidden bin. Rejected: someone who removes pictures expects them gone, and a hidden folder growing unseen is worse.
+
+### 9. Decorating a finished poster
+
+Nothing new in the server: `update_poster` starts from the revision read, touch-ups included. Two things need words in the descriptions. A finished page has no free margin, so a border needs room: make the content slightly smaller, never lay pictures over a text. And an unsaved correction is not in what Claude reads: the card, opened from an editor with unsaved changes, says to save first. A forgotten one is not lost silently, as the editor refuses to save over a newer revision.
+
 ## Risks
 
 - **Claude may still lay out empty frames.** Descriptions influence, they do not oblige. Checked with a real model without file access, on the original request (task 5.2).

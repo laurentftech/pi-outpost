@@ -11,10 +11,12 @@ The pictures need a place both sides can reach: the person puts them there, Clau
 - **A picture folder**, `Images`, inside the posters folder and shared by every poster. Files can be put there from the Finder or the Explorer.
 - **A picture card**, `show_pictures`: Claude shows it in the conversation, before any poster exists if need be. The person drops several files on it at once; each is shrunk and kept in `Images`. The editor's Insert menu opens the same panel.
 - **Claude lists and looks at them** with `list_pictures`, and places them itself by writing their marker, in the markup or the stylesheet.
+- **Decorating last works as well**: Claude adds the pictures to a poster already made and retouched, keeping the person's touch-ups and covering no text.
+- **Pictures are removed from the card**, one or several, after a confirmation. Posters already holding them keep them.
 - **A repeated picture is stored once** when it is written in the stylesheet, which the guidance teaches for borders.
 - **Attached pictures are answered**: the tools' descriptions tell Claude to show the card and say why, instead of leaving empty frames unexplained.
 
-Out of scope: receiving the attachment itself (no host passes it to an extension), pictures in Open WebUI, renaming or deleting pictures from the card, SVG files put in the folder by hand, generating pictures.
+Out of scope: receiving the attachment itself (no host passes it to an extension), pictures in Open WebUI, renaming pictures from the card, SVG files put in the folder by hand, generating pictures.
 
 ## Capabilities
 
