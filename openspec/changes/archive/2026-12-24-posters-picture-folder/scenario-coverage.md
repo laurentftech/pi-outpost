@@ -15,13 +15,13 @@
 | AHostWithoutContextStillGuides | covered | `e2e/mcp-poster-pictures.spec.ts` — a host without the capability: file kept, status not an error, the next step said, no update sent. |
 | OnlyTheNamedPicturesAreShown | covered | `mcp/test/poster-pictures.test.ts` — two of ten, each after its marker, data compared; ten asked for, eight shown and two named. |
 | APosterIsCreatedWithPictures | covered | `mcp/test/poster-pictures.test.ts` — file deleted afterwards: picture in the page, marker and no data when read. |
-| AFinishedPosterIsDecorated | covered | `mcp/test/poster-pictures.test.ts` and `openspec/changes/posters-picture-folder/live-run.md` — corrections saved by the person kept, the revision before unchanged; done by a real model too. |
+| AFinishedPosterIsDecorated | covered | `mcp/test/poster-pictures.test.ts` and `openspec/changes/archive/2026-12-24-posters-picture-folder/live-run.md` — corrections saved by the person kept, the revision before unchanged; done by a real model too. |
 | ABorderStoresEachPictureOnce | covered | `mcp/test/poster-pictures.test.ts` and `e2e/mcp-poster-pictures.spec.ts` — each picture once in the file; twenty elements drawn in the editor, their colours read, two pictures left after a save. |
 | AnUnknownPictureIsRefused | covered | `mcp/test/poster-pictures.test.ts` — a missing name and a broken encoding: named, revision and markup unchanged. |
 | ALargePhotoBecomesUsable | covered | `e2e/mcp-poster-pictures.spec.ts` — a photo above 6 MB: refused, prepared by the card alone, placed at 1200 × 800, its file's bytes unchanged. |
 | AChangedPictureIsPreparedAgain | covered | `mcp/test/poster-pictures.test.ts` — refused rather than placed from the former copy, whose late arrival is refused too. |
 | TheToolsSayWhatToDoWithAnAttachedPicture | covered | `mcp/test/poster-pictures.test.ts` — both descriptions read through the client. |
-| TheModelShowsTheCard | covered | `openspec/changes/posters-picture-folder/live-run.md` — a real model with no other tool, two pictures attached: card shown, explained, then the poster made. Run by hand, not repeated by CI. |
+| TheModelShowsTheCard | covered | `openspec/changes/archive/2026-12-24-posters-picture-folder/live-run.md` — a real model with no other tool, two pictures attached: card shown, explained, then the poster made. Run by hand, not repeated by CI. |
 | TheToolsSayHowToDecorateAFinishedPoster | covered | `mcp/test/poster-pictures.test.ts` — both descriptions read through the client. |
 | UnsavedChangesAreMentioned | covered | `e2e/mcp-poster-pictures.spec.ts` — said on opening and after adding, and no longer once saved. |
 | AnUpdateFromAnOldRevisionIsRefused | covered | `mcp/test/posters.test.ts` — unchanged scenario: refused, naming revision 2 and the user. |
