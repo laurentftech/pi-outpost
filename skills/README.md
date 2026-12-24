@@ -39,7 +39,7 @@ For another agent, `pi-outpost mcp office --write-skills <folder>` copies `pptx-
   pools and lanes, a complete checked example, and the loop through `diagram_arrange`, which
   draws a process written without its layout, and `bpmn_check`, ending with the diagram shown in the reply as a picture of the file.
 - **`posters/`** — making a poster, a worksheet or a slide as a `.poster.html` page the user
-  opens in the file viewer's poster editor, retouches there and exports to Word or PowerPoint:
+  opens in the file viewer's poster editor, retouches there and exports to PDF, Word or PowerPoint:
   the shared poster guide (the same words the Claude extension and the Open WebUI server give),
   the page skeleton with its three markers, and a complete example to start from.
 - **`pptx-from-template/`** — building a PowerPoint deck from a `.potx`/`.pptx` template with

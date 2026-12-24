@@ -238,7 +238,7 @@ export function posterPptx(title: string, picture: PosterPicture): Uint8Array {
 }
 
 /** The file name an export takes: the poster's title, spaces kept, the extension added. */
-export function exportFileName(title: string, kind: "docx" | "pptx"): string {
+export function exportFileName(title: string, kind: "pdf" | "docx" | "pptx" | "html"): string {
   // eslint-disable-next-line no-control-regex -- control characters cannot be in a file name
   const stem = title.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, " ").replace(/\s+/g, " ").trim() || "Poster";
   return `${stem}.${kind}`;

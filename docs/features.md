@@ -154,9 +154,9 @@
   Double-click a draw.io diagram in the poster to touch it up over the poster, or to open it in
   draw.io desktop: back on the poster, every picture of that page shows it as saved. **💾** saves back to the file, refused if it changed on disk meanwhile, and the
   viewer asks before dropping unsaved touch-ups. **💾 Save** is disabled until you make a change.
-  **↓ word** gives an A4 page to print,
-  **↓ powerpoint** a 16:9 slide, **↓ html** the page itself — the poster as a picture at print
-  resolution. The editor runs under its own Content-Security-Policy: a poster's scripts and
+  **Export ▾** makes a **PDF** the size of the poster, to print or send, a **Word** page with
+  margins, a 16:9 **PowerPoint** slide — each with the poster as a picture at print resolution —
+  or the **web page** itself, whose texts are still text. The editor runs under its own Content-Security-Policy: a poster's scripts and
   remote images do not run or load. The same editor is the Claude Desktop extension's
   ([docs/claude-desktop.md](claude-desktop.md)).
 - draw.io diagrams: a `.drawio` file opens drawn, by draw.io's own viewer, with every page and zoom,

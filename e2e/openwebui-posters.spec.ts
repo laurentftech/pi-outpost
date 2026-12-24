@@ -16,6 +16,7 @@ import { POSTER_EXAMPLE } from "@pi-outpost/posters/guide";
 import { buildApp } from "../openwebui/src/app.ts";
 import { planningRoutes } from "../openwebui/src/routes.ts";
 import { PlanningStore } from "../openwebui/src/store.ts";
+import { exportPoster } from "./posterExport.ts";
 
 const DEFAULT_SANDBOX = "allow-scripts allow-popups allow-downloads";
 const SAME_ORIGIN_SANDBOX = "allow-scripts allow-same-origin allow-popups allow-downloads";
@@ -84,7 +85,7 @@ async function embed(tab: Page, sandbox: string, hostOrigin = webUiOrigin, html 
   });
   await tab.evaluate((embedded) => ((document.getElementById("embed") as HTMLIFrameElement).srcdoc = embedded), html);
   const frame = tab.frameLocator("#embed");
-  await expect(frame.locator('button[data-action="word"]')).toBeVisible({ timeout: 30_000 });
+  await expect(frame.locator('button[data-action="export"]')).toBeVisible({ timeout: 30_000 });
   return { frame, requests };
 }
 
@@ -214,15 +215,16 @@ test("Poster default sandbox follows system theme changes", async ({ page: tab }
 });
 
 // openlore: scenario=AWordFileFromTheEmbed spec=openwebui-posters
+// openlore: scenario=APdfFromTheEmbed spec=openwebui-posters
 for (const [name, sandbox] of [["the default sandbox", DEFAULT_SANDBOX], ["the same-origin setting", SAME_ORIGIN_SANDBOX]] as const) {
-  test(`AWordFileFromTheEmbed, under ${name}: Office files named after the poster, and no request to the tool server`, async ({ page: tab }) => {
+  test(`AWordFileFromTheEmbed, under ${name}: each file named after the poster, and no request to the tool server`, async ({ page: tab }) => {
     const { frame, requests } = await embed(tab, sandbox);
-    for (const [action, file] of [["word", "Class rules.docx"], ["powerpoint", "Class rules.pptx"]] as const) {
+    for (const [action, file, signature] of [["pdf", "Class rules.pdf", "%PDF"], ["word", "Class rules.docx", "PK\u0003\u0004"], ["powerpoint", "Class rules.pptx", "PK\u0003\u0004"]] as const) {
       const download = tab.waitForEvent("download", { timeout: 30_000 });
-      await frame.locator(`button[data-action="${action}"]`).click();
+      await exportPoster(frame, action);
       const got = await download;
       expect(got.suggestedFilename()).toBe(file);
-      expect((await fs.readFile((await got.path())!)).readUInt32LE(0)).toBe(0x04034b50);
+      expect((await fs.readFile((await got.path())!)).toString("latin1", 0, 4)).toBe(signature);
     }
     // The page was set by hand: any request at all would be the embed reaching out.
     expect(requests).toEqual([]);

@@ -15,6 +15,7 @@ import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { expect, test, type FrameLocator, type Page } from "@playwright/test";
 import { readAllZipEntries } from "@pi-outpost/office/zip.ts";
 import { canvasFrame, hostLog, json, usePosterHost } from "./mcp-poster-host.ts";
+import { exportPoster } from "./posterExport.ts";
 
 const { callTool, createPoster, show } = usePosterHost();
 
@@ -186,7 +187,7 @@ test("ThePersonFillsASlot, TheDashedFrameGoes and ALargePictureIsScaledDown: a d
 test("TheMenuListsWhatCanBeInserted: Insert offers a picture, text and eight shapes, and closes on a choice, Escape or a press elsewhere", async ({ page }) => {
   const id = await createPoster("Menu");
   const { view, canvas } = await show(page, id);
-  const menu = view.locator(".poster-menu");
+  const menu = view.getByRole("menu", { name: "Insert", exact: true, includeHidden: true });
   await view.locator('button[data-action="insert"]').click();
   await expect(menu).toBeVisible();
   await expect(menu.locator("[role=menuitem]")).toHaveText(["Picture…", "My pictures…", "Text", "Rectangle", "Rounded rectangle", "Ellipse", "Triangle", "Arrow", "Line", "Star", "Speech bubble"]);
@@ -302,7 +303,7 @@ test("AShapeIsRecoloured and AShapeKeepsItsColoursInTheExport: one rectangle tur
   await canvas.locator(".title").click();
   await expect(view.locator(".gjs-sm-property").filter({ hasText: "Fill" })).toBeHidden();
   const [, green] = await boxes(page, ".poster-shape.rectangle");
-  await view.locator('button[data-action="word"]').click();
+  await exportPoster(view, "word");
   await expect(view.locator(".poster-status")).toHaveText(/Downloaded/, { timeout: 30_000 });
   const download = (await hostLog(page)).find((entry) => entry.method === "ui/download-file")!;
   const docx = Buffer.from((download.params.contents as Array<{ resource: { blob: string } }>)[0]!.resource.blob, "base64");

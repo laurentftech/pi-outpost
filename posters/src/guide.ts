@@ -27,7 +27,7 @@ export const POSTER_GUIDE = `How to write a poster:
 - No external images, fonts or links: nothing is fetched.
 - Fonts: system fonts only, e.g. "Arial Rounded MT Bold", "Trebuchet MS", Verdana, Arial, sans-serif.
 - No script, and no event attributes (onclick…): they are removed.
-- The person exports the poster to Word (to print) or PowerPoint (to show) from the editor, as a picture of the page: texts are corrected in the editor, not in Word.`;
+- The person exports the poster to PDF or Word (to print) or PowerPoint (to show) from the editor, as a picture of the page: texts are corrected in the editor, not in the exported file.`;
 
 /** One complete poster, markup and stylesheet, to start from: weak models follow an example more surely than rules. */
 export const POSTER_EXAMPLE = {

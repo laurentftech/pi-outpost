@@ -7,6 +7,12 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [Unreleased]
+
+### Added
+
+- **Posters export to PDF.** The PDF is one page the size of the poster, to print or send. It joins Word, PowerPoint and the web page in a single **Export ▾** menu, which replaces the three download buttons, in pi-outpost, Claude Desktop and Open WebUI.
+
 ## [0.86.0] - 2026-12-24
 
 ### Added
