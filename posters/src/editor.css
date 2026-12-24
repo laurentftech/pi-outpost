@@ -75,7 +75,8 @@ html[data-display="fullscreen"] .poster-shell { height: 100vh; padding-bottom: 9
 .poster-group button:last-child { border-radius: 0 6px 6px 0; }
 .poster-notice { margin: 0; padding: 5px 8px; background: var(--notice); border-bottom: 1px solid var(--line); }
 .poster-notice[hidden] { display: none; }
-.poster-work { flex: 1; display: flex; min-height: 0; }
+.poster-work { flex: 1; display: flex; min-height: 0; position: relative; }
+.poster-pictures { position: absolute; inset: 0; z-index: 30; box-sizing: border-box; }
 .poster-canvas { flex: 1; min-width: 0; position: relative; background: var(--desk); overflow: hidden; }
 .poster-gjs { position: absolute; inset: 0; }
 .poster-side { width: 240px; overflow-y: auto; border-left: 1px solid var(--line); }

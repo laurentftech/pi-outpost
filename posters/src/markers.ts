@@ -111,6 +111,32 @@ export function restorePictures(html: string, css: string, pictures: readonly st
   return { html: restore(withoutInventory(html)), css: restore(css) };
 }
 
+/** A picture of the person's folder, by its file name, percent-encoded to stand in an attribute and in `url()`. */
+const FOLDER_MARKER = /folder-picture:([^"'()\s<>;,&]+)/g;
+
+/** What the model writes to place the picture named `name` of a host's picture folder (mcp-poster-app). */
+export function folderPictureMarker(name: string): string {
+  const encoded = encodeURIComponent(name.normalize("NFC")).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `folder-picture:${encoded}`;
+}
+
+/** The poster with each folder marker replaced by the picture `read` gives for its name, asked once per name. */
+export async function placeFolderPictures(html: string, css: string, read: (name: string) => Promise<string>): Promise<{ html: string; css: string }> {
+  const pictures = new Map<string, string>();
+  for (const [marker, encoded] of `${html}\n${css}`.matchAll(FOLDER_MARKER)) {
+    if (pictures.has(marker)) continue;
+    let name = encoded!;
+    try {
+      name = decodeURIComponent(encoded!);
+    } catch {
+      // Not an encoding: looked for as it is written, and refused by that name.
+    }
+    pictures.set(marker, await read(name));
+  }
+  const place = (text: string) => text.replace(FOLDER_MARKER, (marker) => pictures.get(marker)!);
+  return { html: place(html), css: place(css) };
+}
+
 /** What a marker of a diagram is called for the model: the cell that shows the picture. */
 function cellAt(xml: string, index: number): string | undefined {
   const start = xml.lastIndexOf("<", index);

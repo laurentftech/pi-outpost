@@ -189,7 +189,7 @@ test("TheMenuListsWhatCanBeInserted: Insert offers a picture, text and eight sha
   const menu = view.locator(".poster-menu");
   await view.locator('button[data-action="insert"]').click();
   await expect(menu).toBeVisible();
-  await expect(menu.locator("[role=menuitem]")).toHaveText(["Picture…", "Text", "Rectangle", "Rounded rectangle", "Ellipse", "Triangle", "Arrow", "Line", "Star", "Speech bubble"]);
+  await expect(menu.locator("[role=menuitem]")).toHaveText(["Picture…", "My pictures…", "Text", "Rectangle", "Rounded rectangle", "Ellipse", "Triangle", "Arrow", "Line", "Star", "Speech bubble"]);
   await view.locator('[data-insert="shape:star"]').click();
   await expect(menu).toBeHidden();
   await view.locator('button[data-action="insert"]').click();

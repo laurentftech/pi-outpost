@@ -44,6 +44,8 @@ export interface PosterHost {
    * `sandbox` defaults to the MCP Apps one; without same-origin the poster is shown read-only.
    */
   show(page: Page, id: string, theme?: "light" | "dark", sandbox?: string): Promise<Shown>;
+  /** Shows the picture card, as after the model called show_pictures. `modelContext`: whether the host takes context from a view. */
+  showPictures(page: Page, options?: { theme?: "light" | "dark"; modelContext?: boolean }): Promise<FrameLocator>;
 }
 
 export function json(result: ToolResult): Record<string, unknown> {
@@ -76,6 +78,15 @@ export function usePosterHost(): PosterHost {
 
   const callTool = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as ToolResult;
 
+  /** A blank host page relaying the view's tool calls, and the view's own page. */
+  const hostPage = async (page: Page, theme: "light" | "dark") => {
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await page.exposeFunction("relayToolCall", (params: { name: string; arguments?: Record<string, unknown> }) => callTool(params.name, params.arguments ?? {}));
+    await page.setContent(`<!doctype html><body style="margin:0;background:${theme === "dark" ? "#1f1f1f" : "#fff"}"><script>${hostScript}</script></body>`);
+    const { contents } = await client.readResource({ uri: viewUriFor(viewHtml) });
+    return (contents[0] as { text: string }).text;
+  };
+
   return {
     folder: () => folder,
     callTool,
@@ -84,11 +95,7 @@ export function usePosterHost(): PosterHost {
       return json(await callTool("create_poster", { title, html, css, format })).id as string;
     },
     async show(page, id, theme = "light", sandbox = SAME_ORIGIN) {
-      await page.setViewportSize({ width: 1100, height: 900 });
-      await page.exposeFunction("relayToolCall", (params: { name: string; arguments?: Record<string, unknown> }) => callTool(params.name, params.arguments ?? {}));
-      await page.setContent(`<!doctype html><body style="margin:0;background:${theme === "dark" ? "#1f1f1f" : "#fff"}"><script>${hostScript}</script></body>`);
-      const { contents } = await client.readResource({ uri: viewUriFor(viewHtml) });
-      const html = (contents[0] as { text: string }).text;
+      const html = await hostPage(page, theme);
       const toolResult = await callTool("show_poster", { id });
       expect(toolResult.isError).toBeFalsy();
       await page.evaluate(
@@ -107,6 +114,19 @@ export function usePosterHost(): PosterHost {
       await expect(view.locator(".poster-status")).toContainText("Double-click a text");
       await pageAtRest(view);
       return { view, canvas };
+    },
+    async showPictures(page, { theme = "light", modelContext = true } = {}) {
+      const html = await hostPage(page, theme);
+      const toolResult = await callTool("show_pictures", {});
+      expect(toolResult.isError).toBeFalsy();
+      await page.evaluate(
+        ({ html: view, toolResult: result, theme: hostTheme, modelContext, sandbox }) => window.startHost({ html: view, toolInput: {}, toolResult: result as never, theme: hostTheme, modelContext, sandbox }),
+        { html, toolResult, theme, modelContext, sandbox: SAME_ORIGIN },
+      );
+      const view = page.frameLocator("#view");
+      await expect(view.locator(".picture-card")).toBeVisible({ timeout: 20_000 });
+      await expect(view.locator(".picture-card")).not.toHaveAttribute("aria-busy");
+      return view;
     },
   };
 }
