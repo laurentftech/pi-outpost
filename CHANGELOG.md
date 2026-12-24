@@ -11,11 +11,11 @@ Releases before 0.41.0 are described on
 
 ### Added
 
-- **Pictures attached to a message can go in a poster.** Attach your pictures, ask the agent for a poster with them, or for a border around one already finished: it saves the ones it uses in the project and places them itself, instead of leaving frames for you to fill. Other attached pictures, such as a screenshot you ask about, still leave no file.
+- **Pictures attached to a message can go in a poster.** Attach your pictures, ask the agent for a poster with them, or for a border around one already finished: it saves the ones it uses in the project and places them itself, instead of leaving frames for you to fill. Other attached pictures, such as a screenshot you ask about, still leave no file. ([#781](https://github.com/laurentftech/pi-outpost/pull/781))
 
 ### Fixed
 
-- **A poster with many small photos can be saved.** Photos the agent places in a poster are now sized to their frames; a border of two dozen could go over the 8 MB a poster may hold.
+- **A poster with many small photos can be saved.** Photos the agent places in a poster are now sized to their frames; a border of two dozen could go over the 8 MB a poster may hold. ([#781](https://github.com/laurentftech/pi-outpost/pull/781))
 
 ## [0.86.0] - 2026-12-24
 
