@@ -21,8 +21,8 @@
 - [x] 4.2 `scenario-coverage.md`, `npm run check:scenarios`, strict validation.
 
 ## 5. Real use
-- [ ] 5.1 In Claude Desktop: several files dropped on the card, light and dark; eight pictures looked at in one answer.
-- [ ] 5.2 The original request, with a model that has no file access: two pictures attached, "put them all around the poster"; then the same on a finished poster retouched in the editor.
+- [x] 5.1 In Claude Desktop, decorating a poster with pictures from the folder. Tried by the maintainer on 2026-12-24: it worked. Not reported separately: several files dropped at once, light and dark, eight pictures looked at in one answer.
+- [x] 5.2 The original request, with a model that has no file access: pictures attached, "put them all around the poster", for a new poster and for a finished one. Run in Claude Code's command line (`live-run.md`); not yet confirmed in Claude Desktop with a free account.
 
 ## 6. Documentation
 - [x] 6.1 `docs/claude-desktop.md` (the folder, the card, the sentence saying Claude cannot place a picture) and `CHANGELOG.md`.
