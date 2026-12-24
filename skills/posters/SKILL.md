@@ -26,10 +26,13 @@ to print) or PowerPoint (a slide to show). You cannot see it rendered.
    write or edit of the poster.
 4. Tell the user where it is, as a link they can click to open it:
    `[Our class rules](./posters/class-rules.poster.html)`.
-5. When the user has pictures of their own (photos, drawings, pictures made with another
-   tool), lay out an empty frame for each (see the rules below) and tell them to double-click
-   each frame in the editor to put their picture in. You cannot copy a picture you were
-   shown into the file.
+5. When the user **attached pictures** to the conversation and wants them in the poster, place
+   them yourself: call `attached_pictures` (find it with `tool_search` if it is not among your
+   tools) to list them, save the ones to use beside the poster, such as
+   `posters/images/cat.png`, then lay out a frame naming each file as in step 7. Never leave an
+   empty frame for a picture they attached. For pictures they have but did not attach, lay out
+   an empty frame for each (see the rules below) and tell them to double-click it in the editor
+   to put their picture in, or to attach the picture here.
 6. To put a draw.io diagram of the project in a poster, lay out an empty picture frame that
    names it, and the editor draws it there when the user opens the poster:
    `<img class="diagram" data-poster-picture="architecture" data-drawio="../docs/architecture.drawio" data-drawio-page="Overview" alt="Architecture">`,
@@ -57,6 +60,10 @@ to print) or PowerPoint (a slide to show). You cannot see it rendered.
    back, keep every marker. A marker and its frame's name do not tell you what a picture
    shows: call `poster_pictures` with the file's path to look at them before describing,
    captioning or moving one.
+9. To decorate a finished poster with pictures, add frames to it as it is now: keep the user's
+   touch-ups and pictures, make room in the margins, moving or narrowing blocks if you must, and
+   cover no text. A picture may be repeated around a border: give each copy its own small frame
+   naming the same file. Do not put a picture file in the stylesheet: `url()` is not filled.
 
 How to write a poster:
 - The markup is the content of one page of the chosen format, in CSS pixels: A4-portrait 794 x 1123; A4-landscape 1123 x 794; A3-portrait 1123 x 1587; A3-landscape 1587 x 1123; slide-16:9 1280 x 720. Pick slide-16:9 for a poster meant to be projected or shown in PowerPoint, A4 or A3 to print. Lay it out to fill exactly that page: the outer element is width:100%; height:100%.
@@ -64,7 +71,7 @@ How to write a poster:
 - Keep every text as real text in ordinary elements (h1, h2, p, li, span, div) so the person can click and correct it. Never put text inside SVG, an image or a canvas.
 - Pictograms: emoji (🌱 📚 ✏️ 🎨) in their own element, sized with font-size.
 - Drawings: draw illustrations yourself in SVG when emoji are too poor. Put each drawing in its own <div class="drawing"> holding one <svg> with a viewBox, sized by the div (.drawing svg { width: 100%; height: 100%; display: block; }), with no text inside, and keep each under about 50 kB. The person moves and resizes the div as one picture.
-- The person's own pictures: when they have pictures of their own (photos, drawings they made or generated elsewhere), lay out an empty frame for each: <img data-poster-picture="bread" alt="bread"> with a width and height, and give it an empty look (a dashed border, a pale background); the editor removes that look from a frame once it is filled. The person fills each frame in the editor. A picture attached to the conversation cannot be copied into the poster: you see it, you cannot pass it on.
+- The person's own pictures: when they have pictures of their own (photos, drawings they made or generated elsewhere), lay out an empty frame for each: <img data-poster-picture="bread" alt="bread"> with a width and height, and give it an empty look (a dashed border, a pale background); the editor removes that look from a frame once it is filled. The person fills each frame in the editor. A picture attached to the conversation is not in the poster because you see it: place it only through a tool that gives you attached pictures as files; without one, you cannot pass it on.
 - When you read a poster, each picture already in it shows as a marker such as src="poster-picture:2", listed at the top. Keep every marker exactly as it is to keep its picture; remove one only to remove its picture.
 - No external images, fonts or links: nothing is fetched.
 - Fonts: system fonts only, e.g. "Arial Rounded MT Bold", "Trebuchet MS", Verdana, Arial, sans-serif.

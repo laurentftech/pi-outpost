@@ -85,7 +85,21 @@ export function createGitMetadataWatcher(options: GitMetadataWatcherOptions): Gi
     entry.timer.unref?.();
   }
 
-  async function sync(repos: readonly GitRepo[]): Promise<void> {
+  /**
+   * Whether git wrote in this directory since `since`. The watch opens only once git has said
+   * where the directory is, and a client may have read the status before that: a commit made in
+   * between was never announced. Every operation creates and renames a lock file there, which
+   * dates the directory itself.
+   */
+  function changedSince(gitDir: string, since: number): boolean {
+    try {
+      return fsSync.statSync(gitDir).mtimeMs >= since;
+    } catch {
+      return false;
+    }
+  }
+
+  async function sync(repos: readonly GitRepo[], since: number): Promise<void> {
     const wanted = repos.slice(0, MAX_WATCHED_REPOSITORIES);
     const dirs = new Map<string, string>();
     for (const repo of wanted) {
@@ -110,12 +124,14 @@ export function createGitMetadataWatcher(options: GitMetadataWatcherOptions): Gi
       // The directory removed under the watch: stop, and let the next rescan decide.
       watcher.on("error", () => drop(id));
       entries.set(id, { gitDir, watcher });
+      if (changedSince(gitDir, since)) announce(id);
     }
   }
 
   return {
     watch(repos) {
-      queue = queue.then(() => sync(repos)).catch(() => {});
+      const since = Date.now();
+      queue = queue.then(() => sync(repos, since)).catch(() => {});
       return queue;
     },
     watched: () => [...entries.keys()],

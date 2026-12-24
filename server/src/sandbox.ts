@@ -69,6 +69,7 @@ import { createBpmnCheckToolDefinition } from "./bpmnTool.ts";
 import { createDiagramArrangeToolDefinition } from "./diagramArrangeTool.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
+import { createAttachedPicturesToolDefinition } from "./attachedPicturesTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
 import { localOperations, pinnedOperations, withUserShell } from "./userShell.ts";
 import { confinedBashOperations, DIAGNOSE_OPTION, isPowerShell, isWindowsPowerShell51, type ConfinedBashOperations, type ConfinedBashOptions } from "./confinedBash.ts";
@@ -322,6 +323,8 @@ export async function createSandboxedTools(
   readFactories.push((cwd) => createPosterCheckToolDefinition({ cwd, allowedRoots: documentRoots }));
   // Looking at a poster's pictures only reads it, like the draw.io check.
   readFactories.push((cwd) => createPosterPicturesToolDefinition({ cwd, allowedRoots: documentRoots }));
+  // Listing the attached pictures reads the session; saving one is measured against the writable zone.
+  readFactories.push((cwd) => createAttachedPicturesToolDefinition({ cwd, writableRoot: realWritableRoot }));
   // Writing a table as Markdown reads a document and writes one file: the figure tool's twin.
   readFactories.push((cwd) =>
     createStructuredExchangeTableToolDefinition({

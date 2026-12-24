@@ -225,6 +225,7 @@ import { createDiagramArrangeToolDefinition } from "./diagramArrangeTool.ts";
 import { registerPendingWriteHooks } from "./pendingWrites.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
+import { createAttachedPicturesToolDefinition } from "./attachedPicturesTool.ts";
 import { createWorkPlanExtendedToolDefinition, createWorkPlanToolDefinition, WORK_PLAN_EXTENDED_TOOL, WORK_PLAN_TOOL } from "./workPlanTool.ts";
 import { DOCUMENT_TOOL_IDLE_LIMIT, restoredDocumentTools } from "./documentToolState.ts";
 import { createToolSearchLoadedExtension } from "./toolSearchLoaded.ts";
@@ -1954,6 +1955,7 @@ const makeCreateRuntime =
               createDiagramArrangeToolDefinition({ cwd, writableRoot: await fs.realpath(cwd) }),
               createPosterCheckToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
               createPosterPicturesToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
+              createAttachedPicturesToolDefinition({ cwd, writableRoot: await fs.realpath(cwd) }),
               createStructuredExchangeToolDefinition({ projectRoot: cwd }),
               workPlanTool,
               workPlanExtendedTool,

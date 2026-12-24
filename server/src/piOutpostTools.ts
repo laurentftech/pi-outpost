@@ -37,6 +37,7 @@ import { createBpmnCheckToolDefinition } from "./bpmnTool.ts";
 import { createDiagramArrangeToolDefinition } from "./diagramArrangeTool.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
+import { createAttachedPicturesToolDefinition } from "./attachedPicturesTool.ts";
 import { createMailExtractToolDefinition } from "./mailTool.ts";
 import { createPdfExtractToolDefinition } from "./pdfTool.ts";
 import { createPptxExtractToolDefinition } from "./pptxTool.ts";
@@ -181,6 +182,7 @@ export async function createPiOutpostTools(settings: PiOutpostToolsSettings): Pr
     createDiagramArrangeToolDefinition({ cwd, writableRoot: root }),
     createPosterCheckToolDefinition({ cwd, allowedRoots: common.allowedRoots }),
     createPosterPicturesToolDefinition({ cwd, allowedRoots: common.allowedRoots }),
+    createAttachedPicturesToolDefinition({ cwd, writableRoot: root }),
     createStructuredExchangeToolDefinition({ projectRoot: root }),
     createStructuredExchangeProjectModelToolDefinition({ projectRoot: root }),
     createWorkPlanToolDefinition(),

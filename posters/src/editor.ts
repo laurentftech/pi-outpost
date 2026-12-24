@@ -242,15 +242,20 @@ const MAX_ZOOM = 400;
 
 /** The longest side a picture keeps once placed: sharp when printed at A4, small enough to embed. */
 const PICTURE_MAX_SIDE = 1200;
+/** Pixels kept for each CSS pixel of a frame of known size: about 288 dots per inch in print. */
+const PICTURE_FRAME_DENSITY = 3;
 
 /**
- * A picture file as a data URL to embed in the poster, scaled down to `PICTURE_MAX_SIDE`.
+ * A picture file as a data URL to embed in the poster, scaled down to `PICTURE_MAX_SIDE`, and
+ * further to what covers `frame` sharply when its size is known: a border of small photos would
+ * otherwise weigh more than a poster may.
  * PNG for a picture that may hold transparency (PNG, GIF, WebP sources), JPEG otherwise.
  */
-export async function embeddablePicture(file: Blob): Promise<string> {
+export async function embeddablePicture(file: Blob, frame?: { width: number; height: number }): Promise<string> {
   const { source, width, height, release } = await decoded(file);
   try {
-    const scale = Math.min(1, PICTURE_MAX_SIDE / Math.max(width, height));
+    const needed = frame && frame.width > 0 && frame.height > 0 ? PICTURE_FRAME_DENSITY * Math.max(frame.width / width, frame.height / height) : 1;
+    const scale = Math.min(1, PICTURE_MAX_SIDE / Math.max(width, height), needed);
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
@@ -1107,14 +1112,14 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     });
   }
 
-  /** The source as a picture (design 3): a diagram page drawn by the host, an SVG kept as it is, a raster scaled. */
-  async function pictureFrom(source: PictureSource): Promise<{ src: string; width: number; height: number }> {
+  /** The source as a picture (design 3): a diagram page drawn by the host, an SVG kept as it is, a raster scaled, to its frame when given. */
+  async function pictureFrom(source: PictureSource, frame?: { width: number; height: number }): Promise<{ src: string; width: number; height: number }> {
     if (source.kind === "diagram") return svgPicture(await host.diagrams!.draw(source.path, source.page));
     const file = await host.pictures!.read(source.path);
     if (file.type === "image/svg+xml") return svgPicture(new TextDecoder().decode(file.bytes));
     let src: string;
     try {
-      src = await embeddablePicture(new Blob([file.bytes as BlobPart], { type: file.type }));
+      src = await embeddablePicture(new Blob([file.bytes as BlobPart], { type: file.type }), frame);
     } catch {
       throw new Error("it is no picture this browser can read");
     }
@@ -1289,7 +1294,8 @@ export function mountEditor(root: HTMLElement, host: PosterHost): PosterEditor {
     const untouched = () => same(current(), openedSnapshot ?? savedSnapshot);
     for (const { frame, source } of frames) {
       try {
-        const picture = await pictureFrom(source);
+        const drawn = frame.getEl() as HTMLElement | undefined;
+        const picture = await pictureFrom(source, drawn && { width: drawn.offsetWidth, height: drawn.offsetHeight });
         if (editor !== opened) return;
         // Taken as part of the poster as opened only while the person has changed nothing: a
         // touch-up made while the pictures arrive is theirs, and still asked about.

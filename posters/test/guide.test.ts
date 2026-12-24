@@ -43,7 +43,7 @@ test("TheGuideTeachesSlotsAndDrawings: frames for the person's pictures, drawing
 test("The skill tells the agent to read posters with read, keep markers, and leave picture frames for the user", () => {
   assert.match(SKILL, /read the file first\*\* with `read`, never with `bash`/);
   assert.match(SKILL, /keep markers exactly as you read them/);
-  assert.match(SKILL, /double-click\s+each frame in the editor/);
+  assert.match(SKILL, /double-click it in the editor\s+to put their picture in/);
   assert.match(SKILL, /call `poster_pictures` with the file's path to look at them/);
   // openlore: scenario=TheSkillNamesDiagramFrames spec=poster-files
   assert.match(SKILL, /data-drawio="\.\.\/docs\/architecture\.drawio" data-drawio-page="Overview"/, "TheSkillNamesDiagramFrames: the frame's attributes");
@@ -60,4 +60,15 @@ test("The skill tells the agent to read posters with read, keep markers, and lea
 test("The skill asks for poster_check after writing a poster, and after every write or edit of it", () => {
   assert.match(SKILL, /Run `poster_check` with the file's path, and fix what it reports/);
   assert.match(SKILL, /Run it again after every\s+write or edit of the poster/);
+});
+
+// openlore: scenario=PicturesNotAttachedStillGetAFrame spec=poster-files
+test("PicturesNotAttachedStillGetAFrame: the skill saves attached pictures and names their files, and leaves a frame empty only for the others", () => {
+  const step = /\n5\. ([\s\S]*?)\n6\. /.exec(SKILL)![1]!.replace(/\s+/g, " ");
+  assert.match(step, /attached pictures\*\*.*call `attached_pictures`.*save the ones to use.*lay out a frame naming each file as in step 7/);
+  assert.match(step, /Never leave an empty frame for a picture they attached/);
+  assert.match(step, /For pictures they have but did not attach, lay out an empty frame for each/);
+  assert.doesNotMatch(SKILL, /cannot copy a picture you were\s+shown/);
+  const decorate = /\n9\. ([\s\S]*?)\n\n/.exec(SKILL)![1]!.replace(/\s+/g, " ");
+  assert.match(decorate, /finished poster.*keep the user's touch-ups and pictures.*cover no text/);
 });

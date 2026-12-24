@@ -91,6 +91,7 @@ export const DEFERRED_TOOLS = [
   "diagram_arrange",
   "poster_check",
   "poster_pictures",
+  "attached_pictures",
   "compare_timelines",
   "write_structure_figure",
   "write_structure_table",

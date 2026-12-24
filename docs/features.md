@@ -147,7 +147,10 @@
   copied elsewhere can also be pasted, Word text keeping its font and emphasis; pictures are shrunk
   to 1200 px and kept inside the file, and the agent reads each one as a short marker
   (`poster-picture:1`) that it keeps when it edits the poster; with a model that reads images,
-  `poster_pictures` lets it look at them. The agent checks each poster it writes with `poster_check` —
+  `poster_pictures` lets it look at them. Attach pictures to your message and ask for them in a
+  poster, new or finished: the agent saves those it uses beside the poster (`attached_pictures`)
+  and places them; open the poster and save it to keep them in the file. A picture you attach for
+  any other reason is not copied into the project. The agent checks each poster it writes with `poster_check` —
   a page the editor would not open, pictures pointing at a file or the web (a poster fetches
   nothing: a diagram or picture of the project goes in a frame naming it), what the editor removes,
   frames naming a file or page that does not exist — since it cannot see the poster.

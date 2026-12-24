@@ -31,6 +31,8 @@ export interface WriteExtractionOptions {
    * read-only sandbox — and every destination is refused.
    */
   writableRoot: string | null;
+  /** What a destination outside the zone is answered with instead of the extraction's own advice. */
+  instead?: string;
 }
 
 /**
@@ -58,7 +60,7 @@ export async function assertWritableDestination(
   if (!isWithin(options.writableRoot, resolved)) {
     throw new Error(
       `Cannot write "${destination}": it is outside the writable zone (${options.writableRoot}). ` +
-        `Ask for the extraction itself, or choose a path inside that zone.`,
+        (options.instead ?? "Ask for the extraction itself, or choose a path inside that zone."),
     );
   }
   const refusal = piConfigWriteRefusal(options.writableRoot, resolved, destination);

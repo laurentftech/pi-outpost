@@ -12,6 +12,12 @@ Releases before 0.41.0 are described on
 ### Added
 
 - **Posters export to PDF.** The PDF is one page the size of the poster, to print or send. It joins Word, PowerPoint and the web page in a single **Export ▾** menu, which replaces the three download buttons, in pi-outpost, Claude Desktop and Open WebUI. ([#782](https://github.com/laurentftech/pi-outpost/pull/782))
+- **Pictures attached to a message can go in a poster.** Attach your pictures, ask the agent for a poster with them, or for a border around one already finished: it saves the ones it uses in the project and places them itself, instead of leaving frames for you to fill. Other attached pictures, such as a screenshot you ask about, still leave no file. ([#781](https://github.com/laurentftech/pi-outpost/pull/781))
+
+### Fixed
+
+- **A commit made just as a project opens is shown.** One made in a terminal while pi-outpost was starting to watch the repository was missed, and the branch and changes stayed out of date until the next one. ([#781](https://github.com/laurentftech/pi-outpost/pull/781))
+- **A poster with many small photos can be saved.** Photos the agent places in a poster are now sized to their frames; a border of two dozen could go over the 8 MB a poster may hold. ([#781](https://github.com/laurentftech/pi-outpost/pull/781))
 
 ## [0.86.0] - 2026-12-24
 

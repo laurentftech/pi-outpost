@@ -144,6 +144,8 @@ describe("createSandboxedTools", () => {
       // write a document or a deck are absent; the ones that describe and draw stay.
       const tools = await createSandboxedTools(config({ root }));
       assert.deepEqual(names(tools), [
+        // Listing the attached pictures reads the session; saving one is held to the writable zone.
+        "attached_pictures",
         "bpmn_check",
         // Comparing two plans reads them; an output it may write is held to the writable zone.
         "compare_timelines",
@@ -183,6 +185,7 @@ describe("createSandboxedTools", () => {
     test("adds edit and write only when writing is allowed", async () => {
       const tools = await createSandboxedTools(config({ root, allowWrite: true }));
       assert.deepEqual(names(tools), [
+        "attached_pictures",
         "bpmn_check",
         "compare_timelines",
         // Rewrites a diagram in place, so only where writing is allowed
