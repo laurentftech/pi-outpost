@@ -9,11 +9,11 @@ on:
   # The executables are the half of this pipeline that cannot be judged from a
   # laptop: they are per-platform by nature, and a runtime whose single-executable
   # support is broken builds them happily and crashes on the first invocation. This
-  # runs the matrix from any branch, without publishing anything.
+  # runs the matrix from any branch, and on request the tests, without publishing anything.
   workflow_dispatch:
     inputs:
       executables_only:
-        description: "Build the executables and stop (no npm publish)"
+        description: "Only build the executables. Off: run the tests a release waits for too. Neither publishes."
         type: boolean
         default: true
 
@@ -92,15 +92,78 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The last gate before the packages become someone else's dependency: the same suites
+  # every pull request runs, on the tagged commit. In jobs of their own, side by side, since
+  # one after the other in `publish` they took 43 of its 45 minutes on slow runners
+  # (v0.86.0). A hang or a red test is then re-run alone, before anything is published.
+  tests:
+    if: ${{ !inputs.executables_only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [server, ui]
+    runs-on: ubuntu-latest
+    # A server test has left a process alive before, and the runner then waits on a step that
+    # has done its work (PR #200, v0.27.1). The server's took 16 minutes on slow runners.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - name: Use the pinned npm
+        uses: ./.github/actions/setup-npm
+      - run: npm ci
+      - run: npm run build --workspace @pi-outpost/embed
+      - run: npm test --workspace ${{ matrix.suite }}
+
+  # The widget's integration surface — Shadow DOM, cross-origin — is exactly what a consumer
+  # meets first. Sharded as in ci.yml, at the same count: scripts/ci-workflow.test.mjs checks
+  # that those shards together run every test once.
+  e2e:
+    if: ${{ !inputs.executables_only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - name: Use the pinned npm
+        uses: ./.github/actions/setup-npm
+      # node-pty is optional for users, but the terminal's specs need it.
+      - run: npm ci --foreground-scripts
+      - name: Native terminal binding loads
+        run: node -e "require('node-pty')"
+      # Without --with-deps, as in ci.yml: the runner image carries the libraries Chromium needs.
+      - name: Install Chromium
+        run: npx playwright install chromium
+      # web/dist is what the server serves, embed/dist is what the host page imports
+      - run: npm run build
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+        env:
+          CI: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-reports-e2e-${{ matrix.shard }}
+          path: e2e/test-results/
+          retention-days: 7
+
   publish:
-    needs: executables
+    needs: [executables, tests, e2e]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    # The suites here have hung before — a server test intermittently leaves a process
-    # alive, so the runner waits on a step that has already done its work (seen on
-    # PR #200, and again cutting v0.27.1). Uncapped, that waits out GitHub's six hours
-    # with a tag pushed and nothing published. Normal run: about thirteen minutes.
-    timeout-minutes: 45
+    # Checks, builds and the publish itself, the suites having run in jobs of their own: about
+    # six minutes on slow runners. Capped, or a hang waits out GitHub's six hours with a tag
+    # pushed and nothing published.
+    timeout-minutes: 25
     permissions:
       contents: read
       # The OIDC token GitHub mints for this job. npm's trusted publisher for both
@@ -162,24 +225,12 @@ jobs:
       - run: npm run typecheck
       - run: npm run build --workspace @pi-outpost/embed
       - run: npm run lint
-      - run: npm test --workspace server
-      - run: npm test --workspace ui
       - run: npm run build
       # 0.6.6 shipped unstyled; never publish that again.
       - run: npm run check:css
       # Never publish a package whose entry points resolve to nothing, or that
       # carries its own React into a host page that already has one.
       - run: npm run check:embed
-
-      # The browser smoke test runs on every PR too. Repeated here because this is
-      # the last gate before the artifact becomes someone else's dependency, and
-      # the widget's integration surface — Shadow DOM, cross-origin — is exactly
-      # what a consumer meets first.
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-        env:
-          CI: true
 
       # The SEA blob needs Node 26 or later, which this job runs.
       - run: npm run build:sea --workspace server

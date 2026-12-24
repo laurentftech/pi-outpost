@@ -76,3 +76,39 @@ test("AReleaseWithoutASectionIsRefused: the changelog is checked before npm, and
   assert.match(attachJob, /gh release create[\s\S]+--notes-file release-notes\.md/);
   assert.doesNotMatch(attachJob, /--generate-notes/, "GitHub's flat list must not be appended after the built notes");
 });
+
+/** One job of a workflow, as written: from its name to the next one's. */
+function jobOf(text, name) {
+  const start = text.indexOf(`\n  ${name}:\n`);
+  assert.ok(start >= 0, `a ${name} job`);
+  const rest = text.slice(start + 1);
+  const next = rest.slice(1).search(/^ {2}[\w-]+:$/m);
+  return next < 0 ? rest : rest.slice(0, next + 1);
+}
+
+test("nothing is published before every suite has passed, each in a job of its own", () => {
+  const publish = jobOf(workflow, "publish");
+  assert.match(publish, /^ {4}needs: \[executables, tests, e2e\]$/m);
+  // A condition calling always() or failure() would publish over a red suite.
+  assert.match(publish, /^ {4}if: startsWith\(github\.ref, 'refs\/tags\/v'\)$/m);
+  assert.doesNotMatch(publish, /npm test|test:e2e/, "a suite here counts against the publish's time limit");
+
+  const tests = jobOf(workflow, "tests");
+  assert.match(tests, /^ {8}suite: \[server, ui\]$/m);
+  assert.match(tests, /^ {6}- run: npm test --workspace \$\{\{ matrix\.suite \}\}$/m);
+
+  // Sharded as CI's: scripts/ci-workflow.test.mjs lists those and finds every test once.
+  const ci = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const sharding = (text) => {
+    const job = jobOf(text, "e2e");
+    return [/^ {8}shard: \[[\d, ]+\]$/m.exec(job)?.[0], /npm run test:e2e -- --shard=\$\{\{ matrix\.shard \}\}\/\d+$/m.exec(job)?.[0]];
+  };
+  assert.ok(sharding(ci).every(Boolean), "CI's e2e job is sharded");
+  assert.deepEqual(sharding(workflow), sharding(ci));
+
+  // On a tag, `inputs` is empty and both run; neither may let its failure through.
+  for (const job of [tests, jobOf(workflow, "e2e")]) {
+    assert.match(job, /^ {4}if: \$\{\{ !inputs\.executables_only \}\}$/m);
+    assert.doesNotMatch(job, /continue-on-error/);
+  }
+});
