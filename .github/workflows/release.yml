@@ -367,6 +367,15 @@ jobs:
               $prerelease \
               --title "$GITHUB_REF_NAME" \
               --repo "$GITHUB_REPOSITORY"
+          else
+            # Made on GitHub's site, which also pushes the tag: its notes are GitHub's flat
+            # list or nothing, and become the built ones. Notes somebody wrote are kept, and
+            # so are the built ones when this job is rerun.
+            gh release view "$GITHUB_REF_NAME" --json body --jq .body --repo "$GITHUB_REPOSITORY" > current-notes.md
+            existing=$(node scripts/release-notes.mjs --existing current-notes.md generated-notes.md)
+            if [ "$existing" = "replace" ]; then
+              gh release edit "$GITHUB_REF_NAME" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
+            fi
           fi
           # This job is rerun to repair a release, and a rerun skips the create above —
           # so the flag would never reach a release that already exists and is marked
