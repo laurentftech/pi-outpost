@@ -12,7 +12,7 @@ Releases before 0.41.0 are described on
 ### Changed
 
 - **pi 1.12.0.** It brings a fixed `semver`, whose previous version could be stalled by a crafted version range; `npm install -g pi-outpost` now gets the fix too. ([#787](https://github.com/laurentftech/pi-outpost/pull/787))
-- **landstrip 0.27 is supported on Linux**, and the full-app Docker image ships 0.27.12. From 0.26 landstrip confines only when asked with a new option, which pi-outpost now passes; 0.22.x still works. pi-outpost asks the version first and refuses one it was not checked against. **On an older pi-outpost, stay on 0.22.x**: with 0.26 or later its commands run unconfined, which `pi-outpost sandbox doctor` reports. Own Docker recipe: update the seccomp and AppArmor profiles with the image. ([#787](https://github.com/laurentftech/pi-outpost/pull/787), [#788](https://github.com/laurentftech/pi-outpost/pull/788))
+- **landstrip 0.27 is supported on Linux**, and the full-app Docker image ships 0.27.14. From 0.26 landstrip confines only when asked with a new option, which pi-outpost now passes; 0.22.x still works. pi-outpost asks the version first and refuses one it was not checked against. **On an older pi-outpost, stay on 0.22.x**: with 0.26 or later its commands run unconfined, which `pi-outpost sandbox doctor` reports. Own Docker recipe: update the seccomp and AppArmor profiles with the image. ([#787](https://github.com/laurentftech/pi-outpost/pull/787), [#788](https://github.com/laurentftech/pi-outpost/pull/788), [#789](https://github.com/laurentftech/pi-outpost/pull/789))
 
 ## [0.87.0] - 2026-12-24
 

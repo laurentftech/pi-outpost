@@ -207,8 +207,8 @@ landstrip is not bundled. Fetch it and run its self-check **where pi-outpost run
 container when it has one:
 
 ```bash
-npm pack @landstrip/landstrip-linux-x64@0.27.12     # or -linux-arm64
-tar xzf landstrip-landstrip-linux-x64-0.27.12.tgz
+npm pack @landstrip/landstrip-linux-x64@0.27.14     # or -linux-arm64
+tar xzf landstrip-landstrip-linux-x64-0.27.14.tgz
 ./package/bin/landstrip --appimage-extract          # the binary is squashfs-root/usr/bin/landstrip
 ./squashfs-root/usr/bin/landstrip doctor -s container   # {"parameters":{"ok":true,…,"shields":["container"],…}}
 ```

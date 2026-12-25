@@ -34,7 +34,7 @@ export function landstripCommandLine(versionOutput: string, platform: NodeJS.Pla
   const version = landstripVersion(versionOutput);
   if (version === undefined || (version.major === 0 && version.minor <= 22)) return { shields: [] };
   if (version.major === 0 && version.minor === 27 && platform === "linux") return { shields: ["container"] };
-  const advice = RUNNER_ELSEWHERE[platform] ?? "use landstrip 0.27.12, or 0.22.11";
+  const advice = RUNNER_ELSEWHERE[platform] ?? "use landstrip 0.27.14, or 0.22.11";
   return { unsupported: `pi-outpost cannot confine with landstrip ${version.text} on this system: ${advice} (docs/sandboxing.md)` };
 }
 
