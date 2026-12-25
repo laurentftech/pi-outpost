@@ -14,6 +14,8 @@ import { promisify } from "node:util";
 import os from "node:os";
 import path from "node:path";
 import type * as pty from "node-pty";
+import { landstripLaunch } from "./landstripRunner.ts";
+import { landstripTerminalText } from "./sandboxRefusals.ts";
 import { mxcPty, mxcSdk, sdkRequest, type MxcWireRequest, type PtyLike } from "./mxcSdk.ts";
 import { bundledMxcExecutor, linuxMxcExecutor, mxcMissingReason } from "./mxcExecutor.ts";
 import type { WebSocket } from "ws";
@@ -525,8 +527,10 @@ export class TerminalManager {
 
       userSessions.set(terminalId, session);
 
+      const tellRefusals = files && (confine?.kind ?? "landstrip") === "landstrip" ? landstripTerminalText() : (data: string) => data;
       session.listeners.push(ptyProcess.onData((data: string) => {
-        onData(terminalId, data);
+        const text = tellRefusals(data);
+        if (text) onData(terminalId, text);
       }));
 
       session.listeners.push(ptyProcess.onExit(({ exitCode }) => {
@@ -705,12 +709,16 @@ export async function confinedLaunch(confine: TerminalConfinement, shell: string
   });
   // MXC's request carries the command line and the environment itself: its executor hands
   // the child none of its own.
-  const args =
-    confine.kind === "mxc"
-      ? [files.policyFile]
-      : confine.kind === "seatbelt"
-        ? ["-f", files.policyFile, shell, ...shellArgs]
-        : ["run", "-p", files.policyFile, "--", shell, ...shellArgs];
+  if (confine.kind === undefined || confine.kind === "landstrip") {
+    try {
+      const launch = await landstripLaunch(confine.runner, files.policyFile, [shell, ...shellArgs], shellEnv);
+      return { file: confine.runner, ...launch, cwd: startIn, files };
+    } catch (error) {
+      await files.dispose().catch(() => {});
+      throw error;
+    }
+  }
+  const args = confine.kind === "mxc" ? [files.policyFile] : ["-f", files.policyFile, shell, ...shellArgs];
   // sandbox-exec passes its environment on: the policy's (the developer tools' git first).
   // MXC: its SDK's pseudo-terminal on macOS. On Linux, MXC's own executor with the policy as a
   // file, in node-pty: started with the shell's environment and nothing of the server's, which

@@ -72,7 +72,7 @@ test("a runner that fails its self-check means no terminal, with its reason, and
   // A refusal is not a shell: nothing answers input, and the runner ran only its check.
   client.send({ type: "terminal_input", terminalId: "probe-0", data: "echo reached-a-shell\r" });
   await assert.rejects(client.waitFor((m) => m.type === "terminal_data", 1_500));
-  assert.deepEqual(await calls(), [["doctor"]], "the runner was asked to run something besides its self-check");
+  assert.deepEqual(await calls(), [["--version"], ["doctor"]], "the runner was asked to run something besides its version and its self-check");
 
   // And a client connecting now is told up front, so the panel can say why.
   const late = connect(server.wsUrl());
@@ -109,6 +109,7 @@ async function recordingRunner(dir) {
     `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
+if (args[0] === "--version") process.exit(0);
 if (args[0] === "doctor") { console.log(JSON.stringify({ ok: true, implementation: "fake" })); process.exit(0); }
 // The confinement canary runs \`<shell> -c <script>\`: not the terminal this records. Done at once.
 if (args.slice(args.indexOf("--") + 1).includes("-c")) process.exit(0);

@@ -110,10 +110,8 @@ jobs:
       # The confined terminal's real test needs landstrip's runner, and only Linux confines.
       # Fetched rather than depended on: the package is platform-specific, and nothing
       # pi-outpost ships needs it.
-      # The version the Docker image pins (deploy/docker/Dockerfile), and the last its profiles
-      # accept: 0.22.12 adds mounts to its self-check, 0.23 changes the refusal format, 0.24.12 wants a
-      # --shield, and from 0.26 a run without one is not confined at all (docs/sandboxing.md).
-      # A static binary since 0.21.1 (no AppImage to extract). It creates user namespaces,
+      # The version the Docker image pins (deploy/docker/Dockerfile), out of its AppImage. 0.22.11,
+      # still supported, runs the same tests in a step of its own below. It creates user namespaces,
       # which Ubuntu 24.04's AppArmor refuses to a process without a profile: the host setting
       # docs/sandboxing.md documents, as in mxc-linux.
       - name: landstrip runner for the confined-terminal and network tests
@@ -121,10 +119,11 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           cd "$RUNNER_TEMP"
-          npm pack --silent @landstrip/landstrip-linux-x64@0.22.11
-          mkdir landstrip && tar xzf landstrip-landstrip-linux-x64-0.22.11.tgz -C landstrip
-          echo "LANDSTRIP_BIN=$RUNNER_TEMP/landstrip/package/bin/landstrip" >> "$GITHUB_ENV"
-          "$RUNNER_TEMP/landstrip/package/bin/landstrip" doctor
+          npm pack --silent @landstrip/landstrip-linux-x64@0.27.12
+          mkdir landstrip && tar xzf landstrip-landstrip-linux-x64-0.27.12.tgz -C landstrip
+          (cd landstrip && ./package/bin/landstrip --appimage-extract > /dev/null)
+          echo "LANDSTRIP_BIN=$RUNNER_TEMP/landstrip/squashfs-root/usr/bin/landstrip" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/landstrip/squashfs-root/usr/bin/landstrip" doctor -s container
 
       # On Ubuntu the server suites run once, instrumented: every suite, unit and integration,
       # including the servers the integration suites start. Their coverage is reported with the
@@ -138,6 +137,16 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         env:
           CI: true
+      # landstrip 0.22 confines without naming a shield and tells its refusals another way.
+      - name: The confinement tests under landstrip 0.22
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: server
+        run: |
+          mkdir "$RUNNER_TEMP/landstrip22"
+          (cd "$RUNNER_TEMP/landstrip22" && npm pack --silent @landstrip/landstrip-linux-x64@0.22.11 && tar xzf ./*.tgz)
+          export LANDSTRIP_BIN="$RUNNER_TEMP/landstrip22/package/bin/landstrip"
+          "$LANDSTRIP_BIN" doctor
+          grep -l LANDSTRIP_BIN test/*.test.ts | xargs node --import tsx/esm --test
 
       - run: npm test --workspace @pi-outpost/openwebui
 

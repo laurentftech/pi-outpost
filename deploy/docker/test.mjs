@@ -167,6 +167,9 @@ print('DOCKER_' + 'PYTHON_OK', flush=True)
   await pty.waitFor("DOCKER_TOOLS_2");
   assert.match(pty.output(), /npm=12\.2\.3 uv=uv 0\.13\.10/, "the pinned npm and uv run in the confined terminal");
   assert.equal(docker(["exec", container, "cat", "/data/private-canary"]).trim(), "outside");
+  // Under a shell of the container's: landstrip 0.27 ends a run with its parent, and `docker exec`'s own
+  // parent is outside the container, where landstrip cannot watch it. The app's is the server.
+  const LANDSTRIP_RUN = ["sh", "-c", '"$@"; exit $?', "sh", "/opt/landstrip/bin/landstrip", "run", "-s", "container", "-p"];
   async function networkMustBeRefused(network) {
     await writeFile(path.join(workspace, "deny-binding.json"), JSON.stringify({ network }));
     await ownedByApp(path.join(workspace, "deny-binding.json"));
@@ -176,7 +179,7 @@ print('DOCKER_' + 'PYTHON_OK', flush=True)
     ]) {
       let refusal;
       try {
-        docker(["exec", container, "/opt/landstrip/bin/landstrip", "run", "-p", "/workspace/deny-binding.json", "--",
+        docker(["exec", container, ...LANDSTRIP_RUN, "/workspace/deny-binding.json", "--",
           "python3", "-c", `import socket; s=socket.socket(); print('${probe.marker}',flush=True); ${probe.call}`]);
       } catch (error) { refusal = error; }
       assert.ok(refusal?.status > 0, "A forbidden IP operation must not be enabled by the adapter");
@@ -192,7 +195,7 @@ print('DOCKER_' + 'PYTHON_OK', flush=True)
     await writeFile(path.join(workspace, "connect-policy.json"), JSON.stringify({ network }));
     await ownedByApp(path.join(workspace, "connect-policy.json"));
     try {
-      return { reached: docker(["exec", container, "/opt/landstrip/bin/landstrip", "run", "-p", "/workspace/connect-policy.json", "--",
+      return { reached: docker(["exec", container, ...LANDSTRIP_RUN, "/workspace/connect-policy.json", "--",
         "python3", "-c", `import socket; s=socket.create_connection(('127.0.0.1',${port}),5); print(s.recv(32).decode(),flush=True)`]) };
     } catch (error) {
       return { refused: `${error.stdout ?? ""}${error.stderr ?? ""}` };

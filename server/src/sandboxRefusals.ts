@@ -54,13 +54,58 @@ export interface LandstripReport {
 /** A `key=value` line of landstrip's report stanzas (0.22 and later). */
 export const LANDSTRIP_STANZA_LINE = /^[a-z][a-z0-9_]*=/;
 
+/** How each message of landstrip 0.27 on stderr starts; a NUL ends it. */
+export const LANDSTRIP_CALL = '{"method":"io.github.landstrip.Monitor.';
+
+/** A message of landstrip 0.27 (`Monitor` interface), or undefined when the text is not one. */
+function landstripCall(text: string): { method: string; parameters: Record<string, unknown> } | undefined {
+  if (!text.startsWith(LANDSTRIP_CALL)) return undefined;
+  try {
+    const call = JSON.parse(text) as { method: string; parameters?: unknown };
+    if (call.parameters === null || typeof call.parameters !== "object") return undefined;
+    return { method: call.method.slice("io.github.landstrip.Monitor.".length), parameters: call.parameters as Record<string, unknown> };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A path or address of landstrip 0.27: text, or its bytes in hexadecimal when they are not UTF-8. */
+function nativeText(value: unknown): { text: string; exact: boolean } | undefined {
+  const { encoding, value: said } = (value ?? {}) as { encoding?: unknown; value?: unknown };
+  if (typeof said !== "string") return undefined;
+  return encoding === "hex" ? { text: Buffer.from(said, "hex").toString("utf8"), exact: false } : { text: said, exact: true };
+}
+
+/** Why landstrip 0.27 could not run the command at all, or undefined when the text does not say so. */
+export function landstripFailure(text: string): string | undefined {
+  const call = landstripCall(text);
+  if (call?.method !== "Fail") return undefined;
+  const name = String(call.parameters.error ?? "unknown error").replace("io.github.landstrip.Sandbox.", "");
+  const diagnostic = (call.parameters.parameters as { diagnostic?: { message?: unknown } } | undefined)?.diagnostic;
+  return typeof diagnostic?.message === "string" ? `${diagnostic.message} (${name})` : name;
+}
+
 /**
- * A refusal landstrip reports on stderr, in either of the forms it has printed, or undefined when the
- * text is not one: one JSON line (`{"kind":"filesystem","code":"FILESYSTEM_DENIED","state":"info",…}`,
+ * A refusal landstrip reports on stderr, in any of the forms it has printed, or undefined when the
+ * text is not one: a `Monitor.ReportFilesystem` or `Monitor.ReportNetwork` message (from 0.27), one JSON line (`{"kind":"filesystem","code":"FILESYSTEM_DENIED","state":"info",…}`,
  * up to 0.21), or a stanza of `key=value` lines (`kind=filesystem` / `code=FILESYSTEM_DENIED` /
  * `state=info` / …, from 0.22 — measured on 0.22.6 and 0.22.11), the stanza's lines joined by newlines.
  */
 export function landstripReport(text: string): LandstripReport | undefined {
+  const call = landstripCall(text);
+  if (call !== undefined) {
+    const network = call.method === "ReportNetwork";
+    if (!network && call.method !== "ReportFilesystem") return undefined;
+    const on = nativeText(network ? call.parameters.target : call.parameters.path);
+    return {
+      code: network ? "NETWORK_DENIED" : "FILESYSTEM_DENIED",
+      state: "info",
+      kind: network ? "network" : "filesystem",
+      ...(typeof call.parameters.operation === "string" ? { operation: call.parameters.operation } : {}),
+      // A path that is not text cannot be granted by name: told, never offered as a directory.
+      ...(on === undefined ? {} : !network && on.exact ? { path: on.text } : { target: on.text }),
+    };
+  }
   let report: Record<string, unknown>;
   if (text.startsWith("{")) {
     if (!text.includes('"state":"info"')) return undefined;
@@ -97,7 +142,7 @@ export function landstripRefusal(line: string, command: string, platform: NodeJS
   const operation = typeof report.operation === "string" ? report.operation : "an operation";
   const on = typeof report.path === "string" ? report.path : typeof report.target === "string" ? report.target : undefined;
   const text = commandText(command);
-  if (report.kind === "filesystem" && on !== undefined) {
+  if (report.kind === "filesystem" && report.path !== undefined && on !== undefined) {
     const paths = platform === "win32" ? path.win32 : path.posix;
     const access = operationAccess(operation);
     if (access !== undefined && paths.isAbsolute(on)) return { kind: "directory", target: paths.dirname(on), access, command: text };
@@ -213,3 +258,54 @@ export function refusalCollector(onRefusal?: (refusal: Refusal) => void): { add:
     all: () => [...seen.values()],
   };
 }
+
+/**
+ * landstrip 0.27's messages in a terminal's output, each told as a line of its own instead of its JSON.
+ * What a terminal shows is not held back, but for a message whose end has not arrived.
+ */
+export function landstripTerminalText(): (data: string) => string {
+  let held = "";
+  return (data) => {
+    let rest = held + data;
+    held = "";
+    let shown = "";
+    for (;;) {
+      const at = rest.indexOf(LANDSTRIP_CALL);
+      if (at < 0) {
+        // The start of a message, cut by the chunk; short enough a tail is what the user is typing.
+        for (let size = Math.min(LANDSTRIP_CALL.length - 1, rest.length); size >= '{"method":"io.'.length; size--) {
+          if (!LANDSTRIP_CALL.startsWith(rest.slice(-size))) continue;
+          held = rest.slice(-size);
+          return shown + rest.slice(0, -size);
+        }
+        return shown + rest;
+      }
+      const ending = rest.slice(at).search(/[\0\r\n]/);
+      const end = at + ending;
+      if (ending >= 0 && rest[end] !== "\0") {
+        // A line that only looks like one: a log being shown, for instance.
+        shown += rest.slice(0, end + 1);
+        rest = rest.slice(end + 1);
+        continue;
+      }
+      if (ending < 0) {
+        // No message is this long: a program's own output, passed on.
+        if (rest.length - at > LANDSTRIP_CALL_MAX) return shown + rest;
+        held = rest.slice(at);
+        return shown + rest.slice(0, at);
+      }
+      const text = rest.slice(at, end);
+      const report = landstripReport(text);
+      const failure = landstripFailure(text);
+      const line = report
+        ? `[sandbox] refused ${report.operation ?? "an operation"} ${report.path ?? report.target ?? ""}`.trimEnd()
+        : failure !== undefined
+          ? `[sandbox] landstrip could not run the shell: ${failure}`
+          : text;
+      shown += `${rest.slice(0, at)}${line}\r\n`;
+      rest = rest.slice(end + 1);
+    }
+  };
+}
+
+const LANDSTRIP_CALL_MAX = 64 * 1024;

@@ -28,6 +28,7 @@ import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { PROJECT_AUTOMATION_PATHS, type ConfinementRemedy } from "@pi-outpost/shared";
+import { askLandstrip } from "./landstripRunner.ts";
 import { linuxMxcExecutor, mxcMissingReason } from "./mxcExecutor.ts";
 import { mxcSdk, runThroughSdk, sdkRequest, type MxcSdk, type MxcWireRequest } from "./mxcSdk.ts";
 import { registryOrigin, registryRelay, type GitAccess, type RegistryRelay, type RelayRoute } from "./registryRelay.ts";
@@ -51,7 +52,8 @@ const defaultExec: Exec = (file, args, options) =>
   });
 
 /**
- * Ask the runner whether it can sandbox on this host (`landstrip doctor`).
+ * Ask the runner whether it can sandbox on this host (`landstrip doctor`), the way its version is
+ * called (`landstripRunner.ts`); a landstrip this server cannot confine with is refused here.
  *
  * Every failure is a reason, never a throw: an unusable runner makes the terminal
  * unavailable, and the server must start regardless.
@@ -70,17 +72,19 @@ export async function checkRunner(
     return { ok: false, reason: `The terminal sandbox runner was not found or is not executable: ${runner}` };
   }
   if (runnerKind(runner) === "seatbelt") return checkSeatbeltRunner(runner, exec, platform);
+  const line = await askLandstrip(runner, exec === defaultExec ? undefined : exec, platform);
+  if ("unsupported" in line) return { ok: false, reason: line.unsupported };
   let output: ExecFileResult;
   try {
-    output = await exec(runner, ["doctor"], { timeout: RUNNER_CHECK_TIMEOUT_MS });
+    output = await exec(runner, ["doctor", ...line.shields.flatMap((shield) => ["-s", shield])], { timeout: RUNNER_CHECK_TIMEOUT_MS });
   } catch (error) {
     const detail = (error as { stderr?: string; stdout?: string; message?: string });
     // A runner that refuses usually says why in its JSON report, exit status aside.
-    const reported = lastJsonLine(detail.stdout ?? "")?.error;
+    const reported = doctorReport(detail.stdout ?? "", line.shields)?.error;
     const said = (typeof reported === "string" ? reported : detail.stderr || detail.stdout || detail.message || "").trim();
     return { ok: false, reason: `The terminal sandbox runner failed its self-check${said ? `: ${said}` : ""}` };
   }
-  const report = lastJsonLine(output.stdout);
+  const report = doctorReport(output.stdout, line.shields);
   if (report?.ok === true) return { ok: true };
   const said = typeof report?.error === "string" ? report.error : output.stdout.trim() || output.stderr.trim();
   return { ok: false, reason: `The terminal sandbox runner reports this host cannot be sandboxed${said ? `: ${said}` : ""}` };
@@ -353,6 +357,18 @@ export function mxcErrorMessage(text: string): string {
     }
   }
   return text.trim().slice(0, 500);
+}
+
+/**
+ * `doctor`'s report. With shields it is a Varlink reply — `{"parameters":{…}}` and a NUL — and must
+ * name the shields asked for: an `ok` about no shield says nothing about confinement.
+ */
+function doctorReport(stdout: string, shields: string[]): Record<string, unknown> | undefined {
+  const reply = lastJsonLine(stdout.replaceAll("\0", "\n"));
+  if (shields.length === 0) return reply;
+  const report = reply?.parameters as Record<string, unknown> | undefined;
+  if (report?.ok === true && JSON.stringify(report.shields) !== JSON.stringify(shields)) return undefined;
+  return report;
 }
 
 function lastJsonLine(text: string): Record<string, unknown> | undefined {

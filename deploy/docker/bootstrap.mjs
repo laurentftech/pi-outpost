@@ -97,7 +97,7 @@ try {
   }
   writeConfig(config);
 
-  execFileSync("/opt/landstrip/bin/landstrip", ["doctor"], { stdio: "inherit", timeout: 10_000 });
+  execFileSync("/opt/landstrip/bin/landstrip", ["doctor", "-s", "container"], { stdio: "inherit", timeout: 10_000 });
   report = doctor();
   if (report === undefined) {
     // A pi-outpost older than host questions under landstrip refuses the key: drop what this start

@@ -207,32 +207,35 @@ landstrip is not bundled. Fetch it and run its self-check **where pi-outpost run
 container when it has one:
 
 ```bash
-npm pack @landstrip/landstrip-linux-x64@0.22.11     # or -linux-arm64
-tar xzf landstrip-landstrip-linux-x64-0.22.11.tgz   # the binary is package/bin/landstrip
-./package/bin/landstrip doctor                     # {"ok":true,…,"backend":"container"}
+npm pack @landstrip/landstrip-linux-x64@0.27.12     # or -linux-arm64
+tar xzf landstrip-landstrip-linux-x64-0.27.12.tgz
+./package/bin/landstrip --appimage-extract          # the binary is squashfs-root/usr/bin/landstrip
+./squashfs-root/usr/bin/landstrip doctor -s container   # {"parameters":{"ok":true,…,"shields":["container"],…}}
 ```
 
-From 0.21.1 the Linux package is a static binary: run `package/bin/landstrip` as it is. Up to 0.20.x it
-was an AppImage, extracted where FUSE is unavailable (`--appimage-extract`, then
-`squashfs-root/usr/bin/landstrip`). From 0.22 landstrip reports a refusal on stderr as a stanza of
-`key=value` lines, no longer as one JSON line: pi-outpost reads both and tells the agent the refusal in
-one line from the first release after 0.68.1; an older pi-outpost shows the agent the raw stanza and
-records nothing in the refusal log — pair it with landstrip 0.20.26. The full-app recipe pins landstrip
-0.22.11 and keeps `/opt/landstrip/bin/landstrip` as its runner path.
+Name the extracted binary as the runner. The package holds an AppImage: run as it is, it needs FUSE and
+starts more slowly. The binary needs glibc 2.36 or later (Debian 12, Ubuntu 24.04); on Alpine, use 0.22.11, which is static.
 
-**Stay on 0.22.x.** pi-outpost runs `landstrip run -p <policy>`, which later versions read differently:
+**Which versions.** landstrip's command line changes between versions, so pi-outpost asks the version
+before running anything and refuses the ones it was not checked against:
 
-| landstrip | The same command |
+| landstrip | pi-outpost |
 | --- | --- |
-| 0.22.x | confined, refusals readable (the [Docker recipe](docker.md) takes 0.22.11 at most) |
-| 0.23.0 to 0.24.6 | confined, refusals in a format pi-outpost does not read |
-| 0.24.12 to 0.25.x | does not start: `run requires a shield` |
-| 0.26.0 and later | **not confined**: without `--shield`, `run` applies no rule |
+| up to 0.22.x | supported; a static binary, `package/bin/landstrip`, from 0.21.1 (`landstrip doctor`) |
+| 0.23.0 to 0.26.x | refused: another command line or another report of refusals |
+| 0.27.x | supported on Linux |
+| 0.28.0 and later | refused until checked |
 
-Measured on Linux x64 with a policy denying one read. `pi-outpost sandbox doctor` reports the last two.
+**An older pi-outpost must stay on 0.22.x.** Up to 0.87.0 it runs `landstrip run -p <policy>`, which from
+0.26 confines nothing: landstrip then applies a policy only with `-s container`, which this version passes.
+`pi-outpost sandbox doctor` reports it as failed.
+
+0.27 records each run (program and state, not the arguments) in a cache folder. pi-outpost gives it a
+private one in the system's temporary directory, removed when the server stops: neither your project nor
+your cache holds any.
 
 It needs Landlock and a seccomp profile that lets its calls through. landstrip also creates user, PID
-and mount namespaces (0.22 adds an IPC namespace), with a private procfs: Docker's unchanged default profile refuses it.
+and mount namespaces (from 0.22, an IPC namespace too), with a private procfs: Docker's unchanged default profile refuses it.
 The [full-app recipe](docker.md) supplies dedicated seccomp and AppArmor profiles and documents the
 system-path exception. Verify the actual runner on the host; do not disable confinement to make it start.
 
