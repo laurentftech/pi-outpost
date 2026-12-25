@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import { downloads, groupPullRequests, kindOf, releaseNotes } from "./release-notes.mjs";
+import { fileURLToPath } from "node:url";
+import { downloads, groupPullRequests, isUnwritten, kindOf, releaseNotes } from "./release-notes.mjs";
 
 const REPO = "laurentftech/pi-outpost";
 const pr = (n) => `https://github.com/${REPO}/pull/${n}`;
@@ -111,4 +115,31 @@ test("the notes begin with the changelog section, then the downloads, then the p
   assert.ok(notes.indexOf("## Downloads") < notes.indexOf("## Pull requests"));
   assert.doesNotMatch(notes, /- old/);
   assert.throws(() => releaseNotes({ version: "0.70.0", repository: REPO, changelog, generated: GENERATED }), /no "## \[0\.70\.0\]/);
+});
+
+test("a release made on GitHub's site gets the built notes, unless somebody wrote in it", (t) => {
+  const changelog = "## [0.69.0] - 2026-11-30\n\n### Fixed\n\n- a fix\n";
+  const built = releaseNotes({ version: "0.69.0", repository: REPO, changelog, generated: GENERATED });
+  const cases = [
+    ["nothing", "", "replace"],
+    ["blank lines", "\r\n\n", "replace"],
+    ["GitHub's list", GENERATED, "replace"],
+    ["GitHub's list as the site saves it", `${GENERATED.replaceAll("\n", "\r\n")}\r\n`, "replace"],
+    ["a sentence before the list", `Thank you all!\n\n${GENERATED}`, "keep"],
+    ["a sentence after the list", `${GENERATED}\n\nThank you all!`, "keep"],
+    ["a line removed from the list", GENERATED.replace("* a line GitHub may write that is no pull request\n", ""), "keep"],
+    ["notes written by hand", "The first stable release.", "keep"],
+    ["the built notes, on a rerun", built, "keep"],
+  ];
+  const dir = mkdtempSync(join(tmpdir(), "release-notes-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const [current, generated] = [join(dir, "current.md"), join(dir, "generated.md")];
+  writeFileSync(generated, `${GENERATED}\n`);
+  for (const [name, body, expected] of cases) {
+    assert.equal(isUnwritten(body, GENERATED), expected === "replace", name);
+    // The word the workflow compares, as it runs it.
+    writeFileSync(current, body);
+    const script = fileURLToPath(new URL("./release-notes.mjs", import.meta.url));
+    assert.equal(execFileSync(process.execPath, [script, "--existing", current, generated], { encoding: "utf8" }), `${expected}\n`, name);
+  }
 });

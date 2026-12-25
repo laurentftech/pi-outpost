@@ -77,6 +77,21 @@ test("AReleaseWithoutASectionIsRefused: the changelog is checked before npm, and
   assert.doesNotMatch(attachJob, /--generate-notes/, "GitHub's flat list must not be appended after the built notes");
 });
 
+test("a release that already exists gets the built notes only when nobody wrote its own", () => {
+  const attachJob = jobOf(workflow, "attach");
+  const existing = /if ! gh release view[\s\S]+?\n {10}else\n([\s\S]+?)\n {10}fi\n/.exec(attachJob)?.[1];
+  assert.ok(existing, "the attach job must handle a release made before it ran");
+  const read = existing.indexOf('--json body --jq .body --repo "$GITHUB_REPOSITORY" > current-notes.md');
+  const asked = existing.indexOf("existing=$(node scripts/release-notes.mjs --existing current-notes.md generated-notes.md)");
+  assert.ok(read >= 0 && asked > read, "its notes are read, then judged");
+  assert.match(
+    existing.slice(asked),
+    /if \[ "\$existing" = "replace" \]; then\n\s+gh release edit "\$GITHUB_REF_NAME" --notes-file release-notes\.md [^\n]+\n\s+fi$/,
+  );
+  // Nowhere else, or notes somebody wrote would be lost.
+  assert.equal(attachJob.match(/gh release edit[^\n]+--notes-file/g)?.length, 1);
+});
+
 /** One job of a workflow, as written: from its name to the next one's. */
 function jobOf(text, name) {
   const start = text.indexOf(`\n  ${name}:\n`);

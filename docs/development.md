@@ -568,8 +568,9 @@ by hand, on `main`.
    signed build provenance for all of them. Check one asset against it:
    `gh release download vX.Y.Z -p 'pi-outpost-X.Y.Z-linux-x64' && gh attestation verify pi-outpost-X.Y.Z-linux-x64 -R laurentftech/pi-outpost`.
 
-   The notes are written once, when the release is created: rerunning the *attach* job keeps
-   them. To rebuild the notes of a published release (a changelog line fixed after the tag, or a
+   A release made on GitHub's site, which pushes the tag too, gets the same notes: the *attach*
+   job replaces an empty text or GitHub's own generated list. It keeps notes somebody wrote or
+   edited, and rerunning it keeps the ones it built. To rebuild the notes of a published release (a changelog line fixed after the tag, or a
    release made before the notes took this shape), from an up-to-date `main`:
 
    ```bash

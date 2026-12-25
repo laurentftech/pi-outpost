@@ -11,6 +11,12 @@
  * is kept, under "Other", never dropped.
  *
  *   node scripts/release-notes.mjs 0.69.0 laurentftech/pi-outpost generated.md > notes.md
+ *
+ * A release made on GitHub's site exists before the workflow does, with GitHub's list or
+ * nothing for its notes. This prints `replace` when that is all it holds, and `keep` when
+ * somebody wrote in it:
+ *
+ *   node scripts/release-notes.mjs --existing current.md generated.md
  */
 import { readFileSync } from "node:fs";
 import { sectionFor } from "./changelog-section.mjs";
@@ -125,16 +131,33 @@ export function releaseNotes({ version, repository, changelog, generated }) {
     .join("\n\n");
 }
 
-// Called by the release workflow: prints the notes, or fails before anything is published.
+/**
+ * Whether an existing release's notes are nobody's writing: empty, or GitHub's generated list
+ * untouched. The site saves its text with CRLF and its own trailing blank lines. Any other
+ * difference counts as an edit, so a doubt keeps what is there.
+ */
+export function isUnwritten(current, generated) {
+  const plain = (text) => text.replaceAll("\r\n", "\n").replace(/[ \t]+$/gm, "").trim();
+  return plain(current) === "" || plain(current) === plain(generated);
+}
+
+// Called by the release workflow: prints the notes, or what to do with those already there.
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/").split("/").pop())) {
-  const [version, repository, generatedPath] = process.argv.slice(2);
+  const [first, second, generatedPath] = process.argv.slice(2);
   try {
-    if (!version || !/^[^/\s]+\/[^/\s]+$/.test(repository ?? "") || !generatedPath) {
-      throw new Error("usage: node scripts/release-notes.mjs <version> <owner/repo> <generated-notes.md>");
+    if (!first || !second || !generatedPath || (first !== "--existing" && !/^[^/\s]+\/[^/\s]+$/.test(second))) {
+      throw new Error(
+        "usage: node scripts/release-notes.mjs <version> <owner/repo> <generated-notes.md>\n" +
+          "       node scripts/release-notes.mjs --existing <current-notes.md> <generated-notes.md>",
+      );
     }
-    const changelog = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
     const generated = readFileSync(generatedPath, "utf8");
-    process.stdout.write(`${releaseNotes({ version, repository, changelog, generated })}\n`);
+    if (first === "--existing") {
+      process.stdout.write(`${isUnwritten(readFileSync(second, "utf8"), generated) ? "replace" : "keep"}\n`);
+    } else {
+      const changelog = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
+      process.stdout.write(`${releaseNotes({ version: first, repository: second, changelog, generated })}\n`);
+    }
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(1);
