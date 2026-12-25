@@ -374,3 +374,13 @@ On Windows, Git Bash detection SHALL NOT take WSL's launchers (`bash.exe` in `Sy
 - **GIVEN** a Windows host whose `PATH` holds a `bash.exe` in `System32` that answers as bash, and no Git Bash in its usual folders
 - **WHEN** the terminal looks for Git Bash
 - **THEN** it finds none; with the same bash also in another folder of the `PATH`, it takes that one
+
+### Requirement: TheTerminalTellsLandstripsRefusalsInWords
+
+Under landstrip 0.27, a confined terminal SHALL show each refusal landstrip reports as one line naming the operation and its
+target, instead of its JSON message. Other output, and what the user types, SHALL NOT be held back.
+
+#### Scenario: ATerminalShowsRefusalsInWords
+- **GIVEN** a terminal confined by landstrip 0.27
+- **WHEN** the user writes a file outside the writable zone, then ends the shell
+- **THEN** the terminal shows `[sandbox] refused write <path>` and no JSON

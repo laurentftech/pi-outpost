@@ -33,12 +33,16 @@ export function landstripVersion(output: string): { major: number; minor: number
 export function landstripCommandLine(versionOutput: string, platform: NodeJS.Platform = process.platform): LandstripCommandLine {
   const version = landstripVersion(versionOutput);
   if (version === undefined || (version.major === 0 && version.minor <= 22)) return { shields: [] };
-  if (version.major === 0 && version.minor === 27) {
-    if (platform === "linux") return { shields: ["container"] };
-    return { unsupported: `landstrip ${version.text} is supported on Linux only: use landstrip 0.22.11 here, or another runner (docs/sandboxing.md)` };
-  }
-  return { unsupported: `landstrip ${version.text} is not a version pi-outpost can confine with: use 0.27.12, or 0.22.11 (docs/sandboxing.md)` };
+  if (version.major === 0 && version.minor === 27 && platform === "linux") return { shields: ["container"] };
+  const advice = RUNNER_ELSEWHERE[platform] ?? "use landstrip 0.27.14, or 0.22.11";
+  return { unsupported: `pi-outpost cannot confine with landstrip ${version.text} on this system: ${advice} (docs/sandboxing.md)` };
 }
+
+/** Where landstrip is not the runner the documentation gives, the refusal names the one that is. */
+const RUNNER_ELSEWHERE: Partial<Record<NodeJS.Platform, string>> = {
+  win32: 'use MXC, the runner "mxc"',
+  darwin: 'use Seatbelt, the runner "seatbelt", or MXC, "mxc", on Apple silicon',
+};
 
 const defaultExec: Exec = (file, args, options) =>
   new Promise((resolve, reject) => {

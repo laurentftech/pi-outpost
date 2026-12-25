@@ -40,8 +40,8 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           cd "$RUNNER_TEMP"
-          npm pack --silent @landstrip/landstrip-linux-x64@0.27.12
-          mkdir landstrip && tar xzf landstrip-landstrip-linux-x64-0.27.12.tgz -C landstrip
+          npm pack --silent @landstrip/landstrip-linux-x64@0.27.14
+          mkdir landstrip && tar xzf landstrip-landstrip-linux-x64-0.27.14.tgz -C landstrip
           (cd landstrip && ./package/bin/landstrip --appimage-extract > /dev/null)
           echo "LANDSTRIP_BIN=$RUNNER_TEMP/landstrip/squashfs-root/usr/bin/landstrip" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/landstrip/squashfs-root/usr/bin/landstrip" doctor -s container
