@@ -25,6 +25,17 @@ describe("landstripCommandLine", () => {
     }
     for (const platform of ["win32", "darwin"] as const) assert.ok("unsupported" in landstripCommandLine("landstrip 0.27.12\n", platform), platform);
   });
+
+  test("outside Linux the refusal names the runner the documentation gives there, not another landstrip", () => {
+    for (const [platform, runners] of [["win32", ['"mxc"']], ["darwin", ['"seatbelt"', '"mxc"']]] as const) {
+      for (const version of ["0.24.12", "0.27.12"]) {
+        const line = landstripCommandLine(`landstrip ${version}\n`, platform);
+        assert.ok("unsupported" in line, platform);
+        for (const said of [version, ...runners]) assert.ok(line.unsupported.includes(said), `${platform}: ${line.unsupported}`);
+        assert.doesNotMatch(line.unsupported, /0\.22|use landstrip/, platform);
+      }
+    }
+  });
 });
 
 describe("checkRunner, by landstrip's version", () => {
