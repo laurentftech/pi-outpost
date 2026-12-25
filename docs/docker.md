@@ -137,7 +137,7 @@ chooses; there is no relay service or access to the Docker daemon.
   The profiles allow the exact namespace and mount calls of landstrip 0.27.12: 0.22.x and older fail
   their self-check under them and the app refuses to start. Change `LANDSTRIP_VERSION` only together
   with the profiles and with a pi-outpost that supports that version
-  ([which ones](sandboxing.md#linux-landstrip)); this one needs a pi-outpost released after 0.87.0.
+  ([which ones](sandboxing.md#linux-landstrip)); this one needs pi-outpost 0.88.0 or later.
   To run it by hand, start a shell first (`docker compose exec pi-outpost bash`): landstrip 0.27 watches
   the process that started it, and under a bare `docker exec` that one is outside the container.
 - landstrip adds a private PID namespace and procfs to filesystem confinement. Keep credentials

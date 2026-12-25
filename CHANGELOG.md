@@ -7,7 +7,7 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
-## [Unreleased]
+## [0.88.0] - 2026-12-25
 
 ### Changed
 
