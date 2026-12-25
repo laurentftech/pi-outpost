@@ -12,7 +12,7 @@ Releases before 0.41.0 are described on
 ### Changed
 
 - **pi 1.12.0.** It brings a fixed `semver`, whose previous version could be stalled by a crafted version range; `npm install -g pi-outpost` now gets the fix too. ([#787](https://github.com/laurentftech/pi-outpost/pull/787))
-- **The full-app Docker image confines with landstrip 0.22.14**, whose private `/proc` is read-only. If you install landstrip yourself, stay on 0.22.x: from 0.26, the command pi-outpost runs is no longer confined, and pi-outpost's startup check reports it. ([#787](https://github.com/laurentftech/pi-outpost/pull/787))
+- **The full-app Docker image confines with landstrip 0.22.11**, instead of 0.22.6. If you install landstrip yourself, stay on 0.22.x: from 0.26, the command pi-outpost runs is no longer confined, and pi-outpost's startup check reports it. ([#787](https://github.com/laurentftech/pi-outpost/pull/787))
 
 ## [0.87.0] - 2026-12-24
 

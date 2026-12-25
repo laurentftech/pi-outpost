@@ -522,7 +522,7 @@
       "args": [
         {
           "index": 0,
-          "value": 15,
+          "value": 14,
           "op": "SCMP_CMP_EQ"
         }
       ]
@@ -1258,11 +1258,11 @@
       "args": [
         {
           "index": 3,
-          "value": 15,
+          "value": 14,
           "op": "SCMP_CMP_EQ"
         }
       ],
-      "comment": "landstrip: private procfs with MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC"
+      "comment": "landstrip: private procfs with MS_NOSUID | MS_NODEV | MS_NOEXEC"
     },
     {
       "names": ["pidfd_getfd"],

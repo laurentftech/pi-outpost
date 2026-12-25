@@ -110,9 +110,10 @@ jobs:
       # The confined terminal's real test needs landstrip's runner, and only Linux confines.
       # Fetched rather than depended on: the package is platform-specific, and nothing
       # pi-outpost ships needs it.
-      # The version the Docker image pins (deploy/docker/Dockerfile), and the last of its line: 0.23
-      # changes the refusal format, 0.24.12 wants a --shield, and from 0.26 a run without one is not
-      # confined at all (docs/sandboxing.md). A static binary since 0.21.1 (no AppImage to extract). It creates user namespaces,
+      # The version the Docker image pins (deploy/docker/Dockerfile), and the last its profiles
+      # accept: 0.22.12 adds mounts to its self-check, 0.23 changes the refusal format, 0.24.12 wants a
+      # --shield, and from 0.26 a run without one is not confined at all (docs/sandboxing.md).
+      # A static binary since 0.21.1 (no AppImage to extract). It creates user namespaces,
       # which Ubuntu 24.04's AppArmor refuses to a process without a profile: the host setting
       # docs/sandboxing.md documents, as in mxc-linux.
       - name: landstrip runner for the confined-terminal and network tests
@@ -120,8 +121,8 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           cd "$RUNNER_TEMP"
-          npm pack --silent @landstrip/landstrip-linux-x64@0.22.14
-          mkdir landstrip && tar xzf landstrip-landstrip-linux-x64-0.22.14.tgz -C landstrip
+          npm pack --silent @landstrip/landstrip-linux-x64@0.22.11
+          mkdir landstrip && tar xzf landstrip-landstrip-linux-x64-0.22.11.tgz -C landstrip
           echo "LANDSTRIP_BIN=$RUNNER_TEMP/landstrip/package/bin/landstrip" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/landstrip/package/bin/landstrip" doctor
 

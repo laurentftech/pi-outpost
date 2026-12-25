@@ -207,8 +207,8 @@ landstrip is not bundled. Fetch it and run its self-check **where pi-outpost run
 container when it has one:
 
 ```bash
-npm pack @landstrip/landstrip-linux-x64@0.22.14     # or -linux-arm64
-tar xzf landstrip-landstrip-linux-x64-0.22.14.tgz   # the binary is package/bin/landstrip
+npm pack @landstrip/landstrip-linux-x64@0.22.11     # or -linux-arm64
+tar xzf landstrip-landstrip-linux-x64-0.22.11.tgz   # the binary is package/bin/landstrip
 ./package/bin/landstrip doctor                     # {"ok":true,…,"backend":"container"}
 ```
 
@@ -218,13 +218,13 @@ was an AppImage, extracted where FUSE is unavailable (`--appimage-extract`, then
 `key=value` lines, no longer as one JSON line: pi-outpost reads both and tells the agent the refusal in
 one line from the first release after 0.68.1; an older pi-outpost shows the agent the raw stanza and
 records nothing in the refusal log — pair it with landstrip 0.20.26. The full-app recipe pins landstrip
-0.22.14 and keeps `/opt/landstrip/bin/landstrip` as its runner path.
+0.22.11 and keeps `/opt/landstrip/bin/landstrip` as its runner path.
 
 **Stay on 0.22.x.** pi-outpost runs `landstrip run -p <policy>`, which later versions read differently:
 
 | landstrip | The same command |
 | --- | --- |
-| 0.22.x | confined, refusals readable |
+| 0.22.x | confined, refusals readable (the [Docker recipe](docker.md) takes 0.22.11 at most) |
 | 0.23.0 to 0.24.6 | confined, refusals in a format pi-outpost does not read |
 | 0.24.12 to 0.25.x | does not start: `run requires a shield` |
 | 0.26.0 and later | **not confined**: without `--shield`, `run` applies no rule |
