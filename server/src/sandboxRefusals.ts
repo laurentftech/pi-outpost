@@ -58,7 +58,7 @@ export const LANDSTRIP_STANZA_LINE = /^[a-z][a-z0-9_]*=/;
  * A refusal landstrip reports on stderr, in either of the forms it has printed, or undefined when the
  * text is not one: one JSON line (`{"kind":"filesystem","code":"FILESYSTEM_DENIED","state":"info",…}`,
  * up to 0.21), or a stanza of `key=value` lines (`kind=filesystem` / `code=FILESYSTEM_DENIED` /
- * `state=info` / …, from 0.22 — measured on 0.22.6), the stanza's lines joined by newlines.
+ * `state=info` / …, from 0.22 — measured on 0.22.6 and 0.22.14), the stanza's lines joined by newlines.
  */
 export function landstripReport(text: string): LandstripReport | undefined {
   let report: Record<string, unknown>;

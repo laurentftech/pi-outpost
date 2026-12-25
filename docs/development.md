@@ -149,12 +149,6 @@ KaTeX 0.18 to avoid the prototype-pollution trust bypass in older KaTeX releases
 When changing these overrides, verify inline and display math in the running app
 and the document exports. Remove them when the plugins depend on a fixed version.
 
-The root override of `semver` under `@earendil-works/pi-coding-agent` replaces the exact
-7.8.5 that pi 1.11.0 pins with 7.8.6, which fixes a denial of service in range parsing
-([GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)). It covers this
-repository only: npm ignores the overrides of an installed package, so `npm install -g
-pi-outpost` still gets pi's own pin. Remove it when pi depends on a fixed version.
-
 `npm audit` also reports `sprintf-js` through API Extractor's argument parser
 ([GHSA-hp3w-g68c-fv3c](https://github.com/advisories/GHSA-hp3w-g68c-fv3c)).
 At this update, npm has no patched `sprintf-js` release. Do not apply the unrelated

@@ -128,15 +128,16 @@ chooses; there is no relay service or access to the Docker daemon.
   apply; no `CAP_SYS_PTRACE` is added.
   The AppArmor profile permits user namespaces and the two mounts while retaining Docker's protected
   proc/sys paths. Compose also unmasks system paths so the child can mount its private procfs.
-  These changes are required by landstrip 0.22.6; this is not Docker's unchanged default profile.
+  These changes are required by landstrip 0.22.14; this is not Docker's unchanged default profile.
   Policy sources, license and changes are recorded in `deploy/docker/profiles/NOTICE.md`.
-- **landstrip 0.22.6** confines both the agent's shell and the interactive terminal to `/workspace`
+- **landstrip 0.22.14** confines both the agent's shell and the interactive terminal to `/workspace`
   and private temporary storage. The agent directory and runtime configuration are denied. A real
   canary checks each surface at startup. Any non-verified verdict refuses this recipe's startup.
   It is a static binary, so running it needs neither FUSE nor an extra device.
-  The seccomp profile allows the exact namespace flags of landstrip 0.22, so an older landstrip
-  (0.20.x, which the recipe still knows how to unpack) fails its self-check under it and the app
-  refuses to start: change `LANDSTRIP_VERSION` only together with the profiles. Build it with a
+  The profiles allow the exact namespace and mount flags of landstrip 0.22.14, so another version,
+  0.22.6 included, fails its self-check under them and the app refuses to start: change
+  `LANDSTRIP_VERSION` only together with the profiles, and not to 0.23 or later
+  ([why](sandboxing.md#linux-landstrip)). Build it with a
   pi-outpost released after 0.68.1, which reads landstrip 0.22's refusal format
   ([details](sandboxing.md#linux-landstrip)).
 - landstrip adds a private PID namespace and procfs to filesystem confinement. Keep credentials
