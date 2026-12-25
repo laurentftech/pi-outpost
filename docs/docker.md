@@ -138,6 +138,8 @@ chooses; there is no relay service or access to the Docker daemon.
   their self-check under them and the app refuses to start. Change `LANDSTRIP_VERSION` only together
   with the profiles and with a pi-outpost that supports that version
   ([which ones](sandboxing.md#linux-landstrip)); this one needs a pi-outpost released after 0.87.0.
+  To run it by hand, start a shell first (`docker compose exec pi-outpost bash`): landstrip 0.27 watches
+  the process that started it, and under a bare `docker exec` that one is outside the container.
 - landstrip adds a private PID namespace and procfs to filesystem confinement. Keep credentials
   separate anyway: the web token is read from a Compose secret file into protected config, and model
   credentials belong in the credential store. Do not add API keys to the service's environment.
