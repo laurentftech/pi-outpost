@@ -40,8 +40,8 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           cd "$RUNNER_TEMP"
-          npm pack --silent @landstrip/landstrip-linux-x64@0.22.6
-          mkdir landstrip && tar xzf landstrip-landstrip-linux-x64-0.22.6.tgz -C landstrip
+          npm pack --silent @landstrip/landstrip-linux-x64@0.22.11
+          mkdir landstrip && tar xzf landstrip-landstrip-linux-x64-0.22.11.tgz -C landstrip
           echo "LANDSTRIP_BIN=$RUNNER_TEMP/landstrip/package/bin/landstrip" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/landstrip/package/bin/landstrip" doctor
       - name: Full server and UI suites with original-source Istanbul
