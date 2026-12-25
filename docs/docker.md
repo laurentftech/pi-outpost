@@ -128,18 +128,16 @@ chooses; there is no relay service or access to the Docker daemon.
   apply; no `CAP_SYS_PTRACE` is added.
   The AppArmor profile permits user namespaces and the two mounts while retaining Docker's protected
   proc/sys paths. Compose also unmasks system paths so the child can mount its private procfs.
-  These changes are required by landstrip 0.22.11; this is not Docker's unchanged default profile.
+  These changes are required by landstrip 0.27.12; this is not Docker's unchanged default profile.
   Policy sources, license and changes are recorded in `deploy/docker/profiles/NOTICE.md`.
-- **landstrip 0.22.11** confines both the agent's shell and the interactive terminal to `/workspace`
+- **landstrip 0.27.12** confines both the agent's shell and the interactive terminal to `/workspace`
   and private temporary storage. The agent directory and runtime configuration are denied. A real
   canary checks each surface at startup. Any non-verified verdict refuses this recipe's startup.
-  It is a static binary, so running it needs neither FUSE nor an extra device.
-  The profiles allow the exact namespace and mount calls of landstrip 0.22.6 to 0.22.11. Older
-  (0.20.x) and newer versions (from 0.22.12, whose self-check mounts more) fail under them and the
-  app refuses to start: change `LANDSTRIP_VERSION` only together with the profiles, and not to 0.23
-  or later ([why](sandboxing.md#linux-landstrip)). Build it with a
-  pi-outpost released after 0.68.1, which reads landstrip 0.22's refusal format
-  ([details](sandboxing.md#linux-landstrip)).
+  The image holds the binary taken out of its AppImage: running it needs neither FUSE nor an extra device.
+  The profiles allow the exact namespace and mount calls of landstrip 0.27.12: 0.22.x and older fail
+  their self-check under them and the app refuses to start. Change `LANDSTRIP_VERSION` only together
+  with the profiles and with a pi-outpost that supports that version
+  ([which ones](sandboxing.md#linux-landstrip)); this one needs a pi-outpost released after 0.87.0.
 - landstrip adds a private PID namespace and procfs to filesystem confinement. Keep credentials
   separate anyway: the web token is read from a Compose secret file into protected config, and model
   credentials belong in the credential store. Do not add API keys to the service's environment.

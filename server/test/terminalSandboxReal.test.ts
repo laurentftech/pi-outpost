@@ -109,6 +109,28 @@ describe("a confined terminal under the real runner", { skip }, () => {
     await assert.rejects(readFile(path.join(root, "b.txt")));
   });
 
+  // landstrip tells a terminal's refusals once its shell has ended.
+  // openlore: scenario=ATerminalShowsRefusalsInWords spec=terminal
+  test("a refusal is not shown as landstrip's JSON when the shell ends", async (t) => {
+    const refused = path.join(root, "c.txt");
+    let seen = "";
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`the shell did not end: ${seen}`)), 10_000);
+      manager
+        .open(socket, "t2", root, 120, 40, (_id, data) => (seen += data), () => (clearTimeout(timer), resolve()), { shell: "/bin/bash", shellArgs: ["--norc", "--noprofile", "-c", `echo outside > ${refused}`] }, {
+          runner: RUNNER!,
+          root,
+          policy: ({ tmp }) => terminalPolicy({ root, writableRoot: out, allowWrite: true, agentDir, tmp, searchPath: process.env.PATH }),
+        })
+        .catch(reject);
+    });
+    assert.match(seen, /Permission denied/);
+    assert.doesNotMatch(seen, /io\.github\.landstrip/, seen);
+    // 0.22 writes a stanza of its own, left as it is.
+    if (/code=FILESYSTEM_DENIED/.test(seen)) return t.diagnostic("landstrip 0.22: its own stanza");
+    assert.ok(seen.includes(`[sandbox] refused write ${refused}\r\n`), JSON.stringify(seen));
+  });
+
   // openlore: scenario=TheConfinedTerminalStaysInteractive spec=terminal
   test("git, a background job and its listing work as in any terminal", async () => {
     assert.match(await run(`git -C ${out} init -q && echo git-ok`), /git-ok/);

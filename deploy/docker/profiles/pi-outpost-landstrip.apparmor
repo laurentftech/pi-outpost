@@ -39,7 +39,7 @@ profile pi-outpost-landstrip flags=(attach_disconnected,mediate_deleted) {
   deny @{PROC}/kcore rwklx,
 
   mount options=(rw,rprivate) -> /,
-  mount fstype=proc options=(rw,nosuid,nodev,noexec) -> /proc/,
+  mount fstype=proc options=(ro,nosuid,nodev,noexec) -> /proc/,
 
   deny /sys/[^f]*/** wklx,
   deny /sys/f[^s]*/** wklx,

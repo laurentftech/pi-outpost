@@ -26,7 +26,8 @@ import { EMPTY_GRANT, forbiddenHost, isApproved, isEmptyGrant, mergeGrants, type
 import { RUN_WITH_GRANT_TOOL } from "./sandboxGrantTool.ts";
 import { linuxMxcExecutor, mxcMissingReason, mxcRunsInProcess } from "./mxcExecutor.ts";
 import { isSecurityEnvironmentRefusal, mxcSdk, runThroughSdk, SdkDocumentRefused, sdkRequest, type MxcSdk, type MxcWireRequest, type SdkMetadata } from "./mxcSdk.ts";
-import { hostRefusal, LANDSTRIP_STANZA_LINE, landstripReport, landstripRefusal, mxcReportFile, mxcReportRefusals, refusalCollector, refusalKey, seatbeltReportRefusals, type Refusal } from "./sandboxRefusals.ts";
+import { landstripLaunch } from "./landstripRunner.ts";
+import { hostRefusal, LANDSTRIP_CALL, LANDSTRIP_STANZA_LINE, landstripFailure, landstripReport, landstripRefusal, mxcReportFile, mxcReportRefusals, refusalCollector, refusalKey, seatbeltReportRefusals, type Refusal } from "./sandboxRefusals.ts";
 import { refusedHost, type RefusedHost } from "./sandboxNetworkVerdict.ts";
 import { registryRelay, type RegistryRelay } from "./registryRelay.ts";
 import {
@@ -350,7 +351,10 @@ export function refusalNote(refusals: readonly NetworkRefusal[]): string {
  */
 export function landstripNote(line: string): string | undefined {
   const report = landstripReport(line);
-  if (report === undefined) return undefined;
+  if (report === undefined) {
+    const failure = landstripFailure(line);
+    return failure === undefined ? undefined : `[sandbox] landstrip could not run the command: ${failure}`;
+  }
   const what = report.operation ?? "an operation";
   const on = report.target ?? report.path;
   // pip's urllib3 probes IPv6 with a bind on [::1]:0 on every run: say what is off, not just "refused".
@@ -365,6 +369,9 @@ export function landstripNote(line: string): string | undefined {
  * From 0.22 a refusal is a stanza — `key=value` lines from a `kind=` one to a blank line — not one
  * JSON line: its lines are held together, and the stanza becomes one note (its blank line with it).
  * A run of `key=value` lines that is no refusal (a program's own output) is written as it came.
+ *
+ * From 0.27 it is a JSON message ended by a NUL, with no line end: it can follow the program's own
+ * unfinished line, or another message. It is taken out and read as a line of its own.
  */
 export function landstripStderr(onData: (data: Buffer) => void, onLine?: (line: string) => void): { write: (data: Buffer) => void; end: () => void } {
   let pending = "";
@@ -416,10 +423,21 @@ export function landstripStderr(onData: (data: Buffer) => void, onLine?: (line: 
   return {
     write: (data) => {
       pending += data.toString("utf8");
-      let at;
-      while ((at = pending.indexOf("\n")) >= 0) {
-        take(pending.slice(0, at), true);
-        pending = pending.slice(at + 1);
+      let from = 0;
+      for (;;) {
+        const at = pending.slice(from).search(/[\n\0]/);
+        if (at < 0) break;
+        const end = from + at;
+        const call = pending[end] === "\0" ? pending.lastIndexOf(LANDSTRIP_CALL, end) : -1;
+        if (pending[end] === "\0" && call < 0) {
+          // A NUL of the program's own.
+          from = end + 1;
+          continue;
+        }
+        if (call > 0) take(pending.slice(0, call), true);
+        take(pending.slice(Math.max(call, 0), end), true);
+        pending = pending.slice(end + 1);
+        from = 0;
       }
     },
     end: () => {
@@ -982,9 +1000,9 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           ...(networkProxy === undefined ? {} : { networkProxy: networkProxy.url }),
         });
         await writeFile(policyFile, JSON.stringify(policy), { mode: 0o600 });
-        args = ["run", "-p", policyFile, "--", shell, ...shellArgs];
         // landstrip opens the proxy's port and sets nothing: the command is told where it is.
-        if (networkProxy !== undefined) runnerEnv = { ...env, ...proxyEnvironment(networkProxy.url) };
+        const told = networkProxy === undefined ? env : { ...env, ...proxyEnvironment(networkProxy.url) };
+        ({ args, env: runnerEnv } = await landstripLaunch(options.runner, policyFile, [shell, ...shellArgs], told));
       }
       // landstrip reports each refusal as a JSON line on stderr: told to the agent in words.
       const stderr = kind === "landstrip" && !windows ? landstripStderr(onData, (line) => refusals.add(landstripRefusal(line, command, platform))) : undefined;

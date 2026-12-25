@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { landstripNote, landstripStderr } from "../src/confinedBash.ts";
+import { landstripRefusal, landstripTerminalText } from "../src/sandboxRefusals.ts";
 import { networkSummary, posixCacheFor, toolchainsFor } from "../src/sandbox.ts";
 import { posixSandboxCache } from "../src/terminalSandbox.ts";
 import { bunInstallNote } from "../src/confinedBash.ts";
@@ -254,5 +255,78 @@ describe("bunInstallNote", () => {
     assert.match(note, /bun cannot install packages in this sandbox/);
     assert.match(note, /bun run, bun test and bun <file> work/);
     assert.match(note, /outside the sandbox; do not retry/);
+  });
+});
+
+// As landstrip 0.27.12 prints them (abridged to the fields read): a NUL ends each, no line end.
+const call = (method: string, parameters: object) => `${JSON.stringify({ method: `io.github.landstrip.Monitor.${method}`, parameters, oneway: true })}\0`;
+const utf8 = (value: string) => ({ encoding: "utf8", value });
+const WRITE_27 = call("ReportFilesystem", { operation: "write", path: utf8("/tmp/x/out.txt"), reason: "allow_miss" });
+const BIND_27 = call("ReportNetwork", { operation: "bind", target: utf8("[::1]:0") });
+
+describe("landstrip 0.27's messages", () => {
+  function run(chunks: string[]) {
+    const out: string[] = [];
+    const refusals: unknown[] = [];
+    const sink = landstripStderr((data) => out.push(data.toString()), (line) => refusals.push(landstripRefusal(line, "cmd", "linux")));
+    for (const chunk of chunks) sink.write(Buffer.from(chunk));
+    sink.end();
+    return { out: out.join(""), refusals: refusals.filter((refusal) => refusal !== undefined) };
+  }
+
+  // openlore: scenario=ALandstripRefusalIsToldInWords spec=sandbox-runner-bash
+  test("messages one after the other, after an unfinished line and before more output, are each a line, and recorded", () => {
+    const { out, refusals } = run([`half a line${WRITE_27}${BIND_27}${WRITE_27}after\n`]);
+    const lines = out.split("\n");
+    assert.equal(lines.length, 5, out);
+    assert.equal(lines[0], "half a line");
+    assert.match(lines[1]!, /^\[sandbox\] refused write \/tmp\/x\/out\.txt: outside what this sandbox allows/);
+    assert.match(lines[2]!, /^\[sandbox\] refused bind \[::1\]:0: listening on a port is off/);
+    assert.equal(lines[3], "after");
+    assert.deepEqual(refusals[0], { kind: "directory", target: "/tmp/x", access: "write", command: "cmd" });
+    assert.equal((refusals[1] as { kind: string }).kind, "info");
+  });
+
+  test("cut anywhere, the output is the same", () => {
+    const whole = `a${WRITE_27}b\n`;
+    const expected = run([whole]).out;
+    for (let at = 1; at < whole.length; at++) assert.equal(run([whole.slice(0, at), whole.slice(at)]).out, expected, `cut at ${at}`);
+  });
+
+  test("a program's own NULs and JSON pass unchanged", () => {
+    for (const text of ["a\0b\0c\n", "a\0b", '{"method":"other"}\0\n', '{"method":"io.github.landstrip.Monitor.Report broken\n']) assert.equal(run([text]).out, text);
+  });
+
+  test("a path that is not text is told, never offered as a directory", () => {
+    const { out, refusals } = run([call("ReportFilesystem", { operation: "write", path: { encoding: "hex", value: "2f746d702fff2f61" } })]);
+    assert.match(out, /refused write \/tmp\//);
+    assert.equal((refusals[0] as { kind: string }).kind, "info");
+  });
+
+  test("a launch landstrip could not make says why, without its JSON", () => {
+    const { out } = run([call("Fail", { error: "io.github.landstrip.Sandbox.SandboxSetupFailed", parameters: { diagnostic: { message: "mount procfs: EPERM" } } })]);
+    assert.equal(out, "[sandbox] landstrip could not run the command: mount procfs: EPERM (SandboxSetupFailed)\n");
+  });
+});
+
+describe("landstripTerminalText", () => {
+  // openlore: scenario=ATerminalShowsRefusalsInWords spec=terminal
+  test("a message is one line in the terminal, whether it comes whole or cut", () => {
+    const whole = `$ x\r\n${WRITE_27}$ `;
+    const expected = "$ x\r\n[sandbox] refused write /tmp/x/out.txt\r\n$ ";
+    // Cut within its first characters it is shown as it came: they are what a user may be typing.
+    const start = whole.indexOf("{");
+    for (let at = 0; at < whole.length; at++) {
+      if (at > start && at < start + '{"method":"io.'.length) continue;
+      const tell = landstripTerminalText();
+      assert.equal(tell(whole.slice(0, at)) + tell(whole.slice(at)), expected, `cut at ${at}`);
+    }
+  });
+
+  test("what is typed or shown is not held back: a brace, the start of JSON, a log holding a message", () => {
+    const tell = landstripTerminalText();
+    for (const typed of ["{", '{"', '{"method":', "a\0b"]) assert.equal(tell(typed), typed);
+    const log = `${WRITE_27.slice(0, -1)}\r\nnext`;
+    assert.equal(tell(log), log);
   });
 });

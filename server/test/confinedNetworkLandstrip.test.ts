@@ -85,6 +85,14 @@ describe("the agent's bash under landstrip, the network", { skip }, () => {
     await assertConfinedBehindAParent(bash);
   });
 
+  // openlore: scenario=LandstripsRecordsStayOutOfTheProject spec=sandbox-runner-bash
+  test("LandstripsRecordsStayOutOfTheProject: the project gets no record folder, and the command no variable about it", async () => {
+    const { output, exitCode } = await bash('echo "home=$HOME cache=${XDG_CACHE_HOME-unset}"; ls -A "$HOME"; ls /tmp/pi-outpost-landstrip-*');
+    assert.match(output, new RegExp(`home=${root} cache=unset`), output);
+    assert.doesNotMatch(output, /\.cache|landstrip-jobs/, output);
+    assert.notEqual(exitCode, 0, "the records' directory must not be readable from inside");
+  });
+
   // openlore: scenario=ALandstripRefusalIsToldInWords spec=sandbox-runner-bash
   test("ALandstripRefusalIsToldInWords: a refused bind and a refused write read as the sandbox's, not as JSON", async () => {
     const beside = path.join(base, "beside.txt");
@@ -105,7 +113,7 @@ print('probe-done')"`,
     assert.match(result.output, /write=(?!0\b)\d+/, result.output);
     assert.match(result.output, /\[sandbox\] refused bind \[::1\]:0: listening on a port is off in this sandbox\. The command went on/, result.output);
     assert.match(result.output, new RegExp(`\\[sandbox\\] refused write ${beside.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: outside what this sandbox allows`), result.output);
-    assert.doesNotMatch(result.output, /_DENIED|"kind":/, `landstrip's raw report reached the agent: ${result.output}`);
+    assert.doesNotMatch(result.output, /_DENIED|"kind":|landstrip\.Monitor/, `landstrip's raw report reached the agent: ${result.output}`);
     assert.equal(result.exitCode, 0, "the command itself succeeded");
   });
 
