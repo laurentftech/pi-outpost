@@ -13,7 +13,7 @@ const reply = (parameters: object) => `${JSON.stringify({ parameters })}\0`;
 describe("landstripCommandLine", () => {
   // openlore: scenario=ALandstripIsCalledTheWayItsVersionConfines spec=sandbox-runner-bash
   test("0.27 names the container shield, 0.22 and older name none, and so does a runner that tells no version", () => {
-    assert.deepEqual(landstripCommandLine("landstrip 0.27.12\n", "linux"), { shields: ["container"] });
+    assert.deepEqual(landstripCommandLine("landstrip 0.27.14\n", "linux"), { shields: ["container"] });
     for (const said of ["landstrip 0.22.11\n", "landstrip 0.20.26\n", "v24.1.0\n", ""]) assert.deepEqual(landstripCommandLine(said, "linux"), { shields: [] }, said);
   });
 
@@ -21,9 +21,20 @@ describe("landstripCommandLine", () => {
   test("the versions between, later ones, and 0.27 outside Linux are refused, naming the version", () => {
     for (const version of ["0.23.0", "0.24.12", "0.25.11", "0.26.4", "0.28.0", "1.9.9"]) {
       const line = landstripCommandLine(`landstrip ${version}\n`, "linux");
-      assert.ok("unsupported" in line && line.unsupported.includes(version) && line.unsupported.includes("0.27.12"), version);
+      assert.ok("unsupported" in line && line.unsupported.includes(version) && line.unsupported.includes("0.27.14"), version);
     }
-    for (const platform of ["win32", "darwin"] as const) assert.ok("unsupported" in landstripCommandLine("landstrip 0.27.12\n", platform), platform);
+    for (const platform of ["win32", "darwin"] as const) assert.ok("unsupported" in landstripCommandLine("landstrip 0.27.14\n", platform), platform);
+  });
+
+  test("outside Linux the refusal names the runner the documentation gives there, not another landstrip", () => {
+    for (const [platform, runners] of [["win32", ['"mxc"']], ["darwin", ['"seatbelt"', '"mxc"']]] as const) {
+      for (const version of ["0.24.12", "0.27.14"]) {
+        const line = landstripCommandLine(`landstrip ${version}\n`, platform);
+        assert.ok("unsupported" in line, platform);
+        for (const said of [version, ...runners]) assert.ok(line.unsupported.includes(said), `${platform}: ${line.unsupported}`);
+        assert.doesNotMatch(line.unsupported, /0\.22|use landstrip/, platform);
+      }
+    }
   });
 });
 
@@ -36,14 +47,14 @@ describe("checkRunner, by landstrip's version", () => {
 
   test("0.27's doctor is asked about the shield and its reply read", async () => {
     const calls: string[][] = [];
-    assert.deepEqual(await check("0.27.12", reply({ ok: true, shields: ["container"] }), calls), { ok: true });
+    assert.deepEqual(await check("0.27.14", reply({ ok: true, shields: ["container"] }), calls), { ok: true });
     assert.deepEqual(calls, [["--version"], ["doctor", "-s", "container"]]);
-    const refused = await check("0.27.12", reply({ ok: false, shields: ["container"], error: "no landlock" }));
+    const refused = await check("0.27.14", reply({ ok: false, shields: ["container"], error: "no landlock" }));
     assert.ok(!refused.ok && refused.reason.endsWith(": no landlock"), refused.ok ? "" : refused.reason);
   });
 
   test("an ok about no shield is not a confined host, whoever says it", async () => {
-    assert.equal((await check("0.27.12", reply({ ok: true, shields: [] }))).ok, false);
+    assert.equal((await check("0.27.14", reply({ ok: true, shields: [] }))).ok, false);
     assert.equal((await check("0.22.11", reply({ ok: true, shields: [] }))).ok, false);
   });
 
@@ -82,7 +93,7 @@ describe("landstripLaunch", { skip: !POSIX && "the fake runner needs a shebang" 
   // openlore: scenario=LandstripsRecordsStayOutOfTheProject spec=sandbox-runner-bash
   test("0.27 keeps its records in a directory of the server's, and the command gets its own variable back", { skip: process.platform !== "linux" && "0.27 is Linux only" }, async (t) => {
     const { file, say } = await runner(t);
-    await say("0.27.12");
+    await say("0.27.14");
     assert.deepEqual(await askLandstrip(file), { shields: ["container"] });
     const plain = await landstripLaunch(file, "/p.json", ["/bin/sh", "a"], { HOME: "/project" });
     assert.deepEqual(plain.args, ["run", "-s", "container", "-p", "/p.json", "--", "/usr/bin/env", "-u", "XDG_CACHE_HOME", "/bin/sh", "a"]);

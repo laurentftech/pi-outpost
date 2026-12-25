@@ -128,13 +128,13 @@ chooses; there is no relay service or access to the Docker daemon.
   apply; no `CAP_SYS_PTRACE` is added.
   The AppArmor profile permits user namespaces and the two mounts while retaining Docker's protected
   proc/sys paths. Compose also unmasks system paths so the child can mount its private procfs.
-  These changes are required by landstrip 0.27.12; this is not Docker's unchanged default profile.
+  These changes are required by landstrip 0.27.14; this is not Docker's unchanged default profile.
   Policy sources, license and changes are recorded in `deploy/docker/profiles/NOTICE.md`.
-- **landstrip 0.27.12** confines both the agent's shell and the interactive terminal to `/workspace`
+- **landstrip 0.27.14** confines both the agent's shell and the interactive terminal to `/workspace`
   and private temporary storage. The agent directory and runtime configuration are denied. A real
   canary checks each surface at startup. Any non-verified verdict refuses this recipe's startup.
   The image holds the binary taken out of its AppImage: running it needs neither FUSE nor an extra device.
-  The profiles allow the exact namespace and mount calls of landstrip 0.27.12: 0.22.x and older fail
+  The profiles allow the exact namespace and mount calls of landstrip 0.27.14: 0.22.x and older fail
   their self-check under them and the app refuses to start. Change `LANDSTRIP_VERSION` only together
   with the profiles and with a pi-outpost that supports that version
   ([which ones](sandboxing.md#linux-landstrip)); this one needs a pi-outpost released after 0.87.0.

@@ -207,8 +207,8 @@ landstrip is not bundled. Fetch it and run its self-check **where pi-outpost run
 container when it has one:
 
 ```bash
-npm pack @landstrip/landstrip-linux-x64@0.27.12     # or -linux-arm64
-tar xzf landstrip-landstrip-linux-x64-0.27.12.tgz
+npm pack @landstrip/landstrip-linux-x64@0.27.14     # or -linux-arm64
+tar xzf landstrip-landstrip-linux-x64-0.27.14.tgz
 ./package/bin/landstrip --appimage-extract          # the binary is squashfs-root/usr/bin/landstrip
 ./squashfs-root/usr/bin/landstrip doctor -s container   # {"parameters":{"ok":true,…,"shields":["container"],…}}
 ```
@@ -223,7 +223,7 @@ before running anything and refuses the ones it was not checked against:
 | --- | --- |
 | up to 0.22.x | supported; a static binary, `package/bin/landstrip`, from 0.21.1 (`landstrip doctor`) |
 | 0.23.0 to 0.26.x | refused: another command line or another report of refusals |
-| 0.27.x | supported on Linux |
+| 0.27.x | supported on Linux; refused on Windows and macOS, where [MXC](#windows-11-mxc-and-powershell) and [Seatbelt](#macos-every-mac-seatbelt) are the runners |
 | 0.28.0 and later | refused until checked |
 
 **An older pi-outpost must stay on 0.22.x.** Up to 0.87.0 it runs `landstrip run -p <policy>`, which from
