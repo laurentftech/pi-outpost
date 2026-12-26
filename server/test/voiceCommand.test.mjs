@@ -10,7 +10,8 @@ import path from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseCli } from "../src/cli.ts";
-import { offerDictation } from "../src/voiceCommand.ts";
+import { offerDictation, setDictation, setSpeechServer } from "../src/voiceCommand.ts";
+import { listSpeechModels } from "../src/voiceServer.ts";
 import { envWithoutCoverageSink } from "./childEnv.mjs";
 import { startSpeechServer } from "./speechServerFixture.mjs";
 import { installFakeVoice } from "./voiceFixture.mjs";
@@ -201,6 +202,69 @@ describe("dictation's settings from the command line", () => {
     const lines = [];
     assert.equal(await offerDictation(undefined, () => assert.fail("asked about no file"), { launchDir: dir, flags: {}, env: { XDG_CONFIG_HOME: home }, out: (line) => lines.push(line) }), false);
     assert.match(lines[0], /not turned on.*pi-outpost init/);
+  });
+
+  // The same functions without a process each: every branch, where the tests above show the wiring.
+  const direct = async (run, extra = {}) => {
+    const lines = [];
+    await run({ launchDir: dir, flags: { config: file }, env: { XDG_CONFIG_HOME: home }, out: (line) => lines.push(line), ...extra });
+    return lines.join("\n");
+  };
+
+  // openlore: scenario=DictationIsTurnedOnAndOff spec=voice-dictation
+  test("on and off: already so, through a speech server, and in the executable, which needs one", async () => {
+    await writeFile(file, "{}");
+    assert.match(await direct((input) => setDictation(false, input)), /unchanged, dictation is already off/);
+    await assert.rejects(direct((input) => setDictation(true, input), { standalone: true }), /only through a speech server: "pi-outpost voice server/);
+    assert.equal(await readFile(file, "utf8"), "{}");
+    assert.match(await direct((input) => setDictation(true, input)), /dictation is on\./);
+    assert.match(await direct((input) => setDictation(true, input)), /already on/);
+
+    const server = { url: "https://ai.example.com/v1", model: "m" };
+    await writeFile(file, JSON.stringify({ voice: { server } }));
+    assert.match(await direct((input) => setDictation(true, input), { standalone: true }), /Recordings are sent to ai\.example\.com\.$/);
+    assert.deepEqual((await written()).voice, { server, enabled: true });
+
+    // The user's own model: it is that file whose absence is said.
+    await writeFile(file, JSON.stringify({ voice: { model: path.join(dir, "absent.gguf") } }));
+    assert.match(await direct((input) => setDictation(true, input)), /cannot work yet/);
+  });
+
+  // openlore: scenario=ASpeechServerIsNamed spec=voice-dictation
+  // openlore: scenario=AModelTheServerDoesNotHave spec=voice-dictation
+  // openlore: scenario=TheModelIsNotGiven spec=voice-dictation
+  test("a speech server: named, renamed, refused, or impossible to ask", async () => {
+    await writeFile(file, "{}");
+    assert.match(await direct((input) => setSpeechServer(speech.url, "mistral-large", input)), /Checked: /);
+    assert.equal((await written()).voice.server.model, "mistral-large");
+    await assert.rejects(direct((input) => setSpeechServer(speech.url, "absent", input)), /nothing was changed: .*\n {2}voxtral-small-24B/);
+    speech.behave(offers());
+    await assert.rejects(direct((input) => setSpeechServer(speech.url, undefined, input)), /name the model with --model.*\n {2}no model/);
+    speech.behave((_req, res) => res.writeHead(403).end());
+    await assert.rejects(direct((input) => setSpeechServer(speech.url, undefined, input)), /could not be read: .*without a key/);
+    assert.match(await direct((input) => setSpeechServer(speech.url, "m", input), { env: { PI_OUTPOST_VOICE_API_KEY: KEY } }), /Not checked: .*refused the key in/);
+    await assert.rejects(direct((input) => setSpeechServer(speech.url, "m", input), { flags: {}, launchDir: root }), /no configuration file/);
+    await writeFile(file, '{"voice":3}');
+    await assert.rejects(direct((input) => setSpeechServer(speech.url, "m", input)), /"voice" must be an object/);
+  });
+
+  // openlore: scenario=TheServerCannotBeAsked spec=voice-dictation
+  test("the list of models: silent, redirected, or not a list", async () => {
+    speech.behave(() => {});
+    assert.match((await listSpeechModels(speech.url, undefined, 200)).problem, /did not answer/);
+    const other = await startSpeechServer();
+    try {
+      speech.behave((_req, res) => res.writeHead(307, { location: `${other.url}/models` }).end());
+      assert.match((await listSpeechModels(speech.url, KEY)).problem, /no list of models \(307\)/);
+      assert.deepEqual(other.requests, [], "the key does not follow");
+    } finally {
+      await other.stop();
+    }
+    speech.behave((_req, res) => res.end(JSON.stringify({ data: [{ id: "a" }, { id: 3 }, null, "b"] })));
+    assert.deepEqual(await listSpeechModels(speech.url), { models: ["a"] });
+    speech.behave((_req, res) => res.end("[]"));
+    assert.match((await listSpeechModels(speech.url)).problem, /no list of models \(200\)/);
+    assert.match((await listSpeechModels("http://127.0.0.1:1/v1")).problem, /could not be reached/);
   });
 
   test("a file changed while the speech server was asked is not overwritten", async () => {
