@@ -7,6 +7,14 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.89.0] - 2026-12-26
+
+### Added
+
+- **Dictate your prompts.** A microphone in the composer writes what you say, for you to correct and send. The voice is transcribed on the machine pi-outpost runs on and goes nowhere else. Off by default: `pi-outpost voice install` downloads what it needs, about 800 MB, then offers to turn it on. A machine that cannot reach Hugging Face can use a model file downloaded by hand. The browser gives the microphone only to a page opened on `localhost` or over HTTPS. ([#791](https://github.com/laurentftech/pi-outpost/pull/791))
+- **Dictation through a speech server of your network**, such as vLLM, instead of that machine: `pi-outpost voice server <url> --model <name>`. The microphone names the server the voice is sent to. This is also how to dictate with the standalone executable. ([#792](https://github.com/laurentftech/pi-outpost/pull/792), [#793](https://github.com/laurentftech/pi-outpost/pull/793))
+- **Dictation is set from the command line**, without editing a file: `pi-outpost voice enable`, `voice disable` and `voice server`. ([#793](https://github.com/laurentftech/pi-outpost/pull/793))
+
 ## [0.88.0] - 2026-12-25
 
 ### Changed
