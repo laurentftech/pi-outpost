@@ -11,6 +11,15 @@ From vLLM's documentation of its development version, not tried on a server:
 Not known: the speed and faithfulness of the company's server, whether it needs a key, whether its certificate comes
 from an internal authority. The user tries it once this is implemented.
 
+A real vLLM, the same day: 0.36.0, its CPU build in WSL (Intel i5-7500, AVX2, `float32`), serving whisper-small with a key.
+
+- 12 s of a human voice played as Chromium's microphone came back in the composer 11.8 s after "stop", text right but for
+  the product names. The figure is that of an old processor, not of vLLM on a graphics card.
+- A wrong key gave 401, an unknown model 404 with the names it has, and the messages shown were the right ones.
+- With a list of terms in `prompt`, the one name misheard in this extract stayed wrong. One try, with Whisper, not Voxtral.
+
+Voxtral itself was not tried: Small 24B needs about 55 GB of graphics memory.
+
 ## Decisions
 
 ### 1. The browser still talks to pi-outpost only

@@ -130,6 +130,7 @@ import {
   whyCheckingDisabled,
 } from "./update.ts";
 import { installVoice, removeVoice, VoiceInstallError, voiceReadiness, voiceStatus } from "./voiceInstall.ts";
+import { offerDictation, setDictation, setSpeechServer } from "./voiceCommand.ts";
 import { SpeechServer } from "./voiceServer.ts";
 import { VoiceBusyError, VoiceTranscriber } from "./voiceTranscriber.ts";
 import {
@@ -413,12 +414,32 @@ if (cli.command === "build-exe") {
 // Before the configuration too: what is installed does not depend on it.
 if (cli.command === "voice") {
   try {
-    if (process.getBuiltinModule("node:sea")?.isSea?.() === true) throw new VoiceInstallError("the standalone executable has no dictation: use an installed pi-outpost");
     const out = (line: string) => console.log(line);
+    const standalone = process.getBuiltinModule("node:sea")?.isSea?.() === true;
+    const settings = { launchDir: LAUNCH_DIR, flags: cli.flags, out, standalone };
+    if (cli.subcommand === "enable" || cli.subcommand === "disable") {
+      setDictation(cli.subcommand === "enable", settings);
+      process.exit(0);
+    }
+    if (cli.subcommand === "server") {
+      await setSpeechServer(cli.voice.server!, cli.voice.model, settings);
+      process.exit(0);
+    }
+    if (standalone) throw new VoiceInstallError('the standalone executable cannot load the speech engine. It can dictate through a speech server: "pi-outpost voice server <url> --model <name>"');
     if (cli.subcommand === "remove") {
       await removeVoice(out);
       process.exit(0);
     }
+    const ask = async (question: string) => {
+      if (cli.voice.yes) return true;
+      const terminal = createInterface({ input: process.stdin, output: process.stdout });
+      try {
+        return /^y(es)?$/i.test((await terminal.question(`${question} [y/N] `)).trim());
+      } finally {
+        terminal.close();
+      }
+    };
+    const someoneToAsk = cli.voice.yes || process.stdin.isTTY;
     const asked = cli.voice.modelFile;
     const installed = await installVoice({
       // As typed: relative to where the command was run, which `npm run` changes.
@@ -426,16 +447,11 @@ if (cli.command === "voice") {
       inPlace: cli.voice.inPlace,
       out,
       ...(process.stdout.isTTY ? { progress: (text: string) => void process.stdout.write(`\r\u001b[K${text}`) } : {}),
-      confirm: async (question) => {
-        if (cli.voice.yes) return true;
-        if (!process.stdin.isTTY) throw new VoiceInstallError("nobody to ask here: add --yes to install without asking");
-        const terminal = createInterface({ input: process.stdin, output: process.stdout });
-        try {
-          return /^y(es)?$/i.test((await terminal.question(`${question} [y/N] `)).trim());
-        } finally {
-          terminal.close();
-        }
+      confirm: (question) => {
+        if (!someoneToAsk) throw new VoiceInstallError("nobody to ask here: add --yes to install without asking");
+        return ask(question);
       },
+      turnOn: (model) => offerDictation(model, someoneToAsk ? ask : undefined, settings),
     });
     if (!installed) console.log("Nothing was installed.");
     process.exit(installed ? 0 : 1);

@@ -1,4 +1,5 @@
-The speech server of these tests is `server/test/speechServerFixture.mjs`. No real one was tried: that is task 9.
+The speech server of these tests is `server/test/speechServerFixture.mjs`. A real vLLM with whisper-small was tried by hand (`design.md`); Voxtral
+was not, that is task 9.
 
 | Scenario | Status | Evidence |
 | --- | --- | --- |

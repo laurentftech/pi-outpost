@@ -103,10 +103,11 @@ describe("installing and removing dictation", () => {
     asked = [];
   });
 
-  const install = (options: { modelFile?: string; inPlace?: boolean; answer?: boolean; model?: VoiceModel } = {}) =>
+  const install = (options: { modelFile?: string; inPlace?: boolean; answer?: boolean; turnOn?: (model: string | undefined) => Promise<boolean>; model?: VoiceModel } = {}) =>
     installVoice({
       ...(options.modelFile ? { modelFile: options.modelFile } : {}),
       ...(options.inPlace ? { inPlace: true } : {}),
+      ...(options.turnOn ? { turnOn: options.turnOn } : {}),
       confirm: async (question) => {
         asked.push(question);
         assert.deepEqual(requests, [], "asked before anything is downloaded");
@@ -226,6 +227,22 @@ describe("installing and removing dictation", () => {
     assert.deepEqual(readdirSync(path.join(dir, "models")), []);
     assert.equal(existsSync(path.join(dir, "engine")), false);
     await assert.rejects(install({ modelFile: path.join(root, "absent.gguf") }), /no file at/);
+  });
+
+  // openlore: scenario=TheInstallerOffersToTurnItOn spec=voice-dictation
+  test("TheInstallerOffersToTurnItOn: once it works, with the model only when it is elsewhere; agreed to, nothing is left to write", async () => {
+    const offered: (string | undefined)[] = [];
+    const turnOn = async (file: string | undefined) => offered.push(file) > 0;
+    await assert.rejects(install({ modelFile: path.join(root, "absent.gguf"), turnOn }));
+    assert.equal(await install({ answer: false, turnOn }), false);
+    assert.deepEqual(offered, [], "not offered when nothing was installed");
+    await install({ turnOn });
+    await install({ turnOn });
+    const elsewhere = path.join(root, "offered.gguf");
+    await writeFile(elsewhere, MODEL_BYTES);
+    await install({ modelFile: elsewhere, inPlace: true, turnOn });
+    assert.deepEqual(offered, [undefined, undefined, elsewhere]);
+    assert.ok(!lines.some((line) => line.startsWith("Turn dictation on")), lines.join("\n"));
   });
 
   // openlore: scenario=TheDownloadFails spec=voice-dictation

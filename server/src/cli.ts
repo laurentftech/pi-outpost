@@ -81,6 +81,11 @@ Usage
                                  install what dictation needs: the speech engine and its model
                                  (about 800 MB, asked first)
   pi-outpost voice remove        delete them
+  pi-outpost voice enable | disable
+                                 turn dictation on or off in the configuration file
+  pi-outpost voice server <url> --model <name>
+                                 dictate through a speech server of your network instead: checks that it
+                                 offers the model, then writes both in the configuration file
   pi-outpost build-exe [options] build a standalone executable from this installation
   pi-outpost update [--check]    move to the newest published version, or just look
   pi-outpost update --extensions [--check]
@@ -102,6 +107,7 @@ Options
   --json             with -p: every event of the turn, one JSON line each, instead of the text
   --grants <answer>  with -p: refuse (default), once or session — the answer to a grant request
   --model <p/id>     with -p: the model for the turn, as provider/id
+                     with voice server: the model that transcribes, as the server names it
   -h, --help         show this help
   -v, --version      show the version
 
@@ -115,7 +121,7 @@ login options
 voice install options
   --model-file <path> use this model file, downloaded by hand from Hugging Face
   --in-place          with --model-file: use it where it is instead of copying it
-  --yes              do not ask before installing
+  --yes              do not ask: install, and turn dictation on in the configuration file
 
 build-exe options
   --out <path>       where to write it (default: ./pi-outpost, ./pi-outpost.exe on Windows)
@@ -215,7 +221,7 @@ export interface ParsedCli {
   logout: { provider?: string };
   buildExe: { out?: string; force: boolean };
   update: { check: boolean; extensions: boolean; all: boolean };
-  voice: { modelFile?: string; inPlace: boolean; yes: boolean };
+  voice: { modelFile?: string; inPlace: boolean; yes: boolean; server?: string; model?: string };
   /** undefined when neither --open nor --no-open was given, so config still decides. */
   open?: boolean;
 }
@@ -226,6 +232,8 @@ const PRINT_GRANTS: readonly string[] = ["refuse", "once", "session"] satisfies 
 
 type Command = "init" | "config" | "doctor" | "sandbox" | "login" | "logout" | "build-exe" | "update" | "pair" | "voice";
 const COMMANDS: readonly string[] = ["init", "config", "doctor", "sandbox", "login", "logout", "build-exe", "update", "pair", "voice"] satisfies Command[];
+
+const VOICE_SUBCOMMANDS: readonly string[] = ["install", "remove", "enable", "disable"];
 
 function integerFlag(value: string | undefined, name: string): number | undefined {
   if (value === undefined) return undefined;
@@ -287,13 +295,21 @@ export function parseCli(argv: string[]): ParsedCli {
   // `sandbox` takes exactly one subcommand today: `pi-outpost sandbox doctor`.
   const takesSubcommand = positional === "sandbox" || positional === "voice";
   const subcommand = takesSubcommand ? rest[0] : undefined;
-  if (positional === "voice" && !values.help && (rest.length !== 1 || (rest[0] !== "install" && rest[0] !== "remove"))) {
-    throw new CliError('"voice" takes one subcommand: "pi-outpost voice install" or "pi-outpost voice remove" — see "pi-outpost --help"');
+  const namesServer = positional === "voice" && rest[0] === "server";
+  if (positional === "voice" && !values.help) {
+    if (namesServer ? rest.length !== 2 : rest.length !== 1 || !VOICE_SUBCOMMANDS.includes(rest[0]!)) {
+      throw new CliError(
+        namesServer
+          ? '"voice server" takes the address of the server: "pi-outpost voice server https://ai.example.com/v1 --model <name>" — see "pi-outpost --help"'
+          : `"voice" takes one subcommand: ${VOICE_SUBCOMMANDS.join(", ")} or server <url> — see "pi-outpost --help"`,
+      );
+    }
   }
   if (positional === "sandbox" && (rest.length !== 1 || rest[0] !== "doctor")) {
     throw new CliError('"sandbox" takes one subcommand: "pi-outpost sandbox doctor" — see "pi-outpost --help"');
   }
-  if (rest.length > (takesSubcommand ? 1 : 0)) throw new CliError(`unexpected argument "${rest[takesSubcommand ? 1 : 0]}" — see "pi-outpost --help"`);
+  const taken = namesServer ? 2 : takesSubcommand ? 1 : 0;
+  if (rest.length > taken) throw new CliError(`unexpected argument "${rest[taken]}" — see "pi-outpost --help"`);
   if (positional !== undefined && !COMMANDS.includes(positional)) {
     throw new CliError(`unknown command "${positional}" — see "pi-outpost --help"`);
   }
@@ -340,15 +356,15 @@ export function parseCli(argv: string[]): ParsedCli {
   if (printing && command !== undefined) throw new CliError(`"-p" runs a prompt, not "pi-outpost ${command}" — see "pi-outpost --help"`);
   if (printing && values.print!.trim() === "") throw new CliError('"-p" needs a prompt, or "-" to read it from stdin — see "pi-outpost --help"');
   for (const flag of ["json", "grants", "model"] as const) {
-    const allowed = printing || (flag === "json" && command === "sandbox");
+    const allowed = printing || (flag === "json" && command === "sandbox") || (flag === "model" && namesServer);
     if (!allowed && (flag === "json" ? values.json : values[flag] !== undefined)) {
-      throw new CliError(`"--${flag}" belongs to ${flag === "json" ? '"pi-outpost -p" or "pi-outpost sandbox doctor"' : '"pi-outpost -p"'} — see "pi-outpost --help"`);
+      throw new CliError(`"--${flag}" belongs to ${flag === "json" ? '"pi-outpost -p" or "pi-outpost sandbox doctor"' : flag === "model" ? '"pi-outpost -p" or "pi-outpost voice server"' : '"pi-outpost -p"'} — see "pi-outpost --help"`);
     }
   }
   if (values.grants !== undefined && !PRINT_GRANTS.includes(values.grants)) {
     throw new CliError(`"--grants" must be one of ${PRINT_GRANTS.join(", ")} (got "${values.grants}") — see "pi-outpost --help"`);
   }
-  if (values.model !== undefined && !/^[^/\s]+\/\S+$/.test(values.model)) {
+  if (values.model !== undefined && !namesServer && !/^[^/\s]+\/\S+$/.test(values.model)) {
     throw new CliError(`"--model" names a provider and a model, "provider/id" (got "${values.model}") — see "pi-outpost --help"`);
   }
   const openIn = values["open-in"] as string | undefined;
@@ -391,7 +407,7 @@ export function parseCli(argv: string[]): ParsedCli {
     logout: { provider: values.provider },
     buildExe: { out: values.out, force: values.force },
     update: { check: values.check, extensions: values.extensions, all: values.all },
-    voice: { ...(values["model-file"] !== undefined ? { modelFile: values["model-file"] } : {}), inPlace: values["in-place"], yes: values.yes },
+    voice: { ...(values["model-file"] !== undefined ? { modelFile: values["model-file"] } : {}), inPlace: values["in-place"], yes: values.yes, ...(namesServer ? { server: rest[1], model: values.model } : {}) },
     // Left undefined unless asked for, so configuration still has its say.
     ...(values.open ? { open: true } : values["no-open"] ? { open: false } : {}),
   };

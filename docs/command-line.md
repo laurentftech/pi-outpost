@@ -36,6 +36,11 @@ pi-outpost voice install [options]
                               install what dictation needs: the speech engine and its model, about
                               800 MB, asked first (see configuration.md#dictation)
 pi-outpost voice remove       delete them
+pi-outpost voice enable | disable
+                              turn dictation on or off in the configuration file
+pi-outpost voice server <url> --model <name>
+                              dictate through a speech server of your network instead
+                              (see configuration.md#a-speech-server-on-your-network)
 pi-outpost build-exe [options]
                               build a standalone executable from this installation
 pi-outpost pair               connect a phone: a QR code from the running server, once it is shared
@@ -62,7 +67,8 @@ pi-outpost update --extensions [--check]
 | `init --force` | Overwrite an existing file |
 | `voice install --model-file <path>` | Use this model file, [downloaded by hand](configuration.md#a-machine-that-cannot-reach-hugging-face) |
 | `voice install --in-place` | With `--model-file`: use the model where it is, on another disk for example, instead of copying it |
-| `voice install --yes` | Do not ask before installing |
+| `voice install --yes` | Do not ask: install, and turn dictation on in the configuration file |
+| `voice server <url> --model <name>` | The model that transcribes, as the server names it. Left out, the models offered are listed |
 | `build-exe --out <path>` | Where to write the executable (default `./pi-outpost`, `.exe` on Windows) |
 | `build-exe --force` | Replace an existing file at that path |
 | `update --check` | Report what is available and install nothing |

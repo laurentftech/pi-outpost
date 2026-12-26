@@ -337,7 +337,7 @@ const VOICE_MAX_SECONDS_CEILING = 600;
 /** The speech server's key: never in the file, which gets copied. */
 export const VOICE_KEY_VARIABLE = "PI_OUTPOST_VOICE_API_KEY";
 
-function parseVoiceServer(raw: unknown): { url: string; model: string } {
+export function parseVoiceServer(raw: unknown): { url: string; model: string } {
   const server = asObject(raw, "voice.server");
   for (const key of Object.keys(server)) {
     if (key !== "url" && key !== "model") fail(`"voice.server.${key}" is not a setting: it takes "url" and "model", and the key comes from the environment variable ${VOICE_KEY_VARIABLE}`);
