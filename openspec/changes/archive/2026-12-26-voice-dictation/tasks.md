@@ -13,4 +13,4 @@
 - [x] 8 Documentation: configuration, command line, the model downloaded by hand, iframe permission, Docker
 - [x] 9 Playwright in the running app with a fake microphone, then the pass that tries to break it
 - [x] 10 `scenario-coverage.md`, `npm run check:scenarios`, strict OpenSpec validation
-- [ ] 11 Try it in the Docker image (no Docker on the machine this was written on)
+- [ ] 11 Try it in the Docker image (no Docker on the machine this was written on). Still open when archived

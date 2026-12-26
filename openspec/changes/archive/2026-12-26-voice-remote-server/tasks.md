@@ -8,4 +8,4 @@
 - [x] 6 Documentation: configuration (with vLLM as the example), Docker
 - [x] 7 Playwright in the running app against a fake speech server, then the pass that tries to break it
 - [x] 8 `scenario-coverage.md`, `npm run check:scenarios`, strict OpenSpec validation
-- [ ] 9 By the user, on the company's server: a dictation, a dictated question, product names with and without `prompt`
+- [ ] 9 Still open when archived. By the user, on the company's server: a dictation, a dictated question, product names with and without `prompt`
