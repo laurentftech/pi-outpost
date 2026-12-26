@@ -130,6 +130,7 @@ function agentApi(state: ReturnType<typeof agentState>) {
     listDirectory: vi.fn(),
     readFile: vi.fn(),
     writeFile: vi.fn(),
+    transcribe: vi.fn(async () => ""),
     uploadFile: vi.fn(async (name: string) => `uploads/${name}`),
     closeFilePreview: vi.fn(),
     closeTab: vi.fn(),

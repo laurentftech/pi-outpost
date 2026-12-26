@@ -156,6 +156,9 @@ if (absent.length > 0) {
 const runtime = [
   ["dist/pi-outpost-app-relay.mjs", "the extension that carries extension apps out of that child"],
   ["dist/pi-outpost-tools.mjs", "the tools extension an `agentRuntime.mode: \"rpc\"` child is started with"],
+  ["dist/voice/worker.mjs", "the process dictation runs the speech engine in"],
+  ["dist/voice/package.json", "what `voice install` installs"],
+  ["dist/voice/package-lock.json", "the exact versions and hashes `voice install` installs"],
   ["dist/mermaid-worker.mjs", "the worker docx_create and docx_update draw Mermaid diagrams in; without it they write the source"],
 ];
 

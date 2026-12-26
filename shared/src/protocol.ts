@@ -944,6 +944,9 @@ export interface QueuedPrompt {
 }
 
 /** Snapshot of session state, sent on connect and after session replacement. */
+/** Whether the server can turn speech into text, and if not, what to do about it. */
+export type VoiceStatus = { available: true; maxSeconds: number } | { available: false; reason: string };
+
 export interface SessionSnapshot {
   /**
    * The project this snapshot describes — the one the connection is bound to.
@@ -1059,6 +1062,8 @@ export interface SessionSnapshot {
    * without that route: the client then copies files over the websocket, at 25 MB.
    */
   uploadMaxBytes?: number;
+  /** Dictation (`POST /transcribe`). Absent where the server has it off: no microphone is shown. */
+  voice?: VoiceStatus;
   /** Present only when `gitAvailable` is false: why, so the absence can be acted on. */
   gitUnavailable?: GitUnavailable;
   /** Which providers are usable, and whether the agent can answer at all. Never carries a key. */

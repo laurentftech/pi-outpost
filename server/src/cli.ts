@@ -77,6 +77,10 @@ Usage
                                  compare — see "pi-outpost bench --help"
   pi-outpost mcp office [options] the Word and PowerPoint tools as an MCP server over stdio, for
                                  opencode or another agent — see "pi-outpost mcp office --help"
+  pi-outpost voice install [options]
+                                 install what dictation needs: the speech engine and its model
+                                 (about 800 MB, asked first)
+  pi-outpost voice remove        delete them
   pi-outpost build-exe [options] build a standalone executable from this installation
   pi-outpost update [--check]    move to the newest published version, or just look
   pi-outpost update --extensions [--check]
@@ -107,6 +111,11 @@ init options
 
 login options
   --provider <name>  provider to store a key for (e.g. anthropic, openai, mistral)
+
+voice install options
+  --model-file <path> use this model file, downloaded by hand from Hugging Face
+  --in-place          with --model-file: use it where it is instead of copying it
+  --yes              do not ask before installing
 
 build-exe options
   --out <path>       where to write it (default: ./pi-outpost, ./pi-outpost.exe on Windows)
@@ -193,8 +202,8 @@ Agent runtime
 export class CliError extends Error {}
 
 export interface ParsedCli {
-  command: "serve" | "print" | "init" | "config" | "doctor" | "sandbox" | "login" | "logout" | "build-exe" | "update" | "pair" | "help" | "version";
-  /** `pi-outpost sandbox doctor`: the word after the command. */
+  command: "serve" | "print" | "init" | "config" | "doctor" | "sandbox" | "login" | "logout" | "build-exe" | "update" | "pair" | "voice" | "help" | "version";
+  /** `pi-outpost sandbox doctor`, `pi-outpost voice install`: the word after the command. */
   subcommand?: string;
   flags: CliOptions;
   /** `-p`: one turn, its answer on stdout. `prompt` is `-` for stdin. */
@@ -206,6 +215,7 @@ export interface ParsedCli {
   logout: { provider?: string };
   buildExe: { out?: string; force: boolean };
   update: { check: boolean; extensions: boolean; all: boolean };
+  voice: { modelFile?: string; inPlace: boolean; yes: boolean };
   /** undefined when neither --open nor --no-open was given, so config still decides. */
   open?: boolean;
 }
@@ -214,8 +224,8 @@ export interface ParsedCli {
 export type PrintGrants = "refuse" | "once" | "session";
 const PRINT_GRANTS: readonly string[] = ["refuse", "once", "session"] satisfies PrintGrants[];
 
-type Command = "init" | "config" | "doctor" | "sandbox" | "login" | "logout" | "build-exe" | "update" | "pair";
-const COMMANDS: readonly string[] = ["init", "config", "doctor", "sandbox", "login", "logout", "build-exe", "update", "pair"] satisfies Command[];
+type Command = "init" | "config" | "doctor" | "sandbox" | "login" | "logout" | "build-exe" | "update" | "pair" | "voice";
+const COMMANDS: readonly string[] = ["init", "config", "doctor", "sandbox", "login", "logout", "build-exe", "update", "pair", "voice"] satisfies Command[];
 
 function integerFlag(value: string | undefined, name: string): number | undefined {
   if (value === undefined) return undefined;
@@ -244,6 +254,9 @@ export function parseCli(argv: string[]): ParsedCli {
         force: { type: "boolean", default: false },
         provider: { type: "string" },
         out: { type: "string" },
+        "model-file": { type: "string" },
+        "in-place": { type: "boolean", default: false },
+        yes: { type: "boolean", default: false },
         check: { type: "boolean", default: false },
         extensions: { type: "boolean", default: false },
         all: { type: "boolean", default: false },
@@ -272,11 +285,15 @@ export function parseCli(argv: string[]): ParsedCli {
   const { values, positionals } = parsed;
   const [positional, ...rest] = positionals;
   // `sandbox` takes exactly one subcommand today: `pi-outpost sandbox doctor`.
-  const subcommand = positional === "sandbox" ? rest[0] : undefined;
+  const takesSubcommand = positional === "sandbox" || positional === "voice";
+  const subcommand = takesSubcommand ? rest[0] : undefined;
+  if (positional === "voice" && !values.help && (rest.length !== 1 || (rest[0] !== "install" && rest[0] !== "remove"))) {
+    throw new CliError('"voice" takes one subcommand: "pi-outpost voice install" or "pi-outpost voice remove" — see "pi-outpost --help"');
+  }
   if (positional === "sandbox" && (rest.length !== 1 || rest[0] !== "doctor")) {
     throw new CliError('"sandbox" takes one subcommand: "pi-outpost sandbox doctor" — see "pi-outpost --help"');
   }
-  if (rest.length > (positional === "sandbox" ? 1 : 0)) throw new CliError(`unexpected argument "${rest[positional === "sandbox" ? 1 : 0]}" — see "pi-outpost --help"`);
+  if (rest.length > (takesSubcommand ? 1 : 0)) throw new CliError(`unexpected argument "${rest[takesSubcommand ? 1 : 0]}" — see "pi-outpost --help"`);
   if (positional !== undefined && !COMMANDS.includes(positional)) {
     throw new CliError(`unknown command "${positional}" — see "pi-outpost --help"`);
   }
@@ -287,6 +304,12 @@ export function parseCli(argv: string[]): ParsedCli {
   // told the flag has an owner.
   if (values.out !== undefined && command !== "build-exe") {
     throw new CliError('"--out" belongs to "pi-outpost build-exe" — see "pi-outpost --help"');
+  }
+  if ((values["model-file"] !== undefined || values["in-place"] || values.yes) && !(command === "voice" && subcommand === "install")) {
+    throw new CliError(`"--${values.yes ? "yes" : values["in-place"] ? "in-place" : "model-file"}" belongs to "pi-outpost voice install" — see "pi-outpost --help"`);
+  }
+  if (values["in-place"] && values["model-file"] === undefined) {
+    throw new CliError('"--in-place" needs "--model-file <path>", the model to use where it is — see "pi-outpost --help"');
   }
   if (values.check && command !== "update") {
     throw new CliError('"--check" belongs to "pi-outpost update" — see "pi-outpost --help"');
@@ -368,6 +391,7 @@ export function parseCli(argv: string[]): ParsedCli {
     logout: { provider: values.provider },
     buildExe: { out: values.out, force: values.force },
     update: { check: values.check, extensions: values.extensions, all: values.all },
+    voice: { ...(values["model-file"] !== undefined ? { modelFile: values["model-file"] } : {}), inPlace: values["in-place"], yes: values.yes },
     // Left undefined unless asked for, so configuration still has its say.
     ...(values.open ? { open: true } : values["no-open"] ? { open: false } : {}),
   };
