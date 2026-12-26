@@ -52,12 +52,18 @@ export function serializeLike(original: string, value: unknown): string {
 export function rewriteConfiguration(input: { file: string; original: string; next: Record<string, unknown>; launchDir: string; flags: CliOptions; env: NodeJS.ProcessEnv }): void {
   const { file, original } = input;
   const candidate = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
-  // It may hold a token: the rename carries the candidate's permissions onto it.
-  const mode = fs.statSync(file).mode & 0o777;
-  fs.writeFileSync(candidate, serializeLike(original, input.next), { mode });
+  // Nobody else's to read until it takes the file's own permissions: it may hold a token.
+  fs.writeFileSync(candidate, serializeLike(original, input.next), { mode: 0o600 });
   try {
     loadConfig(input.launchDir, { ...input.flags, config: candidate, profile: undefined }, input.env, { quiet: true });
-    if (fs.readFileSync(file, "utf8") !== original) throw new Error(`${file} changed in the meantime, so nothing was written: run this again`);
+    // Content and permissions of one opened file, not of whatever the path names at two moments.
+    const current = fs.openSync(file, "r");
+    try {
+      if (fs.readFileSync(current, "utf8") !== original) throw new Error(`${file} changed in the meantime, so nothing was written: run this again`);
+      fs.chmodSync(candidate, fs.fstatSync(current).mode & 0o777);
+    } finally {
+      fs.closeSync(current);
+    }
     fs.renameSync(candidate, file);
   } finally {
     fs.rmSync(candidate, { force: true });

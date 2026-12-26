@@ -68,7 +68,7 @@ describe("dictation's settings from the command line", () => {
   test("DictationIsTurnedOnAndOff, NothingElseInTheFileChanges: one value changes, in the file's own layout", async () => {
     const original = '{\r\n\t"branding": { "title": "mine" },\r\n\t"voice": {\r\n\t\t"language": "fr"\r\n\t}\r\n}\r\n';
     await writeFile(file, original);
-    if (process.platform !== "win32") await chmod(file, 0o600);
+    if (process.platform !== "win32") await chmod(file, 0o640);
     const on = await voice(["enable"]);
     assert.equal(on.code, 0, on.out);
     assert.ok(on.out.includes(file) && /dictation is on\. Restart pi-outpost/.test(on.out), on.out);
@@ -76,7 +76,7 @@ describe("dictation's settings from the command line", () => {
     assert.deepEqual(await written(), { branding: { title: "mine" }, voice: { language: "fr", enabled: true } });
     const text = await readFile(file, "utf8");
     assert.ok(text.endsWith("}\r\n") && text.includes('\r\n\t"voice"') && !/[^\r]\n/.test(text), JSON.stringify(text));
-    if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal((await stat(file)).mode & 0o777, 0o640);
 
     // Again: not written. Installed: nothing is missing.
     await installFakeVoice(home);
