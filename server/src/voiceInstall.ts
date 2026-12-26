@@ -127,7 +127,7 @@ export function manualSteps(model: VoiceModel = RECOMMENDED_MODEL, platform: Nod
 }
 
 const enableWith = (setting: string) => `Turn dictation on: "voice": ${setting} in the configuration file, then restart pi-outpost.`;
-const ENABLE = enableWith('{ "enabled": true }');
+const ENABLE = 'Turn dictation on: run "pi-outpost voice enable", or set "voice": { "enabled": true } in the configuration file, then restart pi-outpost.';
 
 const refuseUnlessGenuine = (actual: string, model: VoiceModel): void => {
   if (actual !== model.sha256) {
@@ -203,6 +203,8 @@ export interface VoiceInstallOptions {
   /** Leave `modelFile` where it is, for `voice.model` to name, instead of copying it. */
   inPlace?: boolean;
   confirm: (question: string) => Promise<boolean>;
+  /** Offers to turn dictation on, with this model file when it is not the installed one. False: tell the user how. */
+  turnOn?: (model: string | undefined) => Promise<boolean>;
   out: (line: string) => void;
   /** Rewrites the current line of a terminal; absent when the output is not one. */
   progress?: (text: string) => void;
@@ -223,16 +225,18 @@ export async function installVoice(options: VoiceInstallOptions): Promise<boolea
   const target = kept ?? installedModel;
   if (kept !== undefined) refuseUnlessGenuine(await sha256Of(kept), model);
   const modelInPlace = kept !== undefined || (existsSync(target) && (await sha256Of(target)) === model.sha256);
-  const finish = () => {
-    if (kept === undefined || kept === installedModel) return out(ENABLE);
-    if (existsSync(installedModel)) out(`A copy of the model is also in ${installedModel}. With the setting below it is not used, and can be deleted.`);
+  const finish = async () => {
+    const elsewhere = kept === installedModel ? undefined : kept;
+    if (elsewhere !== undefined && existsSync(installedModel)) out(`A copy of the model is also in ${installedModel}. Once dictation uses ${elsewhere}, it can be deleted.`);
+    if (await options.turnOn?.(elsewhere)) return;
+    if (elsewhere === undefined) return out(ENABLE);
     // As JSON: a Windows path has its backslashes doubled there.
-    out(enableWith(`{ "enabled": true, "model": ${JSON.stringify(kept)} }`));
+    out(enableWith(`{ "enabled": true, "model": ${JSON.stringify(elsewhere)} }`));
   };
 
   if (engineInPlace && modelInPlace && kept === undefined) {
     out(`Dictation is already installed in ${dir}`);
-    finish();
+    await finish();
     return true;
   }
   const needed = (engineInPlace ? 0 : ENGINE_BYTES) + (modelInPlace ? 0 : model.bytes);
@@ -265,7 +269,7 @@ export async function installVoice(options: VoiceInstallOptions): Promise<boolea
     await probe.close();
   }
   out("Checked: the engine starts and reads the model");
-  finish();
+  await finish();
   return true;
 }
 

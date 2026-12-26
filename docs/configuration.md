@@ -452,12 +452,9 @@ pi-outpost voice install
 ```
 
 This installs the speech engine (from the registry your npm is configured with) and its model (from Hugging Face), about
-800 MB together, in `<user config dir>/voice`, which updating pi-outpost leaves alone. Then turn it on in the
-configuration file and restart:
-
-```json
-{ "voice": { "enabled": true } }
-```
+800 MB together, in `<user config dir>/voice`, which updating pi-outpost leaves alone. It then offers to turn dictation on
+in the configuration file; restart pi-outpost afterwards. `pi-outpost voice enable` and `pi-outpost voice disable` do it at
+any time. Add `--profile <name>` or `--config <path>` for another configuration than the one read by default.
 
 | Key | Effect |
 |-----|--------|
@@ -479,6 +476,13 @@ configuration file and restart:
 If a server of yours already offers a speech model on the OpenAI transcription route (`/v1/audio/transcriptions`), such as
 vLLM with Voxtral or Whisper, pi-outpost can send it the recordings. Then nothing is installed on this machine:
 
+```bash
+pi-outpost voice server https://ai.example.com/v1 --model voxtral-small-24B
+```
+
+It checks that the server offers this model, writes both in the configuration file and turns dictation on. Without
+`--model`, it lists the models offered. `pi-outpost voice install` goes back to this machine. The file then holds:
+
 ```json
 {
   "voice": {
@@ -490,7 +494,7 @@ vLLM with Voxtral or Whisper, pi-outpost can send it the recordings. Then nothin
 
 - **`model`** is the name the server lists at `<url>/models`. To use another model, change this name and restart.
 - **The key**, if the server wants one, goes in the environment variable `PI_OUTPOST_VOICE_API_KEY` before starting
-  pi-outpost. It is refused in the configuration file, and never reaches the browser.
+  pi-outpost, and before `voice server` too. It is refused in the configuration file, and never reaches the browser.
 - **The voice leaves this machine**, for that server only. The microphone button names it. Over `http://` it travels
   unencrypted.
 - **When the server fails**, the reason is shown and your draft is unchanged. The local engine is not used instead, and
@@ -507,7 +511,7 @@ Download [parakeet-ultra-Q8_0.gguf](https://huggingface.co/handy-computer/parake
    `007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59`.
 2. Install it: `pi-outpost voice install --model-file parakeet-ultra-Q8_0.gguf`. A wrong or damaged file is refused. The
    engine still comes from your npm registry.
-3. Set `voice.enabled` to `true` as above, and restart.
+3. Accept to turn dictation on when asked, and restart.
 
 #### Keeping the model on another disk
 
@@ -517,7 +521,7 @@ The model can be anywhere the server can read. Put the file downloaded as above 
 pi-outpost voice install --model-file /other/disk/parakeet-ultra-Q8_0.gguf --in-place
 ```
 
-The file is checked and used there, without a copy. The command prints the `voice.model` setting to add to the
+The file is checked and used there, without a copy. When you accept to turn dictation on, `voice.model` is set to it in the
 configuration file. Only the engine, about 70 MB, goes in `<user config dir>/voice`. `pi-outpost voice remove` leaves
 your file alone.
 

@@ -44,6 +44,26 @@ export function serializeLike(original: string, value: unknown): string {
   return /\r?\n$/.test(original) ? body + eol : body;
 }
 
+/**
+ * Replaces the configuration file by `next`, once the server has been shown able to read it: written
+ * beside the original, so that relative paths mean the same, then renamed over it. Throws, the file
+ * untouched, when it could not be read or when someone wrote it meanwhile.
+ */
+export function rewriteConfiguration(input: { file: string; original: string; next: Record<string, unknown>; launchDir: string; flags: CliOptions; env: NodeJS.ProcessEnv }): void {
+  const { file, original } = input;
+  const candidate = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+  // It may hold a token: the rename carries the candidate's permissions onto it.
+  const mode = fs.statSync(file).mode & 0o777;
+  fs.writeFileSync(candidate, serializeLike(original, input.next), { mode });
+  try {
+    loadConfig(input.launchDir, { ...input.flags, config: candidate, profile: undefined }, input.env, { quiet: true });
+    if (fs.readFileSync(file, "utf8") !== original) throw new Error(`${file} changed in the meantime, so nothing was written: run this again`);
+    fs.renameSync(candidate, file);
+  } finally {
+    fs.rmSync(candidate, { force: true });
+  }
+}
+
 /** What an unconfined shell may do, said by `--unconfine` and nowhere softer. */
 export const UNCONFINED_COST = [
   "The agent's commands now run with every right of your account: they can read, change and delete any file you can,",
@@ -79,21 +99,7 @@ export async function unconfineConfiguration(input: Pick<ConfineInput, "launchDi
   }
   const before = JSON.stringify(section.bashRunner);
   const next = { ...raw, sandbox: { ...section, bashRunner: NO_RUNNER } };
-  // Validated as the server would read it, before the file is touched.
-  const candidate = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.unconfine.tmp`);
-  let mode: number | undefined;
-  try {
-    mode = fs.statSync(file).mode & 0o777;
-  } catch {
-    mode = undefined;
-  }
-  fs.writeFileSync(candidate, serializeLike(original, next), mode === undefined ? undefined : { mode });
-  try {
-    loadConfig(input.launchDir, { ...input.flags, config: candidate, profile: undefined }, env, { quiet: true });
-    fs.renameSync(candidate, file);
-  } finally {
-    fs.rmSync(candidate, { force: true });
-  }
+  rewriteConfiguration({ file, original, next, launchDir: input.launchDir, flags: input.flags, env });
   return {
     exitCode: 0,
     lines: [

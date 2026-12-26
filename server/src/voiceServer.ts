@@ -67,10 +67,7 @@ export class SpeechServer {
     } catch (error) {
       if (signal?.aborted) throw new Error("cancelled");
       if (limit.aborted) throw new Error(`${host} did not answer in ${Math.round(timeLimitMs / 1000)} seconds`);
-      const tls = tlsHint(error);
-      if (tls !== undefined) throw new Error(`${host}: ${tls}`);
-      const code = (error as { cause?: { code?: unknown } }).cause?.code;
-      throw new Error(`${host} could not be reached${typeof code === "string" ? ` (${code})` : ""}`);
+      throw new Error(unreachable(host, error));
     }
 
     const answer = parsed(body);
@@ -97,6 +94,37 @@ export class SpeechServer {
     const safe = key === undefined ? message : message.replaceAll(key, "…");
     return `: ${safe.replace(/\s+/g, " ").trim().slice(0, 300)}`;
   }
+}
+
+const LIST_TIME_LIMIT_MS = 10_000;
+
+/** The names at `<url>/models`, or why they could not be had. The key is in neither. */
+export async function listSpeechModels(url: string, key?: string, timeLimitMs = LIST_TIME_LIMIT_MS): Promise<{ models: string[] } | { models?: undefined; problem: string }> {
+  const host = new URL(url).host;
+  let response: Response;
+  let body: string | undefined;
+  try {
+    response = await fetch(`${url}/models`, { ...(key !== undefined ? { headers: { Authorization: `Bearer ${key}` } } : {}), redirect: "manual", signal: AbortSignal.timeout(timeLimitMs) });
+    body = await readBounded(response);
+  } catch (error) {
+    if ((error as Error).name === "TimeoutError") return { problem: `${host} did not answer.` };
+    return { problem: unreachable(host, error) };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { problem: `${host} refused ${key === undefined ? "a request without a key: set PI_OUTPOST_VOICE_API_KEY" : "the key in PI_OUTPOST_VOICE_API_KEY"} (${response.status}).` };
+  }
+  const data = parsed(body)?.data;
+  if (response.status !== 200 || !Array.isArray(data)) return { problem: `${url}/models gave no list of models (${response.status}). The address usually ends in /v1.` };
+  const names = data.map((entry: unknown) => (typeof entry === "object" && entry !== null ? (entry as { id?: unknown }).id : undefined));
+  // Printed on a terminal, which obeys control characters.
+  return { models: names.filter((name): name is string => typeof name === "string" && !/\p{C}/u.test(name)) };
+}
+
+function unreachable(host: string, error: unknown): string {
+  const tls = tlsHint(error);
+  if (tls !== undefined) return `${host}: ${tls}`;
+  const code = (error as { cause?: { code?: unknown } }).cause?.code;
+  return `${host} could not be reached${typeof code === "string" ? ` (${code})` : ""}`;
 }
 
 /** Undefined when the answer is larger than any transcript. */
