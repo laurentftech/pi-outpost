@@ -7,6 +7,12 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.89.1] - 2026-12-26
+
+### Changed
+
+- **The full-app Docker image ships landstrip 0.27.18**, and the guides install it. The versions pi-outpost accepts are the same: 0.27.x on Linux, and 0.22.x or older. ([#797](https://github.com/laurentftech/pi-outpost/pull/797))
+
 ## [0.89.0] - 2026-12-26
 
 ### Added
