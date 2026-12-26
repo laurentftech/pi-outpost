@@ -141,3 +141,13 @@ command to run with the downloaded file, and how to enable voice.
 - **GIVEN** the engine and the model installed
 - **WHEN** a recording is transcribed on a machine with no network
 - **THEN** the transcript is returned
+
+### Requirement: UseAModelWhereItIs
+
+With `--in-place`, `voice install --model-file <path>` SHALL check the file and use it where it is, without a copy, and
+SHALL print the setting that names it. pi-outpost MUST NOT move, change or delete that file.
+
+#### Scenario: TheModelStaysWhereItIs
+- **GIVEN** the recommended model on another disk
+- **WHEN** the user runs `voice install --model-file` with it and `--in-place`
+- **THEN** only the engine is added to pi-outpost's folder, the setting printed makes dictation ready with that file, and `voice remove` leaves it

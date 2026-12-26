@@ -114,6 +114,7 @@ login options
 
 voice install options
   --model-file <path> use this model file, downloaded by hand from Hugging Face
+  --in-place          with --model-file: use it where it is instead of copying it
   --yes              do not ask before installing
 
 build-exe options
@@ -214,7 +215,7 @@ export interface ParsedCli {
   logout: { provider?: string };
   buildExe: { out?: string; force: boolean };
   update: { check: boolean; extensions: boolean; all: boolean };
-  voice: { modelFile?: string; yes: boolean };
+  voice: { modelFile?: string; inPlace: boolean; yes: boolean };
   /** undefined when neither --open nor --no-open was given, so config still decides. */
   open?: boolean;
 }
@@ -254,6 +255,7 @@ export function parseCli(argv: string[]): ParsedCli {
         provider: { type: "string" },
         out: { type: "string" },
         "model-file": { type: "string" },
+        "in-place": { type: "boolean", default: false },
         yes: { type: "boolean", default: false },
         check: { type: "boolean", default: false },
         extensions: { type: "boolean", default: false },
@@ -303,8 +305,11 @@ export function parseCli(argv: string[]): ParsedCli {
   if (values.out !== undefined && command !== "build-exe") {
     throw new CliError('"--out" belongs to "pi-outpost build-exe" — see "pi-outpost --help"');
   }
-  if ((values["model-file"] !== undefined || values.yes) && !(command === "voice" && subcommand === "install")) {
-    throw new CliError(`"--${values.yes ? "yes" : "model-file"}" belongs to "pi-outpost voice install" — see "pi-outpost --help"`);
+  if ((values["model-file"] !== undefined || values["in-place"] || values.yes) && !(command === "voice" && subcommand === "install")) {
+    throw new CliError(`"--${values.yes ? "yes" : values["in-place"] ? "in-place" : "model-file"}" belongs to "pi-outpost voice install" — see "pi-outpost --help"`);
+  }
+  if (values["in-place"] && values["model-file"] === undefined) {
+    throw new CliError('"--in-place" needs "--model-file <path>", the model to use where it is — see "pi-outpost --help"');
   }
   if (values.check && command !== "update") {
     throw new CliError('"--check" belongs to "pi-outpost update" — see "pi-outpost --help"');
@@ -386,7 +391,7 @@ export function parseCli(argv: string[]): ParsedCli {
     logout: { provider: values.provider },
     buildExe: { out: values.out, force: values.force },
     update: { check: values.check, extensions: values.extensions, all: values.all },
-    voice: { ...(values["model-file"] !== undefined ? { modelFile: values["model-file"] } : {}), yes: values.yes },
+    voice: { ...(values["model-file"] !== undefined ? { modelFile: values["model-file"] } : {}), inPlace: values["in-place"], yes: values.yes },
     // Left undefined unless asked for, so configuration still has its say.
     ...(values.open ? { open: true } : values["no-open"] ? { open: false } : {}),
   };

@@ -6,6 +6,7 @@
 - [x] 4 `POST /transcribe`: same host, origin and token checks as `/files/upload`; length and rate limits
 - [x] 5 `pi-outpost voice install`: size said first, engine by `npm ci` from its own lockfile, model from Hugging Face, SHA-256 checked, no partial file left
 - [x] 5a `--model-file`, and the steps for a file brought by hand printed when the download fails
+- [x] 5c `--in-place`: the model used where the user keeps it, without a copy
 - [x] 5b `pi-outpost voice remove`; an engine of another version reported by the button
 - [x] 6 Browser recorder: 16 kHz mono PCM, silence detected, microphone released at every exit
 - [x] 7 Composer button and its states, desktop and phone; insertion at the cursor

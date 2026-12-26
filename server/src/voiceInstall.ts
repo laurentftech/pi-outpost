@@ -8,7 +8,7 @@
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, readFileSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, readFileSync, statSync } from "node:fs";
 import { copyFile, mkdir, readdir, rename, rm, rmdir, stat, statfs } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
@@ -73,14 +73,20 @@ function installedEngine(dir: string): string | undefined {
   return typeof version === "string" ? version : undefined;
 }
 
+/** For someone whose model is elsewhere, the plain command would put 740 MB more where they did not want them. */
+function installCommand(voice: VoiceConfig): string {
+  const recommended = voice.model !== undefined && statSync(voice.model, { throwIfNoEntry: false })?.size === RECOMMENDED_MODEL.bytes;
+  return recommended ? `\`${INSTALL} --model-file "${voice.model}" --in-place\`` : `"${INSTALL}"`;
+}
+
 /** Where dictation stands, and what runs it when it can. */
 export type VoiceReadiness = { ready: true; engineDir: string; modelPath: string; worker: string } | { ready: false; reason: string };
 
 export function voiceReadiness(voice: VoiceConfig, dir = voiceDir(), assets = voiceAssetsDir()): VoiceReadiness {
   const installed = installedEngine(dir);
-  if (installed === undefined) return { ready: false, reason: `The speech engine is not installed on the server. Run "${INSTALL}" there.` };
+  if (installed === undefined) return { ready: false, reason: `The speech engine is not installed on the server. Run ${installCommand(voice)} there.` };
   if (installed !== wantedEngine(assets)) {
-    return { ready: false, reason: `This version of pi-outpost needs another speech engine (${wantedEngine(assets)}, not ${installed}). Run "${INSTALL}" on the server again.` };
+    return { ready: false, reason: `This version of pi-outpost needs another speech engine (${wantedEngine(assets)}, not ${installed}). Run ${installCommand(voice)} on the server again.` };
   }
   const modelPath = voice.model ?? modelFileOf(dir, RECOMMENDED_MODEL);
   if (!existsSync(modelPath)) {
@@ -111,11 +117,19 @@ export function manualSteps(model: VoiceModel = RECOMMENDED_MODEL, platform: Nod
     `  1. Check it: ${hashCommand(model.file, platform)}`,
     `     must give ${model.sha256}`,
     `  2. Install it: ${INSTALL} --model-file "${model.file}"`,
+    "     (add --in-place to use the file where it is, on another disk for example, instead of copying it)",
     `  3. ${ENABLE}`,
   ].join("\n");
 }
 
-const ENABLE = 'Turn dictation on: "voice": { "enabled": true } in the configuration file, then restart pi-outpost.';
+const enableWith = (setting: string) => `Turn dictation on: "voice": ${setting} in the configuration file, then restart pi-outpost.`;
+const ENABLE = enableWith('{ "enabled": true }');
+
+const refuseUnlessGenuine = (actual: string, model: VoiceModel): void => {
+  if (actual !== model.sha256) {
+    throw new VoiceInstallError(`this is not the expected model, or it is damaged: nothing was installed\n  expected SHA-256 ${model.sha256}\n  actual SHA-256   ${actual}`);
+  }
+};
 
 /** Writes `source` to `target` only if it is the model, leaving no part of it behind otherwise. */
 async function keepIfGenuine(source: Readable, target: string, model: VoiceModel, progress?: (bytes: number) => void): Promise<void> {
@@ -133,10 +147,7 @@ async function keepIfGenuine(source: Readable, target: string, model: VoiceModel
   });
   try {
     await pipeline(source, watch, createWriteStream(partial));
-    const actual = hash.digest("hex");
-    if (actual !== model.sha256) {
-      throw new VoiceInstallError(`this is not the expected model, or it is damaged: nothing was installed\n  expected SHA-256 ${model.sha256}\n  actual SHA-256   ${actual}`);
-    }
+    refuseUnlessGenuine(hash.digest("hex"), model);
     await rename(partial, target);
   } finally {
     await rm(partial, { force: true });
@@ -185,6 +196,8 @@ async function installEngine(dir: string, assets: string): Promise<void> {
 
 export interface VoiceInstallOptions {
   modelFile?: string;
+  /** Leave `modelFile` where it is, for `voice.model` to name, instead of copying it. */
+  inPlace?: boolean;
   confirm: (question: string) => Promise<boolean>;
   out: (line: string) => void;
   /** Rewrites the current line of a terminal; absent when the output is not one. */
@@ -197,25 +210,36 @@ export interface VoiceInstallOptions {
 /** False when the user declined. */
 export async function installVoice(options: VoiceInstallOptions): Promise<boolean> {
   const { out, dir = voiceDir(), assets = voiceAssetsDir(), model = RECOMMENDED_MODEL } = options;
-  const target = modelFileOf(dir, model);
+  const installedModel = modelFileOf(dir, model);
   const engineInPlace = installedEngine(dir) === wantedEngine(assets);
   const brought = options.modelFile === undefined ? undefined : path.resolve(options.modelFile);
   if (brought !== undefined && !(await stat(brought).catch(() => undefined))?.isFile()) throw new VoiceInstallError(`no file at ${brought}`);
-  const modelInPlace = existsSync(target) && (await sha256Of(target)) === model.sha256;
+  const kept = options.inPlace ? brought : undefined;
+  if (options.inPlace && kept === undefined) throw new VoiceInstallError("--in-place needs --model-file: the model to use where it is");
+  const target = kept ?? installedModel;
+  if (kept !== undefined) refuseUnlessGenuine(await sha256Of(kept), model);
+  const modelInPlace = kept !== undefined || (existsSync(target) && (await sha256Of(target)) === model.sha256);
+  const finish = () => {
+    if (kept === undefined || kept === installedModel) return out(ENABLE);
+    if (existsSync(installedModel)) out(`A copy of the model is also in ${installedModel}. With the setting below it is not used, and can be deleted.`);
+    // As JSON: a Windows path has its backslashes doubled there.
+    out(enableWith(`{ "enabled": true, "model": ${JSON.stringify(kept)} }`));
+  };
 
-  if (engineInPlace && modelInPlace) {
+  if (engineInPlace && modelInPlace && kept === undefined) {
     out(`Dictation is already installed in ${dir}`);
-    out(ENABLE);
+    finish();
     return true;
   }
   const needed = (engineInPlace ? 0 : ENGINE_BYTES) + (modelInPlace ? 0 : model.bytes);
-  out(`This installs in ${dir}:`);
+  if (kept !== undefined) out(`The model is the expected one, and stays where it is: ${kept}`);
+  if (needed > 0) out(`This installs in ${dir}:`);
   if (!engineInPlace) out(`  the speech engine, transcribe-cpp ${wantedEngine(assets)}: about ${megabytes(ENGINE_BYTES)}, from your npm registry`);
   if (!modelInPlace) out(`  the speech model, ${model.file}: ${megabytes(model.bytes)}, from ${brought ?? new URL(model.url).host}`);
   await mkdir(dir, { recursive: true });
   const { bavail, bsize } = await statfs(dir);
   if (bavail * bsize < needed) throw new VoiceInstallError(`${megabytes(needed)} are needed there, and ${megabytes(bavail * bsize)} are free`);
-  if (!(await options.confirm(`Install ${megabytes(needed)}?`))) return false;
+  if (needed > 0 && !(await options.confirm(`Install ${megabytes(needed)}?`))) return false;
 
   // The model first: a wrong file is known before npm is run for nothing.
   if (!modelInPlace) {
@@ -237,7 +261,7 @@ export async function installVoice(options: VoiceInstallOptions): Promise<boolea
     await probe.close();
   }
   out("Checked: the engine starts and reads the model");
-  out(ENABLE);
+  finish();
   return true;
 }
 

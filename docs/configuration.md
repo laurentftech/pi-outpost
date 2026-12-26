@@ -483,6 +483,18 @@ Download [parakeet-ultra-Q8_0.gguf](https://huggingface.co/handy-computer/parake
    engine still comes from your npm registry.
 3. Set `voice.enabled` to `true` as above, and restart.
 
+#### Keeping the model on another disk
+
+The model can be anywhere the server can read. Put the file downloaded as above where you want it, then:
+
+```bash
+pi-outpost voice install --model-file /other/disk/parakeet-ultra-Q8_0.gguf --in-place
+```
+
+The file is checked and used there, without a copy. The command prints the `voice.model` setting to add to the
+configuration file. Only the engine, about 70 MB, goes in `<user config dir>/voice`. `pi-outpost voice remove` leaves
+your file alone.
+
 ### Git
 
 Git features need a git to run. It is looked for in this order:

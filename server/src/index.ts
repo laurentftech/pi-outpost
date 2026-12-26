@@ -421,6 +421,7 @@ if (cli.command === "voice") {
     const installed = await installVoice({
       // As typed: relative to where the command was run, which `npm run` changes.
       ...(asked !== undefined ? { modelFile: path.resolve(LAUNCH_DIR, asked) } : {}),
+      inPlace: cli.voice.inPlace,
       out,
       ...(process.stdout.isTTY ? { progress: (text: string) => void process.stdout.write(`\r\u001b[K${text}`) } : {}),
       confirm: async (question) => {

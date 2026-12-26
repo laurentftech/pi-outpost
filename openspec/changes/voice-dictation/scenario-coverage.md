@@ -22,6 +22,7 @@ The engine of these tests is `server/test/voiceFixture.mjs`, loaded by the serve
 | TheModelIsMissing | covered | `server/test/voiceTranscribe.test.mjs`: the server starts; the file and the command are in its output and in the button's reason; 503 on the route |
 | AnotherEngineVersionIsNeeded | covered | `server/test/voiceTranscribe.test.mjs`: an engine of another version; the reason names it and says to run the installation again. `ui/src/components/Dictation.test.tsx`: the reason is shown on a press |
 | AModelFileIsBrought | covered | `server/test/voiceInstall.test.ts`: the only request made is npm's; the model is in place and the original unchanged |
+| TheModelStaysWhereItIs | covered | `server/test/voiceInstall.test.ts`: a wrong file refused with nothing installed; then only `engine` in the folder, the engine's log beside the user's file, the printed setting loaded by the real configuration reader and ready, the file intact after removal |
 | TheWrongFileIsBrought | covered | `server/test/voiceInstall.test.ts`: refused with both hashes, no request, no engine, no model |
 | TheDownloadFails | covered | `server/test/voiceInstall.test.ts`: a closed port; the error holds the link, the hash, the `--model-file` command and the setting, with the hash command of each system |
 | AMachineWithoutInternet | covered | `server/test/voiceInstall.test.ts`: the real worker process with every connection, lookup and fetch refused and logged; the text is returned and the log is empty. The engine is the fixture's |

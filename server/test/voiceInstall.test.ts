@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -103,9 +103,10 @@ describe("installing and removing dictation", () => {
     asked = [];
   });
 
-  const install = (options: { modelFile?: string; answer?: boolean; model?: VoiceModel } = {}) =>
+  const install = (options: { modelFile?: string; inPlace?: boolean; answer?: boolean; model?: VoiceModel } = {}) =>
     installVoice({
       ...(options.modelFile ? { modelFile: options.modelFile } : {}),
+      ...(options.inPlace ? { inPlace: true } : {}),
       confirm: async (question) => {
         asked.push(question);
         assert.deepEqual(requests, [], "asked before anything is downloaded");
@@ -157,6 +158,59 @@ describe("installing and removing dictation", () => {
     assert.deepEqual(requests, ["registry /transcribe-cpp/-/transcribe-cpp-0.4.0.tgz"]);
     assert.deepEqual(readFileSync(modelFile()), MODEL_BYTES);
     assert.deepEqual(readFileSync(brought), MODEL_BYTES);
+  });
+
+  // openlore: scenario=TheModelStaysWhereItIs spec=voice-dictation
+  test("TheModelStaysWhereItIs: checked and used there, no copy made, and the setting to add printed", async () => {
+    const elsewhere = path.join(root, "other disk", "mine.gguf");
+    await mkdir(path.dirname(elsewhere), { recursive: true });
+    await writeFile(elsewhere, "something else");
+    await assert.rejects(install({ modelFile: elsewhere, inPlace: true }), (error: Error) => error.message.includes(model.sha256));
+    assert.equal(existsSync(dir), false, "a wrong file installs nothing");
+
+    await writeFile(elsewhere, MODEL_BYTES);
+    assert.equal(await install({ modelFile: elsewhere, inPlace: true }), true);
+    assert.deepEqual(requests, ["registry /transcribe-cpp/-/transcribe-cpp-0.4.0.tgz"]);
+    assert.deepEqual(readdirSync(dir), ["engine"]);
+    assert.deepEqual(readFileSync(elsewhere), MODEL_BYTES);
+    // The engine of the fixture logs beside the model it reads.
+    assert.equal(existsSync(`${elsewhere}.log`), true, "the check at the end read this file");
+
+    // What is printed is what the configuration takes.
+    const setting = JSON.parse(/"voice": (\{.*\}) in the/.exec(lines.at(-1)!)![1]!);
+    const file = path.join(root, "in-place.json");
+    await writeFile(file, JSON.stringify({ voice: setting }));
+    const { voice } = await loadConfig(root, { config: file });
+    assert.equal(voice.model, elsewhere);
+    assert.equal(voiceReadiness(voice, dir, assets).ready, true);
+
+    // Again, the engine being there: nothing to ask or fetch. A copy left by an earlier installation is named.
+    requests.length = 0;
+    await mkdir(path.dirname(modelFile()), { recursive: true });
+    await writeFile(modelFile(), MODEL_BYTES);
+    assert.equal(await install({ modelFile: elsewhere, inPlace: true }), true);
+    assert.deepEqual([requests, asked.length], [[], 1]);
+    assert.ok(lines.some((line) => line.includes(modelFile()) && line.includes("can be deleted")));
+    await removeVoice(() => {}, dir, model);
+    assert.deepEqual(readFileSync(elsewhere), MODEL_BYTES);
+  });
+
+  test("another engine needed: whoever keeps the model elsewhere is not told to copy it", async () => {
+    const elsewhere = path.join(root, "sized.gguf");
+    await writeFile(elsewhere, "");
+    await truncate(elsewhere, RECOMMENDED_MODEL.bytes);
+    try {
+      const reason = (voiceModel?: string) => {
+        const state = voiceReadiness({ enabled: true, maxSeconds: 5, ...(voiceModel ? { model: voiceModel } : {}) }, dir, assets);
+        return state.ready ? "" : state.reason;
+      };
+      assert.ok(reason(elsewhere).includes(`--model-file "${elsewhere}" --in-place`), reason(elsewhere));
+      assert.doesNotMatch(reason(), /in-place/);
+      // Another model than ours: the command would refuse it.
+      assert.doesNotMatch(reason(path.join(root, "npmrc")), /in-place/);
+    } finally {
+      await rm(elsewhere);
+    }
   });
 
   // openlore: scenario=TheWrongFileIsBrought spec=voice-dictation
@@ -298,9 +352,10 @@ describe("what pi-outpost ships and accepts", () => {
 
   test("the command line takes install and remove, and their options nowhere else", () => {
     const parsed = parseCli(["voice", "install", "--model-file", "m.gguf", "--yes"]);
-    assert.deepEqual([parsed.command, parsed.subcommand, parsed.voice], ["voice", "install", { modelFile: "m.gguf", yes: true }]);
+    assert.deepEqual([parsed.command, parsed.subcommand, parsed.voice], ["voice", "install", { modelFile: "m.gguf", inPlace: false, yes: true }]);
+    assert.equal(parseCli(["voice", "install", "--model-file", "m.gguf", "--in-place"]).voice.inPlace, true);
     assert.equal(parseCli(["voice", "remove"]).subcommand, "remove");
-    for (const wrong of [["voice"], ["voice", "start"], ["voice", "install", "now"], ["voice", "remove", "--yes"], ["--model-file", "x"], ["update", "--yes"]]) assert.throws(() => parseCli(wrong), /pi-outpost --help/, wrong.join(" "));
+    for (const wrong of [["voice"], ["voice", "start"], ["voice", "install", "now"], ["voice", "remove", "--yes"], ["--model-file", "x"], ["update", "--yes"], ["voice", "install", "--in-place"], ["voice", "remove", "--in-place"]]) assert.throws(() => parseCli(wrong), /pi-outpost --help/, wrong.join(" "));
   });
 
   test("the configuration refuses what dictation cannot use, naming the key", async () => {

@@ -61,6 +61,7 @@ pi-outpost update --extensions [--check]
 | `init --global` | Write to the user config directory instead of `./` |
 | `init --force` | Overwrite an existing file |
 | `voice install --model-file <path>` | Use this model file, [downloaded by hand](configuration.md#a-machine-that-cannot-reach-hugging-face) |
+| `voice install --in-place` | With `--model-file`: use the model where it is, on another disk for example, instead of copying it |
 | `voice install --yes` | Do not ask before installing |
 | `build-exe --out <path>` | Where to write the executable (default `./pi-outpost`, `.exe` on Windows) |
 | `build-exe --force` | Replace an existing file at that path |
