@@ -438,6 +438,51 @@ Drag the terminal’s top border up or down to adjust its height; the browser re
 
 Choose an installed shell beside the terminal’s `+` button before opening a new tab. Existing tabs keep their shell. On Windows, PowerShell 7 is the default where it is installed (Windows PowerShell otherwise, and under `terminal.sandbox`) unless `terminal.shell` is configured; Git Bash is offered only without terminal confinement, and WSL's `bash.exe` (in `System32` or `WindowsApps`) is never taken for it. `Ctrl+C` copies selected output, or interrupts the command when nothing is selected. `Ctrl+V` and `Ctrl+Shift+V` paste into the terminal (`Cmd+C/V` on macOS). After a connection loss, open terminals start a new shell session and say so in their buffer; previous running processes are not resumed.
 
+### Dictation
+
+A microphone button in the composer turns speech into text. The browser records, and the server transcribes on its own
+machine: no recording is written to disk, logged or sent to another service. The text lands at the cursor and is never
+sent by itself, so that you can correct it. Ordinary speech comes out well; product and file names often do not.
+
+It is off by default, and what it needs does not come with pi-outpost. On the server's machine:
+
+```bash
+pi-outpost voice install
+```
+
+This installs the speech engine (from the registry your npm is configured with) and its model (from Hugging Face), about
+800 MB together, in `<user config dir>/voice`, which updating pi-outpost leaves alone. Then turn it on in the
+configuration file and restart:
+
+```json
+{ "voice": { "enabled": true } }
+```
+
+| Key | Effect |
+|-----|--------|
+| `voice.enabled` | Show the microphone and accept recordings (default `false`) |
+| `voice.language` | Language spoken, as a code such as `"fr"`. By default the model finds it, among 25 European languages |
+| `voice.maxSeconds` | Longest recording (default `120`, at most `600`). It ends by itself there |
+| `voice.model` | Another model file (GGUF, for [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)), relative to the configuration file. It is used without a check |
+
+- **HTTPS.** Browsers give the microphone only to pages opened over HTTPS or from the machine itself (`127.0.0.1`,
+  `localhost`). Elsewhere the button says so. See [remote transport](deployment.md#remote-transport-https-or-ssh).
+- **Memory.** About 1.4 GB on the server while in use, given back after five minutes. Recordings are transcribed one at
+  a time; on a 2017 desktop processor, 50 seconds of speech take about 7 seconds.
+- **The standalone executable** has no dictation.
+- `pi-outpost voice remove` deletes the engine and the model.
+
+#### A machine that cannot reach Hugging Face
+
+Download [parakeet-ultra-Q8_0.gguf](https://huggingface.co/handy-computer/parakeet-ultra-gguf/resolve/39eeb55181f0d354fd934f06e92fd8d5037fed8e/parakeet-ultra-Q8_0.gguf)
+(740 MB) on any machine and bring it to the server's. Then:
+
+1. Check it: `Get-FileHash parakeet-ultra-Q8_0.gguf` on Windows, `sha256sum` on Linux, `shasum -a 256` on macOS must give
+   `007a59761e9258779f189df396b50d12b83bb5b79e66df4b955c230d2f2a0a59`.
+2. Install it: `pi-outpost voice install --model-file parakeet-ultra-Q8_0.gguf`. A wrong or damaged file is refused. The
+   engine still comes from your npm registry.
+3. Set `voice.enabled` to `true` as above, and restart.
+
 ### Git
 
 Git features need a git to run. It is looked for in this order:

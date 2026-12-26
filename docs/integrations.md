@@ -77,7 +77,7 @@ Two things to configure server-side, whatever the topology:
   pi-outpost's — add it explicitly. Even same-domain deployments need this; only
   `localhost`/`127.0.0.1` are trusted automatically
 - **CORS**: an origin listed there also receives CORS headers on the HTTP endpoints
-  (`/branding`, `/health`, `/files/raw`, `/files/upload`, `/files/docx-template`, the static app), so a genuinely cross-origin widget
+  (`/branding`, `/health`, `/files/raw`, `/files/upload`, `/files/docx-template`, `/transcribe`, the static app), so a genuinely cross-origin widget
   works without a proxy in front. The allowlist is the whole of it
 
 A raw iframe (`<iframe src="https://your-pi-outpost-server">`) still works too, and honours
@@ -87,6 +87,13 @@ window or origin are ignored:
 
 ```js
 iframeWindow.postMessage({ type: "pi-outpost:set-theme", theme: "light" }, "https://your-pi-outpost-origin")
+```
+
+[Dictation](configuration.md#dictation), where the server has it on, needs the microphone. In the widget the browser asks for
+it in the name of the host page, which must be served over HTTPS. An iframe from another origin must be allowed to ask:
+
+```html
+<iframe src="https://your-pi-outpost-server" allow="microphone"></iframe>
 ```
 
 ### Extension Custom UI

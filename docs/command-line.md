@@ -32,6 +32,10 @@ pi-outpost bench <command>    rank local models on office and code tasks: list, 
 pi-outpost mcp office [options]
                               the Word and PowerPoint tools as an MCP server over stdio, for
                               opencode or another agent (see opencode.md)
+pi-outpost voice install [options]
+                              install what dictation needs: the speech engine and its model, about
+                              800 MB, asked first (see configuration.md#dictation)
+pi-outpost voice remove       delete them
 pi-outpost build-exe [options]
                               build a standalone executable from this installation
 pi-outpost pair               connect a phone: a QR code from the running server, once it is shared
@@ -56,6 +60,8 @@ pi-outpost update --extensions [--check]
 | `logout --provider <name>` | Remove the credential stored by this server for that provider |
 | `init --global` | Write to the user config directory instead of `./` |
 | `init --force` | Overwrite an existing file |
+| `voice install --model-file <path>` | Use this model file, [downloaded by hand](configuration.md#a-machine-that-cannot-reach-hugging-face) |
+| `voice install --yes` | Do not ask before installing |
 | `build-exe --out <path>` | Where to write the executable (default `./pi-outpost`, `.exe` on Windows) |
 | `build-exe --force` | Replace an existing file at that path |
 | `update --check` | Report what is available and install nothing |
