@@ -130,6 +130,7 @@ import {
   whyCheckingDisabled,
 } from "./update.ts";
 import { installVoice, removeVoice, VoiceInstallError, voiceReadiness, voiceStatus } from "./voiceInstall.ts";
+import { SpeechServer } from "./voiceServer.ts";
 import { VoiceBusyError, VoiceTranscriber } from "./voiceTranscriber.ts";
 import {
   allExtensionPaths,
@@ -147,6 +148,7 @@ import {
   type SandboxConfig,
   type SkillCollection,
   findOnPath,
+  VOICE_KEY_VARIABLE,
 } from "./config.ts";
 import {
   carriesIndexHtml,
@@ -1602,15 +1604,16 @@ app.post("/files/upload", async (req, reply) => {
 });
 
 // Dictation: the browser's recording, answered with its text. The samples stay in memory: a
-// recording is nobody's file, and is not written, logged or sent on.
+// recording is nobody's file, and is not written or logged, nor sent anywhere but to `voice.server`.
 const VOICE_BYTES_PER_SECOND = 32_000; // 16-bit mono at 16 kHz
 const TRANSCRIPTIONS_PER_MINUTE = 60;
 let transcriber: { key: string; engine: VoiceTranscriber } | undefined;
 /** Anew each time: `voice install` may have run since, and the button must follow. */
 const readVoice = () => voiceReadiness(config.voice);
 const standalone = process.getBuiltinModule("node:sea")?.isSea?.() === true;
-/** The executable has no dictation: nothing is shown rather than a button nothing can make work. */
-const currentVoice = () => (standalone ? undefined : voiceStatus(config.voice, readVoice));
+const currentVoice = () => voiceStatus(config.voice, readVoice, standalone);
+const speechKey = process.env[VOICE_KEY_VARIABLE]?.trim();
+const speechServer = config.voice.server && new SpeechServer({ ...config.voice.server, ...(speechKey ? { key: speechKey } : {}), ...(config.voice.language ? { language: config.voice.language } : {}) });
 app.addHook("onClose", async () => transcriber?.engine.close());
 {
   const status = currentVoice();
@@ -1628,15 +1631,15 @@ app.post("/transcribe", { config: { rateLimit: { max: TRANSCRIPTIONS_PER_MINUTE,
     console.warn("[server] rejected /transcribe request with bad or missing token");
     return reply.code(401).send({ error: "unauthorized" });
   }
-  if (standalone || !config.voice.enabled) return reply.code(404).send({ error: "disabled", message: "Dictation is off on this server." });
+  const status = currentVoice();
+  if (status === undefined) return reply.code(404).send({ error: "disabled", message: "Dictation is off on this server." });
   const type = (req.headers["content-type"] ?? "").split(";", 1)[0].trim().toLowerCase();
   if (type !== "application/octet-stream") return reply.code(415).send({ error: "unsupported", message: "Send 16-bit mono samples at 16 kHz as application/octet-stream." });
   const maxBytes = config.voice.maxSeconds * VOICE_BYTES_PER_SECOND;
   const tooLong = () => reply.code(413).header("Connection", "close").send({ error: "too-long", message: `Recordings are limited to ${config.voice.maxSeconds} seconds.` });
   if (Number(req.headers["content-length"]) > maxBytes) return tooLong();
   // Before the recording is taken in: nothing could be done with it.
-  const ready = readVoice();
-  if (!ready.ready) return reply.code(503).send({ error: "unavailable", message: ready.reason });
+  if (!status.available) return reply.code(503).send({ error: "unavailable", message: status.reason });
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req.body as AsyncIterable<Uint8Array>) {
@@ -1646,12 +1649,19 @@ app.post("/transcribe", { config: { rateLimit: { max: TRANSCRIPTIONS_PER_MINUTE,
   }
   if (size === 0 || size % 2 !== 0) return reply.code(400).send({ error: "invalid", message: "The recording is empty or cut short." });
 
-  // Reinstalled, or another version: the process in place holds the old one.
-  const key = `${ready.engineDir}\n${ready.modelPath}`;
-  if (transcriber?.key !== key) {
-    await transcriber?.engine.close();
-    const { ready: _, ...where } = ready;
-    transcriber = { key, engine: new VoiceTranscriber({ ...where, ...(config.voice.language ? { language: config.voice.language } : {}) }) };
+  let engine: SpeechServer | VoiceTranscriber;
+  if (speechServer !== undefined) engine = speechServer;
+  else {
+    const ready = readVoice();
+    if (!ready.ready) return reply.code(503).send({ error: "unavailable", message: ready.reason });
+    // Reinstalled, or another version: the process in place holds the old one.
+    const key = `${ready.engineDir}\n${ready.modelPath}`;
+    if (transcriber?.key !== key) {
+      await transcriber?.engine.close();
+      const { ready: _, ...where } = ready;
+      transcriber = { key, engine: new VoiceTranscriber({ ...where, ...(config.voice.language ? { language: config.voice.language } : {}) }) };
+    }
+    engine = transcriber.engine;
   }
   const gone = new AbortController();
   const onClose = () => {
@@ -1659,7 +1669,7 @@ app.post("/transcribe", { config: { rateLimit: { max: TRANSCRIPTIONS_PER_MINUTE,
   };
   reply.raw.once("close", onClose);
   try {
-    const text = await transcriber.engine.transcribe(Buffer.concat(chunks, size), gone.signal);
+    const text = await engine.transcribe(Buffer.concat(chunks, size), gone.signal);
     return await reply.header("Cache-Control", "no-store").send({ text });
   } catch (error) {
     if (gone.signal.aborted) return reply;

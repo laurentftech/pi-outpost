@@ -199,7 +199,9 @@ user's home, `/home/node`, is **not** on the volume: a `~/.gitconfig`, `~/.git-c
 `~/.ssh` written there is lost when the container is recreated — mount them, or prefer the
 credential prompt (see [Git credentials for Agent resources](configuration.md#git-credentials-for-agent-resources)).
 [Dictation](configuration.md#dictation), installed with `docker compose exec pi-outpost pi-outpost voice install`, goes on
-the volume as well (800 MB) and survives recreation.
+the volume as well (800 MB) and survives recreation. With a
+[speech server](configuration.md#a-speech-server-on-your-network) there is nothing to install. One that needs a key does not
+fit this recipe yet: the key is read from the service's environment, where this recipe keeps no key.
 The template is copied on first start only: settings survive recreation. The token is refreshed
 from the secret file on each start. To rotate it, replace `server-token` then recreate the service.
 

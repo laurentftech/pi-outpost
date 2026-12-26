@@ -83,13 +83,14 @@ export function useDictation(voice: VoiceStatus | undefined, onTranscribe: Dicta
     }
   }
 
-  return { stage, seconds, notice, blocked, start: () => void start(), stop: () => run.current?.recording?.stop(), discard };
+  const server = voice?.available ? voice.server : undefined;
+  return { stage, seconds, notice, blocked, server, start: () => void start(), stop: () => run.current?.recording?.stop(), discard };
 }
 
 type Dictation = ReturnType<typeof useDictation>;
 
 export function DictationNotice({ dictation }: { dictation: Dictation }) {
-  const { stage, seconds, notice } = dictation;
+  const { stage, seconds, notice, server } = dictation;
   if (stage === "idle" && notice === null) return null;
   const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   return (
@@ -99,6 +100,8 @@ export function DictationNotice({ dictation }: { dictation: Dictation }) {
         {stage === "asking" ? "Waiting for the microphone…" : stage === "recording" ? "Recording" : stage === "transcribing" ? "Transcribing…" : notice}
       </span>
       {stage === "recording" && <span aria-hidden>{clock}</span>}
+      {/* A touch screen shows no tooltip: here is where it can still be discarded. */}
+      {stage === "recording" && server !== undefined && <span className="min-w-0 truncate">for {server}</span>}
       {stage !== "idle" && (
         <button type="button" onClick={dictation.discard} className="rounded px-1.5 py-0.5 underline hover:bg-zinc-200 dark:hover:bg-zinc-800">
           Discard
@@ -109,9 +112,9 @@ export function DictationNotice({ dictation }: { dictation: Dictation }) {
 }
 
 export function DictationButton({ dictation, connected, className }: { dictation: Dictation; connected: boolean; className: string }) {
-  const { stage, blocked } = dictation;
+  const { stage, blocked, server } = dictation;
   const recording = stage === "recording";
-  const label = recording ? "Stop and transcribe" : (blocked ?? "Dictate");
+  const label = recording ? "Stop and transcribe" : (blocked ?? (server === undefined ? "Dictate" : `Dictate. The recording is sent to ${server}`));
   return (
     <button
       type="button"

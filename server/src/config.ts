@@ -323,6 +323,8 @@ export interface VoiceConfig {
   enabled: boolean;
   /** A model file of the user's own (GGUF), instead of the one `voice install` puts in place. */
   model?: string;
+  /** A server of the network that transcribes instead of this machine. Its key: `VOICE_KEY_VARIABLE`. */
+  server?: { url: string; model: string };
   /** Language spoken, as a code such as "fr". Default: found by the model. */
   language?: string;
   /** Longest recording, in seconds. Default: 120. */
@@ -332,6 +334,22 @@ export interface VoiceConfig {
 export const DEFAULT_VOICE_MAX_SECONDS = 120;
 /** A recording is held whole in memory, 32 kB a second. */
 const VOICE_MAX_SECONDS_CEILING = 600;
+/** The speech server's key: never in the file, which gets copied. */
+export const VOICE_KEY_VARIABLE = "PI_OUTPOST_VOICE_API_KEY";
+
+function parseVoiceServer(raw: unknown): { url: string; model: string } {
+  const server = asObject(raw, "voice.server");
+  for (const key of Object.keys(server)) {
+    if (key !== "url" && key !== "model") fail(`"voice.server.${key}" is not a setting: it takes "url" and "model", and the key comes from the environment variable ${VOICE_KEY_VARIABLE}`);
+  }
+  // The value is not repeated: it may hold a password.
+  const wrongUrl = `"voice.server.url" must be the http(s) address of an OpenAI-compatible server, such as "https://ai.example.com/v1", without a user, a password or a query`;
+  if (typeof server.url !== "string" || !URL.canParse(server.url)) fail(wrongUrl);
+  const url = new URL(server.url);
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.search || url.hash) fail(wrongUrl);
+  if (typeof server.model !== "string" || server.model.trim() === "") fail(`"voice.server.model" must name the model to ask for, as the server lists it under /models`);
+  return { url: url.href.replace(/\/+$/, ""), model: server.model.trim() };
+}
 
 export interface FilesConfig {
   /**
@@ -1637,6 +1655,10 @@ export function loadConfig(
       if (typeof voice.model !== "string" || voice.model.trim() === "") fail(`"voice.model" must be a non-empty path`);
       config.voice.model = resolve(voice.model);
     }
+    if (voice.server !== undefined) {
+      if (voice.model !== undefined) fail(`"voice.model" and "voice.server" exclude each other: a model file on this machine, or a server that transcribes`);
+      config.voice.server = parseVoiceServer(voice.server);
+    }
     if (voice.language !== undefined) {
       if (typeof voice.language !== "string" || !/^[a-z]{2,3}$/.test(voice.language)) fail(`"voice.language" must be a language code such as "fr"`);
       config.voice.language = voice.language;
@@ -1877,6 +1899,11 @@ export function applyRuntime(config: AppConfig, flags: CliOptions, env: NodeJS.P
     const value = env.PI_OUTPOST_ALLOW_INSECURE_HTTP;
     if (value !== "0" && value !== "1") fail("PI_OUTPOST_ALLOW_INSECURE_HTTP must be 0 or 1");
     config.allowInsecureHttp = value === "1";
+  }
+
+  // Said now rather than at the first recording. The value itself is read where it is sent.
+  if (config.voice.server !== undefined && !/^[\x21-\x7e]*$/.test(env[VOICE_KEY_VARIABLE]?.trim() ?? "")) {
+    fail(`${VOICE_KEY_VARIABLE} holds a character no key can have, such as a space or a line break`);
   }
 
   const token = env.PI_OUTPOST_TOKEN;
