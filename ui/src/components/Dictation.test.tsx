@@ -281,6 +281,19 @@ describe("why dictation cannot start", () => {
     expect(onTranscribe).not.toHaveBeenCalled();
   });
 
+  // openlore: scenario=TheHostIsNamed spec=voice-dictation
+  it("TheHostIsNamed: on the button before recording, and beside the recording for a touch screen", async () => {
+    const { rerenderWith } = setup({ voice: { available: true, maxSeconds: 120, server: "ai.example.com" } });
+    expect(microphone()).toHaveAccessibleDescription("Dictate. The recording is sent to ai.example.com");
+    expect(screen.queryByText("for ai.example.com")).toBeNull();
+    await record();
+    expect(screen.getByText("for ai.example.com")).toBeVisible();
+    await click(screen.getByRole("button", { name: "Discard" }));
+    // Transcribed where pi-outpost runs: no host to name.
+    rerenderWith({ voice: { available: true, maxSeconds: 120 } });
+    expect(microphone().title).toBe("Dictate");
+  });
+
   it("shows the server's reason when it cannot transcribe", async () => {
     setup({ voice: { available: false, reason: "The speech model is missing" } });
     await record();

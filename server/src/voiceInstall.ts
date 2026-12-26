@@ -99,8 +99,12 @@ export function voiceReadiness(voice: VoiceConfig, dir = voiceDir(), assets = vo
 }
 
 /** What the interface is told: nothing at all where voice is off. */
-export function voiceStatus(voice: VoiceConfig, readiness: () => VoiceReadiness): VoiceStatus | undefined {
+export function voiceStatus(voice: VoiceConfig, readiness: () => VoiceReadiness, standalone = false): VoiceStatus | undefined {
   if (!voice.enabled) return undefined;
+  // Not asked whether it answers: it may be restarting, and a button refused for that would stay so.
+  if (voice.server !== undefined) return { available: true, maxSeconds: voice.maxSeconds, server: new URL(voice.server.url).host };
+  // The executable cannot load the engine: nothing is shown rather than a button nothing can make work.
+  if (standalone) return undefined;
   const state = readiness();
   return state.ready ? { available: true, maxSeconds: voice.maxSeconds } : { available: false, reason: state.reason };
 }

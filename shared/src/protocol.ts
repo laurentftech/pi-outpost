@@ -945,7 +945,10 @@ export interface QueuedPrompt {
 
 /** Snapshot of session state, sent on connect and after session replacement. */
 /** Whether the server can turn speech into text, and if not, what to do about it. */
-export type VoiceStatus = { available: true; maxSeconds: number } | { available: false; reason: string };
+export type VoiceStatus =
+  /** `server`: the host recordings are sent to, when it is not this one that transcribes. */
+  | { available: true; maxSeconds: number; server?: string }
+  | { available: false; reason: string };
 
 export interface SessionSnapshot {
   /**

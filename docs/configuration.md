@@ -441,7 +441,8 @@ Choose an installed shell beside the terminal’s `+` button before opening a ne
 ### Dictation
 
 A microphone button in the composer turns speech into text. The browser records, and the server transcribes on its own
-machine: no recording is written to disk, logged or sent to another service. The text lands at the cursor and is never
+machine: no recording is written to disk, logged or sent to another service, unless you name
+[a speech server](#a-speech-server-on-your-network). The text lands at the cursor and is never
 sent by itself, so that you can correct it. Ordinary speech comes out well; product and file names often do not.
 
 It is off by default, and what it needs does not come with pi-outpost. On the server's machine:
@@ -463,14 +464,39 @@ configuration file and restart:
 | `voice.enabled` | Show the microphone and accept recordings (default `false`) |
 | `voice.language` | Language spoken, as a code such as `"fr"`. By default the model finds it, among 25 European languages |
 | `voice.maxSeconds` | Longest recording (default `120`, at most `600`). It ends by itself there |
+| `voice.server` | A [speech server](#a-speech-server-on-your-network) that transcribes instead of this machine |
 | `voice.model` | Another model file (GGUF, for [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)), relative to the configuration file. It is used without a check |
 
 - **HTTPS.** Browsers give the microphone only to pages opened over HTTPS or from the machine itself (`127.0.0.1`,
   `localhost`). Elsewhere the button says so. See [remote transport](deployment.md#remote-transport-https-or-ssh).
 - **Memory.** About 1.4 GB on the server while in use, given back after five minutes. Recordings are transcribed one at
   a time; on a 2017 desktop processor, 50 seconds of speech take about 7 seconds.
-- **The standalone executable** has no dictation.
+- **The standalone executable** has dictation only through a [speech server](#a-speech-server-on-your-network).
 - `pi-outpost voice remove` deletes the engine and the model.
+
+#### A speech server on your network
+
+If a server of yours already offers a speech model on the OpenAI transcription route (`/v1/audio/transcriptions`), such as
+vLLM with Voxtral or Whisper, pi-outpost can send it the recordings. Then nothing is installed on this machine:
+
+```json
+{
+  "voice": {
+    "enabled": true,
+    "server": { "url": "https://ai.example.com/v1", "model": "voxtral-small-24B" }
+  }
+}
+```
+
+- **`model`** is the name the server lists at `<url>/models`. To use another model, change this name and restart.
+- **The key**, if the server wants one, goes in the environment variable `PI_OUTPOST_VOICE_API_KEY` before starting
+  pi-outpost. It is refused in the configuration file, and never reaches the browser.
+- **The voice leaves this machine**, for that server only. The microphone button names it. Over `http://` it travels
+  unencrypted.
+- **When the server fails**, the reason is shown and your draft is unchanged. The local engine is not used instead, and
+  `voice.server` cannot be combined with `voice.model`.
+- **An internal certificate** is trusted as described [above](#behind-a-tls-inspecting-proxy).
+- Models that only offer the realtime route (`/v1/realtime`), such as Voxtral Realtime, are not supported.
 
 #### A machine that cannot reach Hugging Face
 
