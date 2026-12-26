@@ -30,6 +30,7 @@ export default defineConfig({
       '/files': `http://127.0.0.1:${port}`,
       '/devices': `http://127.0.0.1:${port}`,
       '/pair': `http://127.0.0.1:${port}`,
+      '/transcribe': `http://127.0.0.1:${port}`,
     },
   },
 })
