@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ArgumentCompletion, CommandInfo, FileSearchEntry, WireImage } from "@pi-outpost/shared";
+import type { ArgumentCompletion, CommandInfo, FileSearchEntry, VoiceStatus, WireImage } from "@pi-outpost/shared";
 import { composePrompt, mentionedPaths, type Attachment } from "../attachments";
+import { insertDictation } from "../dictation";
+import { DictationButton, DictationNotice, type DictationProps, useDictation } from "./Dictation";
 import { isExcludedShellMode, isShellMode, parseShellCommand } from "../shellCommand";
 import type { ArgumentCompletions, FileSearch } from "../useAgent";
 import { eventHitsNode } from "../util/clickOutside";
@@ -55,6 +57,9 @@ interface ComposerProps {
    */
   shellAvailable?: boolean;
   onAbort: () => void;
+  /** Dictation, as the server offers it; absent, no microphone is shown. */
+  voice?: VoiceStatus;
+  onTranscribe?: DictationProps["onTranscribe"];
   onSearchFiles: (query: string) => void;
   onClearFileSearch: () => void;
 }
@@ -99,6 +104,8 @@ export function Composer({
   onRunShell,
   shellAvailable,
   onAbort,
+  voice,
+  onTranscribe,
   onSearchFiles,
   onClearFileSearch,
   initialDraft,
@@ -124,6 +131,8 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingCursorRef = useRef<number | null>(null);
+  /** Whether the user has been in the field since it was shown: until then its cursor means nothing. */
+  const cursorPlacedRef = useRef(false);
 
   useEffect(() => {
     if (prefill) setText(prefill.text);
@@ -365,6 +374,17 @@ export function Composer({
     onClearFileSearch();
   }
 
+  const dictation = useDictation(voice, onTranscribe, (said) => {
+    // Where the cursor is now, not where it was when the recording began: typing goes on meanwhile.
+    // In a draft nobody has clicked in, the browser's own cursor may be at the start: the text goes last.
+    const at = cursorPlacedRef.current ? (textareaRef.current?.selectionEnd ?? text.length) : text.length;
+    const next = insertDictation(text, Math.min(at, text.length), said);
+    setText(next.text);
+    pendingCursorRef.current = next.cursor;
+    setCursor(next.cursor);
+  });
+  const dictationButton = voice && <DictationButton dictation={dictation} connected={connected} className={phone ? ROUND : "rounded-lg p-2"} />;
+
   function pick(command: CommandInfo) {
     const next = `/${command.name} `;
     setText(next);
@@ -595,6 +615,7 @@ export function Composer({
         </div>
       )}
 
+      <DictationNotice dictation={dictation} />
       {shellMode && (
         <div data-testid="shell-mode" className="mb-1 flex items-center gap-2 px-1 text-xs text-emerald-700 dark:text-emerald-400">
           <span className="font-mono font-bold">{excludedShell ? "!!" : "!"}</span>
@@ -622,6 +643,7 @@ export function Composer({
             setText(e.target.value);
             setCursor(e.target.selectionStart ?? e.target.value.length);
           }}
+          onFocus={() => (cursorPlacedRef.current = true)}
           onKeyDown={handleKeyDown}
           onClick={syncCursor}
           onKeyUp={syncCursor}
@@ -649,6 +671,7 @@ export function Composer({
           </button>
         )}
         {!phone && attachButton}
+        {dictationButton}
         <input
           ref={fileInputRef}
           type="file"

@@ -210,6 +210,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     createFile,
     createDirectory,
     uploadFile,
+    transcribe,
     openNative,
     revealNative,
     renameFile,
@@ -2224,6 +2225,8 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                 onRunShell={runUserBash}
                 shellAvailable={state.userShell}
                 onAbort={abort}
+                voice={state.voice}
+                onTranscribe={transcribe}
                 onSearchFiles={searchFiles}
                 onClearFileSearch={clearFileSearch}
                 phone={phone}

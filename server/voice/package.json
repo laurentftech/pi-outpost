@@ -1,0 +1,8 @@
+{
+  "name": "pi-outpost-voice-engine",
+  "private": true,
+  "description": "What `pi-outpost voice install` installs: the speech engine, at the exact versions of the lockfile beside this file.",
+  "dependencies": {
+    "transcribe-cpp": "0.4.0"
+  }
+}

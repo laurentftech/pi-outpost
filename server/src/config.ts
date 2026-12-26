@@ -318,6 +318,21 @@ export interface UploadsConfig {
 /** Default upload ceiling — 512 MiB: a document heavy with pictures must get in. */
 export const DEFAULT_UPLOADS_MAX_BYTES = 536_870_912;
 
+export interface VoiceConfig {
+  /** Dictation in the composer. Default: false. The engine and model come from `pi-outpost voice install`. */
+  enabled: boolean;
+  /** A model file of the user's own (GGUF), instead of the one `voice install` puts in place. */
+  model?: string;
+  /** Language spoken, as a code such as "fr". Default: found by the model. */
+  language?: string;
+  /** Longest recording, in seconds. Default: 120. */
+  maxSeconds: number;
+}
+
+export const DEFAULT_VOICE_MAX_SECONDS = 120;
+/** A recording is held whole in memory, 32 kB a second. */
+const VOICE_MAX_SECONDS_CEILING = 600;
+
 export interface FilesConfig {
   /**
    * Whether the server watches the directories the file browser has listed, so
@@ -760,6 +775,7 @@ export interface AppConfig {
   mail: MailConfig;
   /** Files copied into the project from the browser. */
   uploads: UploadsConfig;
+  voice: VoiceConfig;
   /** The office applications documents and decks are rendered with. */
   office: OfficeConfig;
   /** Structured-exchange documents opened as files (size ceiling for the viewer). */
@@ -1131,6 +1147,7 @@ export function loadConfig(
     pptx: { maxBytes: DEFAULT_PPTX_MAX_BYTES },
     mail: { maxBytes: DEFAULT_MAIL_MAX_BYTES },
     uploads: { maxBytes: DEFAULT_UPLOADS_MAX_BYTES },
+    voice: { enabled: false, maxSeconds: DEFAULT_VOICE_MAX_SECONDS },
     office: { renderer: "auto", renderTimeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
     structuredExchange: { maxBytes: DEFAULT_STRUCTURED_EXCHANGE_MAX_BYTES },
     terminal: { enabled: true },
@@ -1607,6 +1624,28 @@ export function loadConfig(
         fail(`"uploads.maxBytes" must be a positive integer (bytes)`);
       }
       config.uploads.maxBytes = uploads.maxBytes;
+    }
+  }
+
+  if (raw.voice !== undefined) {
+    const voice = asObject(raw.voice, "voice");
+    if (voice.enabled !== undefined) {
+      if (typeof voice.enabled !== "boolean") fail(`"voice.enabled" must be true or false`);
+      config.voice.enabled = voice.enabled;
+    }
+    if (voice.model !== undefined) {
+      if (typeof voice.model !== "string" || voice.model.trim() === "") fail(`"voice.model" must be a non-empty path`);
+      config.voice.model = resolve(voice.model);
+    }
+    if (voice.language !== undefined) {
+      if (typeof voice.language !== "string" || !/^[a-z]{2,3}$/.test(voice.language)) fail(`"voice.language" must be a language code such as "fr"`);
+      config.voice.language = voice.language;
+    }
+    if (voice.maxSeconds !== undefined) {
+      if (typeof voice.maxSeconds !== "number" || !Number.isInteger(voice.maxSeconds) || voice.maxSeconds < 1 || voice.maxSeconds > VOICE_MAX_SECONDS_CEILING) {
+        fail(`"voice.maxSeconds" must be a whole number of seconds from 1 to ${VOICE_MAX_SECONDS_CEILING}`);
+      }
+      config.voice.maxSeconds = voice.maxSeconds;
     }
   }
 

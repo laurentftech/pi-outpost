@@ -269,6 +269,13 @@ for (const file of ["providerStackHook.mjs", "providerStackRewrite.mjs"]) {
   await cp(resolve(REPO_ROOT, "server/src", file), resolve(OUT_DIR, file));
 }
 
+// Dictation: the process that runs the speech engine, and the lockfile `voice install` installs it
+// from. The engine itself is never in the package (server/src/voiceInstall.ts).
+console.log("[build] copying the speech engine's worker and lockfile …");
+for (const file of ["worker.mjs", "package.json", "package-lock.json"]) {
+  await cp(resolve(REPO_ROOT, "server/voice", file), resolve(OUT_DIR, "voice", file));
+}
+
 // pdf.js is bundled, and pdfjs-dist is not installed with this package: its own files
 // travel beside the bundle, where server/src/pdf.ts's pdfjsAssetDirs() looks. The
 // WebAssembly decoders of JBIG2 and JPEG 2000 are what an office scanner encodes a

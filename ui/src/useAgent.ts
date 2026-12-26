@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { randomId } from "./util/randomId";
-import type { ExtensionDisplay, LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, RecordedUsage, SessionSnapshot } from "@pi-outpost/shared";
+import type { ExtensionDisplay, LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, RecordedUsage, SessionSnapshot, VoiceStatus } from "@pi-outpost/shared";
 type PiPackageScope = PiPackageInfo["scope"];
 import type { ProjectAppearance, StructuredConformance } from "@pi-outpost/shared/structured-exchange/profile";
 import { workspaceKey } from "./util/workspaceKey";
@@ -48,6 +48,7 @@ import type {
 } from "@pi-outpost/shared";
 import { HISTORY_CHUNK } from "@pi-outpost/shared";
 import { HistoryError, type HistoryWindow } from "./conversationHistory";
+import { transcribe } from "./dictation";
 import { UPLOADS_DIRECTORY, UploadError, UploadContextChangedError, describeBytes, readBlobAsBase64, uploadLimit } from "./uploads";
 import { rawFileWorkspace } from "./util/workspacePath";
 import type { FileBrowserErrorReason } from "@pi-outpost/shared";
@@ -520,6 +521,8 @@ export interface AgentState {
   docxTemplate?: string;
   /** The upload route's ceiling; absent from a server without it. See SessionSnapshot.uploadMaxBytes. */
   uploadMaxBytes?: number;
+  /** Dictation, as the server offers it. See SessionSnapshot.voice. */
+  voice?: VoiceStatus;
   /** Which providers can answer; drives the onboarding screen. Never carries a key. */
   credentials: CredentialStatus | null;
   /** The provider sign-in this browser is running, if any: what it showed, what it asks, how it ended. */
@@ -986,6 +989,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     browserRoot: message.browserRoot,
     docxTemplate: message.docxTemplate,
     uploadMaxBytes: message.uploadMaxBytes,
+    voice: message.voice,
     gitAvailable: message.gitAvailable === true,
     gitUnavailable: message.gitUnavailable ?? null,
     credentials: message.credentials ?? null,
@@ -3525,6 +3529,8 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
       }
       return saved;
     },
+    /** The text of a recording, from the server's own speech engine. */
+    transcribe: (samples: Blob, signal: AbortSignal): Promise<string> => transcribe(serverUrl, tokenRef.current, samples, signal),
     /** Create one directory; answered with its (empty) listing. */
     createDirectory: (path: string) => {
       dispatch({ type: "file_create_started" });

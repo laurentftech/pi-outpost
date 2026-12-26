@@ -129,6 +129,8 @@ import {
   updateCheckEnabled,
   whyCheckingDisabled,
 } from "./update.ts";
+import { installVoice, removeVoice, VoiceInstallError, voiceReadiness, voiceStatus } from "./voiceInstall.ts";
+import { VoiceBusyError, VoiceTranscriber } from "./voiceTranscriber.ts";
 import {
   allExtensionPaths,
   allSkillPaths,
@@ -402,6 +404,42 @@ if (cli.command === "build-exe") {
       process.exit(1);
     }
     complain(error);
+    process.exit(1);
+  }
+}
+
+// Before the configuration too: what is installed does not depend on it.
+if (cli.command === "voice") {
+  try {
+    if (process.getBuiltinModule("node:sea")?.isSea?.() === true) throw new VoiceInstallError("the standalone executable has no dictation: use an installed pi-outpost");
+    const out = (line: string) => console.log(line);
+    if (cli.subcommand === "remove") {
+      await removeVoice(out);
+      process.exit(0);
+    }
+    const asked = cli.voice.modelFile;
+    const installed = await installVoice({
+      // As typed: relative to where the command was run, which `npm run` changes.
+      ...(asked !== undefined ? { modelFile: path.resolve(LAUNCH_DIR, asked) } : {}),
+      inPlace: cli.voice.inPlace,
+      out,
+      ...(process.stdout.isTTY ? { progress: (text: string) => void process.stdout.write(`\r\u001b[K${text}`) } : {}),
+      confirm: async (question) => {
+        if (cli.voice.yes) return true;
+        if (!process.stdin.isTTY) throw new VoiceInstallError("nobody to ask here: add --yes to install without asking");
+        const terminal = createInterface({ input: process.stdin, output: process.stdout });
+        try {
+          return /^y(es)?$/i.test((await terminal.question(`${question} [y/N] `)).trim());
+        } finally {
+          terminal.close();
+        }
+      },
+    });
+    if (!installed) console.log("Nothing was installed.");
+    process.exit(installed ? 0 : 1);
+  } catch (error) {
+    if (error instanceof VoiceInstallError) console.error(`[pi] ${error.message}`);
+    else complain(error);
     process.exit(1);
   }
 }
@@ -1560,6 +1598,77 @@ app.post("/files/upload", async (req, reply) => {
       return reply.code(UPLOAD_STATUS[error.reason] ?? 500).send({ error: error.reason, message: error.message });
     }
     throw error;
+  }
+});
+
+// Dictation: the browser's recording, answered with its text. The samples stay in memory: a
+// recording is nobody's file, and is not written, logged or sent on.
+const VOICE_BYTES_PER_SECOND = 32_000; // 16-bit mono at 16 kHz
+const TRANSCRIPTIONS_PER_MINUTE = 60;
+let transcriber: { key: string; engine: VoiceTranscriber } | undefined;
+/** Anew each time: `voice install` may have run since, and the button must follow. */
+const readVoice = () => voiceReadiness(config.voice);
+const standalone = process.getBuiltinModule("node:sea")?.isSea?.() === true;
+/** The executable has no dictation: nothing is shown rather than a button nothing can make work. */
+const currentVoice = () => (standalone ? undefined : voiceStatus(config.voice, readVoice));
+app.addHook("onClose", async () => transcriber?.engine.close());
+{
+  const status = currentVoice();
+  if (status?.available === false) console.warn(`[voice] dictation is on but cannot work: ${status.reason}`);
+}
+app.post("/transcribe", { config: { rateLimit: { max: TRANSCRIPTIONS_PER_MINUTE, timeWindow: "1 minute" } } }, async (req, reply) => {
+  // The checks of /files/upload, for the same reasons.
+  if (!hostAllowed(req.headers.host)) return reply.code(403).send({ error: "forbidden" });
+  const origin = req.headers.origin;
+  if (origin !== undefined && !originAllowed(origin)) {
+    console.warn("[server] rejected /transcribe request from a foreign origin");
+    return reply.code(403).send({ error: "forbidden" });
+  }
+  if (!authenticate(bearerOf(req))) {
+    console.warn("[server] rejected /transcribe request with bad or missing token");
+    return reply.code(401).send({ error: "unauthorized" });
+  }
+  if (standalone || !config.voice.enabled) return reply.code(404).send({ error: "disabled", message: "Dictation is off on this server." });
+  const type = (req.headers["content-type"] ?? "").split(";", 1)[0].trim().toLowerCase();
+  if (type !== "application/octet-stream") return reply.code(415).send({ error: "unsupported", message: "Send 16-bit mono samples at 16 kHz as application/octet-stream." });
+  const maxBytes = config.voice.maxSeconds * VOICE_BYTES_PER_SECOND;
+  const tooLong = () => reply.code(413).header("Connection", "close").send({ error: "too-long", message: `Recordings are limited to ${config.voice.maxSeconds} seconds.` });
+  if (Number(req.headers["content-length"]) > maxBytes) return tooLong();
+  // Before the recording is taken in: nothing could be done with it.
+  const ready = readVoice();
+  if (!ready.ready) return reply.code(503).send({ error: "unavailable", message: ready.reason });
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req.body as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > maxBytes) return tooLong();
+    chunks.push(Buffer.from(chunk));
+  }
+  if (size === 0 || size % 2 !== 0) return reply.code(400).send({ error: "invalid", message: "The recording is empty or cut short." });
+
+  // Reinstalled, or another version: the process in place holds the old one.
+  const key = `${ready.engineDir}\n${ready.modelPath}`;
+  if (transcriber?.key !== key) {
+    await transcriber?.engine.close();
+    const { ready: _, ...where } = ready;
+    transcriber = { key, engine: new VoiceTranscriber({ ...where, ...(config.voice.language ? { language: config.voice.language } : {}) }) };
+  }
+  const gone = new AbortController();
+  const onClose = () => {
+    if (!reply.raw.writableFinished) gone.abort();
+  };
+  reply.raw.once("close", onClose);
+  try {
+    const text = await transcriber.engine.transcribe(Buffer.concat(chunks, size), gone.signal);
+    return await reply.header("Cache-Control", "no-store").send({ text });
+  } catch (error) {
+    if (gone.signal.aborted) return reply;
+    if (error instanceof VoiceBusyError) return reply.code(503).send({ error: "busy", message: error.message });
+    // The engine's own words, never the recording's.
+    console.warn(`[voice] a transcription failed: ${(error as Error).message}`);
+    return reply.code(500).send({ error: "failed", message: `The transcription failed: ${(error as Error).message}` });
+  } finally {
+    reply.raw.off("close", onClose);
   }
 });
 
@@ -3220,6 +3329,10 @@ function projectFields(workspace: Workspace) {
     gitAvailable: workspace.repos.length > 0 && workspace.gitUnavailable === undefined,
     ...(config.docx.template !== undefined ? { docxTemplate: path.basename(config.docx.template) } : {}),
     uploadMaxBytes: config.uploads.maxBytes,
+    ...(() => {
+      const voice = currentVoice();
+      return voice ? { voice } : {};
+    })(),
     ...(workspace.gitUnavailable ? { gitUnavailable: workspace.gitUnavailable } : {}),
     // What is configured, not what got loaded; only these are the user's to edit.
     skillPaths: config.skillPaths,
