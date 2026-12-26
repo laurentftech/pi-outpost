@@ -255,6 +255,32 @@ describe("why dictation cannot start", () => {
     expect(microphone()).toBeEnabled();
   });
 
+  it.each([
+    ["no microphone", () => getUserMedia.mockRejectedValue(new DOMException("", "NotFoundError")), "No microphone was found."],
+    ["a microphone in use elsewhere", () => getUserMedia.mockRejectedValue(new DOMException("", "NotReadableError")), /another application may be using it/],
+    ["a browser without recording", () => vi.stubGlobal("MediaRecorder", undefined), "This browser cannot record from a microphone."],
+    ["a recorder that does not start", () => vi.spyOn(FakeRecorder.prototype, "start").mockImplementationOnce(() => { throw new Error("no codec"); }), "This browser could not record from the microphone."],
+  ])("%s: said, the microphone released, and the draft stays editable", async (_case, arrange, message) => {
+    arrange();
+    const { onTranscribe } = setup();
+    await record();
+    expect(screen.getByRole("status")).toHaveTextContent(message);
+    for (const track of tracks) expect(track.stop).toHaveBeenCalled();
+    expect(onTranscribe).not.toHaveBeenCalled();
+    fireEvent.change(box(), { target: { value: "typed instead" } });
+    expect(box().value).toBe("typed instead");
+    expect(screen.queryByRole("button", { name: "Stop and transcribe" })).toBeNull();
+  });
+
+  it("a recording the browser cannot read back is said, and not sent", async () => {
+    vi.spyOn(FakeAudioContext.prototype, "decodeAudioData").mockRejectedValueOnce(new Error("bad data"));
+    const { onTranscribe } = setup();
+    await record();
+    await stop();
+    expect(screen.getByRole("status")).toHaveTextContent("The recording could not be read.");
+    expect(onTranscribe).not.toHaveBeenCalled();
+  });
+
   it("shows the server's reason when it cannot transcribe", async () => {
     setup({ voice: { available: false, reason: "The speech model is missing" } });
     await record();
@@ -288,6 +314,15 @@ describe("samples and text", () => {
     ["fin.", 3, "fin said."],
   ])("spaces %j at %i as %j", (text, at, expected) => {
     expect(insertDictation(text, at, "said").text).toBe(expected);
+  });
+
+  it("says so when the server cannot be reached, or a proxy answers in its place", async () => {
+    const send = () => transcribe("http://server", null, new Blob(["x"]), new AbortController().signal);
+    const fetched = vi.fn().mockRejectedValueOnce(new TypeError("fetch failed")).mockImplementation(async () => new Response("<html>Bad gateway</html>", { status: 502 }));
+    vi.stubGlobal("fetch", fetched);
+    await expect(send()).rejects.toThrow("The server could not be reached");
+    await expect(send()).rejects.toThrow("The server answered 502");
+    expect(fetched.mock.calls[0]![1].headers).not.toHaveProperty("Authorization");
   });
 
   it("sends the token in the header, and gives the server's own message on a refusal", async () => {
