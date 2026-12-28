@@ -89,8 +89,12 @@ describe("the native build", () => {
     assert.equal(built.method, "bun-aot");
     assert.equal(readFileSync(built.path, "utf8"), "native");
     assert.equal(readdirSync(cwd).some((name) => name.startsWith(".pi-outpost-native-")), false);
-    const { cwd: startedIn } = calls.at(-1)!;
+    const { cwd: startedIn, args } = calls.at(-1)!;
     assert.ok(startedIn !== undefined && path.relative(cwd, startedIn).startsWith(".."));
+    // The program remembers where its source was: a folder that is gone, not an installation it would reach into.
+    const source = args.find((arg) => arg.endsWith(".mjs"))!;
+    assert.equal(path.dirname(source), startedIn);
+    assert.equal(existsSync(source), false);
   });
 
   test("the program is told to read neither .env nor bunfig.toml where it is started", () => {

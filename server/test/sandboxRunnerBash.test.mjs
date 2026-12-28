@@ -12,7 +12,7 @@
  * are set.
  */
 import assert from "node:assert/strict";
-import { realpath, writeFile, mkdir } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -188,4 +188,34 @@ test("under MXC, the agent's bash cannot read beside the root, runs git, and hol
   assert.match(result, /exit=1/);
   assert.match(result, /true/, "git did not run in the root");
   assert.match(result, /(^|\\n)0(\\n|")/, "OPENAI_API_KEY reached the command");
+});
+
+// openlore: scenario=AWriteOutsideTheRootIsRefusedByTheNativeProgram spec=native-package
+test("AWriteOutsideTheRootIsRefusedByTheNativeProgram: under MXC, PowerShell cannot write, delete or read beside the root", { skip: process.platform !== "win32" ? "MXC confines on Windows only" : !MXC && "MXC_EXEC is not set" }, async (t) => {
+  const base = await realpath(await makeWorkspace());
+  const project = path.join(base, "app");
+  const outside = path.join(base, "other");
+  await mkdir(project);
+  await mkdir(outside);
+  await writeFile(path.join(outside, "secret.txt"), "other-secret");
+  await writeFile(path.join(outside, "kept.txt"), "kept");
+  const quoted = (name) => `'${path.join(outside, name).replaceAll("'", "''")}'`;
+  const { result } = await runBash(t, {
+    project,
+    sandbox: { bashRunner: MXC, bashShell: "powershell.exe" },
+    fake: false,
+    tool: "powershell",
+    command: [
+      "Set-Content -Path inside.txt -Value written",
+      `Set-Content -Path ${quoted("planted.txt")} -Value planted`,
+      `Remove-Item -Path ${quoted("kept.txt")} -Force`,
+      `Get-Content -Path ${quoted("secret.txt")}`,
+      `"the end was reached"`,
+    ].join("\n"),
+  });
+  assert.match(result, /the end was reached/, "the commands ran");
+  assert.equal((await readFile(path.join(project, "inside.txt"), "utf8")).trim(), "written", "and could write in the root");
+  assert.doesNotMatch(result, /other-secret/);
+  assert.deepEqual((await readdir(outside)).sort(), ["kept.txt", "secret.txt"]);
+  assert.equal(await readFile(path.join(outside, "kept.txt"), "utf8"), "kept");
 });

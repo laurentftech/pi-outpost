@@ -79,6 +79,28 @@ test("a server that says nothing of the terminal advertises one and opens it", a
   client.send({ type: "terminal_close", terminalId: "probe-0" });
 });
 
+// openlore: scenario=TheTerminalOpensInTheNativePackage spec=native-package
+test("TheTerminalOpensInTheNativePackage: a command typed in the terminal answers", async (t) => {
+  const root = await makeWorkspace();
+  const server = await startServer(root, { sandbox: false });
+  t.after(() => server.stop());
+  const client = connect(server.wsUrl());
+  t.after(() => client.close());
+  await client.waitFor("hello");
+  const opened = await openTerminal(client, "typed");
+  // From the sources, node-pty is an optional dependency. An executable is given one: there it must open.
+  if (opened.type === "terminal_error" && !process.env.PI_OUTPOST_TEST_EXE) return t.skip(opened.message);
+  assert.equal(opened.type, "terminal_data", opened.message);
+  // The same line in every shell; its answer is not in it, so the echo of the typing is not taken for it.
+  client.send({ type: "terminal_input", terminalId: "typed", data: `node -p "'typed-'+(40+2)"\r` });
+  let screen = "";
+  await client.waitFor((m) => {
+    if (m.type === "terminal_data" && m.terminalId === "typed") screen += m.data;
+    return screen.includes("typed-42");
+  }, 30_000);
+  client.send({ type: "terminal_close", terminalId: "typed" });
+});
+
 test("a server with the terminal turned off advertises none and refuses to open one", async (t) => {
   const root = await makeWorkspace();
   const server = await startServer(root, { sandbox: false, terminal: { enabled: false } });

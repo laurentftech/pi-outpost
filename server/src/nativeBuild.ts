@@ -95,8 +95,14 @@ export interface NativeBuildOptions {
   check?: typeof producedExecutableRuns;
 }
 
-/** Compile the native program, or refuse saying what to do. Nothing is left behind by a refusal. */
+/** Compile the native program and place its files, or refuse saying what to do. */
 export function buildNativeExecutable(options: NativeBuildOptions = {}): BuildResult {
+  const target = compileNativeExecutable(options);
+  return placeBeside({ path: target, method: "bun-aot" }, options.platform ?? process.platform, options.force, options.log ?? ((line: string) => console.log(line)));
+}
+
+/** The program alone, for the npm package, which gets its native modules from npm. Nothing is left behind by a refusal. */
+export function compileNativeExecutable(options: NativeBuildOptions = {}): string {
   const platform = options.platform ?? process.platform;
   const arch = options.arch ?? process.arch;
   const cwd = options.cwd ?? process.cwd();
@@ -115,13 +121,16 @@ export function buildNativeExecutable(options: NativeBuildOptions = {}): BuildRe
   const bun = findBun(options.bun, cwd, exec, options.candidates);
 
   // Compiled beside the target, so that putting it in place is a rename; and by a Bun started in an
-  // empty folder, as it reads the `bunfig.toml` of the one it is started in.
+  // empty folder, as it reads the `bunfig.toml` of the one it is started in. The bundle is compiled from
+  // there too: the program remembers where its source was, and would look there first for native modules.
   const unfinished = fs.mkdtempSync(path.join(path.dirname(target), ".pi-outpost-native-"));
   const nowhere = fs.mkdtempSync(path.join(os.tmpdir(), "pi-outpost-bun-"));
   try {
     const compiled = path.join(unfinished, "pi-outpost.exe");
+    const source = path.join(nowhere, "pi-outpost.mjs");
+    fs.copyFileSync(bundle, source);
     log(`[build-exe] compiling with Bun ${BUN_VERSION} (${bun}): about a minute, and 2 GB of memory`);
-    const built = exec(bun, nativeCompileArgs(bundle, compiled), { cwd: nowhere });
+    const built = exec(bun, nativeCompileArgs(source, compiled), { cwd: nowhere });
     if (!built.ok) throw new BuildExeError(`Bun could not compile it: ${built.output.split(/\r?\n/).slice(-20).join("\n")}`);
     const verdict = (options.check ?? producedExecutableRuns)(compiled);
     if (!verdict.ok) throw new BuildExeError(`Bun compiled a program that does not run — ${verdict.detail}`);
@@ -134,5 +143,5 @@ export function buildNativeExecutable(options: NativeBuildOptions = {}): BuildRe
     fs.rmSync(unfinished, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     fs.rmSync(nowhere, { recursive: true, force: true });
   }
-  return placeBeside({ path: target, method: "bun-aot" }, platform, options.force, log);
+  return target;
 }

@@ -784,7 +784,8 @@ curl: (56) CONNECT tunnel failed, response 403
 - Plain `http://` is relayed like HTTPS, to the listed hosts only.
 - On Windows, list your hosts' certificate authorities too. `curl.exe` checks a certificate's
   revocation by fetching the authority's list over plain HTTP, and fails when it cannot: for
-  registry.npmjs.org that is `*.pki.goog`. The note after the output names the host it was refused.
+  registry.npmjs.org that is `*.pki.goog`, for github.com `*.lencr.org`. The note after the output
+  names the host it was refused.
 - The agent's shell only, under MXC — Windows' process container, or [Linux's](#linux-as-an-option-mxc)
   Bubblewrap —, [Seatbelt](#macos-every-mac-seatbelt), or [landstrip on Linux](#linux-landstrip): the key
   is refused without one of them as `bashRunner`, and with `bashImage` (WSLC). The terminal panel is

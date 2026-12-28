@@ -17,6 +17,8 @@ import {
   cachePath,
   currentEvidence,
   detectChannel,
+  type PublishedPackage,
+  publishedPackage,
   extractSingleVersion,
   condenseNpmError,
   fetchLatestVersion,
@@ -113,6 +115,21 @@ describe("detectChannel", () => {
 
   test("a published copy outside any node_modules is not guessed at", () => {
     assert.equal(detectChannel(evidence({ entryPath: "/home/someone/bin/pi-outpost.mjs" })), "unknown");
+  });
+
+  test("the native package's program is told apart by where npm put it", () => {
+    const at = (folder: string) => evidence({ isSea: true, entryPath: undefined, execPath: `${folder}/@pi-outpost/native-windows-x64/pi-outpost.exe` });
+    const globalRoot = "/opt/npm/node_modules";
+    assert.equal(detectChannel({ ...at(globalRoot), globalRoot }), "global");
+    assert.equal(detectChannel({ ...at("/home/someone/.npm/_npx/abc/node_modules"), globalRoot }), "ephemeral");
+    assert.equal(detectChannel({ ...at("/home/someone/project/node_modules"), globalRoot }), "unknown");
+    // Not npm's: a copy of the folder, and an executable built inside the package's folder.
+    assert.equal(detectChannel({ ...at("/home/someone/tools"), globalRoot }), "executable");
+    const built = evidence({ isSea: true, entryPath: undefined, execPath: `${globalRoot}/@pi-outpost/native-windows-x64/mine/pi-outpost.exe`, globalRoot });
+    assert.equal(detectChannel(built), "executable");
+    assert.equal(publishedPackage(at(globalRoot)).name, "@pi-outpost/native-windows-x64");
+    assert.equal(publishedPackage(built).name, "pi-outpost");
+    assert.equal(publishedPackage(evidence()).name, "pi-outpost");
   });
 
   test("no entry path at all, and not a SEA, is unknown rather than a guess", () => {
@@ -362,6 +379,7 @@ async function runUpdate(
     disabledReason?: string;
     /** `null` means "no override configured", which is the default deployment. */
     registry?: string | null;
+    published?: PublishedPackage;
   } = {},
 ): Promise<Run> {
   const lines: string[] = [];
@@ -373,6 +391,7 @@ async function runUpdate(
     // process — which would spawn `npm root -g` per call. What that resolution does
     // is tested directly, next door.
     channel: over.channel ?? "global",
+    ...(over.published ? { published: over.published } : {}),
     ...(over.checkingDisabled ? { checkingDisabled: true, disabledReason: over.disabledReason } : {}),
     lookupImpl: over.lookupImpl ?? stubLookup(over.latest ?? "0.9.0"),
     ...(over.registry === null ? {} : { registry: over.registry ?? "https://registry.example" }),
@@ -532,6 +551,27 @@ describe("update, by channel", () => {
     // is what makes the action auditable, and a mismatch makes that worse than useless.
     const printed = run.lines.find((line) => line.startsWith("[pi] running:"));
     assert.equal(printed, `[pi] running: ${invocation.displayCommand} ${invocation.displayArgs.join(" ")}`);
+  });
+
+  // openlore: scenario=UpgradesANativePackageInstall spec=update
+  test("UpgradesANativePackageInstall: the native package is looked up, printed and installed, not pi-outpost", async () => {
+    const native = { name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" };
+    const asked: Array<string | undefined> = [];
+    const lookupImpl: VersionLookup = async ({ packageName }) => {
+      asked.push(packageName);
+      return "0.9.0";
+    };
+    const run = await runUpdate({ channel: "global", published: native, lookupImpl, registry: "https://nexus.internal/npm" });
+    assert.equal(run.code, 0);
+    assert.deepEqual(asked, [native.name]);
+    assert.equal(
+      run.lines.find((line) => line.startsWith("[pi] running:")),
+      `[pi] running: ${npmExecutable()} install -g --registry https://nexus.internal/npm @pi-outpost/native-windows-x64@latest`,
+    );
+    const installed = run.installs.map(({ args }) => args.join(" "));
+    assert.equal(installed.length, 1);
+    assert.match(installed[0]!, /install -g .*@pi-outpost\/native-windows-x64@latest$/);
+    assert.ok(run.said(/installed @pi-outpost\/native-windows-x64 0\.9\.0/));
   });
 
   test("the installer runs the npm this platform can actually execute", async () => {
@@ -700,11 +740,13 @@ describe("the startup notice", () => {
     now?: number;
     agentDir?: string;
     onNewer?: (notice: OutpostUpdateNotice) => void;
+    published?: PublishedPackage;
   }): Promise<{ lines: string[]; agentDir: string }> {
     const lines: string[] = [];
     const agentDir = over.agentDir ?? (await workspace());
     await runStartupUpdateNotice({
       ...(over.onNewer ? { onNewer: over.onNewer } : {}),
+      ...(over.published ? { published: over.published } : {}),
       version: over.version ?? "0.8.0",
       agentDir,
       settings: over.settings ?? {},
@@ -816,6 +858,11 @@ describe("the startup notice", () => {
         releaseNotes: "https://github.com/laurentftech/pi-outpost/releases/tag/v0.27.0",
       },
     ]);
+
+    const native: OutpostUpdateNotice[] = [];
+    await notice({ version: "0.26.0", published: { name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" }, lookupImpl: countingLookup("0.27.0").lookupImpl, onNewer: (n) => native.push(n) });
+    assert.equal(native[0]?.copy, "pi-outpost-native update");
+    assert.match(native[0]?.instruction ?? "", /"pi-outpost-native update"/);
 
     const exe: OutpostUpdateNotice[] = [];
     await notice({ version: "0.26.0", channel: "executable", lookupImpl: countingLookup("0.27.0").lookupImpl, onNewer: (n) => exe.push(n) });
