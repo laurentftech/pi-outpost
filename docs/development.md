@@ -225,7 +225,7 @@ npm run check:native -- --cli      # installs the archive for real, from a local
 ```
 
 The version comes from `cli/package.json` and the dependencies' from what is installed, so nothing needs bumping.
-`check:native` needs npm 12. It blocks every address but its own registry, then installs with npm, `npx`, and Bun if
+`check:native` uses the pinned npm (`npm ci --prefix tools/npm`). It blocks every address but its own registry, then installs with npm, `npx`, and Bun if
 `--bun <path>` names one; it checks the sandbox, and an `update` made while a server runs. `--keep <folder>` leaves an
 installation there, to run the wire tests on:
 

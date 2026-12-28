@@ -21,12 +21,13 @@ import { NATIVE_COMMAND, nativeFiles, SYSTEM, SYSTEMS } from "./manifest.mjs";
 
 const HERE = import.meta.dirname;
 const DIST = path.join(HERE, "dist");
+// The pinned npm (tools/npm), whichever one runs this script.
+const npm = path.join(HERE, "..", "tools", "npm", "node_modules", "npm", "bin", "npm-cli.js");
+assert.ok(existsSync(npm), "Install the pinned npm first: npm ci --prefix tools/npm");
 const system = SYSTEMS[SYSTEM];
 assert.ok(system, `No native package for ${SYSTEM}`);
 const { name: NATIVE_PACKAGE, program } = system;
 const windows = process.platform === "win32";
-const npm = process.env.npm_execpath;
-assert.ok(npm, "Run with npm run check:native");
 const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const bun = option("--bun");
 const keep = option("--keep");
@@ -88,7 +89,9 @@ const server = http.createServer(async (request, response) => {
       return response.setHeader("content-type", "application/json").end(JSON.stringify(packument));
     }
     if (request.method !== "GET") return response.writeHead(404).end("{}");
-    const answer = await fetch(PUBLIC + request.url, { headers: { accept: request.headers.accept ?? "*/*" } });
+    // Rebuilt piece by piece, so that what is asked can only ever be a path of the public registry.
+    const wanted = request.url.split("?")[0].split("/").map((part) => encodeURIComponent(decodeURIComponent(part))).join("/");
+    const answer = await fetch(`${PUBLIC}/${wanted.slice(1)}`, { headers: { accept: request.headers.accept ?? "*/*" } });
     const type = answer.headers.get("content-type") ?? "";
     response.writeHead(answer.status, { "content-type": type });
     response.end(type.includes("json") ? (await answer.text()).replaceAll(`${PUBLIC}/`, `${registry}/`) : Buffer.from(await answer.arrayBuffer()));
