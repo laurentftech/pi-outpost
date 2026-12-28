@@ -11,6 +11,7 @@
  */
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { requirePackage } from "./beside.ts";
 
 /** How much larger the raster is drawn than the vector, so it is not soft — as the viewer's export. */
 export const RASTER_SCALE = 2;
@@ -73,7 +74,7 @@ export function firstFamily(font: string): string {
 
 /** The SVG drawn on white at `RASTER_SCALE`, as a PNG. `font` names the family text without one is drawn in. */
 export function rasterizeSvg(svg: string, font: string): Uint8Array {
-  resvg ??= (createRequire(import.meta.url)("@resvg/resvg-js") as { Resvg: ResvgConstructor }).Resvg;
+  resvg ??= (requirePackage("@resvg/resvg-js", createRequire(import.meta.url)) as { Resvg: ResvgConstructor }).Resvg;
   const missing = /<text\b/.test(svg) ? missingFont(font) : undefined;
   if (missing !== undefined) throw new RasterError(`the picture could not be drawn: ${missing}`);
   try {

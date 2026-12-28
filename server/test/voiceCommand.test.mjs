@@ -212,17 +212,15 @@ describe("dictation's settings from the command line", () => {
   };
 
   // openlore: scenario=DictationIsTurnedOnAndOff spec=voice-dictation
-  test("on and off: already so, through a speech server, and in the executable, which needs one", async () => {
+  test("on and off: already so, and through a speech server", async () => {
     await writeFile(file, "{}");
     assert.match(await direct((input) => setDictation(false, input)), /unchanged, dictation is already off/);
-    await assert.rejects(direct((input) => setDictation(true, input), { standalone: true }), /only through a speech server: "pi-outpost voice server/);
-    assert.equal(await readFile(file, "utf8"), "{}");
     assert.match(await direct((input) => setDictation(true, input)), /dictation is on\./);
     assert.match(await direct((input) => setDictation(true, input)), /already on/);
 
     const server = { url: "https://ai.example.com/v1", model: "m" };
     await writeFile(file, JSON.stringify({ voice: { server } }));
-    assert.match(await direct((input) => setDictation(true, input), { standalone: true }), /Recordings are sent to ai\.example\.com\.$/);
+    assert.match(await direct((input) => setDictation(true, input)), /Recordings are sent to ai\.example\.com\.$/);
     assert.deepEqual((await written()).voice, { server, enabled: true });
 
     // The user's own model: it is that file whose absence is said.

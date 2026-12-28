@@ -9,11 +9,12 @@
  * the files it left in the workspace.
  */
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { transparentPdf } from "./fixtures/transparent-pdf.mjs";
 import { connect, makeWorkspace, startServer } from "./harness.mjs";
 
 const PROVIDER = fileURLToPath(new URL("./fixtures/presentation-tools-provider.mjs", import.meta.url));
@@ -225,7 +226,8 @@ test("PicturesReachTheCallerOverTheWire: markers first, then the bytes for the o
   const { root, resultsLog, server, client } = await start();
   try {
     await copyFile(fileURLToPath(new URL("./fixtures/docx-report.docx", import.meta.url)), path.join(root, "report.docx"));
-    await copyFile(fileURLToPath(new URL("./fixtures/pdf-scan.pdf", import.meta.url)), path.join(root, "drawn.pdf"));
+    // Drawing it takes a canvas of pdf.js's own making, besides the page's.
+    await writeFile(path.join(root, "drawn.pdf"), transparentPdf());
 
     // Both kinds are named: the document tools are published per kind, so a prompt
     // naming only the .docx would never be offered pdf_render at all.
@@ -276,3 +278,37 @@ test("a report asked for in the default template is written from docx.template, 
     await rm(outside, { recursive: true, force: true });
   }
 });
+
+const REAL_PI = fileURLToPath(new URL("../../node_modules/@earendil-works/pi-coding-agent/dist/cli.js", import.meta.url));
+const MODEL = "presentation-tools-test";
+/** The tools run in the server, or in an agent's process of its own, which finds what draws by another way. */
+for (const [runtime, config] of [
+  ["embedded", {}],
+  [
+    "rpc",
+    {
+      sandbox: false,
+      extensionPaths: [],
+      agentRuntime: { mode: "rpc", executable: process.execPath, args: [REAL_PI, "--provider", MODEL, "--model", MODEL, "--api-key", "test", "--extension", PROVIDER, "--no-approve"], startupTimeoutMs: 15_000 },
+    },
+  ],
+]) {
+  // openlore: scenario=DiagramsAreDrawnInAnExecutable spec=standalone-executable
+  test(`DiagramsAreDrawnInAnExecutable: a Mermaid diagram and an SVG reach a Word document as pictures (${runtime})`, async () => {
+    const { root, resultsLog, server, client } = await start(config);
+    try {
+      client.send({ type: "prompt", text: "DRAW THE DIAGRAM in brand.dotx" });
+      const [created] = await results(resultsLog, 1, 60_000);
+      assert.equal(created.isError, false, created.text);
+      const { readAllZipEntries } = await import("@pi-outpost/office/zip.ts");
+      const parts = readAllZipEntries(await readFile(path.join(root, "diagram.docx")), { maxEntries: 4096, maxInflatedBytes: 1e8, maxTotalBytes: 1e9 });
+      assert.doesNotMatch(parts.get("word/document.xml").toString("utf8"), /flowchart LR/, created.text);
+      // A picture that could not be drawn is an empty PNG of a few dozen bytes.
+      const drawn = [...parts].filter(([name, bytes]) => /media\/.*\.png$/.test(name) && bytes.length > 500);
+      assert.ok(drawn.length >= 2, [...parts].map(([name, bytes]) => `${name} ${bytes.length}`).join("\n"));
+    } finally {
+      client.close();
+      await server.stop();
+    }
+  });
+}

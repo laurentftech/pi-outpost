@@ -1,8 +1,8 @@
 /**
  * The files the SDK reads beside its own modules, inside the single-file executable.
  *
- * The executable is one ESM bundle with nothing beside it. Three things the agent uses
- * load a file found relative to a module, and none of those files exists there:
+ * The executable is one ESM bundle with nothing beside it. Four things load a file
+ * found relative to a module, and none of those files exists there:
  *
  * - **photon**, which the `read` tool resizes every image with, loads its WebAssembly
  *   with `readFileSync(join(__dirname, 'photon_rs_bg.wasm'))`. An ESM bundle has no
@@ -13,8 +13,16 @@
  *   `require.resolve("quickjs-wasi/quickjs.wasm")` — no `node_modules`, no file.
  * - **codemode's worker** is `pi-codemode`'s `worker.js` beside the module, unless the
  *   SDK was built as its own Node bundle. pi-outpost's bundle is not that build.
+ * - **the SDK's two built-in themes**, `dark.json` and `light.json`, are beside its theme module.
+ *   Without them no extension's card is drawn.
  *
- * Each is inlined: the wasm bytes into the code that read them, the worker as a `data:`
+ * And one must not be read there: an extension's own copy of the SDK. jiti first tries the
+ * runtime's `import()` on an `.mjs` extension, which resolves the SDK from a `node_modules` beside
+ * it. The sessions such an extension creates are then of another class than the one the sandbox
+ * wraps (server/src/childSessions.ts), and escape it. Node's single executable refuses that import
+ * by itself; an executable compiled by Bun does not, so it is refused here for both.
+ *
+ * Each of the others is inlined: the wasm bytes into the code that read them, the worker as a `data:`
  * URL — what the SDK's own Node bundle does with it. Every replacement checks that the
  * code it replaces is still there; if the SDK changes it, the build stops rather than
  * ship an executable that silently loses images or codemode again.
@@ -82,6 +90,36 @@ export function inlineSeaAssets() {
           "codemode could not start QuickJS",
         );
         return { contents, loader: "js" };
+      });
+
+      build.onLoad({ filter: /[\\/]jiti[\\/]lib[\\/]jiti(-static)?\.mjs$/ }, async (args) => {
+        const contents = replaceOnce(
+          await readFile(args.path, "utf8"),
+          args.path,
+          /const nativeImport = \(id\) => import\(id\);/,
+          `import { isBuiltin as ___isBuiltin } from "node:module";
+const nativeImport = (id) =>
+  ___isBuiltin(String(id)) || String(id).startsWith("data:")
+    ? import(id)
+    : Promise.reject(new Error("not imported natively inside the executable: " + id));`,
+          "an extension could load its own copy of the SDK and escape the sandbox",
+        );
+        return { contents, loader: "js", resolveDir: path.dirname(args.path) };
+      });
+
+      build.onLoad({ filter: /[\\/]@earendil-works[\\/]pi-coding-agent[\\/]dist[\\/]modes[\\/]interactive[\\/]theme[\\/]theme\.js$/ }, async (args) => {
+        let contents = await readFile(args.path, "utf8");
+        for (const name of ["dark", "light"]) {
+          const theme = JSON.parse(await readFile(path.join(path.dirname(args.path), `${name}.json`), "utf8"));
+          contents = replaceOnce(
+            contents,
+            args.path,
+            new RegExp(`${name}: JSON\\.parse\\(stripBom\\(fs\\.readFileSync\\(${name}Path, "utf-8"\\)\\)\\),`),
+            `${name}: ${JSON.stringify(theme)},`,
+            "extensions' cards would not be drawn",
+          );
+        }
+        return { contents, loader: "js", resolveDir: path.dirname(args.path) };
       });
 
       build.onLoad({ filter: /[\\/]@earendil-works[\\/]pi-coding-agent[\\/]dist[\\/]config\.js$/ }, async (args) => {

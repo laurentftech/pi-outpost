@@ -123,8 +123,10 @@ export async function listSpeechModels(url: string, key?: string, timeLimitMs = 
 function unreachable(host: string, error: unknown): string {
   const tls = tlsHint(error);
   if (tls !== undefined) return `${host}: ${tls}`;
-  const code = (error as { cause?: { code?: unknown } }).cause?.code;
-  return `${host} could not be reached${typeof code === "string" ? ` (${code})` : ""}`;
+  // Node's fetch names the reason on the cause; Bun's, in the native executable, on the error, in words of its own.
+  const { cause, code: own } = error as { cause?: { code?: unknown }; code?: unknown };
+  const code = cause?.code ?? own;
+  return `${host} could not be reached${typeof code === "string" ? ` (${code === "ConnectionRefused" ? "ECONNREFUSED" : code})` : ""}`;
 }
 
 /** Undefined when the answer is larger than any transcript. */

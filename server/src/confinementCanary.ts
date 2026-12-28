@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { ConfinementAttempt, ConfinementVerdict } from "@pi-outpost/shared";
 import { reasonOf, remedyOf } from "./confinedBash.ts";
+import { isStandaloneExecutable } from "./standalone.ts";
 
 /** The line the canary prints for each attempt. */
 const MARK = "PI_OUTPOST_CANARY";
@@ -286,14 +287,6 @@ export function victimCommand(sea: boolean = isStandaloneExecutable(), platform:
     return [path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 120"]];
   }
   return ["/bin/sleep", ["120"]];
-}
-
-function isStandaloneExecutable(): boolean {
-  try {
-    return (process as unknown as { getBuiltinModule?: (id: string) => { isSea?: () => boolean } | undefined }).getBuiltinModule?.("node:sea")?.isSea?.() ?? false;
-  } catch {
-    return false;
-  }
 }
 
 export interface CanaryRun extends BaitOptions {

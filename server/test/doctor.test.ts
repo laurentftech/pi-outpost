@@ -422,10 +422,10 @@ describe("terminalCheck", () => {
     assert.doesNotMatch(text(check), /install -g/);
   });
 
-  test("the standalone executable is told to use the npm package, whatever the platform", async () => {
+  test("the standalone executable is told where node-pty goes, whatever the platform", async () => {
     const check = await terminalCheck(healthy({ platform: "linux", channel: "executable", loadPty: missing }), true);
     assert.ok(check);
-    assert.match(text(check), /standalone executable does not carry node-pty/);
+    assert.match(text(check), /node_modules folder beside the executable/);
     assert.doesNotMatch(text(check), /apt install/);
   });
 

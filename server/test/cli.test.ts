@@ -264,6 +264,8 @@ describe("build-exe and the browser flags", () => {
     assert.equal(parsed.command, "build-exe");
     assert.equal(parsed.buildExe.out, "./dist/pi");
     assert.equal(parsed.buildExe.force, true);
+    assert.equal(parsed.buildExe.native, false);
+    assert.deepEqual(parseCli(["build-exe", "--native", "--bun", "./bun.exe"]).buildExe, { out: undefined, force: false, native: true, bun: "./bun.exe" });
   });
 
   test("help lists it", () => {
@@ -276,6 +278,8 @@ describe("build-exe and the browser flags", () => {
   test("a flag belonging to another command is an error, not silence", () => {
     // Silently starting a server because --out was ignored is the worse outcome
     assert.throws(() => parseCli(["--out", "./pi"]), CliError);
+    assert.throws(() => parseCli(["--native"]), CliError);
+    assert.throws(() => parseCli(["build-exe", "--bun", "./bun.exe"]), CliError);
     assert.throws(() => parseCli(["build-exe", "--provider", "anthropic"]), CliError);
     assert.throws(() => parseCli(["build-exe", "--global"]), CliError);
   });

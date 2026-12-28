@@ -721,8 +721,8 @@ it. Creating, updating and restyling need a writable workspace: in a read-only s
 Footnotes, comments, text boxes and section changes (landscape pages, columns) are not written; the
 agent says what is missing rather than faking it. A ` ```mermaid ` fence is drawn as a picture in
 its place, sharp in Word (an SVG, with a PNG behind it for other readers). One Mermaid cannot parse is
-written as its source, and the answer names it. The single-file executable cannot draw Mermaid and
-writes the source, saying so.
+written as its source, and the answer names it. An executable downloaded alone,
+without [the files beside it](sea-packaging.md#what-an-executable-needs-beside-it), writes the source and says so.
 
 ### Your organisation's template by default, or an example
 

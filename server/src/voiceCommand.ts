@@ -13,8 +13,6 @@ export interface VoiceCommandInput {
   flags: CliOptions;
   env?: NodeJS.ProcessEnv;
   out: (line: string) => void;
-  /** The executable, which cannot load the engine. */
-  standalone?: boolean;
 }
 
 const RESTART = "Restart pi-outpost for it to take effect.";
@@ -49,9 +47,6 @@ export function setDictation(enabled: boolean, input: VoiceCommandInput): void {
   const { out } = input;
   const { file, voice, write } = openVoiceSettings(input);
   const server = serverOf(voice);
-  if (enabled && server === undefined && input.standalone) {
-    throw new VoiceInstallError('the standalone executable has dictation only through a speech server: "pi-outpost voice server <url> --model <name>"');
-  }
   if ((voice.enabled ?? false) === enabled) out(`${file}: unchanged, dictation is already ${enabled ? "on" : "off"}.`);
   else {
     write({ ...voice, enabled });

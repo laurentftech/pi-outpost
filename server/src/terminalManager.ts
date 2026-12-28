@@ -22,6 +22,8 @@ import type { WebSocket } from "ws";
 
 import { installedTerminalShells, windowsDefaultShell } from "./terminalShells.ts";
 import { findPowerShell7 } from "./config.ts";
+import { ownExecutable } from "./standalone.ts";
+import { besideDir } from "@pi-outpost/office/beside.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -31,7 +33,8 @@ let ptyLoadError: Error | null = null;
 function ensureSpawnHelperExecutable(): void {
   if (process.platform === "win32") return;
   try {
-    const req = createRequire(import.meta.url);
+    const beside = besideDir();
+    const req = createRequire(beside === undefined ? import.meta.url : path.join(beside, "beside.js"));
     const ptyPath = req.resolve("node-pty");
     const baseDir = path.dirname(ptyPath);
     const candidates = [
@@ -80,7 +83,9 @@ async function getPty(): Promise<typeof pty> {
   if (ptyLoadError) throw ptyLoadError;
   try {
     ensureSpawnHelperExecutable();
-    const mod = await import("node-pty");
+    const beside = besideDir();
+    // An executable carries node-pty's JavaScript at best, never the native module it looks for around itself.
+    const mod = beside === undefined ? await import("node-pty") : (createRequire(path.join(beside, "beside.js"))("node-pty") as typeof pty);
     ptyModule = ((mod as any).default || mod) as typeof pty;
     return ptyModule;
   } catch (err) {
@@ -731,7 +736,7 @@ export async function confinedLaunch(confine: TerminalConfinement, shell: string
     const executor = linuxMxcExecutor(confine.runner);
     if (executor === undefined) {
       await files.dispose().catch(() => {});
-      throw new Error(`a terminal confined by MXC on Linux needs MXC's executor: ${mxcMissingReason(process.platform, process.arch, process.execPath)}`);
+      throw new Error(`a terminal confined by MXC on Linux needs MXC's executor: ${mxcMissingReason(process.platform, process.arch, ownExecutable())}`);
     }
     return { file: executor, args, env: files.env ?? shellEnv, cwd: startIn, files };
   }
@@ -739,7 +744,7 @@ export async function confinedLaunch(confine: TerminalConfinement, shell: string
     const executor = bundledMxcExecutor();
     if (executor === undefined) {
       await files.dispose().catch(() => {});
-      throw new Error(`a terminal confined by MXC on Windows needs MXC's executor: ${mxcMissingReason(process.platform, process.arch, process.execPath)}`);
+      throw new Error(`a terminal confined by MXC on Windows needs MXC's executor: ${mxcMissingReason(process.platform, process.arch, ownExecutable())}`);
     }
     // The request still travels: the confinement canary runs it through the SDK, as the agent shell does.
     return { file: executor, args, env: files.env ?? shellEnv, cwd: startIn, files, mxc: files.policy as MxcWireRequest };

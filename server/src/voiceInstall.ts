@@ -15,6 +15,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { besideDir } from "@pi-outpost/office/beside.ts";
 import type { VoiceStatus } from "@pi-outpost/shared";
 import { userConfigDir, type VoiceConfig } from "./config.ts";
 import { npmExecutable } from "./update.ts";
@@ -41,8 +42,10 @@ const INSTALL = "pi-outpost voice install";
 
 export class VoiceInstallError extends Error {}
 
-/** The worker and the engine's lockfile: beside the bundle once built, in `server/voice` in a checkout. */
+/** The worker and the engine's lockfile: beside the bundle once built or the executable, in `server/voice` in a checkout. */
 export function voiceAssetsDir(): string {
+  const beside = besideDir();
+  if (beside !== undefined) return path.join(beside, "voice");
   const here = path.dirname(fileURLToPath(import.meta.url));
   const built = path.join(here, "voice");
   return existsSync(built) ? built : path.join(here, "..", "voice");
@@ -99,12 +102,10 @@ export function voiceReadiness(voice: VoiceConfig, dir = voiceDir(), assets = vo
 }
 
 /** What the interface is told: nothing at all where voice is off. */
-export function voiceStatus(voice: VoiceConfig, readiness: () => VoiceReadiness, standalone = false): VoiceStatus | undefined {
+export function voiceStatus(voice: VoiceConfig, readiness: () => VoiceReadiness): VoiceStatus | undefined {
   if (!voice.enabled) return undefined;
   // Not asked whether it answers: it may be restarting, and a button refused for that would stay so.
   if (voice.server !== undefined) return { available: true, maxSeconds: voice.maxSeconds, server: new URL(voice.server.url).host };
-  // The executable cannot load the engine: nothing is shown rather than a button nothing can make work.
-  if (standalone) return undefined;
   const state = readiness();
   return state.ready ? { available: true, maxSeconds: voice.maxSeconds } : { available: false, reason: state.reason };
 }

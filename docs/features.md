@@ -383,8 +383,9 @@ npm install -g --allow-scripts=node-pty,koffi pi-outpost
 
 With npm 12, the explicit script permissions build the terminal binding and native
 sandbox FFI. The repository policy does not apply to global installs or `npx`. With
-the terminal enabled, startup and `pi-outpost doctor` report a missing binding. The standalone executable does not include it at all; install
-the npm package for the terminal.
+the terminal enabled, startup and `pi-outpost doctor` report a missing binding. An executable
+needs [the files `build-exe` places beside it](sea-packaging.md#what-an-executable-needs-beside-it); one downloaded alone
+has no terminal.
 
 
 When the server cannot start — a port already taken, an unreadable directory, a bad

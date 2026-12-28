@@ -196,6 +196,23 @@ DOM, persisted files, or transcript rather than relying on a screenshot. Multi-p
 activity and attention changes belong here because unit fakes cannot prove that switching
 projects preserves the server's authoritative state or its isolation boundary.
 
+### Running the wire tests on an executable
+
+`PI_OUTPOST_TEST_EXE` makes the server tests that start a real server start that executable instead
+of the sources. Build it first, then give its full path:
+
+```powershell
+npm run build:sea --workspace server
+$env:PI_OUTPOST_TEST_EXE = "$PWD\server\dist\pi-outpost.exe"
+cd server
+node --import tsx --test test/subAgentsWire.test.mjs
+Remove-Item Env:PI_OUTPOST_TEST_EXE
+```
+
+Build it with `build-exe --out` outside the checkout to test what a user gets: inside, it also finds the
+repository's own `node_modules`. Tests that import the server's
+modules directly are not affected by the variable.
+
 ### Why `test:linux` exists
 
 It needs Docker, and it catches a class of bug a macOS or Windows checkout cannot see —

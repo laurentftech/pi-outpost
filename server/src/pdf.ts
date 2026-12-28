@@ -22,6 +22,8 @@ import { encodeBitmap, encodedFormatOf, pictureMarker, pictureNumberOf, type Bit
 import { renderSpans, struckThroughNotice, STRIKE, type Span } from "./markdownSpans.ts";
 import { escapeCell } from "@pi-outpost/office/markdownTable.ts";
 import { commentsNotice, commentsOf, renderComments, UNREADABLE_COMMENTS } from "./pdfComments.ts";
+import { ownExecutable } from "./standalone.ts";
+import { requirePackage } from "@pi-outpost/office/beside.ts";
 
 export type PdfMode = "text" | "tables" | "both";
 
@@ -797,7 +799,7 @@ export function pdfjsAssetCandidates(): string[] {
   } catch {
     // A module URL that is not a file (an executable's embedded code).
   }
-  candidates.push(path.join(path.dirname(process.execPath), "pdfjs"));
+  candidates.push(path.join(path.dirname(ownExecutable()), "pdfjs"));
   return candidates;
 }
 
@@ -849,9 +851,9 @@ export class FallbackDOMMatrix {
 }
 
 /**
- * Give pdf.js the `DOMMatrix` it expects to find on the global object.
+ * Give pdf.js the `DOMMatrix`, and the `Path2D` it draws with, that it expects to find on the global object.
  *
- * pdf.js polyfills it from `@napi-rs/canvas`, an optional native package that is
+ * pdf.js polyfills them from `@napi-rs/canvas`, an optional native package that is
  * absent from the single-file build and from any install that skipped optional
  * dependencies. Where it is missing, upstream only warns — and then every
  * extraction, of every document, dies with `DOMMatrix is not defined`, returning
@@ -862,11 +864,12 @@ export class FallbackDOMMatrix {
  * upstream leaves broken. Exported for the tests.
  */
 export function ensureDomMatrix(): void {
-  const globals = globalThis as { DOMMatrix?: unknown };
+  const globals = globalThis as { DOMMatrix?: unknown; Path2D?: unknown };
   if (globals.DOMMatrix) return;
   try {
     const require = createRequire(import.meta.url);
-    const canvas = require("@napi-rs/canvas") as { DOMMatrix?: unknown };
+    const canvas = requirePackage("@napi-rs/canvas", require) as { DOMMatrix?: unknown; Path2D?: unknown };
+    globals.Path2D ??= canvas.Path2D;
     if (canvas.DOMMatrix) {
       globals.DOMMatrix = canvas.DOMMatrix;
       return;

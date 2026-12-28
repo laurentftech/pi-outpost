@@ -18,6 +18,7 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { ownExecutable } from "./standalone.ts";
 
 /** The value of `sandbox.bashRunner` and `terminal.sandbox` that names the executor pi-outpost ships. */
 export const BUNDLED_MXC = "mxc";
@@ -93,7 +94,7 @@ export function bundledMxcExecutor(lookup: MxcExecutorLookup = {}): string | und
   const manifest = (lookup.packageManifest ?? installedPackageManifest)();
   const candidates = [
     ...(manifest ? [path.join(path.dirname(manifest), "bin", arch, name)] : []),
-    path.join(path.dirname(lookup.execPath ?? process.execPath), name),
+    path.join(path.dirname(lookup.execPath ?? ownExecutable()), name),
   ];
   return candidates.find((candidate) => exists(candidate));
 }
@@ -120,7 +121,7 @@ export function mxcSdkInstalled(lookup: MxcExecutorLookup = {}): boolean {
   const exists = lookup.exists ?? existsSync;
   const manifest = (lookup.packageManifest ?? installedPackageManifest)();
   if (manifest && exists(path.join(path.dirname(manifest), "bin", arch, ffi))) return true;
-  const beside = path.dirname(lookup.execPath ?? process.execPath);
+  const beside = path.dirname(lookup.execPath ?? ownExecutable());
   return mxcBesideExecutable(platform, arch).every((file) => exists(path.join(beside, file)));
 }
 

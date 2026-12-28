@@ -14,6 +14,7 @@
  */
 import path from "node:path";
 import { Readable } from "node:stream";
+import { isStandaloneExecutable, ownExecutable } from "./standalone.ts";
 
 /** One of MXC's request documents, as pi-outpost builds them (schema 1.0.0). */
 export interface MxcWireRequest {
@@ -97,7 +98,7 @@ export interface MxcSdk {
  * the executable's directory first, where `build-exe` put the native library.
  */
 export async function loadMxcSdk(): Promise<{ sdk: MxcSdk } | { reason: string }> {
-  if (isStandalone()) process.env.MXC_FFI_DIR ??= path.dirname(process.execPath);
+  if (isStandaloneExecutable()) process.env.MXC_FFI_DIR ??= path.dirname(ownExecutable());
   try {
     // A literal, so the standalone executable's bundle carries the SDK's JavaScript; the npm
     // package keeps it external (cli/scripts/build.mjs), beside its native library.
@@ -105,14 +106,6 @@ export async function loadMxcSdk(): Promise<{ sdk: MxcSdk } | { reason: string }
     return { sdk: { ...(stable as unknown as Omit<MxcSdk, "spawnJson">), spawnJson: (dev as unknown as Pick<MxcSdk, "spawnJson">).spawnJson } };
   } catch (error) {
     return { reason: `MXC's SDK cannot load here: ${(error as Error).message.split("\n")[0]}` };
-  }
-}
-
-function isStandalone(): boolean {
-  try {
-    return (process as unknown as { getBuiltinModule?: (id: string) => { isSea?: () => boolean } | undefined }).getBuiltinModule?.("node:sea")?.isSea?.() ?? false;
-  } catch {
-    return false;
   }
 }
 

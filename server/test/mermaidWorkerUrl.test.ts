@@ -30,6 +30,11 @@ describe("the Mermaid worker's URL", () => {
     assert.equal(workerUrl("not a url").href, defaultMermaidWorkerUrl().href);
   });
 
+  test("in an executable, it is the file beside the executable, there or not", () => {
+    const beside = path.resolve("somewhere");
+    assert.equal(workerUrl("node:sea-main", beside).href, pathToFileURL(path.join(beside, "mermaid-worker.mjs")).href);
+  });
+
   test("the renderer is made once and shared", () => {
     assert.equal(serverMermaidRenderer(), serverMermaidRenderer());
   });

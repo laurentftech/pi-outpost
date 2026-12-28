@@ -33,6 +33,7 @@ import { linuxMxcExecutor, mxcMissingReason } from "./mxcExecutor.ts";
 import { mxcSdk, runThroughSdk, sdkRequest, type MxcSdk, type MxcWireRequest } from "./mxcSdk.ts";
 import { registryOrigin, registryRelay, type GitAccess, type RegistryRelay, type RelayRoute } from "./registryRelay.ts";
 import { startSigningRelay } from "./signingRelay.ts";
+import { ownExecutable } from "./standalone.ts";
 
 /** Whether terminals can be confined, and if not, the reason a user is shown. */
 export type RunnerCheck = { ok: true } | { ok: false; reason: string; remedy?: ConfinementRemedy };
@@ -194,7 +195,7 @@ async function checkMxcRunner(runner: string, platform: NodeJS.Platform, load: (
   // Linux runs MXC's executor, not its SDK (`mxcRunsInProcess`): the check runs what a command will.
   if (linux) {
     const executor = linuxMxcExecutor(runner);
-    if (executor === undefined) return { ok: false, reason: mxcMissingReason(platform, process.arch, process.execPath) };
+    if (executor === undefined) return { ok: false, reason: mxcMissingReason(platform, process.arch, ownExecutable()) };
     return checkPosixMxcRunner({ executor, exec }, "bubblewrap");
   }
   const loaded = await load();

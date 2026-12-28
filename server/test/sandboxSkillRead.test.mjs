@@ -16,8 +16,11 @@ import { connect, makeWorkspace, startServer, waitForJsonFile } from "./harness.
 
 const PROVIDER = fileURLToPath(new URL("./fixtures/read-call-provider.mjs", import.meta.url));
 const MODEL = { provider: "read-call-test", id: "read-call-test" };
-const BUNDLED = path.resolve(fileURLToPath(new URL("../../skills/structured-exchange/SKILL.md", import.meta.url)));
-const BUNDLED_REFERENCE = path.resolve(fileURLToPath(new URL("../../skills/structured-exchange/references/timelines.md", import.meta.url)));
+// An executable has its own copy, beside it, and is refused the checkout's as any other file.
+const EXECUTABLE = process.env.PI_OUTPOST_TEST_EXE;
+const SKILL = EXECUTABLE ? path.resolve(path.dirname(EXECUTABLE), "pi-outpost-files/skills/structured-exchange") : fileURLToPath(new URL("../../skills/structured-exchange", import.meta.url));
+const BUNDLED = path.join(SKILL, "SKILL.md");
+const BUNDLED_REFERENCE = path.join(SKILL, "references", "timelines.md");
 const OUTSIDE = path.resolve(fileURLToPath(new URL("../package.json", import.meta.url)));
 
 /** Starts a server with skills on and returns `read(path)`: what the agent's `read` tool answered. */

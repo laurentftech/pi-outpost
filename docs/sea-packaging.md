@@ -100,6 +100,34 @@ On macOS the result is signed ad-hoc (`codesign --sign -`). That is what makes a
 modified binary *launch* at all: without it the kernel kills it, naming neither the
 signature nor the remedy. It is not a distribution signature.
 
+## A native executable, compiled with Bun
+
+On Windows x64, `build-exe --native` compiles the same program ahead of time with
+[Bun](https://bun.com/docs/compiler/aot). It starts faster and uses less memory: on one Windows 11
+machine it was ready in 0.65 s with 71 MB, against 1.95 s and 305 MB for the executable above.
+
+```powershell
+npm install -g @oven/bun-windows-x64@1.5.0
+npm install -g --allow-scripts=node-pty,koffi pi-outpost
+pi-outpost build-exe --native          # → .\pi-outpost-native.exe
+```
+
+Bun comes from the registry npm is configured with. The command never downloads it: without the exact
+version above, it stops and says what to install. `--bun <path>` names another copy of that version.
+Compiling takes about a minute and 2 GB of memory. Bun is not needed afterwards.
+
+Good to know:
+
+- **Keep [the files placed beside it](#what-an-executable-needs-beside-it).** Without them it starts, and does less
+  than the npm package.
+- **Experimental**: that is how Bun describes this compiler. The npm package on Node remains the reference.
+- **Not signed**: an antivirus or an application control rule may block it, as any program built on the spot.
+- `pi-outpost-native.exe sandbox doctor` checks that the sandbox confines on this machine.
+
+In both kinds of executable, extensions that start helpers of their own (language servers, sub-agents)
+need Node on the `PATH`. Without it, those helpers do not start. `voice install` needs npm, as it does with
+the npm package; dictation itself needs neither.
+
 ## Starting it
 
 Running the executable starts the server and, by default, opens the interface in a window of
@@ -250,21 +278,31 @@ script. Both build paths (`server/scripts/build-sea.mjs` and `cli/scripts/build.
 into the code that reads them, the worker as a `data:` URL. If the SDK changes the code
 being replaced, the build stops instead of shipping an executable without them.
 
-Still read from disk, so absent from the executable: pdf.js's standard fonts, cMaps and
-JBIG2/JPEG 2000 decoders (`pdf_extract` reports such text as unextractable, and the images of
-a scan encoded that way do not decode), and Mermaid's renderer (a diagram is written as its
-source with a note). The npm package has neither limit.
+## What an executable needs beside it
 
-## Slide pictures and SVG fallbacks need the canvas package
+An executable built with `build-exe` does what the npm package does, as long as it keeps the files that
+command places next to it: about 95 MB that a bundle cannot hold. Move them together: the `pi-outpost-files`
+folder, and `pdfjs`, `node_modules` and MXC's files.
 
-`pptx_render` and `docx_render` draw slide and page pictures, and `pptx_create` and
-`pptx_update` draw the PNG fallback of an SVG, with `@napi-rs/canvas` — a native, optional package
-the executable does not contain. In the executable, `pptx_render` still converts the deck with
-PowerPoint, LibreOffice or ONLYOFFICE and still reports text that runs off a slide, and
-`docx_render` still reports the page count, the chapters and text that reached no page, but
-neither returns pictures, and both say so; an SVG picture
-gets an empty fallback, so PowerPoint 2016 and later show it and older readers show nothing.
-The npm package has neither limit.
+| In `pi-outpost-files/` | Without it |
+|---|---|
+| `skills/` | No bundled skills: the agent is not told how to write a valid structure, or to check the deck or document it made |
+| `node_modules/node-pty` | No integrated terminal |
+| `node_modules/@napi-rs/` | The agent sees no picture of a PDF page, a Word page or a slide; it still reads and writes them, and is told |
+| `node_modules/@resvg/` | An SVG has no picture behind it for readers older than PowerPoint 2016, and Mermaid is not drawn |
+| `mermaid-worker.mjs`, `node_modules/jsdom` and what it depends on | A Mermaid diagram is written in Word as its source, with a note |
+| `voice/` | Dictation only through a [speech server](configuration.md#a-speech-server-on-your-network) |
+| `bench-tasks/` | `pi-outpost bench` has no tasks |
+
+| Beside the executable itself | Without it |
+|---|---|
+| `pdfjs/` | Some PDF text is reported as unextractable, and some scans do not decode |
+| MXC's files, below | `"mxc"` is refused |
+
+`build-exe` copies them from where pi-outpost is installed, and names any that is not installed there.
+
+**An executable downloaded from a release is a single file, with none of them.** To have everything, build
+your own, or copy these files from an installation.
 
 ## MXC's native parts sit beside the executable
 
@@ -277,34 +315,6 @@ and says so when that package is missing; the executable then refuses `"mxc"` wi
 
 A release executable is a single file: downloaded alone, it has none of them, and `"mxc"` is refused. Build
 your own with `build-exe` where pi-outpost is installed, or copy those files from an installation beside it.
-
-## Skills are not inside the executable
-
-The npm package ships the bundled skills under `dist/skills/`, and the server finds
-them on the filesystem beside itself. The SEA build inlines the server and the web UI
-into one file and **does not embed that directory**, so the standalone executable
-starts with no bundled skills.
-
-This degrades rather than breaks. `present_structure` and the rest of the tools work
-exactly as they do elsewhere; what is missing is the instructions that tell the agent
-what a valid structured-exchange document looks like, so it is more likely to send
-one that gets refused and to need a second attempt.
-Likewise without `pptx-from-template` and `docx-from-template`: the presentation and Word tools
-still appear once a template is named, but nothing teaches the agent to render its deck or
-document and fix what the render shows.
-
-To give the executable its skills, put them somewhere on disk and name that directory
-in the config:
-
-```json
-{
-  "skillPaths": ["./skills"]
-}
-```
-
-Copy `node_modules/pi-outpost/dist/skills/` next to the executable to get the ones the
-package would have provided. A path given this way is loaded even under `noSkills`,
-which is deliberate on the SDK's part but worth knowing.
 
 ## Extension loading with the SEA build
 

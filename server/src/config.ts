@@ -22,6 +22,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ownExecutable } from "./standalone.ts";
 import { normalizeThinkingLevels, THEMES, type Theme, type ThinkingLevel } from "@pi-outpost/shared";
 import { STRUCTURED_EXCHANGE_BYTES_CEILING_ANY } from "@pi-outpost/shared/structured-exchange/bounds";
 import { normalizeCommandPattern } from "./commandPolicy.ts";
@@ -1188,7 +1189,7 @@ export function loadConfig(
     // MXC runs in process through its SDK: "mxc", or the path to one of its executors that a
     // configuration written before may hold — read as "mxc", and said once the file has loaded.
     if (runner !== BUNDLED_MXC && !isMxcExecutorPath(runner)) return resolve(runner);
-    if (!mxcInstalled()) fail(`"${field}" names MXC, but ${mxcNotInstalledReason(process.platform, process.arch, process.execPath)}`);
+    if (!mxcInstalled()) fail(`"${field}" names MXC, but ${mxcNotInstalledReason(process.platform, process.arch, ownExecutable())}`);
     if (runner !== BUNDLED_MXC) deprecations.push(`"${field}" names MXC's executor (${runner}): read as "${BUNDLED_MXC}" — ${mxcRunsInProcess() ? "MXC now runs in process, no executor is started" : "pi-outpost runs the executor it ships"}`);
     return BUNDLED_MXC;
   };

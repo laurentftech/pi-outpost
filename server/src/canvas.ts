@@ -11,6 +11,7 @@
  * that skip optional dependencies — so every caller has an answer for `null`.
  */
 import { createRequire } from "node:module";
+import { requirePackage } from "@pi-outpost/office/beside.ts";
 
 export interface NativeCanvas {
   getContext(kind: "2d"): {
@@ -35,8 +36,36 @@ export interface CanvasModule {
  */
 export function loadCanvas(load: (id: string) => unknown = createRequire(import.meta.url)): CanvasModule | null {
   try {
-    return load("@napi-rs/canvas") as CanvasModule;
+    return requirePackage("@napi-rs/canvas", load) as CanvasModule;
   } catch {
     return null;
   }
+}
+
+interface Drawing {
+  canvas: (NativeCanvas & { width: number; height: number }) | null;
+  context: unknown;
+}
+
+/**
+ * The canvases pdf.js makes for itself while it draws a page, for a transparency or a pattern. Its own
+ * factory loads `@napi-rs/canvas` from where pdf.js is, which in an executable has none near.
+ */
+export function canvasFactory({ createCanvas }: CanvasModule) {
+  return class {
+    create(width: number, height: number): Drawing {
+      const canvas = createCanvas(width, height) as NonNullable<Drawing["canvas"]>;
+      return { canvas, context: canvas.getContext("2d") };
+    }
+    reset({ canvas }: Drawing, width: number, height: number): void {
+      Object.assign(canvas!, { width, height });
+    }
+    destroy(drawing: Drawing): void {
+      Object.assign(drawing.canvas!, { width: 0, height: 0 });
+      drawing.canvas = drawing.context = null;
+    }
+    getNoAlphaContext(canvas: NativeCanvas): unknown {
+      return (canvas.getContext as (kind: "2d", options: object) => unknown)("2d", { alpha: false });
+    }
+  };
 }

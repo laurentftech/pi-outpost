@@ -194,8 +194,9 @@ async function startServerOn(root, config, options, port) {
   const coverageImports = serverCoverageSink() ? [`--import=${pathToFileURL(path.join(SERVER_DIR, "test", "stripDependencySourceMaps.mjs")).href}`] : [];
   const argv = options.entry ? [options.entry] : [EXIT_WITH_PARENT, THREAD_POOL, TSX_LOADER, ...coverageImports, ENTRY];
   // `options.executable` runs a standalone executable instead, with the same configuration and
-  // environment: what a user who downloaded it runs.
-  const child = spawn(options.executable ?? process.execPath, options.executable ? [] : argv, {
+  // environment: what a user who downloaded it runs. `PI_OUTPOST_TEST_EXE` does so for every server that names no entry.
+  const executable = options.executable ?? (options.entry ? undefined : process.env.PI_OUTPOST_TEST_EXE);
+  const child = spawn(executable ?? process.execPath, executable ? [] : argv, {
     cwd: SERVER_DIR,
     env,
     stdio: ["ignore", "pipe", "pipe"],

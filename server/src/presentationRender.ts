@@ -27,7 +27,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadCanvas } from "./canvas.ts";
+import { canvasFactory, loadCanvas } from "./canvas.ts";
 import { loadPdfjs, pdfjsAssetDirs } from "./pdf.ts";
 
 import type { RendererChoice } from "./officeDefaults.ts";
@@ -578,6 +578,7 @@ export async function rasterizePdf(pdf: Buffer, pages: number[], width: number):
     disableAutoFetch: true,
     ...pdfjsAssetDirs(),
     cMapPacked: true,
+    CanvasFactory: canvasFactory(canvasModule),
   });
   try {
     const doc = await task.promise;
