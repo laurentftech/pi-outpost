@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { archiveFile, archiveName, SYSTEMS } from "../native/manifest.mjs";
 import { downloads, groupPullRequests, isUnwritten, kindOf, releaseNotes } from "./release-notes.mjs";
 
 const REPO = "laurentftech/pi-outpost";
@@ -75,24 +76,22 @@ test("a release with no pull request but its own keeps the comparison link alone
 /** What the release workflow attaches and publishes, read from the workflow itself. */
 function published() {
   const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
-  const matrix = [...workflow.matchAll(/- runner: (\S+)\n\s+arch: (\S+)/g)];
-  assert.ok(matrix.length > 0, "the executables matrix is found");
-  const os = (runner) => (runner.startsWith("macos") ? "macos" : runner.startsWith("windows") ? "windows" : "linux");
-  assert.match(workflow, /name="pi-outpost-\$version-\$os-\$\{\{ matrix\.arch \}\}"/, "the executable name the workflow builds");
-  const executables = matrix.map(([, runner, arch]) => (os(runner) === "windows" ? `pi-outpost-{v}-windows-${arch}.exe` : `pi-outpost-{v}-${os(runner)}-${arch}`));
+  const matrix = [...workflow.matchAll(/- \{ runner: \S+, system: ([\w-]+),/g)].map(([, system]) => system);
+  const archives = Object.keys(SYSTEMS).map((system) => archiveFile("{v}", system));
+  assert.deepEqual(matrix.map((system) => `pi-outpost-{v}-${system}`).sort(), Object.keys(SYSTEMS).map((system) => archiveName("{v}", system)).sort(), "the workflow builds every system's archive");
   const bundles = [...new Set([...workflow.matchAll(/^\s+name: (pi-outpost-[a-z]+\.mcpb)$/gm)].map(([, name]) => name))];
   assert.ok(bundles.length > 0, "the attached MCP bundles are found");
   const images = [...new Set([...workflow.matchAll(/ghcr\.io\/\$\{GITHUB_REPOSITORY_OWNER(?:,,)?\}\/([a-z-]+)/g)].map(([, name]) => name))];
   assert.ok(images.length > 0, "the published images are found");
-  return { executables, bundles, images };
+  return { archives, bundles, images };
 }
 
 // openlore: scenario=TheNotesSayWhereToGetIt spec=update-changelog
 test("TheNotesSayWhereToGetIt: every file the workflow attaches, at this version, the npm package, both images and how to verify", () => {
   const text = downloads("0.69.0", REPO);
   const linked = [...text.matchAll(/\]\((https:\/\/github\.com\/[^)]+\/releases\/download\/[^)]+)\)/g)].map(([, url]) => url);
-  const { executables, bundles, images } = published();
-  const expected = [...executables.map((name) => name.replace("{v}", "0.69.0")), ...bundles].map(
+  const { archives, bundles, images } = published();
+  const expected = [...archives.map((name) => name.replace("{v}", "0.69.0")), ...bundles].map(
     (name) => `https://github.com/${REPO}/releases/download/v0.69.0/${name}`,
   );
   assert.deepEqual([...linked].sort(), [...expected].sort(), "exactly the attached files, each linked");
@@ -101,7 +100,7 @@ test("TheNotesSayWhereToGetIt: every file the workflow attaches, at this version
   assert.match(text, /`gh attestation verify <file> -R laurentftech\/pi-outpost`/);
   assert.match(text, /--bundle pi-outpost-0\.69\.0\.sigstore\.json/);
   assert.match(text, /blob\/v0\.69\.0\/docs\/sea-packaging\.md#verify-a-download/);
-  assert.match(text, /chmod \+x/);
+  assert.match(text, /Unpack the archive/);
   // The anchor the notes link to is a heading of the page they link.
   const guide = readFileSync(new URL("../docs/sea-packaging.md", import.meta.url), "utf8");
   assert.match(guide, /^### Verify a download\r?$/m);

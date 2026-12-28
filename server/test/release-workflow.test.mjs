@@ -103,7 +103,7 @@ function jobOf(text, name) {
 
 test("nothing is published before every suite has passed, each in a job of its own", () => {
   const publish = jobOf(workflow, "publish");
-  assert.match(publish, /^ {4}needs: \[executables, tests, e2e\]$/m);
+  assert.match(publish, /^ {4}needs: \[native, native-confined, tests, e2e\]$/m);
   // A condition calling always() or failure() would publish over a red suite.
   assert.match(publish, /^ {4}if: startsWith\(github\.ref, 'refs\/tags\/v'\)$/m);
   assert.doesNotMatch(publish, /npm test|test:e2e/, "a suite here counts against the publish's time limit");
@@ -126,4 +126,36 @@ test("nothing is published before every suite has passed, each in a job of its o
     assert.match(job, /^ {4}if: \$\{\{ !inputs\.executables_only \}\}$/m);
     assert.doesNotMatch(job, /continue-on-error/);
   }
+});
+
+// openlore: scenario=AnUnconfinedBuildStopsTheRelease spec=native-package
+// openlore: scenario=ASystemNotYetProvenIsNotPublished spec=native-package
+// openlore: scenario=EveryReleaseCarriesThem spec=standalone-executable
+test("AnUnconfinedBuildStopsTheRelease: what is published and attached is what the checks installed, on a machine that confines", () => {
+  const native = jobOf(workflow, "native");
+  const confined = jobOf(workflow, "native-confined");
+  for (const job of [native, confined]) {
+    assert.doesNotMatch(job, /continue-on-error/);
+    assert.doesNotMatch(job, /^ {4}if:/m, "it runs for a tag too");
+  }
+  // Only GitHub's Windows x64 may go without, and its files are then proven on another Windows.
+  const unproven = [...native.matchAll(/- \{ runner: \S+, system: ([\w-]+),[^}]*--cannot-confine/g)].map(([, system]) => system);
+  assert.deepEqual(unproven, ["windows-x64"]);
+  assert.match(confined, /^ {4}needs: native$/m);
+  assert.match(confined, /pattern: "\*-windows-x64"/);
+  assert.match(confined, /check:native -- --tarball "\$\(ls proven\/\*\.tgz\)" --archive "\$\(ls proven\/\*\.zip\)"\n/, "both files, with the confinement required");
+
+  // Kept only once checked: the upload is after the check, and neither uploads over a failure.
+  const checked = native.indexOf("npm run check:native");
+  const uploads = [...native.matchAll(/- uses: actions\/upload-artifact[\s\S]+?name: (\S+)/g)];
+  assert.deepEqual(uploads.map(([, name]) => name.replace(/-\$$/, "")), ["native-package-${{", "pi-outpost-archive-${{"]);
+  for (const upload of uploads) {
+    assert.ok(checked > 0 && upload.index > checked);
+    assert.doesNotMatch(native.slice(upload.index, upload.index + 300), /\n {8}if:/);
+  }
+  const publish = jobOf(workflow, "publish");
+  assert.match(publish, /pattern: native-package-\*/);
+  assert.ok(publish.indexOf("native/release-plan.mjs") < publish.indexOf("npm publish"), "planned before anything is published");
+  assert.match(publish, /npm publish "\$file" --tag "\$channel"/);
+  assert.match(jobOf(workflow, "attach"), /needs: \[native, bundle, publish\]/);
 });

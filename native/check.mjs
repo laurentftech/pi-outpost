@@ -2,25 +2,28 @@
  * Proves the native package from its archive: what is in it, then real installations.
  *
  *   npm run check:native -- [--bun <bun>] [--cli] [--keep <folder>] [--cannot-confine]
+ *                           [--pack-to <folder>] [--tarball <file>] [--archive <file>]
  *
  * Under npm 12, whose default blocks every dependency install script, and from a registry of its own that
  * alone can be reached: any file fetched from elsewhere fails the installation. `--cli` also installs
  * `pi-outpost` beside it, from `cli/dist`; `--keep` leaves a global installation there, to run the wire
  * tests on with PI_OUTPOST_TEST_EXE. `--cannot-confine` is for a Windows known not to have the process container
  * (GitHub's x64 machines): the sandbox must then be refused for that reason, and is not proven.
+ *
+ * For a release: `--pack-to` leaves the package there once everything passed, `--tarball` checks that package
+ * instead of `native/dist`, on another machine for instance, and `--archive` also checks a release's archive.
  */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { NATIVE_COMMAND, nativeFiles, SYSTEM, SYSTEMS } from "./manifest.mjs";
+import { archiveName, NATIVE_COMMAND, nativeFiles, SYSTEM, SYSTEMS, TAR } from "./manifest.mjs";
 
 const HERE = import.meta.dirname;
-const DIST = path.join(HERE, "dist");
 // The pinned npm (tools/npm), whichever one runs this script.
 const npm = path.join(HERE, "..", "tools", "npm", "node_modules", "npm", "bin", "npm-cli.js");
 assert.ok(existsSync(npm), "Install the pinned npm first: npm ci --prefix tools/npm");
@@ -33,8 +36,13 @@ const bun = option("--bun");
 const keep = option("--keep");
 const cannotConfine = process.argv.includes("--cannot-confine");
 const withCli = process.argv.includes("--cli");
-const { version } = JSON.parse(readFileSync(path.join(DIST, "package.json"), "utf8"));
+const packTo = option("--pack-to");
+const tarball = option("--tarball");
+const zipped = option("--archive");
 const root = await mkdtemp(path.join(tmpdir(), "pi-native-check-"));
+const DIST = tarball ? path.join(root, "package") : path.join(HERE, "dist");
+if (tarball) execFileSync(TAR, ["-xzf", path.resolve(tarball), "-C", root]);
+const { version } = JSON.parse(readFileSync(path.join(DIST, "package.json"), "utf8"));
 
 const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(init_cwd$|npm_|bun_|https?_proxy$|no_proxy$)/i.test(key)));
 
@@ -62,6 +70,13 @@ async function pack(folder) {
   const parsed = JSON.parse(output.slice(output.search(/[[{]/)));
   const packed = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0];
   return { files: packed.files.map((file) => file.path.replaceAll("\\", "/")), size: packed.size, unpacked: packed.unpackedSize, tarball: path.join(root, path.basename(packed.filename)) };
+}
+
+/** The same answer as `pack`, for a package made elsewhere: it is that file which is installed, not one made again. */
+async function packed(file) {
+  const files = (await readdir(DIST, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
+  const sizes = await Promise.all(files.map(async (name) => (await stat(name)).size));
+  return { files: files.map((name) => path.relative(DIST, name).replaceAll("\\", "/")), size: (await stat(file)).size, unpacked: sizes.reduce((sum, size) => sum + size, 0), tarball: path.resolve(file) };
 }
 
 // --- a registry: our packages, and the public one behind it for the rest ----------------------------
@@ -126,7 +141,7 @@ const confined = (output) => assert.match(output, cannotConfine ? /confinement: 
 
 try {
   assert.match(await run(process.execPath, [npm, "--version"]), /^12\./, "Installation checks must run under npm 12");
-  const archive = await pack(DIST);
+  const archive = await (tarball ? packed(tarball) : pack(DIST));
   for (const [file, lost] of Object.entries(nativeFiles(system))) {
     assert.ok(archive.files.some((packed) => packed === file || packed.startsWith(`${file}/`)), `the archive lacks ${file}: ${lost}`);
   }
@@ -222,11 +237,30 @@ try {
     confined(await run(command, ["sandbox", "doctor"], { env, cwd: project }));
     done("bun add --global");
   };
+  /** A release's archive, unpacked as a user does. */
+  // openlore: scenario=DownloadAndRunWithNothingInstalled spec=standalone-executable
+  const unpacked = async () => {
+    const at = path.join(root, "unpacked");
+    await mkdir(at);
+    await run(TAR, ["-xf", path.resolve(zipped), "-C", at]);
+    const folder = path.join(at, archiveName(version, SYSTEM));
+    assert.deepEqual(await readdir(at), [path.basename(folder)], "everything is in one folder");
+    // No Node, no npm: what a machine with nothing installed has on its PATH.
+    const env = { PATH: windows ? `${process.env.SystemRoot}\\System32` : "/usr/bin:/bin", Path: undefined };
+    const command = path.join(folder, program);
+    assert.equal((await run(command, ["--version"], { env })).trim(), version);
+    confined(await run(command, ["sandbox", "doctor"], { env, cwd: project }));
+    done(`the release's archive, unpacked: ${((await stat(zipped)).size / 1e6).toFixed(0)} MB`);
+  };
   // Side by side: each has its own folders, and only the registry in common.
-  const results = await Promise.allSettled([globally(), once(), ...(bun ? [withBun()] : [])]);
+  const results = await Promise.allSettled([globally(), once(), ...(bun ? [withBun()] : []), ...(zipped ? [unpacked()] : [])]);
   for (const { reason } of results.filter(({ status }) => status === "rejected")) {
     console.error(`[check:native] ✗ ${reason.message}`);
     process.exitCode = 1;
+  }
+  if (packTo && process.exitCode === undefined) {
+    await mkdir(packTo, { recursive: true });
+    await copyFile(archive.tarball, path.join(packTo, path.basename(archive.tarball)));
   }
 } finally {
   server.close();
