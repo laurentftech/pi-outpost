@@ -63,14 +63,14 @@ The starter configuration lets the agent **read and write this directory, with a
 
 The same pi-outpost, compiled ahead of time to machine code. Same interface, configuration, sessions and sandbox.
 
-| | npm package on Node 26 | Native program |
-|---|---:|---:|
-| Ready to use | 2.8 s | **0.8 s** · 3.6× sooner |
-| Memory at rest | 310 MB | **75 MB** · 4.1× less |
-| Memory after 40 prompts | 450 MB | **87 MB** · 5.2× less |
-| CPU per prompt | 170 ms | **116 ms** · 1.5× less |
+| npm package on Node 26 → native program | Windows 11 PC | Linux | macOS, Apple silicon |
+|---|---:|---:|---:|
+| Ready to use | 2.8 s → **0.8 s** · 3.6× sooner | 1.2 s → **0.1 s** · 11× | 1.6 s → **0.2 s** · 6.9× |
+| Memory at rest | 310 → **75 MB** · 4.1× less | 318 → **118 MB** · 2.7× | 356 → **84 MB** · 4.2× |
+| Memory after 40 prompts | 450 → **87 MB** · 5.2× less | 498 → **140 MB** · 3.6× | 573 → **115 MB** · 5× |
+| CPU per prompt | 170 → **116 ms** · 1.5× less | 52 → **20 ms** · 2.6× | 71 → **39 ms** · 1.8× |
 
-<sub>Both built from the same sources just before 0.90.0, on Windows 11 x64, Intel Core i5-7500: medians of 5 rounds. [How it is measured](docs/development.md#the-native-program-against-node).</sub>
+<sub>Medians of 5 rounds, both programs built from the same sources just before 0.90.0. Windows: a desktop PC with an Intel Core i5-7500. Linux x64 and macOS arm64: GitHub's virtual machines. [How it is measured](docs/development.md#the-native-program-against-node).</sub>
 
 Download the archive for your system from the [latest release](https://github.com/laurentftech/pi-outpost/releases/latest), unpack it, and in the project you want to work on, run the `pi-outpost` it holds:
 

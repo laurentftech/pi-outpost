@@ -101,9 +101,11 @@ async function measure(command, args) {
     }
     const ready = performance.now() - started;
     const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?token=bench`);
-    const waiting = {};
-    socket.onmessage = ({ data }) => waiting[JSON.parse(data).type]?.();
-    const next = (type) => within(new Promise((resolve) => (waiting[type] = resolve)), 30_000, type);
+    let awaited;
+    socket.onmessage = ({ data }) => {
+      if (JSON.parse(data).type === awaited?.type) awaited.resolve();
+    };
+    const next = (type) => within(new Promise((resolve) => (awaited = { type, resolve })), 30_000, type);
     await next("hello");
     await wait(3000);
     const idle = sample(child.pid);
