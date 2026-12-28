@@ -9,6 +9,7 @@
  */
 import { BUNDLED_MXC, mxcInstalled, mxcNotInstalledReason } from "./mxcExecutor.ts";
 import { SANDBOX_EXEC } from "./terminalSandbox.ts";
+import { ownExecutable } from "./standalone.ts";
 
 /** The value of `sandbox.bashRunner` that asks the server to choose a runner. */
 export const AUTO_RUNNER = "auto";
@@ -38,7 +39,7 @@ export function platformRunner(lookup: PlatformRunnerLookup = {}): PlatformRunne
   // `"mxc"` is the runner, once MXC's parts are there: its SDK's on Windows, its executor on Linux.
   const installed = (lookup.mxcExecutor ?? (() => (mxcInstalled({ platform, ...(lookup.arch ? { arch: lookup.arch } : {}) }) ? BUNDLED_MXC : undefined)))();
   if (installed === undefined) {
-    return { reason: mxcNotInstalledReason(platform, lookup.arch ?? process.arch, lookup.execPath ?? process.execPath) };
+    return { reason: mxcNotInstalledReason(platform, lookup.arch ?? process.arch, lookup.execPath ?? ownExecutable()) };
   }
   return { runner: installed, label: "MXC" };
 }

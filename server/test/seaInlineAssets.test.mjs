@@ -110,3 +110,48 @@ describe("the files the SDK loads, inside the executable", () => {
     assert.match(codemode.error ?? "", /quickjs\.wasm/);
   });
 });
+
+describe("the SDK's built-in themes, inside the executable", () => {
+  const THEMES = (sdk) => `import { getThemeByName } from ${sdk("modes/interactive/theme/theme.js")};
+console.log(JSON.stringify(["dark", "light"].map((name) => getThemeByName(name)?.getFgAnsi("accent") ?? null)));`;
+
+  test("both are there, and differ", async () => {
+    const [dark, light] = await runBundled(THEMES, [inlineSeaAssets()]);
+    assert.ok(dark?.startsWith("\u001b["));
+    assert.ok(light?.startsWith("\u001b["));
+    assert.notEqual(dark, light);
+  });
+
+  test("without the plugin neither is", async () => {
+    assert.deepEqual(await runBundled(THEMES, []), [null, null]);
+  });
+});
+
+describe("an extension beside its own copy of the SDK", () => {
+  /** Loads an `.mjs` extension as pi does in an executable, and says whose SDK it was given. */
+  const sdkGivenTo = async (plugins) => {
+    const beside = await mkdtemp(path.join(tmpdir(), "sea-own-sdk-"));
+    dirs.push(beside);
+    const copy = path.join(beside, "node_modules", "@earendil-works", "pi-coding-agent");
+    await mkdir(copy, { recursive: true });
+    await writeFile(path.join(copy, "package.json"), JSON.stringify({ name: "@earendil-works/pi-coding-agent", version: "0.0.0", type: "module", exports: "./index.js" }));
+    await writeFile(path.join(copy, "index.js"), 'export const whose = "the copy on disk";\n');
+    const extension = path.join(beside, "extension.mjs");
+    await writeFile(extension, 'import { whose } from "@earendil-works/pi-coding-agent";\nexport default () => whose;\n');
+    return await runBundled(
+      () => `import { createJiti } from "jiti/static";
+const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false, tryNative: false, virtualModules: { "@earendil-works/pi-coding-agent": { whose: "the executable" } } });
+const factory = await jiti.import(${JSON.stringify(extension)}, { default: true });
+console.log(JSON.stringify({ whose: factory() }));`,
+      plugins,
+    );
+  };
+
+  test("it is given the executable's SDK, the one the sandbox wraps", async () => {
+    assert.deepEqual(await sdkGivenTo([inlineSeaAssets()]), { whose: "the executable" });
+  });
+
+  test("without the plugin it loads its own, where the runtime can import from disk", async () => {
+    assert.deepEqual(await sdkGivenTo([]), { whose: "the copy on disk" });
+  });
+});

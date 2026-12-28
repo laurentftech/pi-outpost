@@ -126,6 +126,9 @@ voice install options
 build-exe options
   --out <path>       where to write it (default: ./pi-outpost, ./pi-outpost.exe on Windows)
   --force            replace an existing file at that path
+  --native           compile it ahead of time with Bun: starts faster, uses less memory (Windows x64;
+                     default name: ./pi-outpost-native.exe)
+  --bun <path>       with --native: the Bun to compile with, instead of the installed one
 
 update options
   --check            report what is available and install nothing
@@ -219,7 +222,7 @@ export interface ParsedCli {
   config: { confine: boolean; unconfine: boolean };
   login: { provider?: string };
   logout: { provider?: string };
-  buildExe: { out?: string; force: boolean };
+  buildExe: { out?: string; force: boolean; native: boolean; bun?: string };
   update: { check: boolean; extensions: boolean; all: boolean };
   voice: { modelFile?: string; inPlace: boolean; yes: boolean; server?: string; model?: string };
   /** undefined when neither --open nor --no-open was given, so config still decides. */
@@ -262,6 +265,8 @@ export function parseCli(argv: string[]): ParsedCli {
         force: { type: "boolean", default: false },
         provider: { type: "string" },
         out: { type: "string" },
+        native: { type: "boolean", default: false },
+        bun: { type: "string" },
         "model-file": { type: "string" },
         "in-place": { type: "boolean", default: false },
         yes: { type: "boolean", default: false },
@@ -320,6 +325,12 @@ export function parseCli(argv: string[]): ParsedCli {
   // told the flag has an owner.
   if (values.out !== undefined && command !== "build-exe") {
     throw new CliError('"--out" belongs to "pi-outpost build-exe" — see "pi-outpost --help"');
+  }
+  if (values.native && command !== "build-exe") {
+    throw new CliError('"--native" belongs to "pi-outpost build-exe" — see "pi-outpost --help"');
+  }
+  if (values.bun !== undefined && !values.native) {
+    throw new CliError('"--bun" belongs to "pi-outpost build-exe --native" — see "pi-outpost --help"');
   }
   if ((values["model-file"] !== undefined || values["in-place"] || values.yes) && !(command === "voice" && subcommand === "install")) {
     throw new CliError(`"--${values.yes ? "yes" : values["in-place"] ? "in-place" : "model-file"}" belongs to "pi-outpost voice install" — see "pi-outpost --help"`);
@@ -405,7 +416,7 @@ export function parseCli(argv: string[]): ParsedCli {
     config: { confine: values.confine, unconfine: values.unconfine },
     login: { provider: values.provider },
     logout: { provider: values.provider },
-    buildExe: { out: values.out, force: values.force },
+    buildExe: { out: values.out, force: values.force, native: values.native, bun: values.bun },
     update: { check: values.check, extensions: values.extensions, all: values.all },
     voice: { ...(values["model-file"] !== undefined ? { modelFile: values["model-file"] } : {}), inPlace: values["in-place"], yes: values.yes, ...(namesServer ? { server: rest[1], model: values.model } : {}) },
     // Left undefined unless asked for, so configuration still has its say.

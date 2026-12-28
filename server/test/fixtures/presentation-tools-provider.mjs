@@ -13,6 +13,7 @@
  * - `WRITE IN THE DEFAULT TEMPLATE` / `BUILD ON THE DEFAULT TEMPLATE` (after `READ THE SKILL`):
  *   `docx_create` / `pptx_create` with no template_path.
  * - `RESTYLE THE DOCUMENT`: `docx_restyle` of old.docx onto brand.dotx, then `docx_render`.
+ * - `DRAW THE DIAGRAM`: `docx_create` of a Mermaid diagram and an SVG into diagram.docx.
  * - `RENDER BOTH`: `docx_render` on report.docx, then `pptx_render` on deck.pptx, even
  *   when the first fails.
  *
@@ -123,7 +124,13 @@ const DEFAULT_DECK_STEPS = [
   ["pptx_create", { output_path: "default.pptx", slides: [{ title: "Built on the default template" }] }],
 ];
 
+/** Two pictures the server draws itself: a Mermaid diagram, and the PNG behind an SVG. */
+const DIAGRAM_STEPS = [
+  ["docx_create", { template_path: "brand.dotx", output_path: "diagram.docx", markdown: "# Flow\n\n```mermaid\nflowchart LR\n  A[Draft] --> B[Review]\n```\n\n![Diagram](diagram.svg)\n" }],
+];
+
 const SCRIPTS = [
+  ["DRAW THE DIAGRAM", DIAGRAM_STEPS],
   ["WRITE IN THE DEFAULT TEMPLATE", DEFAULT_REPORT_STEPS],
   ["BUILD ON THE DEFAULT TEMPLATE", DEFAULT_DECK_STEPS],
   ["BUILD THE DECK", BUILD_STEPS],
@@ -173,7 +180,8 @@ function stream(model, context) {
   const offered = toolsOf(context).map((tool) => tool.name);
   append("DOCUMENT_TOOLS_LOG", offered);
   const { prompt, after } = thisTurn(context);
-  const results = after.filter((message) => message.role === "toolResult");
+  const all = after.filter((message) => message.role === "toolResult");
+  const results = all.filter((message) => message.toolName !== "tool_search");
   const last = results.at(-1);
   if (last) {
     append("PRESENTATION_RESULTS_LOG", {
@@ -193,6 +201,8 @@ function stream(model, context) {
     if (!prompt.includes(keyword) || results.length >= steps.length || (last?.isError && keyword !== "RENDER BOTH")) continue;
     const [name, args] = steps[results.length];
     if (offered.includes(name)) return call(name, args);
+    // An agent in a process of its own is offered a document tool once it has searched for it.
+    if (steps === DIAGRAM_STEPS && all.length === 0 && offered.includes("tool_search")) return call("tool_search", { query: "docx_create" });
   }
   return reply(model, [{ type: "text", text: "ok" }], "stop");
 }

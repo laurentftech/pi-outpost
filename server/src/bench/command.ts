@@ -25,6 +25,7 @@ import { findSearchTools, type SearchTools } from "./searchTools.ts";
 import { CRITERIA, defaultTasksDir, loadTasks, type Task } from "./tasks.ts";
 import { type Command, detectToolchains, runProgram, type Toolchains } from "./toolchains.ts";
 import { runTrial } from "./trial.ts";
+import { isStandaloneExecutable, ownExecutable } from "../standalone.ts";
 
 export interface BenchContext {
   version: string;
@@ -90,9 +91,9 @@ export function childExecArgv(execArgv: readonly string[], resolve: (specifier: 
 function self(): Command {
   // A single executable is its own entry point; node is given its script and its flags
   // (tsx in a checkout), so the child runs exactly what this process runs.
-  const sea = process.argv[1] === undefined || path.resolve(process.argv[1]) === path.resolve(process.execPath);
-  if (sea) return { command: process.execPath, prefix: [] };
-  return { command: process.execPath, prefix: [...childExecArgv(process.execArgv, (specifier) => import.meta.resolve(specifier)), path.resolve(process.argv[1])] };
+  const sea = isStandaloneExecutable() || process.argv[1] === undefined || path.resolve(process.argv[1]) === path.resolve(ownExecutable());
+  if (sea) return { command: ownExecutable(), prefix: [] };
+  return { command: ownExecutable(), prefix: [...childExecArgv(process.execArgv, (specifier) => import.meta.resolve(specifier)), path.resolve(process.argv[1])] };
 }
 
 async function readJson(file: string): Promise<Record<string, unknown>> {

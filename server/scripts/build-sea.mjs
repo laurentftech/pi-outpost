@@ -22,6 +22,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import esbuild from "esbuild";
+import { rpcExtensionsDefine } from "./rpc-extensions.mjs";
 import { inlineSeaAssets } from "./sea-inline-assets.mjs";
 import { PRE_8237_BRANCH, upstreamHandlesSea } from "../../scripts/sea-jiti-shape.mjs";
 
@@ -76,7 +77,7 @@ await esbuild.build({
   format: "esm",
   target: "node26",
   outfile: BUNDLE_PATH,
-  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard) },
+  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_RPC_EXTENSIONS__: await rpcExtensionsDefine(REPO_ROOT) },
   // Nothing beside the executable: photon, QuickJS and codemode's worker travel inside
   // the bundle, or the agent reads no image and runs no script (sea-inline-assets.mjs).
   plugins: [inlineSeaAssets()],

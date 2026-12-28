@@ -15,8 +15,12 @@
  * Every value is one argv element: nothing here is a shell string, so a skill
  * path with a space and a multi-line system prompt both arrive intact.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+import { besideDir } from "@pi-outpost/office/beside.ts";
 import { allExtensionPaths, allSkillPaths, type AppConfig } from "./config.ts";
 
 export interface RpcResourceContext {
@@ -69,12 +73,44 @@ export function explainRejectedFlags(childOutput: string): string | undefined {
  * `present_structure` and the document extractors would look like the agent simply
  * choosing not to use them.
  */
-export const resolveToolsExtension = (): Promise<string> => resolveOwnExtension("pi-outpost-tools.mjs", "piOutpostTools.ts");
+export const resolveToolsExtension = (writeTo?: string): Promise<string> => resolveOwnExtension("pi-outpost-tools.mjs", "piOutpostTools.ts", writeTo);
 
 /** The extension that carries extension apps out of the child (see extensionAppRelay.ts). Loaded first. */
-export const resolveAppRelayExtension = (): Promise<string> => resolveOwnExtension("pi-outpost-app-relay.mjs", "extensionAppRelayChild.ts");
+export const resolveAppRelayExtension = (writeTo?: string): Promise<string> => resolveOwnExtension("pi-outpost-app-relay.mjs", "extensionAppRelayChild.ts", writeTo);
 
-async function resolveOwnExtension(bundle: string, source: string): Promise<string> {
+/** Inlined in a standalone executable's bundle only (server/scripts/rpc-extensions.mjs): file name to gzipped, base64 source. */
+declare const __PI_OUTPOST_RPC_EXTENSIONS__: Record<string, string>;
+const carriedExtensions = (): Record<string, string> => (typeof __PI_OUTPOST_RPC_EXTENSIONS__ === "object" ? __PI_OUTPOST_RPC_EXTENSIONS__ : {});
+
+/**
+ * An extension the executable carries, as the file its RPC child is given: named by its content, so
+ * another version writes its own, and put in place at once, as two servers may start together.
+ */
+export async function writeCarriedExtension(name: string, carried: string, directory: string): Promise<string> {
+  const { name: stem, ext } = path.parse(name);
+  const code = await writeOnce(`${stem}-code${ext}`, gunzipSync(Buffer.from(carried, "base64")), directory);
+  return writeOnce(name, Buffer.from(carriedEntry(path.basename(code), besideDir())), directory);
+}
+
+/** What pi loads: small enough to translate at once, it hands its SDK, and the executable's folder, to the code and lets node import that. */
+const carriedEntry = (code: string, beside: string | undefined): string => `import * as sdk from "@earendil-works/pi-coding-agent";
+globalThis[Symbol.for("pi-outpost.rpc-sdk")] = sdk;
+globalThis[Symbol.for("pi-outpost.beside")] = ${JSON.stringify(beside)};
+export default async (pi) => (await import(new URL(${JSON.stringify(`./${code}`)}, import.meta.url).href)).default(pi);
+`;
+
+async function writeOnce(name: string, source: Buffer, directory: string): Promise<string> {
+  const { name: stem, ext } = path.parse(name);
+  const file = path.join(directory, `${stem}-${createHash("sha256").update(source).digest("hex").slice(0, 16)}${ext}`);
+  if (await fs.readFile(file).then((present) => present.equals(source), () => false)) return file;
+  await fs.mkdir(directory, { recursive: true });
+  const partial = `${file}.${process.pid}`;
+  await fs.writeFile(partial, source);
+  await fs.rename(partial, file);
+  return file;
+}
+
+async function resolveOwnExtension(bundle: string, source: string, writeTo?: string): Promise<string> {
   // `fileURLToPath`, never `url.pathname`: a pathname is percent-encoded and keeps
   // its leading slash, so a checkout under "~/My Projects/" yields "%20" and a
   // Windows path yields "/C:/…". Both fail every `access` below, and RPC mode would
@@ -91,6 +127,8 @@ async function resolveOwnExtension(bundle: string, source: string): Promise<stri
       // try the next shape
     }
   }
+  const carried = carriedExtensions()[bundle];
+  if (carried !== undefined && writeTo !== undefined) return writeCarriedExtension(bundle, carried, writeTo);
   throw new Error(
     `[pi] the RPC runtime needs pi-outpost's own extension, and neither ${candidates.join(" nor ")} exists. ` +
       `A packaged build must ship ${bundle} next to the server bundle.`,

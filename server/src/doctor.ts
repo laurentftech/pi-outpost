@@ -346,8 +346,8 @@ export async function terminalCheck(d: Diagnosis, enabled: boolean): Promise<Che
 export function ptyRemedy(platform: NodeJS.Platform, channel: InstallChannel): string[] {
   if (channel === "executable") {
     return [
-      "The standalone executable does not carry node-pty. Install the npm package",
-      "(npm install -g --allow-scripts=node-pty,koffi pi-outpost) to get the terminal.",
+      "node-pty must be in the node_modules folder beside the executable, where `pi-outpost build-exe` puts it.",
+      "An executable downloaded alone has none: build one from the npm package, or use that package.",
     ];
   }
   if (platform !== "linux") {

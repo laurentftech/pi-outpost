@@ -6,7 +6,7 @@
  * engine from where `pi-outpost voice install` put it.
  *
  * argv: the engine's folder, the model's file. Messages in: `{ id, pcm, language? }`, 16-bit mono
- * samples at 16 kHz. Messages out: `{ id, text }` or `{ id, error }`.
+ * samples at 16 kHz in base64. Messages out: `{ id, text }` or `{ id, error }`.
  */
 import path from "node:path";
 import process from "node:process";
@@ -28,7 +28,7 @@ function load() {
 }
 
 function samples(pcm) {
-  const bytes = Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  const bytes = Buffer.from(pcm, "base64");
   const out = new Float32Array(bytes.length >> 1);
   for (let i = 0; i < out.length; i++) out[i] = bytes.readInt16LE(i * 2) / 32768;
   return out;
@@ -38,7 +38,7 @@ process.on("message", async ({ id, pcm, language }) => {
   try {
     const model = await load();
     // No samples: a check that the engine and the model load, made at installation.
-    const text = pcm.byteLength === 0 ? "" : (await model.transcribe(samples(pcm), { timestamps: "none", ...(language ? { language } : {}) })).text;
+    const text = pcm === "" ? "" : (await model.transcribe(samples(pcm), { timestamps: "none", ...(language ? { language } : {}) })).text;
     process.send({ id, text: text.trim() });
   } catch (error) {
     process.send({ id, error: error instanceof Error ? error.message : String(error) });

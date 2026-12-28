@@ -16,6 +16,8 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { besideDir } from "@pi-outpost/office/beside.ts";
+import { ownExecutable } from "../standalone.ts";
 
 export const CRITERIA = {
   C1: "Reading documents",
@@ -238,7 +240,8 @@ export async function defaultTasksDir(): Promise<string> {
   const candidates = [
     path.resolve(import.meta.dirname, "bench-tasks"),
     path.resolve(import.meta.dirname, "../../../bench/tasks"),
-    path.resolve(path.dirname(process.execPath), "bench-tasks"),
+    path.resolve(path.dirname(ownExecutable()), "bench-tasks"),
+    path.join(besideDir() ?? import.meta.dirname, "bench-tasks"),
   ];
   for (const candidate of candidates) {
     if (await fs.stat(candidate).then((stat) => stat.isDirectory()).catch(() => false)) return candidate;

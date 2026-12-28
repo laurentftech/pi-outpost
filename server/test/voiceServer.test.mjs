@@ -231,7 +231,8 @@ describe("settings of the speech server", () => {
   });
 
   // openlore: scenario=WithoutASpeechServerNothingLeaves spec=voice-dictation
-  test("WithoutASpeechServerNothingLeaves: the server opens no connection for a recording, key or not", async () => {
+  // The watch enters through NODE_OPTIONS, which an executable does not read.
+  test("WithoutASpeechServerNothingLeaves: the server opens no connection for a recording, key or not", { skip: process.env.PI_OUTPOST_TEST_EXE !== undefined && "needs Node" }, async () => {
     await installFakeVoice(configHome);
     const log = path.join(configHome, "connections.log");
     const guard = path.join(configHome, "watch.mjs");
@@ -292,12 +293,11 @@ appendFileSync(${JSON.stringify(log)}, "watching " + process.pid + "\\n");`,
   });
 
   // openlore: scenario=TheExecutableDictatesThroughTheServer spec=voice-dictation
-  test("TheExecutableDictatesThroughTheServer: available there with a speech server, absent without", () => {
+  test("TheExecutableDictatesThroughTheServer: the engine on this machine is not looked for", () => {
     const never = () => assert.fail("the engine is not looked for");
     const voice = { enabled: true, maxSeconds: 5 };
-    assert.deepEqual(voiceStatus({ ...voice, server: { url: "https://ai.example.com:8443/v1", model: "m" } }, never, true), { available: true, maxSeconds: 5, server: "ai.example.com:8443" });
-    assert.equal(voiceStatus(voice, never, true), undefined);
-    assert.equal(voiceStatus({ ...voice, enabled: false, server: { url: "https://ai.example.com/v1", model: "m" } }, never, true), undefined);
+    assert.deepEqual(voiceStatus({ ...voice, server: { url: "https://ai.example.com:8443/v1", model: "m" } }, never), { available: true, maxSeconds: 5, server: "ai.example.com:8443" });
+    assert.equal(voiceStatus({ ...voice, enabled: false, server: { url: "https://ai.example.com/v1", model: "m" } }, never), undefined);
   });
 });
 

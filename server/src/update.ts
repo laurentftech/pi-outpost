@@ -15,6 +15,7 @@ import fs from "node:fs/promises";
 import type { OutpostUpdateNotice } from "@pi-outpost/shared";
 import os from "node:os";
 import path from "node:path";
+import { isStandaloneExecutable, ownExecutable } from "./standalone.ts";
 
 /** How the running copy was installed, which decides what upgrading it means. */
 export type InstallChannel =
@@ -732,7 +733,7 @@ export async function runUpdateCommand(options: UpdateCommandOptions): Promise<n
         // npm's own node_modules reads as unknown, and nothing said why.
         say(`[pi]   npm global node_modules: ${evidence.globalRoot ?? "unknown — npm root -g gave no answer"}`);
       }
-      say(`[pi]   runtime: ${process.execPath}`);
+      say(`[pi]   runtime: ${ownExecutable()}`);
       return 1;
     case "global": {
       if (check.status !== "newer") {
@@ -921,7 +922,7 @@ function resolveEntry(entryPath: string | undefined): string | undefined {
 /** The evidence of the process running right now. */
 export function currentEvidence(version: string): ChannelEvidence {
   const entryPath = resolveEntry(process.argv[1]);
-  const isSea = runningAsExecutable();
+  const isSea = isStandaloneExecutable();
   // Resolved only when it could change the answer. `detectChannel` decides a checkout
   // from the version alone and an executable from the runtime, and neither needs to
   // know where npm keeps its global packages — so asking eagerly would spend a child
@@ -933,7 +934,7 @@ export function currentEvidence(version: string): ChannelEvidence {
   return {
     version,
     entryPath,
-    execPath: process.execPath,
+    execPath: ownExecutable(),
     isSea,
     ...(root !== undefined ? { globalRoot: root } : {}),
   };
@@ -953,7 +954,7 @@ export function currentEvidence(version: string): ChannelEvidence {
  */
 let globalRootMemo: { value: string | undefined } | undefined;
 
-function globalNodeModules(): string | undefined {
+export function globalNodeModules(): string | undefined {
   if (globalRootMemo !== undefined) return globalRootMemo.value;
   globalRootMemo = { value: undefined };
   const prefix = process.env.npm_config_prefix?.trim();
@@ -978,21 +979,6 @@ function globalNodeModules(): string | undefined {
     return globalRootMemo.value;
   } catch {
     return undefined;
-  }
-}
-
-/**
- * `node:sea` answers this authoritatively and only inside a built binary. Every
- * failure mode — an older runtime without the module, a build that stripped it —
- * means "not a single-file executable", which is the safe answer: it leads to
- * ordinary path-based detection rather than to a refusal.
- */
-function runningAsExecutable(): boolean {
-  try {
-    const sea = process.getBuiltinModule?.("node:sea") as { isSea?: () => boolean } | undefined;
-    return sea?.isSea?.() === true;
-  } catch {
-    return false;
   }
 }
 

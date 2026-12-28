@@ -3,7 +3,7 @@
  * others waiting their turn. The process starts with the first recording and ends when unused, on a
  * cancel — the only way to stop native code for certain — and with the server.
  */
-import { type ChildProcess, fork } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { withoutChildGuard } from "./childGuard.mjs";
 
 /** Long enough to go from one dictation to the next without loading the model again (1.4 GB held meanwhile). */
@@ -114,7 +114,7 @@ export class VoiceTranscriber {
         child.once("exit", onGone);
         child.once("error", onGone);
         job.signal?.addEventListener("abort", onAbort, { once: true });
-        child.send({ id, pcm: job.pcm, language: this.options.language }, (error) => {
+        child.send({ id, pcm: job.pcm.toString("base64"), language: this.options.language }, (error) => {
           if (error) onGone();
         });
       });
@@ -126,11 +126,12 @@ export class VoiceTranscriber {
   }
 
   private start(): ChildProcess {
-    const child = fork(this.options.worker, [this.options.engineDir, this.options.modelPath], {
-      // Not the server's own: a loader or a debugger port has nothing to do there.
-      execArgv: [],
+    // Not `fork`: bun's asks a compiled program to be bun, which it cannot (index.ts answers this command
+    // line there). The server's own options, a loader or a debugger port, have nothing to do in it either.
+    const child = spawn(process.execPath, [this.options.worker, this.options.engineDir, this.options.modelPath], {
       env: withoutChildGuard(process.env),
-      serialization: "advanced",
+      // As JSON, the one format bun (the native program) and the node it starts have in common.
+      serialization: "json",
       stdio: ["ignore", "ignore", "inherit", "ipc"],
       windowsHide: true,
     });

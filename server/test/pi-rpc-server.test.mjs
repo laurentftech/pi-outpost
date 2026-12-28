@@ -62,10 +62,10 @@ test("RPC child is launched with the configured resources and pi-outpost's own t
     );
     const extensions = argv.filter((arg, index) => argv[index - 1] === "--extension");
     // pi loads them in this order, and an extension registers its app as it loads.
-    assert.match(extensions[0], /extensionAppRelayChild\.ts$/, "the app relay must be loaded before any other extension");
+    assert.match(extensions[0], /extensionAppRelayChild\.ts$|pi-outpost-app-relay-[0-9a-f]+\.mjs$/, "the app relay must be loaded before any other extension");
     assert.equal(extensions[1], path.join(root, "my-extension.ts"));
     assert.ok(
-      extensions.some((extension) => /piOutpostTools\.(ts|mjs)$|pi-outpost-tools\.mjs$/.test(extension)),
+      extensions.some((extension) => /piOutpostTools\.(ts|mjs)$|pi-outpost-tools(-[0-9a-f]+)?\.mjs$/.test(extension)),
       `pi-outpost's tools extension must reach the child, got ${JSON.stringify(extensions)}`,
     );
     assert.deepEqual(JSON.parse(launch.toolsEnv).cwd, root);

@@ -16,6 +16,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { packageRootOf, placeCompanions, placeParts } from "./exeCompanions.ts";
 import { bundledMxcExecutor, MXC_FFI_NAMES, mxcExecutorName, mxcRunsInProcess } from "./mxcExecutor.ts";
 import { pdfjsAssetCandidates } from "./pdf.ts";
 
@@ -155,8 +156,8 @@ export function carriesSeaSentinel(binary: string = process.execPath): boolean {
  * running something like `--version` gets it wrong — `codesign --version` is not an
  * option codesign has, so a perfectly present tool reports itself absent.
  */
-function run(command: string, args: string[]): { ok: boolean; output: string; missing: boolean } {
-  const result = spawnSync(command, args, { encoding: "utf8" });
+export function run(command: string, args: string[], options: { cwd?: string } = {}): { ok: boolean; output: string; missing: boolean } {
+  const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...options });
   const output = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
   if (result.error !== undefined) {
     const missing = (result.error as NodeJS.ErrnoException).code === "ENOENT";
@@ -205,13 +206,15 @@ export interface BuildOptions {
 export interface BuildResult {
   path: string;
   /** Which path produced it — the two artifacts differ, and someone debugging needs to know. */
-  method: "build-sea" | "postject";
+  method: "build-sea" | "postject" | "bun-aot";
   /** MXC's executor, placed beside a Windows executable for its confined terminal. */
   mxcExecutor?: string;
   /** MXC's native parts placed beside the executable, which runs MXC in process from them. */
   mxcNative?: string[];
   /** pdf.js's fonts, cMaps and decoders, placed beside the executable. */
   pdfjs?: string;
+  /** What the npm package has around it, placed beside the executable (`exeCompanions.ts`). */
+  companions?: string[];
 }
 
 /**
@@ -281,24 +284,6 @@ export function placeMxcExecutor(
   return destination;
 }
 
-/** The root of the package named `name` above a file it resolves to, or undefined. */
-function packageRootOf(resolve: () => string, name: string): string | undefined {
-  let dir: string;
-  try {
-    dir = path.dirname(resolve());
-  } catch {
-    return undefined;
-  }
-  for (let depth = 0; depth < 6; depth++, dir = path.dirname(dir)) {
-    try {
-      if (JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).name === name) return dir;
-    } catch {
-      // not this one
-    }
-  }
-  return undefined;
-}
-
 /** Where MXC's native parts are on the build machine: undefined for any part that is not installed. */
 export function installedMxcNative(platform: NodeJS.Platform, arch: string): { ffi?: string; koffi?: string; koffiNative?: string } {
   const require = createRequire(import.meta.url);
@@ -348,23 +333,7 @@ export function placeMxcNative(
     options.log(`[build-exe] MXC's SDK is not installed for ${options.platform}-${options.arch}: "mxc" will be refused by ${target}`);
     return [];
   }
-  const placed: string[] = [];
-  for (const [source, destination] of parts as Array<[string, string]>) {
-    // Built beside the repository's own node_modules (as the release workflow does), a part is
-    // already its destination: removing it first, even under --force, deletes what is copied.
-    if (path.resolve(source).toLowerCase() === path.resolve(destination).toLowerCase()) {
-      placed.push(destination);
-      continue;
-    }
-    if (fs.existsSync(destination) && options.force !== true) {
-      options.log(`[build-exe] kept the ${path.relative(beside, destination)} already beside it — pass --force to replace it`);
-    } else {
-      fs.rmSync(destination, { recursive: true, force: true });
-      fs.mkdirSync(path.dirname(destination), { recursive: true });
-      fs.cpSync(source, destination, { recursive: true });
-    }
-    placed.push(destination);
-  }
+  const placed = placeParts(parts as Array<[string, string]>, beside, options);
   options.log(`[build-exe] placed MXC's native parts beside it: ${placed.map((file) => path.relative(beside, file)).join(", ")}`);
   return placed;
 }
@@ -428,7 +397,7 @@ export function buildExecutable(options: BuildOptions = {}): BuildResult {
     if (platform === "darwin") resignMacho(target);
 
     const verdict = options.skipSmokeTest === true ? { ok: true, detail: "" } : producedExecutableRuns(target);
-    if (verdict.ok) return withMxcExecutor({ path: target, method: "build-sea" }, platform, options.force, log);
+    if (verdict.ok) return placeBeside({ path: target, method: "build-sea" }, platform, options.force, log);
 
     // Evidence, not a platform guess: `--build-sea` is the newer path and on some
     // builds it produces an executable that segfaults on its first invocation, while
@@ -496,18 +465,21 @@ export function buildExecutable(options: BuildOptions = {}): BuildResult {
   }
   if (platform === "darwin") resignMacho(target);
   assertItRuns(target, "postject", options);
-  return withMxcExecutor({ path: target, method: "postject" }, platform, options.force, log);
+  return placeBeside({ path: target, method: "postject" }, platform, options.force, log);
 }
 
-function withMxcExecutor(result: BuildResult, platform: NodeJS.Platform, force: boolean | undefined, log: (line: string) => void): BuildResult {
+/** Everything an executable needs beside it, put there. */
+export function placeBeside(result: BuildResult, platform: NodeJS.Platform, force: boolean | undefined, log: (line: string) => void): BuildResult {
   const executor = placeMxcExecutor(result.path, { platform, force, log });
   const native = placeMxcNative(result.path, { platform, arch: process.arch, force, log });
   const pdfjs = placePdfjsAssets(result.path, { force, log });
+  const companions = placeCompanions(result.path, { force, log });
   return {
     ...result,
     ...(executor === undefined ? {} : { mxcExecutor: executor }),
     ...(native.length > 0 ? { mxcNative: native } : {}),
     ...(pdfjs === undefined ? {} : { pdfjs }),
+    companions,
   };
 }
 

@@ -18,6 +18,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs
 import { moveAcross } from "./trash.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { ownExecutable } from "./standalone.ts";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
 import type { ConfinementRemedy, SandboxGrantOutcome } from "@pi-outpost/shared";
 import { serverParentProxies, startEgressProxy, type EgressProxy, type EgressProxyOptions, type NetworkRefusal, type RefusalCause } from "./egressProxy.ts";
@@ -939,7 +940,7 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
           // Linux: MXC's executor, started with the command's environment and nothing of the
           // server's — `bwrap` inherits what its parent holds (`mxcRunsInProcess`).
           const found = linuxMxcExecutor(options.runner);
-          if (found === undefined) throw new Error(`bash is confined by MXC, which cannot run it: ${mxcMissingReason(platform, process.arch, process.execPath)}`);
+          if (found === undefined) throw new Error(`bash is confined by MXC, which cannot run it: ${mxcMissingReason(platform, process.arch, ownExecutable())}`);
           executor = found;
           await writeFile(policyFile, JSON.stringify(request), { mode: 0o600 });
           args = [policyFile];

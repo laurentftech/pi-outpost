@@ -91,6 +91,7 @@ import { createImageLimitExtension } from "./modelImageLimit.ts";
 import { COMMAND_NOT_AVAILABLE, commandOffered, offeredCommands, refusesPrompt, type CommandPolicy } from "./commandPolicy.ts";
 import { bindFailureMessage, holdConsoleIfOwned } from "./startupFailure.ts";
 import { BuildExeError, buildExecutable } from "./buildExe.ts";
+import { buildNativeExecutable } from "./nativeBuild.ts";
 import { probePty, TerminalManager, type TerminalConfinement } from "./terminalManager.ts";
 import { terminalCommandOperations } from "./terminalCommand.ts";
 import { localShellOperations, terminalShellFor, type UserShellChoice } from "./userShell.ts";
@@ -129,7 +130,7 @@ import {
   updateCheckEnabled,
   whyCheckingDisabled,
 } from "./update.ts";
-import { installVoice, removeVoice, VoiceInstallError, voiceReadiness, voiceStatus } from "./voiceInstall.ts";
+import { installVoice, removeVoice, voiceAssetsDir, VoiceInstallError, voiceReadiness, voiceStatus } from "./voiceInstall.ts";
 import { offerDictation, setDictation, setSpeechServer } from "./voiceCommand.ts";
 import { SpeechServer } from "./voiceServer.ts";
 import { VoiceBusyError, VoiceTranscriber } from "./voiceTranscriber.ts";
@@ -287,6 +288,9 @@ import { withoutChildGuard } from "./childGuard.mjs";
 import { governChildSessions, ownToolset } from "./childSessions.ts";
 import type { ChildSession } from "./subAgents.ts";
 import type { SubAgentInfo } from "@pi-outpost/shared";
+import { createRequire } from "node:module";
+import { besideDir } from "@pi-outpost/office/beside.ts";
+import { isStandaloneExecutable, ownExecutable, presentNodeToExtensions } from "./standalone.ts";
 
 // Replaced at bundle time; `typeof` on an undeclared name is safe, so a source run says "dev".
 declare const __PI_OUTPOST_VERSION__: string;
@@ -315,6 +319,19 @@ function complain(error: unknown): void {
   console.error(message.startsWith("[") ? message : `[pi] ${message}`);
 }
 
+// An executable that found no node runs the speech engine's process itself (`voiceTranscriber.ts`).
+if (isStandaloneExecutable() && process.send !== undefined && process.argv[2] === path.join(voiceAssetsDir(), "worker.mjs")) {
+  process.argv.splice(1, 1);
+  createRequire(ownExecutable())(process.argv[1]!);
+  await new Promise(() => {}); // It ends with its parent.
+}
+
+/** Where the bundled skills may be: beside the bundle, beside the executable, at the root of a checkout. */
+function skillFolders(): string[] {
+  const beside = besideDir();
+  return [path.resolve(import.meta.dirname, "./skills"), beside === undefined ? path.resolve(import.meta.dirname, "../../skills") : path.join(beside, "skills")];
+}
+
 // `pi-outpost bench …`: the local-model benchmark. It starts no server of its own — each trial
 // is a `pi-outpost -p` child — so it is handled before anything the server needs.
 if (process.argv[2] === "bench") {
@@ -334,8 +351,8 @@ if (process.argv[2] === "bench") {
 if (process.argv[2] === "mcp") {
   const { runOfficeMcpCommand } = await import("./officeMcp.ts");
   const skillsDir = await (async () => {
-    // Where the bundled skills are: beside the bundle when installed, at the repository root in development.
-    const roots = [path.resolve(import.meta.dirname, "./skills"), path.resolve(import.meta.dirname, "../../skills")];
+    // The first that has them.
+    const roots = skillFolders();
     for (const root of roots) {
       if (await fs.stat(path.join(root, "pptx-from-template", "SKILL.md")).then((file) => file.isFile(), () => false)) return root;
     }
@@ -398,7 +415,8 @@ if (cli.command === "init") {
 // because no config file exists would be an obstacle invented for its own sake.
 if (cli.command === "build-exe") {
   try {
-    const built = buildExecutable({ out: cli.buildExe.out, force: cli.buildExe.force, cwd: LAUNCH_DIR });
+    const { native, bun, out, force } = cli.buildExe;
+    const built = native ? buildNativeExecutable({ out, force, bun, cwd: LAUNCH_DIR }) : buildExecutable({ out, force, cwd: LAUNCH_DIR });
     console.log(`[pi] wrote ${built.path} (${built.method})\n[pi] run it: ${built.path}`);
     process.exit(0);
   } catch (error) {
@@ -415,8 +433,7 @@ if (cli.command === "build-exe") {
 if (cli.command === "voice") {
   try {
     const out = (line: string) => console.log(line);
-    const standalone = process.getBuiltinModule("node:sea")?.isSea?.() === true;
-    const settings = { launchDir: LAUNCH_DIR, flags: cli.flags, out, standalone };
+    const settings = { launchDir: LAUNCH_DIR, flags: cli.flags, out };
     if (cli.subcommand === "enable" || cli.subcommand === "disable") {
       setDictation(cli.subcommand === "enable", settings);
       process.exit(0);
@@ -425,7 +442,6 @@ if (cli.command === "voice") {
       await setSpeechServer(cli.voice.server!, cli.voice.model, settings);
       process.exit(0);
     }
-    if (standalone) throw new VoiceInstallError('the standalone executable cannot load the speech engine. It can dictate through a speech server: "pi-outpost voice server <url> --model <name>"');
     if (cli.subcommand === "remove") {
       await removeVoice(out);
       process.exit(0);
@@ -1626,8 +1642,7 @@ const TRANSCRIPTIONS_PER_MINUTE = 60;
 let transcriber: { key: string; engine: VoiceTranscriber } | undefined;
 /** Anew each time: `voice install` may have run since, and the button must follow. */
 const readVoice = () => voiceReadiness(config.voice);
-const standalone = process.getBuiltinModule("node:sea")?.isSea?.() === true;
-const currentVoice = () => voiceStatus(config.voice, readVoice, standalone);
+const currentVoice = () => voiceStatus(config.voice, readVoice);
 const speechKey = process.env[VOICE_KEY_VARIABLE]?.trim();
 const speechServer = config.voice.server && new SpeechServer({ ...config.voice.server, ...(speechKey ? { key: speechKey } : {}), ...(config.voice.language ? { language: config.voice.language } : {}) });
 app.addHook("onClose", async () => transcriber?.engine.close());
@@ -1726,7 +1741,7 @@ const hasIndexHtml = (candidate: string) =>
  * document looks like. The user's own skill paths come after, so anything they
  * configure can still override what we bundle.
  */
-const skillRoots = [path.resolve(import.meta.dirname, "./skills"), path.resolve(import.meta.dirname, "../../skills")];
+const skillRoots = skillFolders();
 /**
  * One entry per skill rather than the directory holding them.
  *
@@ -2292,6 +2307,8 @@ function activateDefaultTools(
 // `process.env.PI_OFFLINE` there and keeps the answer — so the variable has to be
 // set before the runtime exists, not merely present in our config object.
 if (config.offline) process.env.PI_OFFLINE = "1";
+// Before any extension is loaded: some read the path as they load.
+presentNodeToExtensions(findOnPath(process.platform === "win32" ? "node.exe" : "node"));
 
 /**
  * The one agent-runtime boundary (see agentRuntime.ts). `embedded` keeps the SDK
@@ -2311,12 +2328,14 @@ if (config.offline) process.env.PI_OFFLINE = "1";
 async function buildRuntimeFor(target: Workspace): Promise<AgentRuntime> {
   const cwd = target.settings.cwd;
   if (config.agentRuntime.mode === "rpc") {
+    // Where a standalone executable, which has no file beside it, writes the extensions it carries.
+    const RPC_EXTENSIONS_DIR = path.join(AGENT_DIR, "pi-outpost", "rpc-extensions");
     // The child builds its own toolset, so everything the embedded runtime hands
     // to the SDK has to be said on the command line instead: the same skills,
     // extensions, prompt templates, tool allowlist and system prompt — plus
     // pi-outpost's own tools, which exist nowhere else and travel as an extension.
-    const toolsExtension = await resolveToolsExtension();
-    const appRelayExtension = await resolveAppRelayExtension();
+    const toolsExtension = await resolveToolsExtension(RPC_EXTENSIONS_DIR);
+    const appRelayExtension = await resolveAppRelayExtension(RPC_EXTENSIONS_DIR);
     // Not worth refusing to start for: without it, a card shows its tool's text.
     const appRelay = await ExtensionAppRelay.open().catch((error: Error) => {
       console.warn(`[pi] extension apps are not available: ${error.message}`);
@@ -8113,9 +8132,9 @@ async function restartServer(): Promise<void> {
   await Promise.allSettled([...workspaces.all()].map((open) => open.stop()));
   await app.close();
   const { spawn } = process.getBuiltinModule("node:child_process");
-  const sea = process.getBuiltinModule("node:sea")?.isSea?.() === true;
+  const sea = isStandaloneExecutable();
   const args = sea ? process.argv.slice(2) : [...process.execArgv, ...process.argv.slice(1)];
-  const child = spawn(process.execPath, args, { stdio: "inherit", env: withoutChildGuard(process.env) });
+  const child = spawn(ownExecutable(), args, { stdio: "inherit", env: withoutChildGuard(process.env) });
   process.removeAllListeners("SIGINT");
   process.removeAllListeners("SIGTERM");
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));

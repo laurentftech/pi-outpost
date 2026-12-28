@@ -468,7 +468,8 @@ any time. Add `--profile <name>` or `--config <path>` for another configuration 
   `localhost`). Elsewhere the button says so. See [remote transport](deployment.md#remote-transport-https-or-ssh).
 - **Memory.** About 1.4 GB on the server while in use, given back after five minutes. Recordings are transcribed one at
   a time; on a 2017 desktop processor, 50 seconds of speech take about 7 seconds.
-- **The standalone executable** has dictation only through a [speech server](#a-speech-server-on-your-network).
+- **An executable downloaded alone** has dictation only through a [speech server](#a-speech-server-on-your-network).
+  One made with `build-exe` has both, with [the files beside it](sea-packaging.md#what-an-executable-needs-beside-it).
 - `pi-outpost voice remove` deletes the engine and the model.
 
 #### A speech server on your network
