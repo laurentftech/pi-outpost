@@ -51,6 +51,8 @@ async function withBlackHole(body) {
   const server = net.createServer((socket) => {
     socket.unref();
     sockets.add(socket);
+    // A server killed mid-request resets its connection, on Windows: what is expected here.
+    socket.on("error", () => {});
     socket.on("close", () => sockets.delete(socket));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

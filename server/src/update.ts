@@ -112,7 +112,7 @@ export function detectChannel(evidence: ChannelEvidence): InstallChannel {
 
 function realPath(file: string): string {
   try {
-    return realpathSync(file);
+    return realpathSync.native(file); // unlike the other, it also expands Windows' short names (RUNNER~1)
   } catch {
     return file;
   }
