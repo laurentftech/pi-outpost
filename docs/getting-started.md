@@ -75,6 +75,9 @@ to approve:
 | Linux x64 (glibc) | `npm install -g @pi-outpost/native-linux-x64` |
 | macOS on Apple silicon | `npm install -g @pi-outpost/native-macos-arm64` |
 
+**On Linux**, also install what the sandbox uses, or the agent's shell refuses every command (the `pi-outpost` package needs
+it too): `sudo apt install bubblewrap slirp4netns iptables iproute2` on Debian and Ubuntu ([details](sandboxing.md#the-default)).
+
 Its command is `pi-outpost-native`: wherever this documentation says `pi-outpost`, type that instead. It reads the same
 configuration, sessions and credentials, so both can be installed, and going back means running `pi-outpost` again.
 

@@ -10,6 +10,8 @@ package, and does the same things.
 | Linux x64 (glibc) | `npm install -g @pi-outpost/native-linux-x64` |
 | macOS on Apple silicon | `npm install -g @pi-outpost/native-macos-arm64` |
 
+On Linux, the agent's sandboxed shell also needs `bubblewrap`, `slirp4netns`, `iptables` and `iproute2`: `sudo apt install bubblewrap slirp4netns iptables iproute2` on Debian and Ubuntu.
+
 Then run `pi-outpost-native`. The command is `pi-outpost-native`: where the documentation says `pi-outpost`, type that instead. Both packages can be
 installed side by side; they read the same configuration.
 
