@@ -147,8 +147,10 @@ test("AnUnconfinedBuildStopsTheRelease: what is published and attached is what t
 
   // Kept only once checked: the upload is after the check, and neither uploads over a failure.
   const checked = native.indexOf("npm run check:native");
-  const uploads = [...native.matchAll(/- uses: actions\/upload-artifact[\s\S]+?name: (\S+)/g)];
-  assert.deepEqual(uploads.map(([, name]) => name.replace(/-\$$/, "")), ["native-package-${{", "pi-outpost-archive-${{"]);
+  const uploads = [...native.matchAll(/- uses: actions\/upload-artifact[\s\S]+?name: (.+)/g)];
+  assert.deepEqual(uploads.map(([, name]) => name), ["${{ matrix.apart }}native-package-${{ matrix.system }}", "${{ matrix.apart }}pi-outpost-archive-${{ matrix.system }}"]);
+  // Empty here, or `publish` and `attach`, which match on the start of the name, would leave a system out.
+  assert.doesNotMatch(native, /\{ runner: [^}]*apart:/);
   for (const upload of uploads) {
     assert.ok(checked > 0 && upload.index > checked);
     assert.doesNotMatch(native.slice(upload.index, upload.index + 300), /\n {8}if:/);
