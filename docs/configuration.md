@@ -362,7 +362,7 @@ npm install -g --allow-scripts=node-pty,koffi pi-outpost --include=optional
 The **standalone executable** has no `node_modules`: it carries the SDK's JavaScript inside, and
 loads MXC's native parts from **beside `pi-outpost.exe`** — `mxc_ffi.dll`, `node_modules\koffi` and
 `node_modules\@koromix\koffi-win32-x64` (about 3 MB), plus `wxc-exec.exe` for the terminal.
-`pi-outpost build-exe` puts them there when the package is installed, and says so when it is not; the
+A release's archive has them. `pi-outpost build-exe` puts them there when the package is installed, and says so when it is not; the
 executable then refuses `"mxc"` with the reason.
 The package is about 100 MB and is installed on every platform, though only Windows uses it; an
 install that must stay small can omit it and name no `"mxc"`.
@@ -468,8 +468,8 @@ any time. Add `--profile <name>` or `--config <path>` for another configuration 
   `localhost`). Elsewhere the button says so. See [remote transport](deployment.md#remote-transport-https-or-ssh).
 - **Memory.** About 1.4 GB on the server while in use, given back after five minutes. Recordings are transcribed one at
   a time; on a 2017 desktop processor, 50 seconds of speech take about 7 seconds.
-- **An executable downloaded alone** has dictation only through a [speech server](#a-speech-server-on-your-network).
-  One made with `build-exe` has both, with [the files beside it](sea-packaging.md#what-an-executable-needs-beside-it).
+- **An executable** needs [the files beside it](sea-packaging.md#what-an-executable-needs-beside-it):
+  alone, it has dictation only through a [speech server](#a-speech-server-on-your-network).
 - `pi-outpost voice remove` deletes the engine and the model.
 
 #### A speech server on your network

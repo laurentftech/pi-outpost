@@ -418,8 +418,8 @@ run unconfined. On Apple silicon either runner works; MXC's is maintained by Mic
    (see [MXC comes with pi-outpost](configuration.md#mxc-comes-with-pi-outpost)). `"mxc"` runs it in
    process for this machine's architecture; a path to `wxc-exec.exe` is read as `"mxc"`. The confined
    terminal alone runs under `wxc-exec.exe`, signed by Microsoft, in the same package. The standalone
-   executable finds MXC's native parts and `wxc-exec.exe` beside itself, where `pi-outpost build-exe`
-   puts them. pi-outpost needs Node.js 24.21 or 26.8 for it on Windows.
+   executable finds MXC's native parts and `wxc-exec.exe` beside itself, where a release's archive has them
+   and `pi-outpost build-exe` puts them. pi-outpost needs Node.js 24.21 or 26.8 for it on Windows.
 3. **Run the server in your interactive session**, not as a service nor over SSH.
 
 **Diagnostic data.** From `@microsoft/mxc-sdk` 1.1.0, on Windows builds routed for Microsoft telemetry,

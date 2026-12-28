@@ -5,7 +5,7 @@
 - [ ] 1.1 Add the Windows job to `release.yml`, gating `publish`; verify with a manual run that publishes nothing
 - [ ] 1.2 Make the job fail on unverified confinement or another version; verify by breaking each once
 - [ ] 1.3 Publish the archive with the same channel and version; verify `scripts/ci-workflow.test.mjs` and document the first manual publication in `docs/development.md`
-- [ ] 1.4 Attach to releases an archive holding each executable with the files beside it, and have `update` point to it; verify every feature from a downloaded archive
+- [ ] 1.4 Attach to releases an archive per system holding the program with the files beside it, in place of the single files built on Node; verify the features that need those files from the unpacked archive
 
 ## 2. Linux and macOS
 

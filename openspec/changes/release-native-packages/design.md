@@ -18,14 +18,21 @@ the native build uses the same matrix, as Bun compiles only for the system it ru
 `native-windows-x64`, `native-linux-x64`, `native-macos-arm64`. A system is added to the published ones when its
 confinement and wire tests pass there. Local compilation stays on Windows, where an internal registry may need it.
 
-**The release job gates `publish`.** It builds, runs `sandbox doctor` and the confinement tests against the program,
-packs, installs the archive with scripts blocked, and hands that archive to `publish`.
+**What is proven is what is published.** The `native` job gates `publish`. It compiles, installs the package as a user does
+with scripts blocked, unpacks the archive, runs the wire tests on both, and only then leaves the two files. `publish` and
+`attach` take those files and build nothing again.
 
-**The program is compiled and tried on every system first, by hand.** The `native` job of `release.yml` runs on request
-and publishes nothing. It installs the package as a user does, then runs the wire tests on that installation.
+**Windows' confinement is proven on Windows 11 for ARM.** GitHub's x64 machines have no process container. The
+`native-confined` job takes the files made on Windows x64 to `windows-11-arm`, which has one and runs them emulated, and
+`sandbox doctor` verifies it there. Building on that machine instead would publish a program never run on a real x64.
 
-**Windows' confinement is proven on Windows 11 for ARM.** GitHub's x64 machines have no process container. The x64 package
-runs emulated on `windows-11-arm`, which has one, and `sandbox doctor` verifies it there.
+**One download per system.** The archives replace the single files built on Node: two programs per system would leave the
+user to choose between one that does everything and one that lacks its files. `build-exe` stays for whoever builds their
+own, and the same job checks that it still works on each system, as nothing else runs it on macOS.
+
+**A package npm does not know is left out, with a warning.** npm registers a trusted publisher only on an existing package.
+Failing instead would block every release until the first publication by hand, which itself needs a release's files. Any
+other answer than "no such package" stops the release.
 
 **The terminal is Bun's own on Linux and macOS.** node-pty's ends at once under Bun on Linux. Nothing is then left to
 compile at installation on any system. Windows keeps node-pty.
@@ -40,10 +47,9 @@ compile at installation on any system. Windows keeps node-pty.
 
 ## Migration Plan
 
-1. The maintainer publishes a first version of the new package by hand, then registers `release.yml` as its trusted
-   publisher.
-2. Publish on the `beta` channel, and try it on a second machine.
-3. Publish on `latest`. To roll back, deprecate the version: `pi-outpost` is not affected.
+1. A release attaches the archives and leaves the three packages out.
+2. The maintainer publishes that release's packages by hand, then registers `release.yml` as their trusted publisher.
+3. The next releases publish them. To roll back, deprecate the version: `pi-outpost` is not affected.
 
 Later, in a change of its own, the native program may take the place of the Node one under `pi-outpost`. That needs
 the three packages, a launcher choosing between them, a fallback to Node where the
