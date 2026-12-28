@@ -28,6 +28,7 @@ import {
   powershellPath,
   type RenderEnvironment,
 } from "./presentationRender.ts";
+import { removeTree } from "./removeTree.ts";
 
 /** Why an OCR attempt did not produce text. */
 export type OcrFailure = "unavailable" | "failed";
@@ -151,6 +152,6 @@ export async function ocrPngWithWindowsEngine(
     return result.stdout;
   } finally {
     // Retried: a just-ended engine may still hold the copy for a moment.
-    await fs.rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+    await removeTree(workDir, { maxRetries: 5, retryDelay: 200 }).catch(() => {});
   }
 }

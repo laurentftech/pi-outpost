@@ -24,8 +24,6 @@ const system = SYSTEMS[SYSTEM];
 assert.ok(system, `No native package for ${SYSTEM}`);
 const { name: NATIVE_PACKAGE, program } = system;
 const windows = process.platform === "win32";
-/** What an installation is asked for: npm 12 builds no dependency it was not told to. */
-const allowed = system.scripts ? [`--allow-scripts=${system.scripts}`] : [];
 const npm = process.env.npm_execpath;
 assert.ok(npm, "Run with npm run check:native");
 const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
@@ -110,13 +108,15 @@ async function user(name, prefix = path.join(root, name)) {
     npm_config_globalconfig: path.join(home, "global"),
     npm_config_cache: path.join(home, "cache"),
     npm_config_prefix: prefix,
-    // Node's headers from this Node: compiling node-pty on Linux would fetch them from elsewhere.
-    ...(system.scripts ? { npm_config_nodedir: path.resolve(path.dirname(process.execPath), "..") } : {}),
     HTTPS_PROXY: "http://127.0.0.1:9",
     NO_PROXY: "127.0.0.1",
   };
   return { env, prefix, npm: (...args) => run(process.execPath, [npm, ...args], { env }), command: (command) => (windows ? path.join(prefix, `${command}.cmd`) : path.join(prefix, "bin", command)), home: (name) => path.join(prefix, ...(windows ? [] : ["lib"]), "node_modules", ...name.split("/")) };
 }
+/** A project of its own: `sandbox doctor` reads the configuration of the folder it runs in, or of the user. */
+const project = path.join(root, "checked");
+await mkdir(project);
+await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowWrite: true, allowBash: true, bashRunner: "auto" } }));
 const confined = (output) => assert.match(output, /confinement[^\n]*verified|verified[^\n]*confine/i, output);
 
 try {
@@ -153,16 +153,16 @@ try {
       assert.ok(!existsSync(me.home(NATIVE_PACKAGE)));
       done("TheNodeVersionBringsNoNativeProgram");
     }
-    await me.npm("install", "-g", ...allowed, NATIVE_PACKAGE);
+    await me.npm("install", "-g", NATIVE_PACKAGE);
     assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
     done("InstalledWithScriptsBlocked, InstalledFromAnInternalRegistry: npm install -g");
-    confined(await typed(me.command(NATIVE_COMMAND), ["sandbox", "doctor"], me));
+    confined(await typed(me.command(NATIVE_COMMAND), ["sandbox", "doctor"], { ...me, cwd: project }));
     done("TheNativeSandboxIsVerified");
     if (withCli) {
       assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
       await me.npm("uninstall", "-g", NATIVE_PACKAGE);
       assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
-      await me.npm("install", "-g", ...allowed, NATIVE_PACKAGE);
+      await me.npm("install", "-g", NATIVE_PACKAGE);
       await me.npm("uninstall", "-g", "pi-outpost");
       assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
       done("BothAreInstalled: each runs beside the other, and after the other is removed");
@@ -173,7 +173,7 @@ try {
   // openlore: scenario=UpgradesANativePackageInstall spec=update
   const updated = async () => {
     const me = await user("update");
-    await me.npm("install", "-g", ...allowed, NATIVE_PACKAGE);
+    await me.npm("install", "-g", NATIVE_PACKAGE);
     // The same program under a later version: what is proven is that npm replaces it while it runs.
     const next = path.join(root, "next");
     await cp(DIST, next, { recursive: true });
@@ -181,17 +181,17 @@ try {
     manifest.version = "999.0.0";
     await writeFile(path.join(next, "package.json"), JSON.stringify(manifest));
     await publish(next, (await pack(next)).tarball);
-    const project = path.join(root, "project");
-    await mkdir(project);
-    await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", port: 0, agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowBash: false } }));
-    const running = start(path.join(me.home(NATIVE_PACKAGE), program), ["--no-open"], { env: me.env, cwd: project });
+    const served = path.join(root, "project");
+    await mkdir(served);
+    await writeFile(path.join(served, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", port: 0, agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowBash: false } }));
+    const running = start(path.join(me.home(NATIVE_PACKAGE), program), ["--no-open"], { env: me.env, cwd: served });
     for (let tries = 0; !/http:\/\/127\.0\.0\.1:\d+/.test(running.said()); tries += 1) {
       assert.ok(tries < 300 && running.child.exitCode === null, running.said());
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     try {
       const said = await typed(me.command(NATIVE_COMMAND), ["update"], me);
-      assert.ok(said.includes(`running: npm${windows ? ".cmd" : ""} install -g ${[...allowed, NATIVE_PACKAGE].join(" ")}@latest`), said);
+      assert.ok(said.includes(`running: npm${windows ? ".cmd" : ""} install -g ${NATIVE_PACKAGE}@latest`), said);
       assert.ok(said.includes(`installed ${NATIVE_PACKAGE} 999.0.0`), said);
       assert.equal(running.child.exitCode, null, "the running server went on");
     } finally {
@@ -205,7 +205,7 @@ try {
 
   const once = async () => {
     const me = await user("npx");
-    assert.equal((await me.npm("exec", "--yes", ...allowed, `${NATIVE_PACKAGE}@${version}`, "--", "--version")).trim().split(/\r?\n/).at(-1), version);
+    assert.equal((await me.npm("exec", "--yes", `${NATIVE_PACKAGE}@${version}`, "--", "--version")).trim().split(/\r?\n/).at(-1), version);
     done("npx");
   };
   const withBun = async () => {
@@ -214,7 +214,7 @@ try {
     await run(bun, ["add", "--global", `${NATIVE_PACKAGE}@${version}`], { env });
     const command = path.join(me.prefix, "bin", `${NATIVE_COMMAND}${windows ? ".exe" : ""}`);
     assert.equal((await run(command, ["--version"], { env })).trim(), version);
-    confined(await run(command, ["sandbox", "doctor"], { env }));
+    confined(await run(command, ["sandbox", "doctor"], { env, cwd: project }));
     done("bun add --global");
   };
   // Side by side: each has its own folders, and only the registry in common.

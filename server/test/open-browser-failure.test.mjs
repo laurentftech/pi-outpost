@@ -36,7 +36,7 @@ import { describe, test } from "node:test";
 import { startServer } from "./harness.mjs";
 
 // openlore: {"domain":"cli","requirement":"StartingOpensTheInterface","scenario":"AFailedOpenIsNotAFailedStart","specFile":"openspec/changes/ship-standalone-executables/specs/cli/spec.md"}
-describe("a failed browser open", { skip: process.platform === "win32" ? "PATH cannot be emptied safely on Windows" : false }, () => {
+describe("a failed browser open", { skip: process.platform === "win32" ? "PATH cannot be emptied safely on Windows" : process.env.PI_OUTPOST_TEST_EXE !== undefined && "with an empty PATH, Bun looks in the system's folders" }, () => {
   test("leaves the server started, serving, and still printing its address", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "pi-outpost-open-fail-"));
     let server;

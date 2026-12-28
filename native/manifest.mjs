@@ -3,8 +3,7 @@ export const NATIVE_COMMAND = "pi-outpost-native";
 
 /**
  * One package per system, as npm knows systems. `sandbox` is what confines there: MXC's library, in
- * process, on Windows and macOS; its executor on Linux. `scripts` are the dependencies npm must be
- * allowed to build: node-pty comes prebuilt for all but Linux.
+ * process, on Windows and macOS; its executor on Linux. No dependency has an install script to allow.
  */
 export const SYSTEMS = {
   "win32-x64": {
@@ -19,7 +18,6 @@ export const SYSTEMS = {
     program: "pi-outpost",
     sandbox: { "lxc-exec": "the sandbox" },
     libc: ["glibc"],
-    scripts: "node-pty",
   },
   "darwin-arm64": {
     name: "@pi-outpost/native-macos-arm64",

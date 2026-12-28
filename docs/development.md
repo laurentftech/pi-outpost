@@ -215,7 +215,8 @@ modules directly are not affected by the variable.
 
 ### The native package
 
-`native/` builds `@pi-outpost/native-windows-x64`, on Windows x64 with Bun 1.5.0:
+`native/` builds the package of the system it runs on, with Bun 1.5.0: `@pi-outpost/native-windows-x64`,
+`native-linux-x64` or `native-macos-arm64`. None is published yet.
 
 ```bash
 npm run build --workspace cli      # the bundle it compiles
@@ -231,6 +232,9 @@ installation there, to run the wire tests on:
 ```bash
 PI_OUTPOST_TEST_EXE=<folder>/node_modules/@pi-outpost/native-windows-x64/pi-outpost.exe
 ```
+
+(On Linux and macOS, `<folder>/lib/node_modules/…/pi-outpost`.) The `native` job of `release.yml` does all of this on the
+three systems, without publishing: `gh workflow run release.yml --ref <branch>`.
 
 ### Why `test:linux` exists
 

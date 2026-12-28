@@ -20,6 +20,7 @@ import {
 import { createPiOutpostTools } from "../piOutpostTools.ts";
 import type { Check, Task } from "./tasks.ts";
 import { programCommand, runProgram, type Toolchains } from "./toolchains.ts";
+import { removeTree } from "../removeTree.ts";
 
 export interface ToolCall {
   name: string;
@@ -184,7 +185,7 @@ async function runHiddenTests(check: Extract<Check, { kind: "program" }>, task: 
     }
     return { check: "hidden tests", ok: true };
   } finally {
-    await fs.rm(dir, { recursive: true, force: true, maxRetries: 3 });
+    await removeTree(dir, { maxRetries: 3 });
   }
 }
 

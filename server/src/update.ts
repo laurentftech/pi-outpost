@@ -131,10 +131,10 @@ export interface PublishedPackage {
   scripts?: string;
 }
 const NODE_PACKAGE: PublishedPackage = { name: PACKAGE_NAME, command: "pi-outpost", scripts: "node-pty,koffi" };
-/** The precompiled programs, one package per system (native/manifest.mjs). node-pty is prebuilt for all but Linux. */
+/** The precompiled programs, one package per system (native/manifest.mjs). None has an install script to allow. */
 export const NATIVE_PACKAGES: PublishedPackage[] = [
   { name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" },
-  { name: "@pi-outpost/native-linux-x64", command: "pi-outpost-native", scripts: "node-pty" },
+  { name: "@pi-outpost/native-linux-x64", command: "pi-outpost-native" },
   { name: "@pi-outpost/native-macos-arm64", command: "pi-outpost-native" },
 ];
 

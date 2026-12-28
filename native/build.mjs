@@ -44,7 +44,8 @@ if (inProcess && ffi === undefined) fail("MXC's library is not installed: the pr
 const { parts, missing } = installedCompanions(path.join(ROOT, "server", "src"));
 if (missing.length > 0) fail(`not installed or not built here: ${missing.map(({ name }) => name).join(", ")}`);
 const dependencies = {
-  ...Object.fromEntries(["@napi-rs/canvas", "@resvg/resvg-js", "jsdom", "node-pty"].map((name) => [name, versionOf(name)])),
+  // node-pty on Windows only: elsewhere the terminal is Bun's own (server/src/bunPty.ts).
+  ...Object.fromEntries(["@napi-rs/canvas", "@resvg/resvg-js", "jsdom", ...(process.platform === "win32" ? ["node-pty"] : [])].map((name) => [name, versionOf(name)])),
   // MXC's SDK is compiled in, and calls its library through the koffi it was installed with.
   ...(inProcess ? { koffi: versionOf("koffi", createRequire(path.join(mxc, "package.json"))) } : {}),
 };

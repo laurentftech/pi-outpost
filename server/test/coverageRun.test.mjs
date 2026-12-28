@@ -46,7 +46,7 @@ test(
   "AgentChildReceivesNoCoverageSink: a coverage-run server writes its coverage on stop, its agent child none",
   // Windows ends the server with `taskkill /F`, which leaves it no exit to write on; the
   // coverage run is Linux-only for that reason.
-  { skip: process.platform === "win32" && "the coverage run is Linux-only: taskkill /F leaves no clean exit" },
+  { skip: (process.env.PI_OUTPOST_TEST_EXE !== undefined && "needs Node, whose coverage it is") || (process.platform === "win32" && "the coverage run is Linux-only: taskkill /F leaves no clean exit") },
   async () => {
     const coverageDir = await mkdtemp(path.join(tmpdir(), "pi-outpost-coverage-run-"));
     dirs.push(coverageDir);

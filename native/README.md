@@ -1,15 +1,16 @@
-# pi-outpost, precompiled for Windows
+# pi-outpost, precompiled
 
 [pi-outpost](https://github.com/laurentftech/pi-outpost) is a web interface for the pi coding agent. This package holds
-the same program compiled ahead of time for Windows x64: it starts faster and uses less memory than the `pi-outpost`
+the same program compiled ahead of time for one system: it starts faster and uses less memory than the `pi-outpost`
 package, and does the same things.
 
-```powershell
-npm install -g @pi-outpost/native-windows-x64
-pi-outpost-native
-```
+| System | Installation |
+| --- | --- |
+| Windows x64 | `npm install -g @pi-outpost/native-windows-x64` |
+| Linux x64 (glibc) | `npm install -g @pi-outpost/native-linux-x64` |
+| macOS on Apple silicon | `npm install -g @pi-outpost/native-macos-arm64` |
 
-The command is `pi-outpost-native`: where the documentation says `pi-outpost`, type that instead. Both packages can be
+Then run `pi-outpost-native`. The command is `pi-outpost-native`: where the documentation says `pi-outpost`, type that instead. Both packages can be
 installed side by side; they read the same configuration.
 
 No install script needs approving, and nothing is downloaded from outside your npm registry.
