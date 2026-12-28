@@ -2034,8 +2034,13 @@ export type ClientMessage =
    * and content that does not match is refused rather than shown. A digest a
    * document carries is what an approval is bound to, so opening bytes that are no
    * longer those bytes would quietly break the binding.
+   *
+   * `orOpen`: the user opened this file from the tree. One the viewer cannot show, because it is
+   * binary, opens in its associated application instead, answered by `file_operation_result`
+   * (`open_native`) under this request id. Only for a browser on the server's own machine, and
+   * never for a file that is itself a program.
    */
-  | { type: "read_file"; path: string; requestId: string; sha256?: string }
+  | { type: "read_file"; path: string; requestId: string; sha256?: string; orOpen?: boolean }
   | {
       type: "write_file";
       path: string;

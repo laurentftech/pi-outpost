@@ -3635,6 +3635,40 @@ describe("directory_changed", () => {
     expect(sentSince(before)).not.toContainEqual(expect.objectContaining({ type: "list_directory", path: "never-opened" }));
   });
 
+  // openlore: scenario=ThePreviousFileIsShownAgain spec=file
+  it("ThePreviousFileIsShownAgain: a binary opened from the tree goes to its application and leaves no tab", async () => {
+    const result = await connected();
+    act(() => result.current.readFile("notes.md", undefined, undefined, { orOpen: true }));
+    expect(JSON.parse(mockWs!.sent.at(-1)!)).toMatchObject({ type: "read_file", path: "notes.md", orOpen: true });
+    act(() => mockWs!.receive({ type: "file_content", requestId: lastRequestId(), path: "notes.md", content: "n", size: 1, mtimeMs: 1 }));
+
+    act(() => result.current.readFile("part.dwg", undefined, undefined, { orOpen: true }));
+    const first = lastRequestId();
+    act(() => result.current.readFile("part.dwg", undefined, undefined, { orOpen: true }));
+    expect(lastRequestId(), "a second double-click while it opens asks nothing").toBe(first);
+    act(() => mockWs!.receive({ type: "file_operation_result", requestId: first, operation: "open_native", path: "part.dwg" }));
+    expect(result.current.state.openFile).toMatchObject({ status: "loaded", path: "notes.md", content: "n" });
+    expect(result.current.state.openTabs).toEqual(["notes.md"]);
+
+    // Gone on to another file before the answer: that one stays, and the binary's tab still goes.
+    act(() => result.current.readFile("other.dwg", undefined, undefined, { orOpen: true }));
+    const late = lastRequestId();
+    act(() => result.current.readFile("b.md"));
+    act(() => mockWs!.receive({ type: "file_operation_result", requestId: late, operation: "open_native", path: "other.dwg" }));
+    expect(result.current.state.openFile).toMatchObject({ status: "loading", path: "b.md" });
+    expect(result.current.state.openTabs).toEqual(["notes.md", "b.md"]);
+  });
+
+  it("asks for no application for what the viewer draws, nor when the file is not opened from the tree", async () => {
+    const result = await connected();
+    for (const path of ["photo.png", "paper.pdf"]) {
+      act(() => result.current.readFile(path, undefined, undefined, { orOpen: true }));
+      expect(JSON.parse(mockWs!.sent.at(-1)!)).not.toHaveProperty("orOpen");
+    }
+    act(() => result.current.readFile("part.dwg"));
+    expect(JSON.parse(mockWs!.sent.at(-1)!)).not.toHaveProperty("orOpen");
+  });
+
   it("re-reads the open preview when its own directory changed", async () => {
     const result = await connected();
     act(() => result.current.readFile("docs/note.md"));

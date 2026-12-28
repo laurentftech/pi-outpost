@@ -23,16 +23,19 @@ import {
   deleteFileFromBrowser,
   FileBrowserError,
   listDirectory,
+  looksBinary,
   moveFileFromBrowser,
   openFileNative,
   readFileForPreview,
   renameFileFromBrowser,
   restoreFromBrowser,
+  resolveConfined,
   revealPathNative,
   searchFiles,
   uploadFileFromBrowser,
   writeFileFromBrowser,
 } from "./fileBrowser.ts";
+import { opensAsAProgram, readHead } from "./nativeOpening.ts";
 import type { Trash } from "./trash.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -49,6 +52,8 @@ export interface FileBrowserMessageContext {
   announceStructuredAppearance(workspace: Workspace): Promise<void>;
   /** The configured size limit of a structured-exchange document read for preview. */
   structuredExchangeMaxBytes(): number;
+  /** Whether this client's browser runs on the server's own machine: see nativeOpening.ts. */
+  onOwnScreen(socket: WebSocket): boolean;
 }
 
 export interface FileBrowserMessageHandlers {
@@ -65,6 +70,7 @@ export function createFileBrowserMessageHandlers({
   trash,
   announceStructuredAppearance,
   structuredExchangeMaxBytes,
+  onOwnScreen,
 }: FileBrowserMessageContext): FileBrowserMessageHandlers {
 
   /** File-browser sidebar: list a directory, confined to workspace.browserRoot. */
@@ -113,6 +119,8 @@ export function createFileBrowserMessageHandlers({
     requestId: string,
     /** The digest an artifact link bound its approval to, when the path came from one. */
     expectedDigest?: string,
+    /** Opened from the tree: a binary file opens in its associated application. */
+    orOpen = false,
   ): Promise<void> {
     try {
       // The digest travels into the read rather than being checked beside it: the
@@ -141,8 +149,29 @@ export function createFileBrowserMessageHandlers({
         ...(documentIssues === undefined ? {} : { documentIssues }),
       });
     } catch (error) {
-      const message = error instanceof FileBrowserError ? error.message : `Unexpected error: ${(error as Error).message}`;
-      send(socket, { type: "file_browser_error", requestId, path: filePath, message });
+      if (orOpen && error instanceof FileBrowserError && (error.reason === "binary" || error.reason === "too-large")) {
+        await openInsteadOfReading(workspace, socket, filePath, requestId, error);
+        return;
+      }
+      sendFileBrowserError(socket, requestId, filePath, error);
+    }
+  }
+
+  /** A file the viewer refused, opened in its associated application when it is binary and may be. */
+  async function openInsteadOfReading(workspace: Workspace, socket: WebSocket, filePath: string, requestId: string, refusal: FileBrowserError): Promise<void> {
+    try {
+      const resolved = await resolveConfined(workspace.browserRoot, filePath);
+      const head = await readHead(resolved);
+      // Too large to have been read whole: the head says whether it is a long text.
+      if (refusal.reason === "too-large" && !looksBinary(head)) throw refusal;
+      if (opensAsAProgram(resolved, head)) {
+        throw new FileBrowserError("binary", "This file is a program, or cannot be told from one: it is not started from here. Its menu in the file tree has “Open with associated app”.");
+      }
+      if (!onOwnScreen(socket)) throw new FileBrowserError("binary", "Binary file: there is no preview. Download it from its menu in the file tree to open it on this device.");
+      await openFileNative(workspace.browserRoot, filePath);
+      send(socket, { type: "file_operation_result", requestId, operation: "open_native", path: filePath });
+    } catch (error) {
+      sendFileBrowserError(socket, requestId, filePath, error);
     }
   }
 
@@ -469,7 +498,7 @@ export function createFileBrowserMessageHandlers({
         const expected = typeof message.sha256 === "string" && /^sha256:[0-9a-f]{64}$/.test(message.sha256)
           ? message.sha256
           : undefined;
-        handleReadFile(workspace, socket, message.path, message.requestId, expected).catch(reportError);
+        handleReadFile(workspace, socket, message.path, message.requestId, expected, message.orOpen === true && message.sha256 === undefined).catch(reportError);
         break;
       }
       case "write_file":
