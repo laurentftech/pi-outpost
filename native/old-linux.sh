@@ -12,9 +12,9 @@ tar -xzf "$archive" -C "$work"
 program=$(ls "$work"/*/pi-outpost)
 version=$(basename "$(dirname "$program")" | sed 's/^pi-outpost-//; s/-linux-x64$//')
 for image in "$@"; do
-  docker run -d --name pi-old-linux -p 127.0.0.1:4390:4390 -v "$(dirname "$program"):/app:ro" "$image" sh -c '
+  docker run -d --name pi-old-linux --network host -v "$(dirname "$program"):/app:ro" "$image" sh -c '
     mkdir -p /tmp/project && cd /tmp/project
-    echo "{\"cwd\":\".\",\"host\":\"0.0.0.0\",\"port\":4390,\"agentDir\":\"agent\",\"updateCheck\":false,\"sandbox\":{\"root\":\".\",\"allowBash\":false}}" > pi-outpost.config.json
+    echo "{\"cwd\":\".\",\"server\":{\"port\":4390},\"agentDir\":\"agent\",\"updateCheck\":false,\"sandbox\":{\"root\":\".\",\"allowBash\":false}}" > pi-outpost.config.json
     exec /app/pi-outpost --no-open' > /dev/null
   page=""
   for _ in $(seq 60); do
