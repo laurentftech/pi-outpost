@@ -26,7 +26,8 @@ const fail = (message) => {
 };
 const log = (line) => console.log(line.replace("[build-exe]", "[build:native]"));
 
-const system = SYSTEMS[SYSTEM] ?? fail(`no native package for ${SYSTEM}`);
+const system = SYSTEMS[SYSTEM];
+if (system === undefined) fail(`no native package for ${SYSTEM}`);
 const inProcess = mxcRunsInProcess();
 const bunAt = process.argv.indexOf("--bun");
 const cli = JSON.parse(readFileSync(path.join(CLI, "package.json"), "utf8"));
@@ -36,7 +37,8 @@ if (!existsSync(path.join(CLI, "dist", "pi-outpost.sea.mjs"))) fail("no bundle: 
 const resolver = createRequire(path.join(ROOT, "server", "src", "from.js"));
 const versionOf = (name, from = resolver) => {
   const root = packageRootOf(() => from.resolve(name), name);
-  return root === undefined ? fail(`${name} is not installed`) : JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
+  if (root === undefined) fail(`${name} is not installed`);
+  return JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
 };
 const mxc = path.dirname(resolver.resolve("@microsoft/mxc-sdk/package.json"));
 const { ffi } = installedMxcNative(process.platform, process.arch);
