@@ -75,8 +75,6 @@ to approve:
 | Linux x64 (glibc) | `npm install -g @pi-outpost/native-linux-x64` |
 | macOS on Apple silicon | `npm install -g @pi-outpost/native-macos-arm64` |
 
-*Not on npm yet: until these packages are, take the archive of a [release](https://github.com/laurentftech/pi-outpost/releases).*
-
 Its command is `pi-outpost-native`: wherever this documentation says `pi-outpost`, type that instead. It reads the same
 configuration, sessions and credentials, so both can be installed, and going back means running `pi-outpost` again.
 

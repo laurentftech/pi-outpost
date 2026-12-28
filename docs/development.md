@@ -645,7 +645,8 @@ by hand, on `main`.
 
 ### The first version of a native package
 
-npm accepts a trusted publisher only for a package that exists. Until then the release leaves the package out, with
+The three packages are on npm since 0.90.0, and releases publish them. This is for a system added later: npm accepts a
+trusted publisher only for a package that exists. Until then the release leaves the package out, with
 a warning in the *publish* job, and publishes everything else. Once per package, after such a release:
 
 ```bash
@@ -654,9 +655,13 @@ npm login
 npm publish ./native-packages/native-package-linux-x64/<file>.tgz --access public
 ```
 
-Then, on npmjs.com, in the package's *Settings → Trusted publisher*: GitHub Actions, `laurentftech/pi-outpost`,
-`release.yml`. The next releases publish it. When the three are there, remove "Not on npm yet" from
-[`getting-started.md`](getting-started.md#a-precompiled-program).
+Then name the release workflow as its trusted publisher, and the next releases publish it:
+
+```bash
+npm trust github @pi-outpost/native-linux-x64 --file release.yml --repo laurentftech/pi-outpost --allow-publish
+```
+
+npm can answer 404 for a new package for some minutes after accepting it.
 
 ### The native program against Node
 

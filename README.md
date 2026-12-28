@@ -72,7 +72,7 @@ The same pi-outpost, compiled ahead of time to machine code. Same interface, con
 
 <sub>Medians of 5 rounds, both programs built from the same sources just before 0.90.0. Windows: a desktop PC with an Intel Core i5-7500. Linux x64 and macOS arm64: GitHub's virtual machines. [How it is measured](docs/development.md#the-native-program-against-node).</sub>
 
-Download the archive for your system from the [latest release](https://github.com/laurentftech/pi-outpost/releases/latest), unpack it, and in the project you want to work on, run the `pi-outpost` it holds:
+With npm, [install the package for your system](docs/getting-started.md#a-precompiled-program). Without Node.js, download the archive for your system from the [latest release](https://github.com/laurentftech/pi-outpost/releases/latest), unpack it, and in the project you want to work on, run the `pi-outpost` it holds:
 
 | System | Archive | Start |
 |---|---|---|
