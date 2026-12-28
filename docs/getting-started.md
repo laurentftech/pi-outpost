@@ -65,8 +65,8 @@ also covers building one yourself with `npx --allow-scripts=node-pty,koffi pi-ou
 
 ### A precompiled program
 
-The same pi-outpost also exists compiled ahead of time. It is ready in about 0.7 s instead of 2, and uses
-71 MB at rest instead of 310 (one Windows 11 machine). npm installs it, from the registry you already use, with no script
+The same pi-outpost also exists compiled ahead of time. On one Windows 11 machine it is ready in 0.8 s
+instead of 2.8, and uses 87 MB after 40 prompts instead of 450 ([all figures](../README.md#native-program-no-nodejs-to-install)). npm installs it, from the registry you already use, with no script
 to approve:
 
 | System | Installation |
