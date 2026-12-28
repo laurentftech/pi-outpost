@@ -63,6 +63,28 @@ bit. Unsigned, so macOS blocks a fresh download outright and Windows SmartScreen
 first launch — both clear in a step; see [docs/sea-packaging.md](sea-packaging.md), which
 also covers building one yourself with `npx --allow-scripts=node-pty,koffi pi-outpost build-exe`.
 
+### A precompiled program for Windows
+
+On Windows x64, the same pi-outpost also exists compiled ahead of time. It is ready in about 0.7 s instead of 2, and uses
+71 MB at rest instead of 310 (one Windows 11 machine). npm installs it, from the registry you already use, with no script
+to approve:
+
+```powershell
+npm install -g @pi-outpost/native-windows-x64
+pi-outpost-native
+```
+
+*Not published yet: until a release carries it, [compile it yourself](sea-packaging.md#a-native-executable-compiled-with-bun).*
+
+Its command is `pi-outpost-native`: wherever this documentation says `pi-outpost`, type that instead. It reads the same
+configuration, sessions and credentials, so both can be installed, and going back means running `pi-outpost` again.
+
+- About 110 MB to download, 380 MB installed.
+- **It is not signed.** If an antivirus or an application control rule blocks it, use `pi-outpost`: it runs on Node, which
+  is signed. Compiling it yourself gives an unsigned program too.
+- **Keep Node on the `PATH`** if you use extensions: they start their helpers with it, and without it those do not start.
+- Bun's ahead-of-time compiler, which makes it, is still experimental. `pi-outpost` on Node stays the reference.
+
 ### Why it insists on a configuration file
 
 pi-outpost never starts without one: the agent's working directory, its tools and its

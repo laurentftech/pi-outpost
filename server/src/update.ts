@@ -71,7 +71,8 @@ const segments = (pathname: string): string[] => pathname.split(/[\\/]/);
  *
  * 1. **checkout**, from the version alone. A working tree has no published
  *    version to be behind, and this is the one signal no path can fake.
- * 2. **executable**, because a SEA has no script entry to reason about.
+ * 2. **executable**, because one has no script entry to reason about — unless it is a
+ *    native package's own, which the next two then tell apart by its path.
  * 3. **ephemeral**, before `global`: an npx cache *is* a `node_modules` tree, so
  *    testing for `node_modules` first would call every npx run a global install
  *    and try to upgrade it.
@@ -83,9 +84,11 @@ const segments = (pathname: string): string[] => pathname.split(/[\\/]/);
  */
 export function detectChannel(evidence: ChannelEvidence): InstallChannel {
   if (evidence.version === "dev") return "checkout";
-  if (evidence.isSea) return "executable";
+  // An executable npm installed is upgraded like the package it is.
+  const native = evidence.isSea ? nativePackageAt(evidence.execPath) : undefined;
+  if (evidence.isSea && native === undefined) return "executable";
 
-  const entry = evidence.entryPath;
+  const entry = native === undefined ? evidence.entryPath : evidence.execPath;
   if (entry === undefined || entry === "") return "unknown";
 
   const parts = segments(entry);
@@ -119,6 +122,26 @@ function isInside(child: string, parent: string): boolean {
 
 /** The package this binary is published as. */
 export const PACKAGE_NAME = "pi-outpost";
+
+/** What npm installed, and how the user calls it. */
+export interface PublishedPackage {
+  name: string;
+  command: string;
+}
+const NODE_PACKAGE: PublishedPackage = { name: PACKAGE_NAME, command: "pi-outpost" };
+/** The precompiled programs, one package per system (native/build.mjs). */
+const NATIVE_PACKAGES: PublishedPackage[] = [{ name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" }];
+
+/** The native package an executable is part of, or undefined: one downloaded, or built by `build-exe`. */
+function nativePackageAt(execPath: string): PublishedPackage | undefined {
+  // Where npm puts it and nowhere else: the package's own folder, directly in a `node_modules`.
+  const folder = segments(execPath).slice(0, -1);
+  return NATIVE_PACKAGES.find(({ name }) => folder.slice(-3).join("/").toLowerCase() === `node_modules/${name}`);
+}
+
+/** The package to look up and to install for the running copy. */
+export const publishedPackage = (evidence: Pick<ChannelEvidence, "isSea" | "execPath">): PublishedPackage =>
+  (evidence.isSea ? nativePackageAt(evidence.execPath) : undefined) ?? NODE_PACKAGE;
 
 /**
  * Where a standalone executable comes from now.
@@ -297,19 +320,23 @@ export interface NpmInstallInvocation extends NpmViewInvocation {
 export function npmInstallInvocation(
   registry?: string,
   platform: NodeJS.Platform = process.platform,
+  packageName: string = PACKAGE_NAME,
 ): NpmInstallInvocation {
   const displayCommand = npmExecutable(platform);
+  const target = `${npmPackageName(packageName)}@latest`;
+  // The native packages need no install script: their modules come prebuilt.
+  const policy = packageName === PACKAGE_NAME ? ["--allow-scripts=node-pty,koffi"] : [];
   const displayArgs = [
     "install",
     "-g",
-    "--allow-scripts=node-pty,koffi",
+    ...policy,
     ...(registry ? ["--registry", registry] : []),
-    `${PACKAGE_NAME}@latest`,
+    target,
   ];
   if (platform === "win32") {
     return {
       command: "cmd.exe",
-      args: ["/d", "/s", "/c", `npm.cmd install -g --allow-scripts=node-pty,koffi ${PACKAGE_NAME}@latest`],
+      args: ["/d", "/s", "/c", ["npm.cmd install -g", ...policy, target].join(" ")],
       env: npmEnvironmentWithOverride(registry, process.env),
       displayCommand,
       displayArgs,
@@ -654,6 +681,8 @@ export interface UpdateCommandOptions {
   /** Which setting did that, so the refusal can be acted on. */
   disabledReason?: string;
   channel?: InstallChannel;
+  /** Which package the running copy is. Found from its path, except in tests. */
+  published?: PublishedPackage;
   lookupImpl?: VersionLookup;
   registry?: string;
   /** Runs the installer. Injected so a test never installs anything. */
@@ -665,6 +694,7 @@ export interface UpdateCommandOptions {
 export async function runUpdateCommand(options: UpdateCommandOptions): Promise<number> {
   const say = options.log ?? ((line: string) => console.log(line));
   const channel = options.channel ?? detectChannel(currentEvidence(options.version));
+  const published = options.published ?? runningPackage();
 
   if (options.checkingDisabled) {
     // Asked directly, so silence would be a lie: say which setting is in the way.
@@ -676,6 +706,7 @@ export async function runUpdateCommand(options: UpdateCommandOptions): Promise<n
   // process has left to do. Nothing here may be unref'd, or the loop empties before
   // the registry answers and the command prints nothing at all.
   const check = await fetchLatestVersion(options.version, {
+    packageName: published.name,
     ...(options.lookupImpl ? { lookupImpl: options.lookupImpl } : {}),
     ...(options.registry ? { registry: options.registry } : {}),
   });
@@ -714,7 +745,7 @@ export async function runUpdateCommand(options: UpdateCommandOptions): Promise<n
       say(`[pi] this copy is a source checkout, not an installed package — update it with "git pull"`);
       return 1;
     case "ephemeral":
-      say(`[pi] this copy runs from a one-off cache: your next "npx --allow-scripts=node-pty,koffi ${PACKAGE_NAME}" already fetches the newest version`);
+      say(`[pi] this copy runs from a one-off cache: your next "npx ${published.name === PACKAGE_NAME ? "--allow-scripts=node-pty,koffi " : ""}${published.name}" already fetches the newest version`);
       return 1;
     case "executable":
       say(`[pi] this copy is a self-contained executable and will not replace itself`);
@@ -751,7 +782,7 @@ export async function runUpdateCommand(options: UpdateCommandOptions): Promise<n
       // the check would query the internal proxy and the install would then fetch
       // from the public one, announcing a private update and performing a different
       // one. Exactly the deployment the setting exists for.
-      const invocation = npmInstallInvocation(options.registry);
+      const invocation = npmInstallInvocation(options.registry, process.platform, published.name);
       say(`[pi] running: ${invocation.displayCommand} ${invocation.displayArgs.join(" ")}`);
       const run = options.install ?? runInstaller;
       const code = await run(invocation.command, invocation.args, invocation.env);
@@ -759,7 +790,7 @@ export async function runUpdateCommand(options: UpdateCommandOptions): Promise<n
         say(`[pi] the installer exited with ${code}; nothing was changed by pi-outpost itself`);
         return code;
       }
-      say(`[pi] installed pi-outpost ${check.latest} — restart the server to run it`);
+      say(`[pi] installed ${published.name} ${check.latest} — restart the server to run it`);
       return 0;
     }
   }
@@ -928,8 +959,9 @@ export function currentEvidence(version: string): ChannelEvidence {
   // know where npm keeps its global packages — so asking eagerly would spend a child
   // process, every time, on the two cases that never look at it. One of those is the
   // startup notice on a developer's machine.
+  const file = isSea ? ownExecutable() : entryPath;
   const needsGlobalRoot =
-    version !== "dev" && !isSea && entryPath !== undefined && segments(entryPath).includes("node_modules");
+    version !== "dev" && file !== undefined && segments(file).includes("node_modules") && (!isSea || nativePackageAt(file) !== undefined);
   const root = needsGlobalRoot ? globalNodeModules() : undefined;
   return {
     version,
@@ -939,6 +971,9 @@ export function currentEvidence(version: string): ChannelEvidence {
     ...(root !== undefined ? { globalRoot: root } : {}),
   };
 }
+
+/** The package of the process running right now. */
+export const runningPackage = (): PublishedPackage => publishedPackage({ isSea: isStandaloneExecutable(), execPath: ownExecutable() });
 
 /**
  * npm's global `node_modules`, or nothing.
@@ -992,6 +1027,7 @@ export interface StartupNoticeOptions {
   settings: { updateCheck?: boolean; offline?: boolean };
   registry?: string;
   channel?: InstallChannel;
+  published?: PublishedPackage;
   lookupImpl?: VersionLookup;
   now?: number;
   log?: (line: string) => void;
@@ -1006,15 +1042,15 @@ export interface StartupNoticeOptions {
  * command that would refuse them. A one-off runner already fetches the newest version
  * on its next run, so it gets no notice at all.
  */
-export function updateNoticeFor(channel: InstallChannel, running: string, latest: string): OutpostUpdateNotice | undefined {
+export function updateNoticeFor(channel: InstallChannel, running: string, latest: string, command = NODE_PACKAGE.command): OutpostUpdateNotice | undefined {
   switch (channel) {
     case "global":
     case "unknown":
       return {
         running,
         latest,
-        instruction: `Run "${PACKAGE_NAME} update" in a terminal, then restart it.`,
-        copy: `${PACKAGE_NAME} update`,
+        instruction: `Run "${command} update" in a terminal, then restart it.`,
+        copy: `${command} update`,
         releaseNotes: releaseNotesUrl(latest),
       };
     case "executable":
@@ -1065,6 +1101,7 @@ export async function runStartupUpdateNotice(options: StartupNoticeOptions): Pro
   const say = options.log ?? ((line: string) => console.log(line));
   const now = options.now ?? Date.now();
   const channel = options.channel ?? detectChannel(currentEvidence(options.version));
+  const published = options.published ?? runningPackage();
 
   if (!shouldCheckAtStartup({ settings: options.settings, channel })) return;
 
@@ -1074,8 +1111,8 @@ export async function runStartupUpdateNotice(options: StartupNoticeOptions): Pro
   const agentDir = options.agentDir ?? defaultAgentDir();
   const cached = await readCache(agentDir);
   const tell = (latest: string) => {
-    announce(say, options.version, latest);
-    const notice = updateNoticeFor(channel, options.version, latest);
+    announce(say, options.version, latest, published.command);
+    const notice = updateNoticeFor(channel, options.version, latest, published.command);
     if (notice) options.onNewer?.(notice);
   };
   if (cached !== undefined && isFresh(cached, now)) {
@@ -1085,6 +1122,7 @@ export async function runStartupUpdateNotice(options: StartupNoticeOptions): Pro
 
   const check = await fetchLatestVersion(options.version, {
     background: true,
+    packageName: published.name,
     ...(options.lookupImpl ? { lookupImpl: options.lookupImpl } : {}),
     ...(options.registry ? { registry: options.registry } : {}),
   });
@@ -1096,6 +1134,6 @@ export async function runStartupUpdateNotice(options: StartupNoticeOptions): Pro
   if (check.status === "newer") tell(check.latest);
 }
 
-function announce(say: (line: string) => void, running: string, latest: string): void {
-  say(`[pi] pi-outpost ${latest} is available (running ${running}) — "pi-outpost update" to move to it`);
+function announce(say: (line: string) => void, running: string, latest: string, command: string): void {
+  say(`[pi] pi-outpost ${latest} is available (running ${running}) — "${command} update" to move to it`);
 }

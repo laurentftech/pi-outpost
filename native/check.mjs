@@ -1,0 +1,223 @@
+/**
+ * Proves the native package from its archive: what is in it, then real installations.
+ *
+ *   npm run check:native -- [--bun <bun.exe>] [--cli] [--keep <folder>]
+ *
+ * Under npm 12, whose default blocks every dependency install script, and from a registry of its own that
+ * alone can be reached: any file fetched from elsewhere fails the installation. `--cli` also installs
+ * `pi-outpost` beside it, from `cli/dist`; `--keep` leaves a global installation there, to run the wire
+ * tests on with PI_OUTPOST_TEST_EXE.
+ */
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { NATIVE_COMMAND, NATIVE_FILES, NATIVE_PACKAGE } from "./manifest.mjs";
+
+const HERE = import.meta.dirname;
+const DIST = path.join(HERE, "dist");
+const npm = process.env.npm_execpath;
+assert.ok(npm, "Run with npm run check:native");
+const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const bun = option("--bun");
+const keep = option("--keep");
+const withCli = process.argv.includes("--cli");
+const { version } = JSON.parse(readFileSync(path.join(DIST, "package.json"), "utf8"));
+const root = await mkdtemp(path.join(tmpdir(), "pi-native-check-"));
+
+const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(npm_|bun_|https?_proxy$|no_proxy$)/i.test(key)));
+
+function start(command, args, { env = {}, cwd = root, timeout = 300_000 } = {}) {
+  const child = spawn(command, args, { cwd, env: { ...clean, ...env }, windowsHide: true, timeout });
+  let output = "";
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", (data) => (output += data));
+  const ended = new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (code) => resolve({ code, output }));
+  });
+  return { child, ended, said: () => output };
+}
+async function run(command, args, options) {
+  const { code, output } = await start(command, args, options).ended;
+  assert.equal(code, 0, `${path.basename(command)} ${args.join(" ")}\n${output.slice(-3000)}`);
+  return output;
+}
+/** What npm put on the PATH, as a terminal runs it. */
+const typed = (command, args, options) => run("cmd.exe", ["/d", "/c", command, ...args], options);
+const done = (what) => console.log(`[check:native] ✓ ${what}`);
+
+async function pack(folder) {
+  const output = await run(process.execPath, [npm, "pack", "--ignore-scripts", "--json", "--pack-destination", root], { cwd: folder });
+  const parsed = JSON.parse(output.slice(output.search(/[[{]/)));
+  const packed = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0];
+  return { files: packed.files.map((file) => file.path.replaceAll("\\", "/")), size: packed.size, unpacked: packed.unpackedSize, tarball: path.join(root, path.basename(packed.filename)) };
+}
+
+// --- a registry: our packages, and the public one behind it for the rest ----------------------------
+const ours = new Map();
+async function publish(folder, tarball) {
+  const manifest = JSON.parse(await readFile(path.join(folder, "package.json"), "utf8"));
+  const bytes = await readFile(tarball);
+  const file = `${manifest.name.replace("/", "-")}-${manifest.version}.tgz`;
+  const known = ours.get(manifest.name) ?? { name: manifest.name, versions: {}, files: {} };
+  known.versions[manifest.version] = { ...manifest, dist: { tarball: `${registry}/-ours/${file}`, integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}` } };
+  known["dist-tags"] = { latest: manifest.version };
+  known.files[file] = bytes;
+  ours.set(manifest.name, known);
+}
+const PUBLIC = "https://registry.npmjs.org";
+const server = http.createServer(async (request, response) => {
+  try {
+    const url = decodeURIComponent(request.url.split("?")[0]);
+    if (url.startsWith("/-ours/")) {
+      for (const { files } of ours.values()) if (files[url.slice(7)]) return response.end(files[url.slice(7)]);
+    }
+    const known = ours.get(url.slice(1));
+    if (known) {
+      const { files, ...packument } = known;
+      return response.setHeader("content-type", "application/json").end(JSON.stringify(packument));
+    }
+    if (request.method !== "GET") return response.writeHead(404).end("{}");
+    const answer = await fetch(PUBLIC + request.url, { headers: { accept: request.headers.accept ?? "*/*" } });
+    const type = answer.headers.get("content-type") ?? "";
+    response.writeHead(answer.status, { "content-type": type });
+    response.end(type.includes("json") ? (await answer.text()).replaceAll(`${PUBLIC}/`, `${registry}/`) : Buffer.from(await answer.arrayBuffer()));
+  } catch (error) {
+    response.writeHead(502).end(JSON.stringify({ error: error.message }));
+  }
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const registry = `http://127.0.0.1:${server.address().port}`;
+
+/** A user who has only this registry: everything else goes to a proxy that is not there. */
+async function user(name, prefix = path.join(root, name)) {
+  const home = path.join(root, `${name}-home`);
+  await mkdir(home, { recursive: true });
+  await mkdir(prefix, { recursive: true });
+  await writeFile(path.join(home, "npmrc"), `registry=${registry}/\nhttps-proxy=http://127.0.0.1:9\nnoproxy=127.0.0.1\nfund=false\naudit=false\nupdate-notifier=false\n`);
+  const env = {
+    npm_config_userconfig: path.join(home, "npmrc"),
+    npm_config_globalconfig: path.join(home, "global"),
+    npm_config_cache: path.join(home, "cache"),
+    npm_config_prefix: prefix,
+    HTTPS_PROXY: "http://127.0.0.1:9",
+    NO_PROXY: "127.0.0.1",
+  };
+  return { env, prefix, npm: (...args) => run(process.execPath, [npm, ...args], { env }), command: (command) => path.join(prefix, `${command}.cmd`), home: (name) => path.join(prefix, "node_modules", ...name.split("/")) };
+}
+const confined = (output) => assert.match(output, /confinement[^\n]*verified|verified[^\n]*confine/i, output);
+
+try {
+  assert.match(await run(process.execPath, [npm, "--version"]), /^12\./, "Installation checks must run under npm 12");
+  const archive = await pack(DIST);
+  for (const [file, lost] of Object.entries(NATIVE_FILES)) {
+    assert.ok(archive.files.some((packed) => packed === file || packed.startsWith(`${file}/`)), `the archive lacks ${file}: ${lost}`);
+  }
+  assert.deepEqual(archive.files.filter((file) => /(^|\/)node_modules\//.test(file)), [], "native modules come from npm, not from the build machine");
+  done(`the archive holds what it must: ${archive.files.length} files, ${(archive.size / 1e6).toFixed(0)} MB, ${(archive.unpacked / 1e6).toFixed(0)} MB installed`);
+  await publish(DIST, archive.tarball);
+
+  // openlore: scenario=AnotherPlatformIsRefused spec=native-package
+  const elsewhere = await user("elsewhere");
+  for (const [property, value] of [["platform", "linux"], ["arch", "arm64"]]) {
+    // npm compares the manifest with these two; its own --os and --cpu are for optional dependencies only.
+    const machine = `data:text/javascript,Object.defineProperty(process,"${property}",{value:"${value}"})`;
+    const refused = await start(process.execPath, ["--import", machine, npm, "install", "-g", NATIVE_PACKAGE], { env: elsewhere.env }).ended;
+    assert.notEqual(refused.code, 0, refused.output);
+    assert.match(refused.output, /EBADPLATFORM/);
+    assert.ok(refused.output.includes(value), refused.output);
+  }
+  done("AnotherPlatformIsRefused: Linux, and Windows on ARM");
+
+  // openlore: scenario=InstalledWithScriptsBlocked spec=native-package
+  // openlore: scenario=InstalledFromAnInternalRegistry spec=native-package
+  // openlore: scenario=TheNativeSandboxIsVerified spec=native-package
+  const globally = async () => {
+    const me = await user("global", keep && path.resolve(keep));
+    if (withCli) {
+      const cli = await pack(path.join(HERE, "..", "cli"));
+      await publish(path.join(HERE, "..", "cli"), cli.tarball);
+      await me.npm("install", "-g", "pi-outpost");
+      assert.ok(!existsSync(me.home(NATIVE_PACKAGE)));
+      done("TheNodeVersionBringsNoNativeProgram");
+    }
+    await me.npm("install", "-g", NATIVE_PACKAGE);
+    assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
+    done("InstalledWithScriptsBlocked, InstalledFromAnInternalRegistry: npm install -g");
+    confined(await typed(me.command(NATIVE_COMMAND), ["sandbox", "doctor"], me));
+    done("TheNativeSandboxIsVerified");
+    if (withCli) {
+      assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
+      await me.npm("uninstall", "-g", NATIVE_PACKAGE);
+      assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
+      await me.npm("install", "-g", NATIVE_PACKAGE);
+      await me.npm("uninstall", "-g", "pi-outpost");
+      assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
+      done("BothAreInstalled: each runs beside the other, and after the other is removed");
+    }
+    await updated();
+  };
+
+  // openlore: scenario=UpgradesANativePackageInstall spec=update
+  const updated = async () => {
+    const me = await user("update");
+    await me.npm("install", "-g", NATIVE_PACKAGE);
+    // The same program under a later version: what is proven is that npm replaces it while it runs.
+    const next = path.join(root, "next");
+    await cp(DIST, next, { recursive: true });
+    const manifest = JSON.parse(await readFile(path.join(next, "package.json"), "utf8"));
+    manifest.version = "999.0.0";
+    await writeFile(path.join(next, "package.json"), JSON.stringify(manifest));
+    await publish(next, (await pack(next)).tarball);
+    const project = path.join(root, "project");
+    await mkdir(project);
+    await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", port: 0, agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowBash: false } }));
+    const running = start(path.join(me.home(NATIVE_PACKAGE), "pi-outpost.exe"), ["--no-open"], { env: me.env, cwd: project });
+    for (let tries = 0; !/http:\/\/127\.0\.0\.1:\d+/.test(running.said()); tries += 1) {
+      assert.ok(tries < 300 && running.child.exitCode === null, running.said());
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    try {
+      const said = await typed(me.command(NATIVE_COMMAND), ["update"], me);
+      assert.match(said, /running: npm\.cmd install -g @pi-outpost\/native-windows-x64@latest/);
+      assert.match(said, /installed @pi-outpost\/native-windows-x64 999\.0\.0/);
+      assert.equal(running.child.exitCode, null, "the running server went on");
+    } finally {
+      running.child.kill();
+      await running.ended;
+    }
+    assert.equal(JSON.parse(await readFile(path.join(me.home(NATIVE_PACKAGE), "package.json"), "utf8")).version, "999.0.0");
+    assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
+    done("UpgradesANativePackageInstall: while a server runs");
+  };
+
+  const once = async () => {
+    const me = await user("npx");
+    assert.equal((await me.npm("exec", "--yes", `${NATIVE_PACKAGE}@${version}`, "--", "--version")).trim().split(/\r?\n/).at(-1), version);
+    done("npx");
+  };
+  const withBun = async () => {
+    const me = await user("bun");
+    const env = { ...me.env, BUN_INSTALL: me.prefix, BUN_INSTALL_CACHE_DIR: path.join(root, "bun-cache"), BUN_CONFIG_REGISTRY: registry };
+    await run(bun, ["add", "--global", `${NATIVE_PACKAGE}@${version}`], { env });
+    const command = path.join(me.prefix, "bin", `${NATIVE_COMMAND}.exe`);
+    assert.equal((await run(command, ["--version"], { env })).trim(), version);
+    confined(await run(command, ["sandbox", "doctor"], { env }));
+    done("bun add --global");
+  };
+  // Side by side: each has its own folders, and only the registry in common.
+  const results = await Promise.allSettled([globally(), once(), ...(bun ? [withBun()] : [])]);
+  for (const { reason } of results.filter(({ status }) => status === "rejected")) {
+    console.error(`[check:native] ✗ ${reason.message}`);
+    process.exitCode = 1;
+  }
+} finally {
+  server.close();
+  server.closeAllConnections();
+  // A process of the stopped server may hold a folder a little longer: not what is checked here.
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }).catch((error) => console.warn(`[check:native] left behind: ${error.path}`));
+}

@@ -149,6 +149,7 @@ export function placeCompanions(target: string, options: PlaceOptions & { source
     options,
   );
   const packages = [...parts.keys()].filter((place) => place.startsWith("node_modules/")).length;
-  options.log(`[build-exe] placed in ${BESIDE_FOLDER} beside it: ${[...parts.keys()].filter((place) => !place.startsWith("node_modules/")).join(", ")} and ${packages} packages in node_modules`);
+  const files = [...parts.keys()].filter((place) => !place.startsWith("node_modules/")).join(", ");
+  options.log(`[build-exe] placed in ${BESIDE_FOLDER} beside it: ${files}${packages > 0 ? ` and ${packages} packages in node_modules` : ""}`);
   return placed;
 }

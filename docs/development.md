@@ -213,6 +213,25 @@ Build it with `build-exe --out` outside the checkout to test what a user gets: i
 repository's own `node_modules`. Tests that import the server's
 modules directly are not affected by the variable.
 
+### The native package
+
+`native/` builds `@pi-outpost/native-windows-x64`, on Windows x64 with Bun 1.5.0:
+
+```bash
+npm run build --workspace cli      # the bundle it compiles
+npm run build:native               # native/dist: the program, its files and the manifest; --bun <path> names a Bun
+npm run check:native -- --cli      # installs the archive for real, from a local registry
+```
+
+The version comes from `cli/package.json` and the dependencies' from what is installed, so nothing needs bumping.
+`check:native` needs npm 12. It blocks every address but its own registry, then installs with npm, `npx`, and Bun if
+`--bun <path>` names one; it checks the sandbox, and an `update` made while a server runs. `--keep <folder>` leaves an
+installation there, to run the wire tests on:
+
+```bash
+PI_OUTPOST_TEST_EXE=<folder>/node_modules/@pi-outpost/native-windows-x64/pi-outpost.exe
+```
+
 ### Why `test:linux` exists
 
 It needs Docker, and it catches a class of bug a macOS or Windows checkout cannot see —
