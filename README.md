@@ -70,7 +70,7 @@ The same pi-outpost, compiled ahead of time to machine code. Same interface, con
 | Memory after 40 prompts | 450 MB | **87 MB** · 5.2× less |
 | CPU per prompt | 170 ms | **116 ms** · 1.5× less |
 
-<sub>pi-outpost 0.90.0 on Windows 11 x64, Intel Core i5-7500: medians of 5 rounds. [How it is measured](docs/development.md#the-native-program-against-node).</sub>
+<sub>Both built from the same sources just before 0.90.0, on Windows 11 x64, Intel Core i5-7500: medians of 5 rounds. [How it is measured](docs/development.md#the-native-program-against-node).</sub>
 
 Download the archive for your system from the [latest release](https://github.com/laurentftech/pi-outpost/releases/latest), unpack it, and in the project you want to work on, run the `pi-outpost` it holds:
 
