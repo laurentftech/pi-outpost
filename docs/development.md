@@ -658,6 +658,21 @@ Then, on npmjs.com, in the package's *Settings → Trusted publisher*: GitHub Ac
 `release.yml`. The next releases publish it. When the three are there, remove "Not on npm yet" from
 [`getting-started.md`](getting-started.md#a-precompiled-program).
 
+### The native program against Node
+
+`native/bench.mjs` gives the figures of the README. It starts the npm package on Node, then the native program, in turn,
+each with an empty home and a small project. A local server stands in for the model, so no key or network is needed: every
+prompt reads a 18 KB document, then streams an answer in 300 pieces.
+
+```bash
+npm run build && npm run build:native   # both from the same sources
+node native/bench.mjs --rounds 5 --node cli/dist/pi-outpost.mjs --native native/dist/pi-outpost
+```
+
+*Ready* is the time from the launch to the server's first answer; memory is the resident memory of the server's process;
+CPU counts its processor time over the 40 prompts. Quit what loads the machine first, and update the README when a release
+changes the figures.
+
 ### Trying the release's programs
 
 The programs can be built from any branch without publishing anything, to check a

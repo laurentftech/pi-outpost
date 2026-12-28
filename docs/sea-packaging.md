@@ -96,8 +96,8 @@ signature nor the remedy. It is not a distribution signature.
 ## A native executable, compiled with Bun
 
 On Windows x64, `build-exe --native` compiles the same program ahead of time with
-[Bun](https://bun.com/docs/compiler/aot). It starts faster and uses less memory: on one Windows 11
-machine it was ready in 0.65 s with 71 MB, against 1.95 s and 305 MB for the executable above.
+[Bun](https://bun.com/docs/compiler/aot). It starts faster and uses less memory:
+see [the figures](../README.md#native-program-no-nodejs-to-install).
 
 ```powershell
 npm install -g @oven/bun-windows-x64@1.5.0

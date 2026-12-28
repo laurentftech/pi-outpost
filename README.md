@@ -59,7 +59,28 @@ If the interface does not open automatically, open the address the server prints
 
 The starter configuration lets the agent **read and write this directory, with a sandboxed shell**. Use the gear menu to adjust permissions. See [getting started](docs/getting-started.md) for the configuration, launch options, and security boundaries.
 
-**No Node.js?** Download the program, compiled, from [Releases](https://github.com/laurentftech/pi-outpost/releases). See the [standalone executable guide](docs/sea-packaging.md) for platform setup.
+## Native program: no Node.js to install
+
+The same pi-outpost, compiled ahead of time to machine code. Same interface, configuration, sessions and sandbox.
+
+| npm package on Node 26 → native program | Windows 11 PC | Linux | macOS, Apple silicon |
+|---|---:|---:|---:|
+| Ready to use | 2.8 s → **0.8 s** · 3.6× sooner | 1.2 s → **0.1 s** · 11× | 1.6 s → **0.2 s** · 6.9× |
+| Memory at rest | 310 → **75 MB** · 4.1× less | 318 → **118 MB** · 2.7× | 356 → **84 MB** · 4.2× |
+| Memory after 40 prompts | 450 → **87 MB** · 5.2× less | 498 → **140 MB** · 3.6× | 573 → **115 MB** · 5× |
+| CPU per prompt | 170 → **116 ms** · 1.5× less | 52 → **20 ms** · 2.6× | 71 → **39 ms** · 1.8× |
+
+<sub>Medians of 5 rounds, both programs built from the same sources just before 0.90.0. Windows: a desktop PC with an Intel Core i5-7500. Linux x64 and macOS arm64: GitHub's virtual machines. [How it is measured](docs/development.md#the-native-program-against-node).</sub>
+
+Download the archive for your system from the [latest release](https://github.com/laurentftech/pi-outpost/releases/latest), unpack it, and in the project you want to work on, run the `pi-outpost` it holds:
+
+| System | Archive | Start |
+|---|---|---|
+| Windows x64 | `pi-outpost-<version>-windows-x64.zip` | `…\pi-outpost.exe init`, then `…\pi-outpost.exe` |
+| Linux x64 | `pi-outpost-<version>-linux-x64.tar.gz` | `…/pi-outpost init`, then `…/pi-outpost` |
+| macOS, Apple silicon | `pi-outpost-<version>-macos-arm64.tar.gz` | the same, after `xattr -dr com.apple.quarantine <folder>` |
+
+Keep the files of the archive together. The program is not signed: Windows SmartScreen asks once (**More info**, then **Run anyway**), and macOS blocks it until the command above. [Verify a download](docs/sea-packaging.md#verify-a-download), or [compile it yourself](docs/sea-packaging.md#a-native-executable-compiled-with-bun).
 
 > The server listens on loopback by default. Network deployments require an auth token, encrypted transport (native HTTPS/WSS, a TLS proxy or an SSH tunnel) and a suitable sandbox. Remote HTTP refuses startup by default. Everyone connected shares the same projects and conversations: this is a single-tenant application. Read the [HTTPS/SSH guide](docs/deployment.md#remote-transport-https-or-ssh), the [private Tailscale guide](docs/deployment.md#private-access-with-tailscale), [deployment recipes](docs/how-to.md#lock-down-a-shared-deployment) and [sandboxing guide](docs/sandboxing.md) before exposing it.
 
