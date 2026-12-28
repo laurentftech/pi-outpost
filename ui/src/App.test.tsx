@@ -2720,7 +2720,7 @@ describe("App — file viewer beside the conversation", () => {
     // open itself can end the look.
     fireEvent.doubleClick(screen.getByRole("button", { name: "draft.md" }));
 
-    expect(api.readFile).toHaveBeenCalledWith("notes/draft.md");
+    expect(api.readFile).toHaveBeenCalledWith("notes/draft.md", undefined, undefined, { orOpen: true });
     expect(toolbarButton).toBeVisible();
     expect(screen.queryByRole("button", { name: "← back to draft.md" })).toBeNull();
   });
