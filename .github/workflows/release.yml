@@ -121,7 +121,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pi-outpost-archive-${{ matrix.system }}
-          path: ${{ env.ARCHIVE }}
+          # Not $ARCHIVE: on Windows it is Git Bash's /d/a/…, which the action does not find.
+          path: |
+            native/archives/pi-outpost-*.zip
+            native/archives/pi-outpost-*.tar.gz
           if-no-files-found: error
           retention-days: 7
 
