@@ -21,8 +21,19 @@ confinement and wire tests pass there. Local compilation stays on Windows, where
 **The release job gates `publish`.** It builds, runs `sandbox doctor` and the confinement tests against the program,
 packs, installs the archive with scripts blocked, and hands that archive to `publish`.
 
+**The program is compiled and tried on every system first, by hand.** The `native` job of `release.yml` runs on request
+and publishes nothing. It installs the package as a user does, then runs the wire tests on that installation.
+
+**Windows' confinement is proven on Windows 11 for ARM.** GitHub's x64 machines have no process container. The x64 package
+runs emulated on `windows-11-arm`, which has one, and `sandbox doctor` verifies it there.
+
+**The terminal is Bun's own on Linux and macOS.** node-pty's ends at once under Bun on Linux. Nothing is then left to
+compile at installation on any system. Windows keeps node-pty.
+
 ## Risks / Trade-offs
 
+- [GitHub often has no Mac to lend: the job is cancelled after 15 minutes] → a release waiting on it must be able to run
+  that job again alone.
 - [Linux: a program built on the runner needs a C library at least as recent] → the oldest supported distribution is
   tried in a container before publishing, and named in the documentation.
 - [macOS kills a program whose signature does not match] → signed ad hoc like the current executable, then run.

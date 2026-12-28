@@ -234,7 +234,9 @@ PI_OUTPOST_TEST_EXE=<folder>/node_modules/@pi-outpost/native-windows-x64/pi-outp
 ```
 
 (On Linux and macOS, `<folder>/lib/node_modules/…/pi-outpost`.) The `native` job of `release.yml` does all of this on the
-three systems, without publishing: `gh workflow run release.yml --ref <branch>`.
+three systems, without publishing: `gh workflow run release.yml --ref <branch>`. GitHub's Windows x64 machines cannot
+confine: `--cannot-confine` then expects the refusal, and `windows-11-arm` proves the confinement, running the x64 package
+emulated.
 
 ### Why `test:linux` exists
 
