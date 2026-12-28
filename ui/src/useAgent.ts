@@ -98,7 +98,14 @@ export interface FileReveal {
 }
 
 export type OpenFile =
-  | { status: "loading"; path: string; requestId: string; reveal?: FileReveal }
+  | {
+      status: "loading";
+      path: string;
+      requestId: string;
+      reveal?: FileReveal;
+      /** What was shown when a file was opened from the tree: shown again if that one opens in its own application. */
+      openedOver?: OpenFile | null;
+    }
   | {
       status: "loaded";
       path: string;
@@ -758,7 +765,7 @@ type Action =
   | { type: "dialog_answered"; id: string }
   | { type: "dir_list_started"; path: string; requestId: string; preserveEntries?: boolean }
   | { type: "raw_preview_changed"; path: string }
-  | { type: "file_read_started"; path: string; requestId: string; preserveContent?: boolean; reveal?: FileReveal }
+  | { type: "file_read_started"; path: string; requestId: string; preserveContent?: boolean; reveal?: FileReveal; orOpen?: boolean }
   | { type: "file_save_started"; path: string; requestId: string; content: string }
   | { type: "close_file_preview" }
   | { type: "close_tab"; path: string }
@@ -1096,6 +1103,12 @@ function reduceWithTabs(state: AgentState, action: Action): AgentState {
   // Closing the viewer closes every tab it held.
   if (action.type === "close_file_preview") return { ...state, openFile: null, openTabs: [], tabFiles: {} };
   const next = reduce(state, action);
+  // A file that opened in its own application (see `orOpen`) leaves no tab behind, even when
+  // the user has gone on to another file since.
+  if (action.type === "server" && action.message.type === "file_operation_result" && action.message.requestId.startsWith("file:")) {
+    const { path } = action.message;
+    return next.tabFiles[path] || next.openFile?.path === path ? next : { ...next, openTabs: next.openTabs.filter((tab) => tab !== path) };
+  }
   if (next === state) return state;
   // The snapshots that drop the shown file (another project or session, a config
   // change that may have moved the root) drop every tab with it. The same project
@@ -1218,7 +1231,13 @@ function reduce(state: AgentState, action: Action): AgentState {
     }
     return {
       ...state,
-      openFile: { status: "loading", path: action.path, requestId: action.requestId, ...(action.reveal ? { reveal: action.reveal } : {}) },
+      openFile: {
+        status: "loading",
+        path: action.path,
+        requestId: action.requestId,
+        ...(action.reveal ? { reveal: action.reveal } : {}),
+        ...(action.orOpen ? { openedOver: current?.status === "loading" ? (current.openedOver ?? null) : current } : {}),
+      },
     };
   }
   if (action.type === "file_save_started") {
@@ -2040,6 +2059,12 @@ function reduce(state: AgentState, action: Action): AgentState {
       };
     }
     case "file_operation_result": {
+      const reading = state.openFile;
+      if (reading?.status === "loading" && reading.openedOver !== undefined && reading.requestId === message.requestId) {
+        // Binary: it opened in its associated application, so there is nothing to show here.
+        const before = reading.openedOver;
+        return { ...state, openFile: before && state.openTabs.includes(before.path) ? (state.tabFiles[before.path] ?? before) : null };
+      }
       if (state.fileOperation?.status !== "pending" || state.fileOperation.requestId !== message.requestId) return state;
       const previousPath = message.previousPath ?? message.path;
       const moves: [string, string | null][] =
@@ -3475,10 +3500,14 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
      * the bytes where it reads them and refuses content that is not what the
      * document was approved against, rather than showing it.
      */
-    readFile: (path: string, sha256?: string, reveal?: FileReveal) => {
+    readFile: (path: string, sha256?: string, reveal?: FileReveal, options: { orOpen?: boolean } = {}) => {
+      // Opened from the tree: a binary one goes to its associated application, unless the viewer draws it.
+      const orOpen = options.orOpen === true && !isImageFile(path) && !isPdfFile(path);
+      const shown = openFileRef.current;
+      if (orOpen && shown?.status === "loading" && shown.path === path && shown.openedOver !== undefined) return;
       const requestId = `file:${randomId()}`;
-      dispatch({ type: "file_read_started", path, requestId, ...(reveal ? { reveal } : {}) });
-      sendMessage({ type: "read_file", path, requestId, ...(sha256 === undefined ? {} : { sha256 }) });
+      dispatch({ type: "file_read_started", path, requestId, ...(reveal ? { reveal } : {}), ...(orOpen ? { orOpen } : {}) });
+      sendMessage({ type: "read_file", path, requestId, ...(sha256 === undefined ? {} : { sha256 }), ...(orOpen ? { orOpen } : {}) });
     },
     closeFilePreview: () => dispatch({ type: "close_file_preview" }),
     /** Close one tab; the shown file closes with it when it was that tab's. */

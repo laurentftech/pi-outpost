@@ -71,6 +71,9 @@
 - [Several projects open at once](configuration.md#projects), each with its own agent, sandbox, sessions and
   history — switch between them while work continues in the ones you are not watching, and
   get a browser notification when a background project needs an answer or is ready for review
+- Double-click a file the viewer cannot show (Word, Excel, a CAD part, an archive) and it opens in the program your
+  machine associates with it. Only when the browser runs on the server's own machine, and never for a file that is itself a
+  program or a script: the file's menu has **Open with associated app** for that
 - Import files by dropping them on a writable folder in the file tree, or on its **Workspace root**
   target. Files are copied there without being attached to the conversation. The tree shows progress,
   saved paths and individual errors; existing files are kept and duplicate names get a numeric suffix.

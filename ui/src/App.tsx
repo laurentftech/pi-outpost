@@ -1651,7 +1651,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               closeSidebarIfDrawer();
               setDiffOnOpen(false);
               setTreeSelection(path);
-              openInViewer(path);
+              openInViewer(path, undefined, undefined, { orOpen: true });
             }}
             onSelectDiff={(path) => {
               closeSidebarIfDrawer();

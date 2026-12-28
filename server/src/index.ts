@@ -117,6 +117,7 @@ import {
 import { readPrompt, runPrintTurn } from "./printMode.ts";
 import { checkRunner, msysFolders, type RunnerCheck } from "./terminalSandbox.ts";
 import { isPowerShell } from "./confinedBash.ts";
+import { onServersOwnScreen } from "./nativeOpening.ts";
 import { browsableUrl, interfaceAddress, withToken, openBrowser, shouldOpenBrowser } from "./openBrowser.ts";
 import { listenerTls } from "./serverTransport.ts";
 import {
@@ -721,6 +722,8 @@ const loadedPiPackageScopes = new Set<string>();
  * belongs to someone else and must not be able to stop it.
  */
 const mayRestart = new WeakSet<WebSocket>();
+/** The connections whose browser runs on this machine: what they open appears on their own screen. */
+const onOwnScreen = new WeakSet<WebSocket>();
 /**
  * Extension repositories updated since startup, by name: installed and not running. A
  * new process starts with none.
@@ -1357,6 +1360,7 @@ app.get("/ws", { websocket: true }, (socket, req) => {
   }
   // The standalone interface may restart the server; a page embedding the widget may not.
   if (fromOwnInterface(req)) mayRestart.add(socket);
+  if (credential.kind === "shared" && onServersOwnScreen(req.raw)) onOwnScreen.add(socket);
   phoneAccess.track(socket, credential, origin);
   // Which project this connection watches. An unknown or absent name lands on the
   // default rather than failing: a client from before this existed names nothing,
@@ -6399,6 +6403,7 @@ const fileMessages = createFileBrowserMessageHandlers({
   trash: TRASH,
   announceStructuredAppearance,
   structuredExchangeMaxBytes: () => config.structuredExchange.maxBytes,
+  onOwnScreen: (socket) => onOwnScreen.has(socket),
 });
 
 // --- Git: see gitMessageHandlers.ts -------------------------------------------------------
