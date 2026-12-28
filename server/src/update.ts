@@ -13,6 +13,7 @@
  */
 import fs from "node:fs/promises";
 import type { OutpostUpdateNotice } from "@pi-outpost/shared";
+import { realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isStandaloneExecutable, ownExecutable } from "./standalone.ts";
@@ -102,9 +103,19 @@ export function detectChannel(evidence: ChannelEvidence): InstallChannel {
   if (parts.includes("node_modules")) {
     const root = evidence.globalRoot;
     if (root === undefined || root === "") return "unknown";
-    return isInside(entry, root) ? "global" : "unknown";
+    // npm says its folder as it was configured, and a program knows its real one: under a version
+    // manager's link, or macOS' /var, the two differ.
+    return isInside(entry, root) || isInside(realPath(entry), realPath(root)) ? "global" : "unknown";
   }
   return "unknown";
+}
+
+function realPath(file: string): string {
+  try {
+    return realpathSync(file);
+  } catch {
+    return file;
+  }
 }
 
 /** Path containment, case-insensitively on the platforms that need it. */

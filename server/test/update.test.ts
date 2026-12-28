@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -132,6 +133,18 @@ describe("detectChannel", () => {
     for (const { name } of NATIVE_PACKAGES) assert.equal(publishedPackage({ isSea: true, execPath: path.join("node_modules", name, "pi-outpost") }).name, name);
     assert.equal(publishedPackage(built).name, "pi-outpost");
     assert.equal(publishedPackage(evidence()).name, "pi-outpost");
+  });
+
+  test("an install reached through a linked folder is global, whichever of the two paths each side knows", (t) => {
+    const real = realpathSync(mkdtempSync(path.join(tmpdir(), "pi-linked-")));
+    t.after(() => rmSync(real, { recursive: true, force: true }));
+    const program = path.join(real, "v1", "node_modules", "@pi-outpost", "native-windows-x64", "pi-outpost.exe");
+    mkdirSync(path.dirname(program), { recursive: true });
+    writeFileSync(program, "");
+    symlinkSync(path.join(real, "v1"), path.join(real, "current"), "junction");
+    const at = { isSea: true, entryPath: undefined, execPath: program };
+    assert.equal(detectChannel(evidence({ ...at, globalRoot: path.join(real, "current", "node_modules") })), "global");
+    assert.equal(detectChannel(evidence({ ...at, globalRoot: path.join(real, "other", "node_modules") })), "unknown");
   });
 
   test("no entry path at all, and not a SEA, is unknown rather than a guess", () => {

@@ -1,12 +1,13 @@
 /**
  * Proves the native package from its archive: what is in it, then real installations.
  *
- *   npm run check:native -- [--bun <bun>] [--cli] [--keep <folder>]
+ *   npm run check:native -- [--bun <bun>] [--cli] [--keep <folder>] [--cannot-confine]
  *
  * Under npm 12, whose default blocks every dependency install script, and from a registry of its own that
  * alone can be reached: any file fetched from elsewhere fails the installation. `--cli` also installs
  * `pi-outpost` beside it, from `cli/dist`; `--keep` leaves a global installation there, to run the wire
- * tests on with PI_OUTPOST_TEST_EXE.
+ * tests on with PI_OUTPOST_TEST_EXE. `--cannot-confine` is for a Windows known not to have the process container
+ * (GitHub's x64 machines): the sandbox must then be refused for that reason, and is not proven.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -29,6 +30,7 @@ assert.ok(npm, "Run with npm run check:native");
 const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const bun = option("--bun");
 const keep = option("--keep");
+const cannotConfine = process.argv.includes("--cannot-confine");
 const withCli = process.argv.includes("--cli");
 const { version } = JSON.parse(readFileSync(path.join(DIST, "package.json"), "utf8"));
 const root = await mkdtemp(path.join(tmpdir(), "pi-native-check-"));
@@ -117,7 +119,7 @@ async function user(name, prefix = path.join(root, name)) {
 const project = path.join(root, "checked");
 await mkdir(project);
 await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowWrite: true, allowBash: true, bashRunner: "auto" } }));
-const confined = (output) => assert.match(output, /confinement[^\n]*verified|verified[^\n]*confine/i, output);
+const confined = (output) => assert.match(output, cannotConfine ? /confinement: unavailable[^\n]*its process container is not available here/ : /confinement[^\n]*verified|verified[^\n]*confine/i, output);
 
 try {
   assert.match(await run(process.execPath, [npm, "--version"]), /^12\./, "Installation checks must run under npm 12");
@@ -157,7 +159,7 @@ try {
     assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
     done("InstalledWithScriptsBlocked, InstalledFromAnInternalRegistry: npm install -g");
     confined(await typed(me.command(NATIVE_COMMAND), ["sandbox", "doctor"], { ...me, cwd: project }));
-    done("TheNativeSandboxIsVerified");
+    done(cannotConfine ? "the sandbox is refused, saying why. NOT PROVEN: this Windows cannot confine" : "TheNativeSandboxIsVerified");
     if (withCli) {
       assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
       await me.npm("uninstall", "-g", NATIVE_PACKAGE);

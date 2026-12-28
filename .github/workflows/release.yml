@@ -101,7 +101,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: windows-latest, bun: bun-windows-x64 }
+          # These cannot confine (no process container)...
+          - { runner: windows-latest, bun: bun-windows-x64, check: --cannot-confine }
+          # ...and Windows 11 can, but is lent on ARM only: the x64 program runs there emulated.
+          - { runner: windows-11-arm, bun: bun-windows-x64 }
           - { runner: ubuntu-latest, bun: bun-linux-x64 }
           - { runner: macos-latest, bun: bun-darwin-aarch64 }
     runs-on: ${{ matrix.runner }}
@@ -114,6 +117,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+          architecture: ${{ runner.os == 'Windows' && 'x64' || '' }}
           cache: npm
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
@@ -137,7 +141,7 @@ jobs:
         run: npm run build:native -- --bun "$BUN"
       - name: Install it as a user does
         id: check
-        run: npm run check:native -- --bun "$BUN" --cli --keep "$RUNNER_TEMP/kept"
+        run: npm run check:native -- --bun "$BUN" --cli --keep "$RUNNER_TEMP/kept" ${{ matrix.check }}
       - name: Wire tests on the installed package
         if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
         run: |
