@@ -79,6 +79,7 @@ The same pi-outpost, compiled ahead of time to machine code. Same interface, con
 | Windows x64 | `npm install -g @pi-outpost/native-windows-x64` |
 | Linux x64 (glibc) | `npm install -g @pi-outpost/native-linux-x64` |
 | macOS, Apple silicon | `npm install -g @pi-outpost/native-macos-arm64` |
+| macOS, Intel (after 0.90.0) | `npm install -g @pi-outpost/native-macos-x64` |
 
 On Linux, npm package or archive, the agent's sandboxed shell also needs `sudo apt install bubblewrap slirp4netns iptables iproute2` ([details](docs/sandboxing.md#the-default)).
 
@@ -89,6 +90,7 @@ On Linux, npm package or archive, the agent's sandboxed shell also needs `sudo a
 | Windows x64 | `pi-outpost-<version>-windows-x64.zip` | `…\pi-outpost.exe init`, then `…\pi-outpost.exe` |
 | Linux x64 | `pi-outpost-<version>-linux-x64.tar.gz` | `…/pi-outpost init`, then `…/pi-outpost` |
 | macOS, Apple silicon | `pi-outpost-<version>-macos-arm64.tar.gz` | the same, after `xattr -dr com.apple.quarantine <folder>` |
+| macOS, Intel (after 0.90.0) | `pi-outpost-<version>-macos-x64.tar.gz` | the same |
 
 Keep the files of the archive together. The program is not signed: Windows SmartScreen asks once (**More info**, then **Run anyway**), and macOS blocks it until the command above. [Verify a download](docs/sea-packaging.md#verify-a-download), or [compile it yourself](docs/sea-packaging.md#a-native-executable-compiled-with-bun).
 

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { archiveFile, archiveName, SYSTEMS } from "../native/manifest.mjs";
-import { downloads, groupPullRequests, isUnwritten, kindOf, releaseNotes } from "./release-notes.mjs";
+import { downloads, groupPullRequests, isUnwritten, kindOf, releaseNotes, withIntelMac } from "./release-notes.mjs";
 
 const REPO = "laurentftech/pi-outpost";
 const pr = (n) => `https://github.com/${REPO}/pull/${n}`;
@@ -77,7 +77,8 @@ test("a release with no pull request but its own keeps the comparison link alone
 function published() {
   const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   const matrix = [...workflow.matchAll(/- \{ runner: \S+, system: ([\w-]+),/g)].map(([, system]) => system);
-  const archives = Object.keys(SYSTEMS).map((system) => archiveFile("{v}", system));
+  // The ones published apart come later: their job adds their row.
+  const archives = Object.keys(SYSTEMS).filter((system) => !SYSTEMS[system].apart).map((system) => archiveFile("{v}", system));
   assert.deepEqual(matrix.map((system) => `pi-outpost-{v}-${system}`).sort(), Object.keys(SYSTEMS).map((system) => archiveName("{v}", system)).sort(), "the workflow builds every system's archive");
   const bundles = [...new Set([...workflow.matchAll(/^\s+name: (pi-outpost-[a-z]+\.mcpb)$/gm)].map(([, name]) => name))];
   assert.ok(bundles.length > 0, "the attached MCP bundles are found");
@@ -104,6 +105,21 @@ test("TheNotesSayWhereToGetIt: every file the workflow attaches, at this version
   // The anchor the notes link to is a heading of the page they link.
   const guide = readFileSync(new URL("../docs/sea-packaging.md", import.meta.url), "utf8");
   assert.match(guide, /^### Verify a download\r?$/m);
+});
+
+// openlore: scenario=ItJoinsTheReleaseOnceProven spec=native-package
+test("the Intel Mac's archive joins the notes once it is attached, once, and nothing else changes", () => {
+  const before = downloads("0.69.0", REPO);
+  assert.doesNotMatch(before, /macos-x64/, "no link to a file that may never come");
+  const after = withIntelMac(before, "0.69.0", REPO);
+  const file = archiveFile("0.69.0", "darwin-x64");
+  const row = `| macOS, Intel | [\`${file}\`](https://github.com/${REPO}/releases/download/v0.69.0/${file}) |`;
+  const lines = after.split("\n");
+  assert.match(lines[lines.indexOf(row) - 1], /^\| macOS, Apple silicon \|/);
+  assert.equal(lines.filter((line) => line !== row).join("\n"), before);
+  assert.equal(withIntelMac(after, "0.69.0", REPO), after);
+  assert.equal(withIntelMac("Written by hand.", "0.69.0", REPO), "Written by hand.");
+  assert.equal(withIntelMac(before.replaceAll("\n", "\r\n"), "0.69.0", REPO), after.replaceAll("\n", "\r\n"));
 });
 
 // openlore: scenario=TheNotesSayWhereToGetIt spec=update-changelog

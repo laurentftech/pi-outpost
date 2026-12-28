@@ -147,6 +147,7 @@ export const NATIVE_PACKAGES: PublishedPackage[] = [
   { name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" },
   { name: "@pi-outpost/native-linux-x64", command: "pi-outpost-native" },
   { name: "@pi-outpost/native-macos-arm64", command: "pi-outpost-native" },
+  { name: "@pi-outpost/native-macos-x64", command: "pi-outpost-native" },
 ];
 
 /** The native package an executable is part of, or undefined: one downloaded, or built by `build-exe`. */

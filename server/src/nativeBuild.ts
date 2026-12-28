@@ -20,6 +20,7 @@ const BUN_PACKAGES: Record<string, string> = {
   "win32-x64": "@oven/bun-windows-x64",
   "linux-x64": "@oven/bun-linux-x64",
   "darwin-arm64": "@oven/bun-darwin-aarch64",
+  "darwin-x64": "@oven/bun-darwin-x64",
 };
 export const bunPackage = (platform: NodeJS.Platform = process.platform, arch: string = process.arch): string | undefined => BUN_PACKAGES[`${platform}-${arch}`];
 

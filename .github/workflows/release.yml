@@ -35,15 +35,13 @@ jobs:
           # GitHub's Windows x64 machines cannot confine (no process container): `native-confined` proves it.
           - { runner: windows-latest, system: windows-x64, bun: bun-windows-x64, check: --cannot-confine }
           - { runner: ubuntu-latest, system: linux-x64, bun: bun-linux-x64 }
-          # No Intel macOS: `macos-13` was GitHub's last x64 label, and a retired label does not fail,
-          # it queues for 24 hours, and the publish with it.
           - { runner: macos-latest, system: macos-arm64, bun: bun-darwin-aarch64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
       run:
         shell: bash
-    steps:
+    steps: &native-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -113,20 +111,34 @@ jobs:
           test "$("$name" --version)" = "$(node -p "require('./cli/package.json').version")"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: native-package-${{ matrix.system }}
+          name: ${{ matrix.apart }}native-package-${{ matrix.system }}
           path: native/packed/*.tgz
           if-no-files-found: error
           retention-days: 7
-      # `attach` takes every artifact named pi-outpost-*.
+      # `attach` takes every artifact named pi-outpost-*: `apart` keeps the Intel Mac's out of it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pi-outpost-archive-${{ matrix.system }}
+          name: ${{ matrix.apart }}pi-outpost-archive-${{ matrix.system }}
           # Not $ARCHIVE: on Windows it is Git Bash's /d/a/…, which the action does not find.
           path: |
             native/archives/pi-outpost-*.zip
             native/archives/pi-outpost-*.tar.gz
           if-no-files-found: error
           retention-days: 7
+
+  # The same for Intel Macs, apart: GitHub is retiring these machines, and a job whose label is retired does
+  # not fail, it queues for 24 hours. No job but `publish-intel` may wait for this one.
+  native-intel:
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-26-intel, system: macos-x64, bun: bun-darwin-x64, apart: apart- }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps: *native-steps
 
   # The very files made on Windows x64, on a Windows 11 that can confine: GitHub lends one on ARM
   # only, where the x64 program runs emulated.
@@ -461,6 +473,56 @@ jobs:
             gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
           fi
           gh release upload "$GITHUB_REF_NAME" files/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  # Intel Macs, once the release is out: the package on npm, then the archive and its line in the notes.
+  # Whatever happens here, the release is complete for the other systems.
+  publish-intel:
+    needs: [native-intel, publish, attach]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      # npm's trusted publisher, and the signature of the archive's provenance.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+      - name: Use the pinned npm
+        uses: ./.github/actions/setup-npm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apart-native-package-macos-x64
+          path: native-packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apart-pi-outpost-archive-macos-x64
+          path: files
+      - name: Publish the package
+        run: |
+          files=$(node native/release-plan.mjs "${GITHUB_REF_NAME#v}" native-packages --apart)
+          channel=$(node scripts/release-channel.mjs "${GITHUB_REF_NAME#v}")
+          for file in $files; do npm publish "$file" --tag "$channel"; done
+      - name: Attest build provenance
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: files/*
+      - name: Attach the archive, and say so in the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cp "$BUNDLE" "files/pi-outpost-$version-macos-x64.sigstore.json"
+          gh release upload "$GITHUB_REF_NAME" files/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body --repo "$GITHUB_REPOSITORY" > current-notes.md
+          node scripts/release-notes.mjs --add-intel-mac "$version" "$GITHUB_REPOSITORY" current-notes.md > notes.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
 
   # The full coding app, including Python and the confined interactive terminal.
   # The exact image tested below is tagged and pushed; no rebuild after testing.
