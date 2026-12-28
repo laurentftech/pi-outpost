@@ -164,8 +164,9 @@ describe("resolveToolsExtension", () => {
   test("an extension the executable carries is given pi's SDK, and written again when it was altered", async (t) => {
     const directory = await mkdtemp(path.join(tmpdir(), "pi-outpost-carried-"));
     t.after(() => rm(directory, { recursive: true, force: true }));
-    const carried = (says: string) => gzipSync(`export default (pi) => pi.told(globalThis[Symbol.for("pi-outpost.rpc-sdk")].name + ${JSON.stringify(says)});`).toString("base64");
-    const file = await writeCarriedExtension("tools.mjs", carried(" é"), directory);
+    const carried = (code: string) => gzipSync(code).toString("base64");
+    const tools = carried('export default (pi) => pi.told(globalThis[Symbol.for("pi-outpost.rpc-sdk")].name + " é");');
+    const file = await writeCarriedExtension("tools.mjs", tools, directory);
     assert.equal(path.extname(file), ".mjs");
     // As pi loads it: the SDK is pi's own, and no node_modules is near.
     const load = async () => {
@@ -179,10 +180,10 @@ describe("resolveToolsExtension", () => {
     const whole = await readFile(path.join(directory, code), "utf8");
     await writeFile(file, "altered");
     await writeFile(path.join(directory, code), "altered");
-    assert.equal(await writeCarriedExtension("tools.mjs", carried(" é"), directory), file);
+    assert.equal(await writeCarriedExtension("tools.mjs", tools, directory), file);
     assert.equal(await readFile(file, "utf8"), written);
     assert.equal(await readFile(path.join(directory, code), "utf8"), whole);
-    assert.notEqual(await writeCarriedExtension("tools.mjs", carried(" another"), directory), file);
+    assert.notEqual(await writeCarriedExtension("tools.mjs", carried("export default () => {};"), directory), file);
     assert.equal((await readdir(directory)).length, 4, "no partial file is left");
   });
 });
