@@ -7,6 +7,23 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.90.0] - 2026-12-28
+
+### Added
+
+- **Double-clicking a file the app cannot show opens it in its own program**: Word, Excel, a CAD part, an archive. It used to open an empty page. Only when the browser runs on the same machine as pi-outpost; from a phone, the app says to download the file. A program or a script is never started this way: the file's menu keeps **Open with associated app** for that. ([#803](https://github.com/laurentftech/pi-outpost/pull/803))
+- **`pi-outpost build-exe --native`** compiles your own copy ahead of time, with Bun 1.5.0. On one Windows 11 machine it is ready in 0.65 s instead of 1.95 s, and uses 71 MB at rest instead of 305 MB. ([#799](https://github.com/laurentftech/pi-outpost/pull/799))
+
+### Changed
+
+- **The downloads of a release are now archives**, one for each of Windows x64, Linux x64 and macOS on Apple silicon: unpack, keep the files together, and run `pi-outpost`. They hold the precompiled program and do what the npm package does, terminal, skills, document pictures and Windows sandbox included. They replace the single-file executables. The npm package does not change. ([#802](https://github.com/laurentftech/pi-outpost/pull/802))
+- **`build-exe` places the files an executable needs beside it**, in `pi-outpost-files`: terminal, skills, pictures of PDF, Word and slide pages, diagrams, dictation. Keep that folder with the executable. ([#799](https://github.com/laurentftech/pi-outpost/pull/799))
+
+### Fixed
+
+- **The macOS download shows its interface again.** The executables of releases 0.80.0 to 0.89.1 answered with an empty page. ([#801](https://github.com/laurentftech/pi-outpost/pull/801))
+- **An executable using the RPC runtime starts in about 4 s.** It took 14 of the 15 seconds allowed, and could time out. ([#799](https://github.com/laurentftech/pi-outpost/pull/799))
+
 ## [0.89.1] - 2026-12-26
 
 ### Changed
