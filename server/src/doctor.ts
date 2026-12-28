@@ -27,7 +27,7 @@ import path from "node:path";
 import { CONFINE_SUGGESTION } from "./autoRunner.ts";
 import { type AppConfig, implicitConfigCandidates, NoConfigError } from "./config.ts";
 import { browsableUrl } from "./openBrowser.ts";
-import { type InstallChannel } from "./update.ts";
+import { type InstallChannel, runningPackage } from "./update.ts";
 
 /**
  * How much a finding matters.
@@ -160,12 +160,12 @@ export function configurationCheck(d: Diagnosis): Check {
           ...candidates.map((candidate) => `  ${candidate}`),
         ],
         remedy: [
-          "pi-outpost init            writes one here, for this directory only",
-          "pi-outpost init --global   writes one every directory falls back to",
+          `${runningPackage().command} init            writes one here, for this directory only`,
+          `${runningPackage().command} init --global   writes one every directory falls back to`,
           "",
           "Installing pi-outpost globally does not write either file: the install and",
           "the configuration are separate acts, and only this one makes a bare",
-          "`pi-outpost` work in a directory it has never seen.",
+          "command work in a directory it has never seen.",
         ],
       };
     }

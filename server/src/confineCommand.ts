@@ -130,7 +130,7 @@ export async function confineConfiguration(input: ConfineInput): Promise<Confine
       return {
         exitCode: 0,
         lines: [
-          "No configuration file, so nothing to change: the server needs one to start, and \"pi-outpost init\" writes one",
+          `No configuration file, so nothing to change: the server needs one to start, and "${command} init" writes one`,
           "whose default sandbox already chooses a runner automatically and confines the shell once it passes its check.",
         ],
       };

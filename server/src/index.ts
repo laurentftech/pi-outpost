@@ -5252,7 +5252,7 @@ async function adoptUsableModel(workspace: Workspace, socket: WebSocket): Promis
 const loginRelay = new LoginRelay<WebSocket>();
 
 const CREDENTIALS_LOCKED =
-  'Credentials are locked on this server ("credentialsLock"): ask whoever runs it, or use "pi-outpost login" there.';
+  `Credentials are locked on this server ("credentialsLock"): ask whoever runs it, or use "${runningPackage().command} login" there.`;
 
 /** Under `credentialsLock`, refuse a change to the server's credentials, saying why. */
 function credentialsRefused(socket: WebSocket): boolean {

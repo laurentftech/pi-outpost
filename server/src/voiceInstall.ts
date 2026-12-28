@@ -38,7 +38,7 @@ export const RECOMMENDED_MODEL: VoiceModel = {
 
 /** The engine once unpacked, on the largest platform. */
 const ENGINE_BYTES = 70_000_000;
-const INSTALL = "pi-outpost voice install";
+const INSTALL = `${runningPackage().command} voice install`;
 
 export class VoiceInstallError extends Error {}
 
