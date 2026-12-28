@@ -18,6 +18,7 @@ import {
   currentEvidence,
   detectChannel,
   type PublishedPackage,
+  NATIVE_PACKAGES,
   publishedPackage,
   extractSingleVersion,
   condenseNpmError,
@@ -128,6 +129,7 @@ describe("detectChannel", () => {
     const built = evidence({ isSea: true, entryPath: undefined, execPath: `${globalRoot}/@pi-outpost/native-windows-x64/mine/pi-outpost.exe`, globalRoot });
     assert.equal(detectChannel(built), "executable");
     assert.equal(publishedPackage(at(globalRoot)).name, "@pi-outpost/native-windows-x64");
+    for (const { name } of NATIVE_PACKAGES) assert.equal(publishedPackage({ isSea: true, execPath: path.join("node_modules", name, "pi-outpost") }).name, name);
     assert.equal(publishedPackage(built).name, "pi-outpost");
     assert.equal(publishedPackage(evidence()).name, "pi-outpost");
   });

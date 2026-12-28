@@ -122,7 +122,10 @@ export function mxcSdkInstalled(lookup: MxcExecutorLookup = {}): boolean {
   const manifest = (lookup.packageManifest ?? installedPackageManifest)();
   if (manifest && exists(path.join(path.dirname(manifest), "bin", arch, ffi))) return true;
   const beside = path.dirname(lookup.execPath ?? ownExecutable());
-  return mxcBesideExecutable(platform, arch).every((file) => exists(path.join(beside, file)));
+  // The library is beside the program. koffi may be higher: npm and Bun put a dependency where they can share it.
+  const above = [beside];
+  for (let dir = beside; dir !== path.dirname(dir); dir = path.dirname(dir)) above.push(path.dirname(dir));
+  return mxcBesideExecutable(platform, arch).every((file) => (file.startsWith("node_modules") ? above : [beside]).some((dir) => exists(path.join(dir, file))));
 }
 
 /** Whether a runner path names one of MXC's executors, which `"mxc"` replaces. */
