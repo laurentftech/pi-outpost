@@ -33,7 +33,7 @@ confines it, and adds what work on documents, diagrams and plans needs.
 | Local or gateway models | any OpenAI-compatible endpoint | the same, declared from the browser; a benchmark ranks those you serve | yes | yes |
 | Sharing a session | link to an uploaded session | anyone with access to the server sees the same conversation; export to one HTML file | — | link to an uploaded session |
 | In another application | TypeScript SDK, RPC | a widget for any page (`@pi-outpost/embed`); its document tools as [MCP servers](integrations.md) | SDK | — |
-| Without Node.js | its installer sets Node.js up | one executable per platform | one executable per platform | one executable per platform |
+| Without Node.js | its installer sets Node.js up | one archive per platform | one executable per platform | one executable per platform |
 
 pi is the agent underneath Pi Outpost: the second column is the first plus what Pi Outpost adds.
 

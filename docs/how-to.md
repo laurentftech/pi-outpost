@@ -384,10 +384,9 @@ sessions and credentials should not mix.
 
 ## Hand it to someone who has no Node
 
-Download the executable for their platform from
-[Releases](https://github.com/laurentftech/pi-outpost/releases) — server and interface
-are inside it, nothing to install. On macOS and Linux it needs `chmod +x` first, since a
-release download carries no execute bit. It is unsigned, so macOS blocks a fresh download
+Download the archive for their platform from
+[Releases](https://github.com/laurentftech/pi-outpost/releases) and unpack it: the program and
+all it needs are in one folder, nothing to install. It is unsigned, so macOS blocks a fresh download
 outright and Windows SmartScreen warns on first launch;
 [`sea-packaging.md`](sea-packaging.md) covers clearing both, and building one yourself
 with `pi-outpost build-exe`.
@@ -721,8 +720,7 @@ it. Creating, updating and restyling need a writable workspace: in a read-only s
 Footnotes, comments, text boxes and section changes (landscape pages, columns) are not written; the
 agent says what is missing rather than faking it. A ` ```mermaid ` fence is drawn as a picture in
 its place, sharp in Word (an SVG, with a PNG behind it for other readers). One Mermaid cannot parse is
-written as its source, and the answer names it. An executable downloaded alone,
-without [the files beside it](sea-packaging.md#what-an-executable-needs-beside-it), writes the source and says so.
+written as its source, and the answer names it. An executable without [the files beside it](sea-packaging.md#what-an-executable-needs-beside-it) writes the source and says so.
 
 ### Your organisation's template by default, or an example
 

@@ -28,6 +28,13 @@ export const SYSTEMS = {
 };
 export const SYSTEM = `${process.platform}-${process.arch}`;
 
+/** What a release calls the archive of a system, and the folder in it: `pi-outpost-1.2.3-linux-x64`. */
+export const archiveName = (version, system) => `pi-outpost-${version}-${SYSTEMS[system].name.replace("@pi-outpost/native-", "")}`;
+/** A zip opens with a double click on Windows; elsewhere tar keeps the program's execute bit. */
+export const archiveFile = (version, system) => `${archiveName(version, system)}${system.startsWith("win32") ? ".zip" : ".tar.gz"}`;
+/** Windows' own tar writes zips; Git's, first on many PATHs, does not, and takes `C:` for a machine's name. */
+export const TAR = process.platform === "win32" ? `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\tar.exe` : "tar";
+
 /** What a package holds, and what is lost without it. The check of the archive reads this list too. */
 export const nativeFiles = ({ program, sandbox }) => ({
   [program]: "the program",

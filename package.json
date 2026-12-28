@@ -34,6 +34,7 @@
     "check:css": "node scripts/check-web-css.mjs",
     "check:embed": "node scripts/check-embed-package.mjs",
     "build:native": "node --import tsx native/build.mjs",
+    "archive:native": "node --import tsx native/archive.mjs",
     "check:native": "node native/check.mjs",
     "check:cli": "node scripts/check-cli-package.mjs",
     "check:scenarios": "node scripts/check-scenario-coverage.mjs",
