@@ -17,6 +17,7 @@ import { grade, type CheckResult, type ToolCall } from "./grading.ts";
 import { installSearchTools, type SearchTools } from "./searchTools.ts";
 import type { Task } from "./tasks.ts";
 import { type Command, toolchainEnvironment, type Toolchains } from "./toolchains.ts";
+import { removeTree } from "../removeTree.ts";
 
 export interface TrialUsage {
   input: number;
@@ -256,7 +257,7 @@ export async function runTrial(task: Task, trial: number, setup: TrialSetup): Pr
     turn.error = `pi-outpost exited (${exitCode ?? "killed"}) before any answer${last ? `: ${last}` : ""}`;
   }
   const checks = await grade(task, { workspace, answer: turn.answer, toolCalls: turn.toolCalls }, setup.toolchains);
-  if (!setup.keep) await fs.rm(root, { recursive: true, force: true, maxRetries: 3 });
+  if (!setup.keep) await removeTree(root, { maxRetries: 3 });
   const status = !timedOut && checks.every((check) => check.ok) ? "pass" : "fail";
   return { status, checks, turn, durationMs, timedOut, transcript };
 }

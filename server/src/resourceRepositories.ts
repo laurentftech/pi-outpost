@@ -32,6 +32,7 @@ import { currentGitExecutable, gitFailureMessage } from "./git.ts";
 import { classifyGitAuthFailure, embeddedCredential, gitCredentialHelperEnv, hostLabel, storeGitHostCredential } from "./gitHostCredentials.ts";
 import { type SkillCollection, userConfigDir } from "./config.ts";
 import { isWithin } from "./sandbox.ts";
+import { removeTree } from "./removeTree.ts";
 
 const execFileAsync = promisify(execFile);
 const COMMAND_TIMEOUT_MS = 30_000;
@@ -82,12 +83,12 @@ let resourceGitObserver: ResourceGitObserver | undefined;
  */
 async function removeTreeForcefully(target: string): Promise<void> {
   try {
-    await fs.rm(target, { recursive: true, force: true, maxRetries: 3 });
+    await removeTree(target, { maxRetries: 3 });
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== "EPERM" && code !== "EACCES") throw error;
     await makeWritable(target);
-    await fs.rm(target, { recursive: true, force: true, maxRetries: 3 });
+    await removeTree(target, { maxRetries: 3 });
   }
 }
 

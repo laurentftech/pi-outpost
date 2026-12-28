@@ -89,6 +89,10 @@ describe("MXC in process: whether it can run here", () => {
     const lookup = (present: string[]) => ({ platform: "win32" as const, arch: "x64", execPath: "/app/pi-outpost.exe", packageManifest: () => undefined, exists: files(present) });
     assert.equal(mxcSdkInstalled(lookup(beside)), true);
     for (const missing of beside) assert.equal(mxcSdkInstalled(lookup(beside.filter((file) => file !== missing))), false, missing);
+    // Installed by npx or Bun, koffi is in a folder above, shared. The library never is.
+    const higher = beside.map((file) => file.replace("/app/node_modules/", "/node_modules/"));
+    assert.equal(mxcSdkInstalled(lookup(higher)), true);
+    assert.equal(mxcSdkInstalled(lookup(["/mxc_ffi.dll", ...higher.slice(1)])), false);
   });
 
   test("a path to one of MXC's executors, never the bare word nor another program", () => {

@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import { BESIDE_FOLDER, setBesideDir } from "@pi-outpost/office/beside.ts";
 
@@ -31,7 +32,8 @@ export function isStandaloneExecutable(
   }
 }
 
-const OWN_EXECUTABLE = process.execPath;
+// Where the file is, not the link it was started by: npm links a command to it, and its files are beside it.
+const OWN_EXECUTABLE = isStandaloneExecutable() ? realpathSync(process.execPath) : process.execPath;
 
 /**
  * What this process was started from: pi-outpost's own executable, or node. For everything looked for

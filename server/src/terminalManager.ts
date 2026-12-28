@@ -22,6 +22,7 @@ import type { WebSocket } from "ws";
 
 import { installedTerminalShells, windowsDefaultShell } from "./terminalShells.ts";
 import { findPowerShell7 } from "./config.ts";
+import { bunPtySpawn, bunTerminal, type PtySpawnOptions } from "./bunPty.ts";
 import { ownExecutable } from "./standalone.ts";
 import { besideDir } from "@pi-outpost/office/beside.ts";
 
@@ -81,6 +82,11 @@ export async function probePty(): Promise<{ ok: true } | { ok: false; error: str
 async function getPty(): Promise<typeof pty> {
   if (ptyModule) return ptyModule;
   if (ptyLoadError) throw ptyLoadError;
+  const bun = bunTerminal();
+  if (bun !== undefined) {
+    ptyModule = { spawn: (file: string, args: string[], options: PtySpawnOptions) => bunPtySpawn(bun, file, args, options) } as unknown as typeof pty;
+    return ptyModule;
+  }
   try {
     ensureSpawnHelperExecutable();
     const beside = besideDir();

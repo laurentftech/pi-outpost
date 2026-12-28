@@ -14,7 +14,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { moveAcross } from "./trash.ts";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -62,6 +62,7 @@ import {
   heldInside,
   holdsAbsentPaths,
 } from "./terminalSandbox.ts";
+import { removeTree } from "./removeTree.ts";
 
 export interface ConfinedBashOptions {
   /** `sandbox.bashRunner`: MXC's executor or landstrip's binary. */
@@ -1176,8 +1177,8 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
     } finally {
       // Again, for a command that never started.
       ended.abort(COMMAND_ENDED);
-      if (reportDir !== undefined) await rm(reportDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
-      await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+      if (reportDir !== undefined) await removeTree(reportDir, { maxRetries: 5, retryDelay: 100 }).catch(() => {});
+      await removeTree(tmp, { maxRetries: 5, retryDelay: 100 }).catch(() => {});
       await dedicated?.close().catch(() => {});
     }
   };

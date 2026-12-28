@@ -31,6 +31,7 @@ import { canvasFactory, loadCanvas } from "./canvas.ts";
 import { loadPdfjs, pdfjsAssetDirs } from "./pdf.ts";
 
 import type { RendererChoice } from "./officeDefaults.ts";
+import { removeTree } from "./removeTree.ts";
 
 export type { RendererChoice } from "./officeDefaults.ts";
 export { DEFAULT_RENDER_TIMEOUT_MS } from "./officeDefaults.ts";
@@ -502,7 +503,7 @@ async function convertToPdf(
     );
   } finally {
     // Retried: a Word just ended may still hold the copy for a moment.
-    await fs.rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+    await removeTree(workDir, { maxRetries: 5, retryDelay: 200 }).catch(() => {});
   }
 }
 

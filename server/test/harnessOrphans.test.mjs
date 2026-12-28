@@ -42,7 +42,8 @@ for (const [how, ending] of [
   ["is killed", "setInterval(() => {}, 1000);"],
   ["fails halfway through its setup", "setTimeout(() => process.exit(1), 1000);"],
 ]) {
-  test(`a server is gone once its test process ${how}`, async () => {
+  // The harness ties a server to its test process with an option of Node's.
+  test(`a server is gone once its test process ${how}`, { skip: process.env.PI_OUTPOST_TEST_EXE !== undefined && "needs Node" }, async () => {
     const root = await makeWorkspace();
     const { child, base, ended } = starts(root, ending);
     try {

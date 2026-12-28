@@ -23,7 +23,7 @@ async function logAfterStart(config, env = {}) {
   }
 }
 
-test("a terminal enabled without node-pty is announced at startup, with the remedy", async () => {
+test("a terminal enabled without node-pty is announced at startup, with the remedy", { skip: process.env.PI_OUTPOST_TEST_EXE !== undefined && "node-pty is hidden with an option of Node's" }, async () => {
   const log = await logAfterStart({ terminal: { enabled: true } }, { NODE_OPTIONS: `--import ${NO_NODE_PTY}` });
   assert.match(log, /\[terminal\] enabled in the configuration, but node-pty could not be loaded/);
   assert.match(log, /Cannot find module 'node-pty'/);

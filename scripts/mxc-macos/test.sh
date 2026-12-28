@@ -21,4 +21,6 @@ if [ "$(uname -m)" = arm64 ]; then
 else
   echo "MXC ships mxc-exec-mac for Apple silicon only: Seatbelt's tests alone on $(uname -m)"
 fi
+# Not a sandbox: how the interface is read into an executable differs on macOS, and nothing else runs there.
+tests+=(test/embeddedWebAssets.test.mjs)
 node --import tsx/esm --test "${tests[@]}"

@@ -13,6 +13,7 @@
  */
 import fs from "node:fs/promises";
 import type { OutpostUpdateNotice } from "@pi-outpost/shared";
+import { realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isStandaloneExecutable, ownExecutable } from "./standalone.ts";
@@ -102,9 +103,19 @@ export function detectChannel(evidence: ChannelEvidence): InstallChannel {
   if (parts.includes("node_modules")) {
     const root = evidence.globalRoot;
     if (root === undefined || root === "") return "unknown";
-    return isInside(entry, root) ? "global" : "unknown";
+    // npm says its folder as it was configured, and a program knows its real one: under a version
+    // manager's link, or macOS' /var, the two differ.
+    return isInside(entry, root) || isInside(realPath(entry), realPath(root)) ? "global" : "unknown";
   }
   return "unknown";
+}
+
+function realPath(file: string): string {
+  try {
+    return realpathSync.native(file); // unlike the other, it also expands Windows' short names (RUNNER~1)
+  } catch {
+    return file;
+  }
 }
 
 /** Path containment, case-insensitively on the platforms that need it. */
@@ -127,10 +138,16 @@ export const PACKAGE_NAME = "pi-outpost";
 export interface PublishedPackage {
   name: string;
   command: string;
+  /** Its dependencies whose install script must run, for `--allow-scripts`. */
+  scripts?: string;
 }
-const NODE_PACKAGE: PublishedPackage = { name: PACKAGE_NAME, command: "pi-outpost" };
-/** The precompiled programs, one package per system (native/build.mjs). */
-const NATIVE_PACKAGES: PublishedPackage[] = [{ name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" }];
+const NODE_PACKAGE: PublishedPackage = { name: PACKAGE_NAME, command: "pi-outpost", scripts: "node-pty,koffi" };
+/** The precompiled programs, one package per system (native/manifest.mjs). None has an install script to allow. */
+export const NATIVE_PACKAGES: PublishedPackage[] = [
+  { name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" },
+  { name: "@pi-outpost/native-linux-x64", command: "pi-outpost-native" },
+  { name: "@pi-outpost/native-macos-arm64", command: "pi-outpost-native" },
+];
 
 /** The native package an executable is part of, or undefined: one downloaded, or built by `build-exe`. */
 function nativePackageAt(execPath: string): PublishedPackage | undefined {
@@ -320,12 +337,11 @@ export interface NpmInstallInvocation extends NpmViewInvocation {
 export function npmInstallInvocation(
   registry?: string,
   platform: NodeJS.Platform = process.platform,
-  packageName: string = PACKAGE_NAME,
+  published: PublishedPackage = NODE_PACKAGE,
 ): NpmInstallInvocation {
   const displayCommand = npmExecutable(platform);
-  const target = `${npmPackageName(packageName)}@latest`;
-  // The native packages need no install script: their modules come prebuilt.
-  const policy = packageName === PACKAGE_NAME ? ["--allow-scripts=node-pty,koffi"] : [];
+  const target = `${npmPackageName(published.name)}@latest`;
+  const policy = published.scripts === undefined ? [] : [`--allow-scripts=${published.scripts}`];
   const displayArgs = [
     "install",
     "-g",
@@ -745,7 +761,7 @@ export async function runUpdateCommand(options: UpdateCommandOptions): Promise<n
       say(`[pi] this copy is a source checkout, not an installed package — update it with "git pull"`);
       return 1;
     case "ephemeral":
-      say(`[pi] this copy runs from a one-off cache: your next "npx ${published.name === PACKAGE_NAME ? "--allow-scripts=node-pty,koffi " : ""}${published.name}" already fetches the newest version`);
+      say(`[pi] this copy runs from a one-off cache: your next "npx ${published.scripts === undefined ? "" : `--allow-scripts=${published.scripts} `}${published.name}" already fetches the newest version`);
       return 1;
     case "executable":
       say(`[pi] this copy is a self-contained executable and will not replace itself`);
@@ -782,7 +798,7 @@ export async function runUpdateCommand(options: UpdateCommandOptions): Promise<n
       // the check would query the internal proxy and the install would then fetch
       // from the public one, announcing a private update and performing a different
       // one. Exactly the deployment the setting exists for.
-      const invocation = npmInstallInvocation(options.registry, process.platform, published.name);
+      const invocation = npmInstallInvocation(options.registry, process.platform, published);
       say(`[pi] running: ${invocation.displayCommand} ${invocation.displayArgs.join(" ")}`);
       const run = options.install ?? runInstaller;
       const code = await run(invocation.command, invocation.args, invocation.env);

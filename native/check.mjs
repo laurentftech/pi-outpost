@@ -1,12 +1,13 @@
 /**
  * Proves the native package from its archive: what is in it, then real installations.
  *
- *   npm run check:native -- [--bun <bun.exe>] [--cli] [--keep <folder>]
+ *   npm run check:native -- [--bun <bun>] [--cli] [--keep <folder>] [--cannot-confine]
  *
  * Under npm 12, whose default blocks every dependency install script, and from a registry of its own that
  * alone can be reached: any file fetched from elsewhere fails the installation. `--cli` also installs
  * `pi-outpost` beside it, from `cli/dist`; `--keep` leaves a global installation there, to run the wire
- * tests on with PI_OUTPOST_TEST_EXE.
+ * tests on with PI_OUTPOST_TEST_EXE. `--cannot-confine` is for a Windows known not to have the process container
+ * (GitHub's x64 machines): the sandbox must then be refused for that reason, and is not proven.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -16,21 +17,26 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { NATIVE_COMMAND, NATIVE_FILES, NATIVE_PACKAGE } from "./manifest.mjs";
+import { NATIVE_COMMAND, nativeFiles, SYSTEM, SYSTEMS } from "./manifest.mjs";
 
 const HERE = import.meta.dirname;
 const DIST = path.join(HERE, "dist");
 // The pinned npm (tools/npm), whichever one runs this script.
 const npm = path.join(HERE, "..", "tools", "npm", "node_modules", "npm", "bin", "npm-cli.js");
 assert.ok(existsSync(npm), "Install the pinned npm first: npm ci --prefix tools/npm");
+const system = SYSTEMS[SYSTEM];
+assert.ok(system, `No native package for ${SYSTEM}`);
+const { name: NATIVE_PACKAGE, program } = system;
+const windows = process.platform === "win32";
 const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const bun = option("--bun");
 const keep = option("--keep");
+const cannotConfine = process.argv.includes("--cannot-confine");
 const withCli = process.argv.includes("--cli");
 const { version } = JSON.parse(readFileSync(path.join(DIST, "package.json"), "utf8"));
 const root = await mkdtemp(path.join(tmpdir(), "pi-native-check-"));
 
-const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(npm_|bun_|https?_proxy$|no_proxy$)/i.test(key)));
+const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(init_cwd$|npm_|bun_|https?_proxy$|no_proxy$)/i.test(key)));
 
 function start(command, args, { env = {}, cwd = root, timeout = 300_000 } = {}) {
   const child = spawn(command, args, { cwd, env: { ...clean, ...env }, windowsHide: true, timeout });
@@ -48,7 +54,7 @@ async function run(command, args, options) {
   return output;
 }
 /** What npm put on the PATH, as a terminal runs it. */
-const typed = (command, args, options) => run("cmd.exe", ["/d", "/c", command, ...args], options);
+const typed = (command, args, options) => (windows ? run("cmd.exe", ["/d", "/c", command, ...args], options) : run(command, args, options));
 const done = (what) => console.log(`[check:native] ✓ ${what}`);
 
 async function pack(folder) {
@@ -110,14 +116,18 @@ async function user(name, prefix = path.join(root, name)) {
     HTTPS_PROXY: "http://127.0.0.1:9",
     NO_PROXY: "127.0.0.1",
   };
-  return { env, prefix, npm: (...args) => run(process.execPath, [npm, ...args], { env }), command: (command) => path.join(prefix, `${command}.cmd`), home: (name) => path.join(prefix, "node_modules", ...name.split("/")) };
+  return { env, prefix, npm: (...args) => run(process.execPath, [npm, ...args], { env }), command: (command) => (windows ? path.join(prefix, `${command}.cmd`) : path.join(prefix, "bin", command)), home: (name) => path.join(prefix, ...(windows ? [] : ["lib"]), "node_modules", ...name.split("/")) };
 }
-const confined = (output) => assert.match(output, /confinement[^\n]*verified|verified[^\n]*confine/i, output);
+/** A project of its own: `sandbox doctor` reads the configuration of the folder it runs in, or of the user. */
+const project = path.join(root, "checked");
+await mkdir(project);
+await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowWrite: true, allowBash: true, bashRunner: "auto" } }));
+const confined = (output) => assert.match(output, cannotConfine ? /confinement: unavailable[^\n]*its process container is not available here/ : /confinement[^\n]*verified|verified[^\n]*confine/i, output);
 
 try {
   assert.match(await run(process.execPath, [npm, "--version"]), /^12\./, "Installation checks must run under npm 12");
   const archive = await pack(DIST);
-  for (const [file, lost] of Object.entries(NATIVE_FILES)) {
+  for (const [file, lost] of Object.entries(nativeFiles(system))) {
     assert.ok(archive.files.some((packed) => packed === file || packed.startsWith(`${file}/`)), `the archive lacks ${file}: ${lost}`);
   }
   assert.deepEqual(archive.files.filter((file) => /(^|\/)node_modules\//.test(file)), [], "native modules come from npm, not from the build machine");
@@ -126,7 +136,7 @@ try {
 
   // openlore: scenario=AnotherPlatformIsRefused spec=native-package
   const elsewhere = await user("elsewhere");
-  for (const [property, value] of [["platform", "linux"], ["arch", "arm64"]]) {
+  for (const [property, value] of [["platform", windows ? "linux" : "freebsd"], ["arch", process.arch === "x64" ? "arm64" : "x64"]]) {
     // npm compares the manifest with these two; its own --os and --cpu are for optional dependencies only.
     const machine = `data:text/javascript,Object.defineProperty(process,"${property}",{value:"${value}"})`;
     const refused = await start(process.execPath, ["--import", machine, npm, "install", "-g", NATIVE_PACKAGE], { env: elsewhere.env }).ended;
@@ -134,7 +144,7 @@ try {
     assert.match(refused.output, /EBADPLATFORM/);
     assert.ok(refused.output.includes(value), refused.output);
   }
-  done("AnotherPlatformIsRefused: Linux, and Windows on ARM");
+  done("AnotherPlatformIsRefused: another system, and another processor");
 
   // openlore: scenario=InstalledWithScriptsBlocked spec=native-package
   // openlore: scenario=InstalledFromAnInternalRegistry spec=native-package
@@ -151,8 +161,8 @@ try {
     await me.npm("install", "-g", NATIVE_PACKAGE);
     assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
     done("InstalledWithScriptsBlocked, InstalledFromAnInternalRegistry: npm install -g");
-    confined(await typed(me.command(NATIVE_COMMAND), ["sandbox", "doctor"], me));
-    done("TheNativeSandboxIsVerified");
+    confined(await typed(me.command(NATIVE_COMMAND), ["sandbox", "doctor"], { ...me, cwd: project }));
+    done(cannotConfine ? "the sandbox is refused, saying why. NOT PROVEN: this Windows cannot confine" : "TheNativeSandboxIsVerified");
     if (withCli) {
       assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
       await me.npm("uninstall", "-g", NATIVE_PACKAGE);
@@ -176,18 +186,18 @@ try {
     manifest.version = "999.0.0";
     await writeFile(path.join(next, "package.json"), JSON.stringify(manifest));
     await publish(next, (await pack(next)).tarball);
-    const project = path.join(root, "project");
-    await mkdir(project);
-    await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", port: 0, agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowBash: false } }));
-    const running = start(path.join(me.home(NATIVE_PACKAGE), "pi-outpost.exe"), ["--no-open"], { env: me.env, cwd: project });
+    const served = path.join(root, "project");
+    await mkdir(served);
+    await writeFile(path.join(served, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", port: 0, agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowBash: false } }));
+    const running = start(path.join(me.home(NATIVE_PACKAGE), program), ["--no-open"], { env: me.env, cwd: served });
     for (let tries = 0; !/http:\/\/127\.0\.0\.1:\d+/.test(running.said()); tries += 1) {
       assert.ok(tries < 300 && running.child.exitCode === null, running.said());
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     try {
       const said = await typed(me.command(NATIVE_COMMAND), ["update"], me);
-      assert.match(said, /running: npm\.cmd install -g @pi-outpost\/native-windows-x64@latest/);
-      assert.match(said, /installed @pi-outpost\/native-windows-x64 999\.0\.0/);
+      assert.ok(said.includes(`running: npm${windows ? ".cmd" : ""} install -g ${NATIVE_PACKAGE}@latest`), said);
+      assert.ok(said.includes(`installed ${NATIVE_PACKAGE} 999.0.0`), said);
       assert.equal(running.child.exitCode, null, "the running server went on");
     } finally {
       running.child.kill();
@@ -207,9 +217,9 @@ try {
     const me = await user("bun");
     const env = { ...me.env, BUN_INSTALL: me.prefix, BUN_INSTALL_CACHE_DIR: path.join(root, "bun-cache"), BUN_CONFIG_REGISTRY: registry };
     await run(bun, ["add", "--global", `${NATIVE_PACKAGE}@${version}`], { env });
-    const command = path.join(me.prefix, "bin", `${NATIVE_COMMAND}.exe`);
+    const command = path.join(me.prefix, "bin", `${NATIVE_COMMAND}${windows ? ".exe" : ""}`);
     assert.equal((await run(command, ["--version"], { env })).trim(), version);
-    confined(await run(command, ["sandbox", "doctor"], { env }));
+    confined(await run(command, ["sandbox", "doctor"], { env, cwd: project }));
     done("bun add --global");
   };
   // Side by side: each has its own folders, and only the registry in common.

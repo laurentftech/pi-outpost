@@ -92,6 +92,67 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The native program (native/), compiled and proven on each system it would be published for.
+  # On request only: nothing it makes is published. The wire tests run on the package as npm
+  # installs it, away from this repository's node_modules.
+  native:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # These cannot confine (no process container)...
+          - { runner: windows-latest, bun: bun-windows-x64, check: --cannot-confine }
+          # ...and Windows 11 can, but is lent on ARM only: the x64 program runs there emulated.
+          - { runner: windows-11-arm, bun: bun-windows-x64 }
+          - { runner: ubuntu-latest, bun: bun-linux-x64 }
+          - { runner: macos-latest, bun: bun-darwin-aarch64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          architecture: ${{ runner.os == 'Windows' && 'x64' || '' }}
+          cache: npm
+      - name: Use the pinned npm
+        uses: ./.github/actions/setup-npm
+      - run: npm ci --foreground-scripts
+      # MXC's Linux executor confines with Bubblewrap, in user namespaces Ubuntu refuses by
+      # default: the settings docs/sandboxing.md gives.
+      - name: What the Linux sandbox needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          command -v bwrap && command -v slirp4netns || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap slirp4netns; }
+      - name: Fetch Bun
+        run: |
+          mkdir -p "$RUNNER_TEMP/bun"
+          npm install --prefix "$RUNNER_TEMP/bun" --no-save --ignore-scripts "@oven/${{ matrix.bun }}@1.5.0"
+          bun=$(ls "$RUNNER_TEMP/bun/node_modules/@oven/${{ matrix.bun }}/bin/"bun*)
+          "$bun" --version
+          echo "BUN=$bun" >> "$GITHUB_ENV"
+      - run: npm run build
+      - name: Compile the package
+        run: npm run build:native -- --bun "$BUN"
+      - name: Install it as a user does
+        id: check
+        run: npm run check:native -- --bun "$BUN" --cli --keep "$RUNNER_TEMP/kept" ${{ matrix.check }}
+      - name: Wire tests on the installed package
+        if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+        run: |
+          program=$(find "$RUNNER_TEMP/kept" -path '*native-*' -type f \( -name pi-outpost -o -name pi-outpost.exe \) | head -1)
+          test -n "$program"
+          export PI_OUTPOST_TEST_EXE="$program"
+          cd server
+          node --import tsx/esm --test --test-timeout=300000 $(grep -l 'startServer(' test/*.test.mjs)
+        env:
+          CI: true
+
   # The last gate before the packages become someone else's dependency: the same suites
   # every pull request runs, on the tagged commit. In jobs of their own, side by side, since
   # one after the other in `publish` they took 43 of its 45 minutes on slow runners

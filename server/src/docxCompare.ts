@@ -33,6 +33,7 @@ import {
   type RenderSettings,
 } from "./presentationRender.ts";
 import { readSource } from "./presentationTools.ts";
+import { removeTree } from "./removeTree.ts";
 
 /**
  * The author Word puts on every revision of its result. It is read where an agent
@@ -140,7 +141,7 @@ export async function compareWithWord(
     throw new Error(`Microsoft Word is unavailable: ${powershellError(result) ?? describeFailure(result, settings.timeoutMs)}. ${MANUAL_COMPARISON}`);
   } finally {
     // Retried: a Word just ended may still hold the copies for a moment.
-    await fs.rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+    await removeTree(workDir, { maxRetries: 5, retryDelay: 200 }).catch(() => {});
   }
 }
 

@@ -69,7 +69,11 @@ describe("the Bun it compiles with", () => {
 
   test("npm's global folder is searched too, for a pi-outpost run by npx", () => {
     const root = path.resolve("global", "node_modules");
-    assert.equal([...bunCandidates(import.meta.url, () => root)].at(-1), path.join(root, "@oven", "bun-windows-x64", "bin", "bun.exe"));
+    const last = (platform: NodeJS.Platform, arch: string) => [...bunCandidates(import.meta.url, () => root, platform, arch)].at(-1);
+    assert.equal(last("win32", "x64"), path.join(root, "@oven", "bun-windows-x64", "bin", "bun.exe"));
+    assert.equal(last("linux", "x64"), path.join(root, "@oven", "bun-linux-x64", "bin", "bun"));
+    assert.equal(last("darwin", "arm64"), path.join(root, "@oven", "bun-darwin-aarch64", "bin", "bun"));
+    assert.equal(last("linux", "arm64"), undefined);
   });
 });
 
