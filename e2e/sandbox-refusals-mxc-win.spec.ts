@@ -165,7 +165,7 @@ test("under MXC on Windows: diagnose asked at once is ignored — the command co
     const [result] = await app.results(1, false);
     expect(result).toMatch(/^\s*200\b/m);
     expect(result).not.toMatch(/\[pi-outpost\] diagnosis:/);
-    expect(result).toMatch(/diagnose was ignored: this command has not failed here yet[^\n]*\n(?:\s*Command exited with code \d+)?\s*$/);
+    expect(result).toMatch(/diagnose was ignored: this command had not just failed here[^\n]*\n(?:\s*Command exited with code \d+)?\s*$/);
   } finally {
     await app.stop();
   }

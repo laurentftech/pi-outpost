@@ -6,14 +6,13 @@ name: Release
 on:
   push:
     tags: ["v*"]
-  # The executables are the half of this pipeline that cannot be judged from a
-  # laptop: they are per-platform by nature, and a runtime whose single-executable
-  # support is broken builds them happily and crashes on the first invocation. This
-  # runs the matrix from any branch, and on request the tests, without publishing anything.
+  # The programs are the half of this pipeline that cannot be judged from a laptop: each is
+  # compiled on its own system. This runs the matrix from any branch, and on request the tests,
+  # without publishing anything.
   workflow_dispatch:
     inputs:
       executables_only:
-        description: "Only build the executables. Off: run the tests a release waits for too. Neither publishes."
+        description: "Only build and check the programs. Off: run the tests a release waits for too. Neither publishes."
         type: boolean
         default: true
 
@@ -24,89 +23,21 @@ permissions:
   contents: read
 
 jobs:
-  # One executable per platform, built on that platform: a single-file executable
-  # carries a runtime, and a runtime is not cross-buildable. They gate the publish
-  # rather than following it — a version on npm whose release page has nothing to
-  # download is worse than a release that stopped.
-  executables:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-latest
-            arch: arm64
-          # No Intel macOS build. `macos-13` was the last x64 label and GitHub has
-          # retired it: a job requesting it does not fail, it queues until the 24h
-          # timeout — which would hang `publish`, since the publish waits on this
-          # matrix. `macos-15-intel` is the successor label and is worth adding
-          # once someone has watched a job actually start on it; queuing forever is
-          # not a thing to discover on a tag.
-          - runner: ubuntu-latest
-            arch: x64
-          - runner: windows-latest
-            arch: x64
-    runs-on: ${{ matrix.runner }}
-    # A build that stops answering is a build that failed; ~2 minutes is the norm.
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          # --build-sea is what produces an executable, and it landed in 26.
-          node-version: 26
-          cache: npm
-      - name: Use the pinned npm
-        uses: ./.github/actions/setup-npm
-      - run: npm ci
-      # The executable inlines the built web UI, so the UI has to exist first
-      - run: npm run build
-
-      - name: Build the executable
-        shell: bash
-        run: |
-          version=$(node -p "require('./cli/package.json').version")
-          os=$(node -p "process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux'")
-          name="pi-outpost-$version-$os-${{ matrix.arch }}"
-          [ "$os" = "windows" ] && name="$name.exe"
-          node --import tsx/esm server/src/index.ts build-exe --out "$name" --force
-          echo "ARTIFACT=$name" >> "$GITHUB_ENV"
-
-      # build-exe already refuses to report success for an executable that does not
-      # run — it invokes the result before printing a path. This asserts the other
-      # half: that what runs is *this* version, not a stale bundle picked up by
-      # accident.
-      - name: It reports the version being released
-        shell: bash
-        run: |
-          printed=$("./$ARTIFACT" --version)
-          expected=$(node -p "require('./cli/package.json').version")
-          if [ "$printed" != "$expected" ]; then
-            echo "::error::the executable reports $printed, the tag says $expected"
-            exit 1
-          fi
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ env.ARTIFACT }}
-          path: ${{ env.ARTIFACT }}
-          if-no-files-found: error
-          retention-days: 7
-
-  # The native program (native/), compiled and proven on each system it would be published for.
-  # On request only: nothing it makes is published. The wire tests run on the package as npm
-  # installs it, away from this repository's node_modules.
+  # The precompiled program (native/), compiled by Bun on each system: it compiles only for the one it
+  # runs on. Each is installed as npm's users do, unpacked as a download is, and run through the wire
+  # tests, away from this repository's node_modules. They gate the publish rather than following it: a
+  # version on npm whose release page has nothing to download is worse than a release that stopped.
   native:
-    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
         include:
-          # These cannot confine (no process container)...
-          - { runner: windows-latest, bun: bun-windows-x64, check: --cannot-confine }
-          # ...and Windows 11 can, but is lent on ARM only: the x64 program runs there emulated.
-          - { runner: windows-11-arm, bun: bun-windows-x64 }
-          - { runner: ubuntu-latest, bun: bun-linux-x64 }
-          - { runner: macos-latest, bun: bun-darwin-aarch64 }
+          # GitHub's Windows x64 machines cannot confine (no process container): `native-confined` proves it.
+          - { runner: windows-latest, system: windows-x64, bun: bun-windows-x64, check: --cannot-confine }
+          - { runner: ubuntu-latest, system: linux-x64, bun: bun-linux-x64 }
+          # No Intel macOS: `macos-13` was GitHub's last x64 label, and a retired label does not fail,
+          # it queues for 24 hours, and the publish with it.
+          - { runner: macos-latest, system: macos-arm64, bun: bun-darwin-aarch64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -117,7 +48,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          architecture: ${{ runner.os == 'Windows' && 'x64' || '' }}
           cache: npm
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
@@ -137,11 +67,14 @@ jobs:
           "$bun" --version
           echo "BUN=$bun" >> "$GITHUB_ENV"
       - run: npm run build
-      - name: Compile the package
-        run: npm run build:native -- --bun "$BUN"
+      - name: Compile the program, and place what it needs beside it
+        run: |
+          npm run build:native -- --bun "$BUN"
+          npm run archive:native
+          echo "ARCHIVE=$(ls "$PWD"/native/archives/pi-outpost-*-${{ matrix.system }}.*)" >> "$GITHUB_ENV"
       - name: Install it as a user does
         id: check
-        run: npm run check:native -- --bun "$BUN" --cli --keep "$RUNNER_TEMP/kept" ${{ matrix.check }}
+        run: npm run check:native -- --bun "$BUN" --cli --keep "$RUNNER_TEMP/kept" --archive "$ARCHIVE" --pack-to native/packed ${{ matrix.check }}
       - name: Wire tests on the installed package
         if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
         run: |
@@ -152,6 +85,72 @@ jobs:
           node --import tsx/esm --test --test-timeout=300000 $(grep -l 'startServer(' test/*.test.mjs)
         env:
           CI: true
+      # What npm installs and what the archive holds differ by their native modules' places: the
+      # terminal, the pictures of documents, dictation and the skills are tried on the archive too.
+      - name: Wire tests on the unpacked archive
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked"
+          if [ "$RUNNER_OS" = Windows ]; then "$SYSTEMROOT/System32/tar.exe" -xf "$(cygpath -w "$ARCHIVE")" -C "$(cygpath -w "$RUNNER_TEMP/unpacked")"
+          else tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP/unpacked"; fi
+          program=$(find "$RUNNER_TEMP/unpacked" -maxdepth 2 -type f \( -name pi-outpost -o -name pi-outpost.exe \))
+          test -n "$program"
+          export PI_OUTPOST_TEST_EXE="$program"
+          cd server
+          node --import tsx/esm --test --test-timeout=300000 test/{terminalWire,documentToolsWire,wordToolsWire,presentationToolsWire,docxTemplateExport,toolImagesWire,voiceServer,sandboxSkillRead,extensions}.test.mjs
+        env:
+          CI: true
+      - name: On older Linux distributions
+        if: runner.os == 'Linux'
+        run: native/old-linux.sh "$ARCHIVE"
+      # `pi-outpost build-exe` stays, for whoever builds their own on Node: no other job runs it on
+      # the three systems.
+      - name: The package still builds an executable on Node
+        run: |
+          name=$RUNNER_TEMP/own-exe/pi-outpost; [ "$RUNNER_OS" = Windows ] && name=$name.exe
+          mkdir -p "$(dirname "$name")"
+          node --import tsx/esm server/src/index.ts build-exe --out "$name"
+          test "$("$name" --version)" = "$(node -p "require('./cli/package.json').version")"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-package-${{ matrix.system }}
+          path: native/packed/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+      # `attach` takes every artifact named pi-outpost-*.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pi-outpost-archive-${{ matrix.system }}
+          # Not $ARCHIVE: on Windows it is Git Bash's /d/a/…, which the action does not find.
+          path: |
+            native/archives/pi-outpost-*.zip
+            native/archives/pi-outpost-*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  # The very files made on Windows x64, on a Windows 11 that can confine: GitHub lends one on ARM
+  # only, where the x64 program runs emulated.
+  native-confined:
+    needs: native
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          architecture: x64
+      - name: Use the pinned npm
+        uses: ./.github/actions/setup-npm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: proven
+          pattern: "*-windows-x64"
+          merge-multiple: true
+      - run: npm run check:native -- --tarball "$(ls proven/*.tgz)" --archive "$(ls proven/*.zip)"
 
   # The last gate before the packages become someone else's dependency: the same suites
   # every pull request runs, on the tagged commit. In jobs of their own, side by side, since
@@ -218,7 +217,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [executables, tests, e2e]
+    needs: [native, native-confined, tests, e2e]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     # Checks, builds and the publish itself, the suites having run in jobs of their own: about
@@ -227,8 +226,8 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
-      # The OIDC token GitHub mints for this job. npm's trusted publisher for both
-      # packages names this repo and this file, so the token *is* the credential: no
+      # The OIDC token GitHub mints for this job. npm's trusted publisher for each
+      # package names this repo and this file, so the token *is* the credential: no
       # NPM_TOKEN, nothing to steal from the repo's secrets, and provenance is attested
       # from it automatically.
       id-token: write
@@ -277,6 +276,18 @@ jobs:
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
+      # The same packages the jobs above installed and proved, not ones built again.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: native-packages
+          pattern: native-package-*
+          merge-multiple: true
+      - name: Which native packages to publish
+        id: native
+        run: |
+          files=$(node native/release-plan.mjs "${GITHUB_REF_NAME#v}" native-packages)
+          echo "publish=$(echo $files)" >> "$GITHUB_OUTPUT"
+
       # The changelog ships inside the packages and the executables, and the app shows
       # it after an update: a release without its section would tell everyone nothing.
       # Refused here, before anything reaches npm.
@@ -321,6 +332,9 @@ jobs:
           echo "publishing to the $channel channel"
           for pkg in ${{ steps.plan.outputs.publish }}; do
             npm publish --workspace "$pkg" --tag "$channel"
+          done
+          for file in ${{ steps.native.outputs.publish }}; do
+            npm publish "$file" --tag "$channel"
           done
 
       # npm may take minutes to expose an accepted publish. Hand the exact built
@@ -369,9 +383,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Attached after publish, from the artifacts the matrix already proved runnable.
+  # Attached after publish, from the archives `native` already proved.
   attach:
-    needs: [executables, bundle, publish]
+    needs: [native, bundle, publish]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     # Downloads three artifacts and uploads them: seconds, not minutes.
@@ -388,7 +402,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: executables
+          path: files
           pattern: pi-outpost-*
           merge-multiple: true
       # One signed SLSA provenance statement covering every attached file. Anyone
@@ -397,15 +411,15 @@ jobs:
         id: provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: executables/*
+          subject-path: files/*
       # The same bundle, attached to the release, so it can be verified offline
       # and so release scanners (OpenSSF Scorecard) see that the release is signed.
       # Copied in after attesting: it is not a subject of itself.
       - name: Add the provenance bundle to the release files
         env:
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
-        run: cp "$BUNDLE" "executables/pi-outpost-${GITHUB_REF_NAME#v}.sigstore.json"
-      - name: Create the release if needed and attach the executables
+        run: cp "$BUNDLE" "files/pi-outpost-${GITHUB_REF_NAME#v}.sigstore.json"
+      - name: Create the release if needed and attach the files
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -446,7 +460,7 @@ jobs:
           else
             gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest --repo "$GITHUB_REPOSITORY"
           fi
-          gh release upload "$GITHUB_REF_NAME" executables/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$GITHUB_REF_NAME" files/* --clobber --repo "$GITHUB_REPOSITORY"
 
   # The full coding app, including Python and the confined interactive terminal.
   # The exact image tested below is tagged and pushed; no rebuild after testing.

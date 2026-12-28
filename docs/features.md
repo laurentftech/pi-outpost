@@ -356,7 +356,7 @@ there, see [Connect a phone](how-to.md#connect-a-phone).
 - A sandbox that decides what the agent can read, write and run, per project
 - [Connect a phone](how-to.md#connect-a-phone) by scanning a QR code, over your private Tailscale network
   or your own HTTPS address; each device can be removed on its own
-- [Installable as an app](deployment.md#installing-it-as-an-app), and downloadable as a single executable
+- [Installable as an app](deployment.md#installing-it-as-an-app), and downloadable as a compiled program
   with no Node.js needed
 - [Embeddable widget](integrations.md#embedding) (`@pi-outpost/embed`) with its own workspace policy
 - Extension "Custom UI" support: dialogs, notifications, status badges, widgets, editor
@@ -387,7 +387,7 @@ npm install -g --allow-scripts=node-pty,koffi pi-outpost
 With npm 12, the explicit script permissions build the terminal binding and native
 sandbox FFI. The repository policy does not apply to global installs or `npx`. With
 the terminal enabled, startup and `pi-outpost doctor` report a missing binding. An executable
-needs [the files `build-exe` places beside it](sea-packaging.md#what-an-executable-needs-beside-it); one downloaded alone
+needs [the files that come beside it](sea-packaging.md#what-an-executable-needs-beside-it): alone, it
 has no terminal.
 
 

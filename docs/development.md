@@ -216,12 +216,13 @@ modules directly are not affected by the variable.
 ### The native package
 
 `native/` builds the package of the system it runs on, with Bun 1.5.0: `@pi-outpost/native-windows-x64`,
-`native-linux-x64` or `native-macos-arm64`. None is published yet.
+`native-linux-x64` or `native-macos-arm64`. A release publishes the three.
 
 ```bash
 npm run build --workspace cli      # the bundle it compiles
 npm run build:native               # native/dist: the program, its files and the manifest; --bun <path> names a Bun
-npm run check:native -- --cli      # installs the archive for real, from a local registry
+npm run archive:native             # native/archives: the same with its native modules, as a release attaches it
+npm run check:native -- --cli      # installs the package for real, from a local registry; --archive <file> checks an archive
 ```
 
 The version comes from `cli/package.json` and the dependencies' from what is installed, so nothing needs bumping.
@@ -234,9 +235,9 @@ PI_OUTPOST_TEST_EXE=<folder>/node_modules/@pi-outpost/native-windows-x64/pi-outp
 ```
 
 (On Linux and macOS, `<folder>/lib/node_modules/…/pi-outpost`.) The `native` job of `release.yml` does all of this on the
-three systems, without publishing: `gh workflow run release.yml --ref <branch>`. GitHub's Windows x64 machines cannot
-confine: `--cannot-confine` then expects the refusal, and `windows-11-arm` proves the confinement, running the x64 package
-emulated.
+three systems, and leaves the package and the archive a release publishes. GitHub's Windows x64 machines cannot
+confine: `--cannot-confine` then expects the refusal, and `native-confined` proves the same files on `windows-11-arm`, which
+runs them emulated. `native/old-linux.sh <archive>` starts the Linux one on older distributions, in Docker.
 
 ### Why `test:linux` exists
 
@@ -521,8 +522,9 @@ the same arguments, records both themes by default, and writes the chapters' tim
 
 A release is a version tag. Pushing `vX.Y.Z` runs
 [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds the
-executables, publishes `pi-outpost` (`cli/`) and `@pi-outpost/embed` (`embed/`) to npm, and
-creates the GitHub Release with the executables and the Claude Desktop bundles
+native programs, publishes `pi-outpost` (`cli/`), `@pi-outpost/embed` (`embed/`) and the three
+[native packages](#the-native-package) to npm, and
+creates the GitHub Release with the programs' archives and the Claude Desktop bundles
 (`pi-outpost-plannings.mcpb` and `pi-outpost-posters.mcpb`, at the release's version) attached. Everything before the tag is done
 by hand, on `main`.
 
@@ -538,7 +540,7 @@ by hand, on `main`.
 3. **Write the changelog.** Add a `## [X.Y.Z] - YYYY-MM-DD` section at the top of
    [`CHANGELOG.md`](../CHANGELOG.md): what a user notices, grouped under `### Added`,
    `### Changed` and `### Fixed`, each line linking its PR with an absolute URL. The file is
-   inlined into the package and the executables, and the app shows these sections after an
+   inlined into the package and the programs, and the app shows these sections after an
    update, offline — write them for the person who just updated, not for a reviewer. The
    section also begins the GitHub Release's notes, followed by a *Downloads* section (each
    attached file at this version, npm, both images, how to verify) and the PRs merged since the
@@ -591,8 +593,8 @@ by hand, on `main`.
 
    The workflow refuses to publish when the tag disagrees with the packages' versions,
    and skips a package already on npm at that version.
-8. **Watch the run** (`gh run watch`). The executables for macOS arm64, Linux x64 and
-   Windows x64, the server and UI suites, and the e2e suite in three shards run side by side
+8. **Watch the run** (`gh run watch`). The native programs for macOS arm64, Linux x64 and
+   Windows x64, the last one again on a Windows that confines, the server and UI suites, and the e2e suite in three shards run side by side
    and all gate the publish; the publish job then reruns typecheck, lint and the CSS, embed and
    CLI checks before anything reaches npm. If one of them fails for want of a runner, *Re-run
    failed jobs* repeats that job alone, then publishes.
@@ -600,9 +602,9 @@ by hand, on `main`.
    `npm view @pi-outpost/embed@X.Y.Z version`. The CLI is about 25 MB and can take a few
    minutes to show on npm after the publish log says it is done — trust the log before an
    immediate 404. The GitHub Release carries the notes described in step 3, three
-   executables, the two Claude Desktop bundles, and `pi-outpost-X.Y.Z.sigstore.json`, the
+   archives, the two Claude Desktop bundles, and `pi-outpost-X.Y.Z.sigstore.json`, the
    signed build provenance for all of them. Check one asset against it:
-   `gh release download vX.Y.Z -p 'pi-outpost-X.Y.Z-linux-x64' && gh attestation verify pi-outpost-X.Y.Z-linux-x64 -R laurentftech/pi-outpost`.
+   `gh release download vX.Y.Z -p 'pi-outpost-X.Y.Z-linux-x64.tar.gz' && gh attestation verify pi-outpost-X.Y.Z-linux-x64.tar.gz -R laurentftech/pi-outpost`.
 
    A release made on GitHub's site, which pushes the tag too, gets the same notes: the *attach*
    job replaces an empty text or GitHub's own generated list. It keeps notes somebody wrote or
@@ -641,8 +643,25 @@ by hand, on `main`.
    (GitHub's API cannot change a package's visibility). This first-publish visibility check applies
    to both packages; the full-app image job fails explicitly if anonymous access is unavailable.
 
-The executables can be built from any branch without publishing anything, to check a
-change to the single-executable build before it meets a tag: run the *Release* workflow by
+### The first version of a native package
+
+npm accepts a trusted publisher only for a package that exists. Until then the release leaves the package out, with
+a warning in the *publish* job, and publishes everything else. Once per package, after such a release:
+
+```bash
+gh run download <run> -p 'native-package-*' -D native-packages   # the files that release proved, kept 7 days
+npm login
+npm publish ./native-packages/native-package-linux-x64/<file>.tgz --access public
+```
+
+Then, on npmjs.com, in the package's *Settings → Trusted publisher*: GitHub Actions, `laurentftech/pi-outpost`,
+`release.yml`. The next releases publish it. When the three are there, remove "Not on npm yet" from
+[`getting-started.md`](getting-started.md#a-precompiled-program).
+
+### Trying the release's programs
+
+The programs can be built from any branch without publishing anything, to check a
+change before it meets a tag: run the *Release* workflow by
 hand (`gh workflow run release.yml --ref <branch>`), `executables_only` left on. With
 `-f executables_only=false` it also runs the tests a release waits for, and still publishes
 nothing.

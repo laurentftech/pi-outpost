@@ -10,7 +10,8 @@ releases publish it, and Linux and macOS users not at all.
 - Each release builds the package on Windows, checks its confinement, and publishes it with `pi-outpost`.
 - The same package for Linux x64 and macOS on Apple silicon, built by the release on each system. Each is published only
   once its own confinement is verified there; Windows comes first and does not wait for them.
-- Each release attaches an archive per system, holding the executable and the files beside it.
+- Each release attaches an archive per system, holding the program and the files beside it. **They replace the single-file
+  executables built on Node**, which few people use and which lack those files. Published releases are left as they are.
 
 ## Capabilities
 
@@ -20,7 +21,7 @@ releases publish it, and Linux and macOS users not at all.
 
 ### Modified Capabilities
 
-None.
+- `standalone-executable`: a release carries archives of the precompiled program instead of single files.
 
 ## Impact
 

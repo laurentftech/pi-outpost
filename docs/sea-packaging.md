@@ -10,25 +10,21 @@ inlined at build time into the bundle.
 
 ## The two ways to get one
 
-**Download it.** Current releases carry these platform executables under
-[Releases](https://github.com/laurentftech/pi-outpost/releases): `pi-outpost-<version>-macos-arm64`,
-`-linux-x64`, `-windows-x64.exe`. Nothing installed, nothing built.
+**Download it.** Each release carries an archive per platform under
+[Releases](https://github.com/laurentftech/pi-outpost/releases): `pi-outpost-<version>-windows-x64.zip`,
+`-linux-x64.tar.gz`, `-macos-arm64.tar.gz`. Unpack it and run `pi-outpost` in the folder it holds, keeping
+[the files beside it](#what-an-executable-needs-beside-it). Nothing installed, nothing built. The program is the one
+[compiled with Bun](#a-native-executable-compiled-with-bun), and does what the npm package does. Releases up to
+v0.89.1 carry a single file per platform instead, built on Node, without the files beside it.
 
 No Intel macOS artifact is currently published. On an Intel Mac, build your own with
 `npx --allow-scripts=node-pty,koffi pi-outpost build-exe` — the fallback path used for the macOS x64 runtime is covered by
 the build command's launch smoke test.
 
-On macOS and Linux, mark it executable first — a release asset is a plain HTTP
-download, which carries no POSIX permission bits no matter what CI set them to, so
-every download lands non-executable:
-
 ```bash
-chmod +x pi-outpost-<version>-<os>-<arch>
+tar -xzf pi-outpost-<version>-linux-x64.tar.gz
+./pi-outpost-<version>-linux-x64/pi-outpost
 ```
-
-Skip this and it fails closed rather than misleadingly: `Permission denied`, exit
-126, nothing about signing or Gatekeeper. Windows needs no equivalent — a `.exe`
-carries no execute bit to lose.
 
 ### Verify a download
 
@@ -38,7 +34,7 @@ file: it proves the file was built by this repository's release workflow from th
 tagged commit. With the GitHub CLI:
 
 ```bash
-gh attestation verify pi-outpost-<version>-<os>-<arch> -R laurentftech/pi-outpost
+gh attestation verify <the archive> -R laurentftech/pi-outpost
 ```
 
 The same Sigstore bundle is attached to the release as `pi-outpost-<version>.sigstore.json`,
@@ -49,13 +45,13 @@ signing: it does not change what Gatekeeper or SmartScreen do, described next.
 They are **not signed for distribution**, and no code fix closes that. The ad-hoc
 signature described below satisfies Apple Silicon's kernel-level requirement that a
 binary carry *some* signature to run at all — a different check from Gatekeeper's,
-and it does not satisfy it. Gatekeeper acts on the quarantine attribute a browser or
-`curl` sets on anything downloaded from the internet, unrelated to the `chmod` above,
-and it is not a dismiss-and-continue warning on first launch:
+and it does not satisfy it. Gatekeeper acts on the quarantine attribute a browser
+sets on anything downloaded from the internet, and it is not a dismiss-and-continue
+warning on first launch:
 
 - **macOS** refuses to open a fresh download outright — not a warning dialog with an
   obvious way through. Clear it once with
-  `xattr -d com.apple.quarantine ./pi-outpost-<version>-macos-<arch>`, or open it via
+  `xattr -dr com.apple.quarantine pi-outpost-<version>-macos-arm64` (the folder), or open it via
   Control-click → Open, or via System Settings → Privacy & Security, which surfaces
   an **Open Anyway** button once the first attempt has been blocked.
 - **Windows** SmartScreen shows "Windows protected your PC" with only **Don't run**
@@ -80,10 +76,7 @@ requires it, and prints the path.
 It also puts a `pdfjs/` folder beside the executable: pdf.js's standard fonts, cMaps
 and the WebAssembly decoders of JBIG2 and JPEG 2000, which office scanners encode a
 page's text with. Keep it with the executable. Without it, `pdf_extract` and
-`pdf_render` cannot decode such a scan's text, and OCR reads a blank page. The
-executables downloaded from Releases do not carry this folder yet; copy
-`node_modules/pi-outpost/dist/pdfjs` from an installed package beside one to give it
-the decoders.
+`pdf_render` cannot decode such a scan's text, and OCR reads a blank page.
 
 ```
 --out <path>   where to write it (default: ./pi-outpost, ./pi-outpost.exe on Windows)
@@ -167,8 +160,8 @@ The `build:sea` step in `server/scripts/build-sea.mjs`:
 2. **Bundles** `server/src/index.ts` via esbuild into one ESM file (`bundle.mjs`).
 3. **Generates a cross-platform blob** (`sea-prep.blob`) via `--experimental-sea-config`.
 4. **Outside CI**, builds a host-specific executable named `server/dist/pi-outpost.exe`
-   via `--build-sea`. Release jobs use `pi-outpost build-exe --out …` instead, so each
-   published artifact gets its platform-specific name and launch smoke test.
+   via `--build-sea`. A release does not publish one: its programs are compiled with Bun
+   (`native/`), and it only checks that `pi-outpost build-exe` still works on each system.
 
 ## Server-only / embed mode (no inlined UI)
 
@@ -301,8 +294,7 @@ folder, and `pdfjs`, `node_modules` and MXC's files.
 
 `build-exe` copies them from where pi-outpost is installed, and names any that is not installed there.
 
-**An executable downloaded from a release is a single file, with none of them.** To have everything, build
-your own, or copy these files from an installation.
+A release's archive has all of them. The single files of releases up to v0.89.1 have none.
 
 ## MXC's native parts sit beside the executable
 
@@ -313,8 +305,7 @@ the SDK's JavaScript, but not the native files a bundle cannot hold: MXC's libra
 `pi-outpost build-exe` places them beside the executable it builds, from the installed `@microsoft/mxc-sdk`,
 and says so when that package is missing; the executable then refuses `"mxc"` with the reason.
 
-A release executable is a single file: downloaded alone, it has none of them, and `"mxc"` is refused. Build
-your own with `build-exe` where pi-outpost is installed, or copy those files from an installation beside it.
+A release's archive has them too. An executable moved without them refuses `"mxc"`.
 
 ## Extension loading with the SEA build
 

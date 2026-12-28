@@ -56,30 +56,31 @@ file:
 }
 ```
 
-**No Node, no npm?** Each release carries a single executable per platform under
-[Releases](https://github.com/laurentftech/pi-outpost/releases), server and interface
-inside. On macOS and Linux, `chmod +x` it first — a release download carries no execute
-bit. Unsigned, so macOS blocks a fresh download outright and Windows SmartScreen warns on
+**No Node, no npm?** Each release carries an archive per platform under
+[Releases](https://github.com/laurentftech/pi-outpost/releases): unpack it, keep its files
+together, and run `pi-outpost` in it. It does what the npm package does. Unsigned, so macOS
+blocks a fresh download outright and Windows SmartScreen warns on
 first launch — both clear in a step; see [docs/sea-packaging.md](sea-packaging.md), which
 also covers building one yourself with `npx --allow-scripts=node-pty,koffi pi-outpost build-exe`.
 
-### A precompiled program for Windows
+### A precompiled program
 
-On Windows x64, the same pi-outpost also exists compiled ahead of time. It is ready in about 0.7 s instead of 2, and uses
+The same pi-outpost also exists compiled ahead of time. It is ready in about 0.7 s instead of 2, and uses
 71 MB at rest instead of 310 (one Windows 11 machine). npm installs it, from the registry you already use, with no script
 to approve:
 
-```powershell
-npm install -g @pi-outpost/native-windows-x64
-pi-outpost-native
-```
+| System | Installation |
+| --- | --- |
+| Windows x64 | `npm install -g @pi-outpost/native-windows-x64` |
+| Linux x64 (glibc) | `npm install -g @pi-outpost/native-linux-x64` |
+| macOS on Apple silicon | `npm install -g @pi-outpost/native-macos-arm64` |
 
-*Not published yet: until a release carries it, [compile it yourself](sea-packaging.md#a-native-executable-compiled-with-bun).*
+*Not on npm yet: until these packages are, take the archive of a [release](https://github.com/laurentftech/pi-outpost/releases).*
 
 Its command is `pi-outpost-native`: wherever this documentation says `pi-outpost`, type that instead. It reads the same
 configuration, sessions and credentials, so both can be installed, and going back means running `pi-outpost` again.
 
-- About 110 MB to download, 380 MB installed.
+- About 110 MB to download, up to 380 MB installed.
 - **It is not signed.** If an antivirus or an application control rule blocks it, use `pi-outpost`: it runs on Node, which
   is signed. Compiling it yourself gives an unsigned program too.
 - **Keep Node on the `PATH`** if you use extensions: they start their helpers with it, and without it those do not start.

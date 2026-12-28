@@ -19,4 +19,4 @@ No install script needs approving, and nothing is downloaded from outside your n
 - The extensions you add start their own helpers with Node: keep Node on your `PATH`.
 - It is compiled with Bun's ahead-of-time compiler, which Bun calls experimental.
 
-[Documentation](https://laurentftech.github.io/pi-outpost/) · [Which one to choose](https://github.com/laurentftech/pi-outpost/blob/main/docs/getting-started.md#a-precompiled-program-for-windows)
+[Documentation](https://laurentftech.github.io/pi-outpost/) · [Which one to choose](https://github.com/laurentftech/pi-outpost/blob/main/docs/getting-started.md#a-precompiled-program)
