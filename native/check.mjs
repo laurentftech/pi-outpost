@@ -33,7 +33,7 @@ const withCli = process.argv.includes("--cli");
 const { version } = JSON.parse(readFileSync(path.join(DIST, "package.json"), "utf8"));
 const root = await mkdtemp(path.join(tmpdir(), "pi-native-check-"));
 
-const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(npm_|bun_|https?_proxy$|no_proxy$)/i.test(key)));
+const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(init_cwd$|npm_|bun_|https?_proxy$|no_proxy$)/i.test(key)));
 
 function start(command, args, { env = {}, cwd = root, timeout = 300_000 } = {}) {
   const child = spawn(command, args, { cwd, env: { ...clean, ...env }, windowsHide: true, timeout });
