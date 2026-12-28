@@ -40,8 +40,17 @@ async function inline(files, t) {
   return entries;
 }
 
+test("files in folders are inlined too, at every depth", async (t) => {
+  const entries = await inline({ "index.html": "<html></html>", "assets/a.js": "x", "assets/deep/er/b.css": "x" }, t);
+  assert.deepEqual(Object.keys(entries).sort(), ["/assets/a.js", "/assets/deep/er/b.css", "/index.html"]);
+});
+
+test("an interface that could not be read fails the build, rather than ship without it", async (t) => {
+  await assert.rejects(inline({ "assets/a.js": "x" }, t), /no index\.html could be read/);
+});
+
 test("every extension the generator knows survives into the bundle", async (t) => {
-  const files = {};
+  const files = { "index.html": "<html></html>" };
   const expected = {};
   for (const extension of Object.keys(MIME)) {
     const name = `asset${extension}`;
@@ -68,7 +77,7 @@ test("a web app manifest is inlined as a manifest, not as an opaque stream", asy
 test("an extension nothing claims is still served, as an opaque stream", async (t) => {
   // The fallback is deliberate — an unknown asset must still be served — and this
   // pins it so the manifest assertion above means something.
-  const entries = await inline({ "notes.unknownext": "x" }, t);
+  const entries = await inline({ "index.html": "<html></html>", "notes.unknownext": "x" }, t);
 
   assert.equal(entries["/notes.unknownext"], "application/octet-stream");
 });
