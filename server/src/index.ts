@@ -3050,6 +3050,8 @@ async function gitHostsChanged(): Promise<void> {
   if (JSON.stringify(next) === JSON.stringify(gitHosts)) return;
   gitHosts = next;
   for (const open of workspaces.all()) {
+    // No agent to ask yet, and no page on it: the snapshot that follows its start carries the list.
+    if (!open.started) continue;
     broadcast(open, { type: "credentials_changed", models: availableModels(open), model: modelName(open), credentials: credentialStatus(open) });
   }
 }
@@ -3554,12 +3556,21 @@ if (config.terminal?.sandbox) {
     terminalRunner = result;
     // A typed command runs through this runner: pages told "no shell" while it was checked hear the answer.
     if (startupComplete && config.terminal?.enabled) {
-      for (const open of workspaces.all()) broadcast(open, { type: "user_shell", available: userShellAvailable(open) });
+      for (const open of workspaces.all()) {
+        // A restored project has no agent until it is opened; its first snapshot carries the answer.
+        if (open.started) broadcast(open, { type: "user_shell", available: userShellAvailable(open) });
+      }
     }
     if (!result.ok && config.terminal?.enabled) {
       const fix = result.remedy?.kind === "windows-update" ? ` It needs ${result.remedy.update} (build ${result.remedy.needed}): update Windows, then restart pi-outpost.` : "";
       console.warn(`[terminal] No terminal opens: ${result.reason}.${fix}`);
     }
+  }).catch((error: unknown) => {
+    // Nobody awaits this: a rejection left alone would take the whole server down.
+    const reason = `The terminal sandbox runner could not be checked: ${error instanceof Error ? error.message : String(error)}`;
+    // No verdict came: a refusal that says why, rather than "checking" for ever.
+    if (terminalRunner === "checking") terminalRunner = { ok: false, reason };
+    console.error(`[terminal] ${reason}`);
   });
 }
 
