@@ -182,7 +182,7 @@ try {
       // Both print the same version: which one is started is read from the command itself.
       const started = windows ? await readFile(me.command("pi-outpost"), "utf8") : await realpath(me.command("pi-outpost"));
       assert.match(started, /pi-outpost\.mjs/, "the command no longer starts the package on Node");
-      // On Windows npm may leave files of the package it refused. Said here; what matters is that the switch below works.
+      // On Windows npm leaves a folder of the package it refused, empty when last looked at. Said here; what matters is that the switch below works.
       const left = await readdir(me.home(NATIVE_PACKAGE), { recursive: true }).catch(() => []);
       if (left.length > 0) console.log(`[check:native] npm left ${left.length} files of the package it refused: ${left.slice(0, 8).join(", ")}`);
       done("TheOtherPackageKeepsTheCommand: npm refuses the second, and the first still runs");
@@ -198,7 +198,33 @@ try {
     done("init names the command to type");
     confined(await typed(me.command("pi-outpost"), ["sandbox", "doctor"], { ...me, cwd: project }));
     done(cannotConfine ? "the sandbox is refused, saying why. NOT PROVEN: this Windows cannot confine" : "TheNativeSandboxIsVerified");
+    if (withCli) await switched();
     await updated();
+  };
+
+  /** Typed in the package on Node, which removes itself while it runs. The Node package was published above. */
+  const switched = async () => {
+    const me = await user("switch");
+    await me.npm("install", "-g", "--allow-scripts=node-pty,koffi", "pi-outpost");
+    // openlore: scenario=AFailedSwitchPutsTheNodePackageBack spec=update
+    // Someone's own file has the second command's name: npm refuses, once pi-outpost is already gone.
+    const inTheWay = me.command("pi-outpost-native");
+    await writeFile(inTheWay, "mine");
+    const failed = await start(windows ? "cmd.exe" : me.command("pi-outpost"), [...(windows ? ["/d", "/c", me.command("pi-outpost")] : []), "update", "--native"], { env: me.env }).ended;
+    assert.notEqual(failed.code, 0, failed.output);
+    assert.match(failed.output, /EEXIST[^]*is installed as before/, failed.output);
+    assert.equal(await readFile(inTheWay, "utf8"), "mine");
+    assert.ok(existsSync(path.join(me.home("pi-outpost"), "dist", "pi-outpost.mjs")));
+    assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
+    await rm(inTheWay);
+    done("AFailedSwitchPutsTheNodePackageBack: npm refused the program after pi-outpost was removed");
+    // openlore: scenario=SwitchesToTheNativePackage spec=update
+    const said = await typed(me.command("pi-outpost"), ["update", "--native"], me);
+    assert.ok(said.includes(`installed ${NATIVE_PACKAGE} ${version}`), said);
+    assert.ok(!existsSync(path.join(me.home("pi-outpost"), "package.json")), "the package on Node is still there");
+    for (const command of NATIVE_COMMANDS) assert.equal((await typed(me.command(command), ["--version"], me)).trim(), version, command);
+    assert.deepEqual((await readdir(path.dirname(me.home("pi-outpost").replace(/[\\/]pi-outpost$/, "")))).filter((name) => name.startsWith(".pi-outpost-native-")), [], "the trial's folder is left");
+    done("SwitchesToTheNativePackage: typed in the package on Node");
   };
 
   // openlore: scenario=UpgradesANativePackageInstall spec=update

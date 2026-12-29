@@ -140,7 +140,7 @@ export interface PublishedPackage {
   /** Its dependencies whose install script must run, for `--allow-scripts`. */
   scripts?: string;
 }
-const NODE_PACKAGE: PublishedPackage = { name: PACKAGE_NAME, scripts: "node-pty,koffi" };
+export const NODE_PACKAGE: PublishedPackage = { name: PACKAGE_NAME, scripts: "node-pty,koffi" };
 /** The precompiled programs, one package per system (native/manifest.mjs). None has an install script to allow. */
 export const NATIVE_PACKAGES: PublishedPackage[] = [
   { name: "@pi-outpost/native-windows-x64" },
@@ -148,6 +148,12 @@ export const NATIVE_PACKAGES: PublishedPackage[] = [
   { name: "@pi-outpost/native-macos-arm64" },
   { name: "@pi-outpost/native-macos-x64" },
 ];
+
+/** The native package for a system, or undefined where none is published. */
+export function nativePackageFor(platform: NodeJS.Platform = process.platform, arch: string = process.arch): PublishedPackage | undefined {
+  const system = { win32: "windows", linux: "linux", darwin: "macos" }[platform as string];
+  return NATIVE_PACKAGES.find(({ name }) => name === `@pi-outpost/native-${system}-${arch}`);
+}
 
 /** The native package an executable is part of, or undefined: one downloaded, or built by `build-exe`. */
 function nativePackageAt(execPath: string): PublishedPackage | undefined {
@@ -333,38 +339,35 @@ export interface NpmInstallInvocation extends NpmViewInvocation {
   displayArgs: string[];
 }
 
-/** Build a Windows-safe global install while keeping registry data out of cmd.exe. */
-export function npmInstallInvocation(
-  registry?: string,
-  platform: NodeJS.Platform = process.platform,
-  published: PublishedPackage = NODE_PACKAGE,
-): NpmInstallInvocation {
+/**
+ * Build a Windows-safe npm command that changes packages, keeping registry data out of cmd.exe.
+ *
+ * On Windows `args` and `target` are the text cmd.exe reads: fixed words, a checked package name, a checked version.
+ */
+export function npmChangeInvocation(args: string[], target: string, registry?: string, platform: NodeJS.Platform = process.platform): NpmInstallInvocation {
   const displayCommand = npmExecutable(platform);
-  const target = `${npmPackageName(published.name)}@latest`;
-  const policy = published.scripts === undefined ? [] : [`--allow-scripts=${published.scripts}`];
-  const displayArgs = [
-    "install",
-    "-g",
-    ...policy,
-    ...(registry ? ["--registry", registry] : []),
-    target,
-  ];
+  const displayArgs = [...args, ...(registry ? ["--registry", registry] : []), target];
   if (platform === "win32") {
     return {
       command: "cmd.exe",
-      args: ["/d", "/s", "/c", ["npm.cmd install -g", ...policy, target].join(" ")],
+      args: ["/d", "/s", "/c", ["npm.cmd", ...args, target].join(" ")],
       env: npmEnvironmentWithOverride(registry, process.env),
       displayCommand,
       displayArgs,
     };
   }
-  return {
-    command: displayCommand,
-    args: displayArgs,
-    env: { ...process.env },
-    displayCommand,
-    displayArgs,
-  };
+  return { command: displayCommand, args: displayArgs, env: { ...process.env }, displayCommand, displayArgs };
+}
+
+/** The global installation of a package, at its newest version unless an exact one is named. */
+export function npmInstallInvocation(
+  registry?: string,
+  platform: NodeJS.Platform = process.platform,
+  published: PublishedPackage = NODE_PACKAGE,
+  version = "latest",
+): NpmInstallInvocation {
+  const policy = published.scripts === undefined ? [] : [`--allow-scripts=${published.scripts}`];
+  return npmChangeInvocation(["install", "-g", ...policy], `${npmPackageName(published.name)}@${npmExactVersion(version)}`, registry, platform);
 }
 
 /** Long enough for a slow link, short enough that `update --check` stays a command. */
@@ -756,24 +759,54 @@ export async function runUpdateCommand(options: UpdateCommandOptions): Promise<n
   // that out only in the release where a newer version happens to exist is how the
   // refusal goes untested and then untrue. A checkout is the case that made this
   // obvious: its version never compares as newer, so the refusal sat unreachable.
+  if (refuseToInstall(channel, published, options.version, say)) return 1;
+  if (check.status !== "newer") {
+    // Nothing to do, and saying so beats running an installer to no effect.
+    say(`[pi] nothing to install`);
+    return 0;
+  }
+  // `@latest`, never a string from the registry: a hostile answer cannot
+  // choose what gets installed. An argv vector, never a shell string.
+  //
+  // `--registry` only when pi-outpost's own setting overrode npm's. Left off,
+  // npm reads its own configuration and restating it would be one more way to
+  // disagree with it — which is the whole reason the bare command is the default.
+  // But when the override is set, npm has *not* been told about that registry:
+  // the check would query the internal proxy and the install would then fetch
+  // from the public one, announcing a private update and performing a different
+  // one. Exactly the deployment the setting exists for.
+  const invocation = npmInstallInvocation(options.registry, process.platform, published);
+  say(`[pi] running: ${invocation.displayCommand} ${invocation.displayArgs.join(" ")}`);
+  const run = options.install ?? runInstaller;
+  const code = await run(invocation.command, invocation.args, invocation.env);
+  if (code !== 0) {
+    say(`[pi] the installer exited with ${code}; nothing was changed by pi-outpost itself`);
+    return code;
+  }
+  say(`[pi] installed ${published.name} ${check.latest} — restart the server to run it`);
+  return 0;
+}
+
+/** For an installation npm did not make, or not for good: say what to do instead. True when nothing may be installed. */
+export function refuseToInstall(channel: InstallChannel, published: PublishedPackage, version: string, say: (line: string) => void): boolean {
   switch (channel) {
     case "checkout":
       say(`[pi] this copy is a source checkout, not an installed package — update it with "git pull"`);
-      return 1;
+      return true;
     case "ephemeral":
       say(`[pi] this copy runs from a one-off cache: your next "npx ${published.scripts === undefined ? "" : `--allow-scripts=${published.scripts} `}${published.name}" already fetches the newest version`);
-      return 1;
+      return true;
     case "executable":
       say(`[pi] this copy is a self-contained executable and will not replace itself`);
       say(`[pi]   download a newer build from ${RELEASES_URL}, or rebuild it from ${PACKAGE_NAME}@latest`);
-      return 1;
+      return true;
     case "unknown":
       say(`[pi] cannot tell how this copy was installed, so nothing was changed`);
       say(`[pi]   entry: ${process.argv[1] ?? "(none)"}`);
       // A command reached through a symlink is classified by what it points at, so
       // the target belongs in the evidence whenever it is not the path itself.
       {
-        const evidence = currentEvidence(options.version);
+        const evidence = currentEvidence(version);
         const resolved = evidence.entryPath;
         if (resolved !== undefined && resolved !== process.argv[1]) say(`[pi]   resolves to: ${resolved}`);
         // The comparison a global install is recognised by. Without it, a copy under
@@ -781,42 +814,17 @@ export async function runUpdateCommand(options: UpdateCommandOptions): Promise<n
         say(`[pi]   npm global node_modules: ${evidence.globalRoot ?? "unknown — npm root -g gave no answer"}`);
       }
       say(`[pi]   runtime: ${ownExecutable()}`);
-      return 1;
-    case "global": {
-      if (check.status !== "newer") {
-        // Nothing to do, and saying so beats running an installer to no effect.
-        say(`[pi] nothing to install`);
-        return 0;
-      }
-      // `@latest`, never a string from the registry: a hostile answer cannot
-      // choose what gets installed. An argv vector, never a shell string.
-      //
-      // `--registry` only when pi-outpost's own setting overrode npm's. Left off,
-      // npm reads its own configuration and restating it would be one more way to
-      // disagree with it — which is the whole reason the bare command is the default.
-      // But when the override is set, npm has *not* been told about that registry:
-      // the check would query the internal proxy and the install would then fetch
-      // from the public one, announcing a private update and performing a different
-      // one. Exactly the deployment the setting exists for.
-      const invocation = npmInstallInvocation(options.registry, process.platform, published);
-      say(`[pi] running: ${invocation.displayCommand} ${invocation.displayArgs.join(" ")}`);
-      const run = options.install ?? runInstaller;
-      const code = await run(invocation.command, invocation.args, invocation.env);
-      if (code !== 0) {
-        say(`[pi] the installer exited with ${code}; nothing was changed by pi-outpost itself`);
-        return code;
-      }
-      say(`[pi] installed ${published.name} ${check.latest} — restart the server to run it`);
-      return 0;
-    }
+      return true;
+    case "global":
+      return false;
   }
 }
 
 /** The installer as a child process: argv vector, no shell, output passed through. */
-async function runInstaller(command: string, args: string[], env?: NodeJS.ProcessEnv): Promise<number> {
+export async function runInstaller(command: string, args: string[], env?: NodeJS.ProcessEnv, cwd?: string): Promise<number> {
   const { spawn } = await import("node:child_process");
   return await new Promise<number>((resolve) => {
-    const child = spawn(command, args, { stdio: "inherit", shell: false, env });
+    const child = spawn(command, args, { stdio: "inherit", shell: false, env, cwd });
     child.on("error", () => resolve(1));
     child.on("exit", (code) => resolve(code ?? 1));
   });

@@ -45,6 +45,9 @@ pi-outpost build-exe [options]
                               build a standalone executable from this installation
 pi-outpost pair               connect a phone: a QR code from the running server, once it is shared
 pi-outpost update [--check]   move to the newest published version, or just look
+pi-outpost update --native [--check]
+                              replace the package on Node with the precompiled program
+                              (see getting-started.md#a-precompiled-program)
 pi-outpost update --extensions [--check]
                               the same for the agent's pi packages (--all: both)
 ```

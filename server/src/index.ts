@@ -131,6 +131,7 @@ import {
   updateCheckEnabled,
   whyCheckingDisabled,
 } from "./update.ts";
+import { runNativeSwitch } from "./updateNative.ts";
 import { installVoice, removeVoice, voiceAssetsDir, VoiceInstallError, voiceReadiness, voiceStatus } from "./voiceInstall.ts";
 import { offerDictation, setDictation, setSpeechServer } from "./voiceCommand.ts";
 import { SpeechServer } from "./voiceServer.ts";
@@ -537,7 +538,9 @@ if (cli.command === "update") {
   const updatesPackages = cli.update.all || cli.update.extensions;
 
   let code = 0;
-  if (updatesSelf) {
+  if (cli.update.native) {
+    code = await runNativeSwitch({ version: VERSION, checkOnly: cli.update.check, ...disabled, ...registry });
+  } else if (updatesSelf) {
     code = await runUpdateCommand({ version: VERSION, checkOnly: cli.update.check, ...disabled, ...registry });
     if (!updatesPackages && enabled) await hintPiPackagesBehind(packages);
   }
