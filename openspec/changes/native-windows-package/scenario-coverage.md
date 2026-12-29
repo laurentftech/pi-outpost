@@ -10,7 +10,8 @@ repository's native modules and build folders moved away. CI runs neither yet: `
 | InstalledFromAnInternalRegistry | covered | `native/check.mjs`: HTTPS goes to a proxy that does not exist, so a file from elsewhere fails the installation |
 | AnotherPlatformIsRefused | covered | `native/check.mjs`: npm, told it runs on Linux then on ARM, stops with EBADPLATFORM naming it |
 | TheNodeVersionBringsNoNativeProgram | covered | `native/check.mjs` with `--cli`: the native package's folder is absent after installing `pi-outpost`, whose command is then run |
-| BothAreInstalled | covered | `native/check.mjs` with `--cli`: both commands print their version, and each does after the other is uninstalled |
+| BothNamesStartIt | covered | `native/check.mjs`: each command prints the version; with `--cli`, after `pi-outpost` is uninstalled |
+| TheOtherPackageKeepsTheCommand | covered | `native/check.mjs` with `--cli`: npm stops with EEXIST, no native package is left, and `pi-outpost` still runs |
 | TheNativeSandboxIsVerified | covered | `native/check.mjs`: `sandbox doctor` from the npm and the Bun installation |
 | AWriteOutsideTheRootIsRefusedByTheNativeProgram | covered | `server/test/sandboxRunnerBash.test.mjs`: real PowerShell commands under MXC; the folder beside the root is read back, unchanged. `server/test/childSessionsWire.test.mjs` for a session an extension starts |
 | TheTerminalOpensInTheNativePackage | covered | `server/test/terminalWire.test.mjs`: a terminal opens and its output arrives |

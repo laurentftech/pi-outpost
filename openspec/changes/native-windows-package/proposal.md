@@ -10,8 +10,9 @@ registry, so the gain has to arrive the same way: a download from a release page
 ## What Changes
 
 - A new npm package, `@pi-outpost/native-windows-x64`, holds the precompiled program and the files it needs beside it.
-  Its command is `pi-outpost-native`. It is installed on request; `pi-outpost` neither depends on it nor changes.
-- `pi-outpost-native update` updates the package it was installed from, instead of pointing at the release page.
+  Its command is `pi-outpost`, so it takes the place of the package on Node (`pi-outpost-native` alone in 0.90.0, kept since).
+  It is installed on request; `pi-outpost` neither depends on it nor changes.
+- Its `update` updates the package it was installed from, instead of pointing at the release page.
 
 Publishing it, and the same package for Linux and macOS, are in `release-native-packages`.
 

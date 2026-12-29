@@ -134,20 +134,19 @@ function isInside(child: string, parent: string): boolean {
 /** The package this binary is published as. */
 export const PACKAGE_NAME = "pi-outpost";
 
-/** What npm installed, and how the user calls it. */
+/** What npm installed. Every one of them gives the command `pi-outpost`. */
 export interface PublishedPackage {
   name: string;
-  command: string;
   /** Its dependencies whose install script must run, for `--allow-scripts`. */
   scripts?: string;
 }
-const NODE_PACKAGE: PublishedPackage = { name: PACKAGE_NAME, command: "pi-outpost", scripts: "node-pty,koffi" };
+const NODE_PACKAGE: PublishedPackage = { name: PACKAGE_NAME, scripts: "node-pty,koffi" };
 /** The precompiled programs, one package per system (native/manifest.mjs). None has an install script to allow. */
 export const NATIVE_PACKAGES: PublishedPackage[] = [
-  { name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" },
-  { name: "@pi-outpost/native-linux-x64", command: "pi-outpost-native" },
-  { name: "@pi-outpost/native-macos-arm64", command: "pi-outpost-native" },
-  { name: "@pi-outpost/native-macos-x64", command: "pi-outpost-native" },
+  { name: "@pi-outpost/native-windows-x64" },
+  { name: "@pi-outpost/native-linux-x64" },
+  { name: "@pi-outpost/native-macos-arm64" },
+  { name: "@pi-outpost/native-macos-x64" },
 ];
 
 /** The native package an executable is part of, or undefined: one downloaded, or built by `build-exe`. */
@@ -1059,15 +1058,15 @@ export interface StartupNoticeOptions {
  * command that would refuse them. A one-off runner already fetches the newest version
  * on its next run, so it gets no notice at all.
  */
-export function updateNoticeFor(channel: InstallChannel, running: string, latest: string, command = NODE_PACKAGE.command): OutpostUpdateNotice | undefined {
+export function updateNoticeFor(channel: InstallChannel, running: string, latest: string): OutpostUpdateNotice | undefined {
   switch (channel) {
     case "global":
     case "unknown":
       return {
         running,
         latest,
-        instruction: `Run "${command} update" in a terminal, then restart it.`,
-        copy: `${command} update`,
+        instruction: 'Run "pi-outpost update" in a terminal, then restart it.',
+        copy: "pi-outpost update",
         releaseNotes: releaseNotesUrl(latest),
       };
     case "executable":
@@ -1128,8 +1127,8 @@ export async function runStartupUpdateNotice(options: StartupNoticeOptions): Pro
   const agentDir = options.agentDir ?? defaultAgentDir();
   const cached = await readCache(agentDir);
   const tell = (latest: string) => {
-    announce(say, options.version, latest, published.command);
-    const notice = updateNoticeFor(channel, options.version, latest, published.command);
+    announce(say, options.version, latest);
+    const notice = updateNoticeFor(channel, options.version, latest);
     if (notice) options.onNewer?.(notice);
   };
   if (cached !== undefined && isFresh(cached, now)) {
@@ -1151,6 +1150,6 @@ export async function runStartupUpdateNotice(options: StartupNoticeOptions): Pro
   if (check.status === "newer") tell(check.latest);
 }
 
-function announce(say: (line: string) => void, running: string, latest: string, command: string): void {
-  say(`[pi] pi-outpost ${latest} is available (running ${running}) — "${command} update" to move to it`);
+function announce(say: (line: string) => void, running: string, latest: string): void {
+  say(`[pi] pi-outpost ${latest} is available (running ${running}) — "pi-outpost update" to move to it`);
 }

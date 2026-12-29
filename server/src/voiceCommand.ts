@@ -5,7 +5,6 @@
 import fs from "node:fs";
 import { asObject, type CliOptions, findConfigFile, NoConfigError, parseVoiceServer, VOICE_KEY_VARIABLE } from "./config.ts";
 import { rewriteConfiguration } from "./confineCommand.ts";
-import { runningPackage } from "./update.ts";
 import { VoiceInstallError, voiceReadiness } from "./voiceInstall.ts";
 import { listSpeechModels } from "./voiceServer.ts";
 
@@ -30,7 +29,7 @@ function openVoiceSettings({ launchDir, flags, env = process.env }: VoiceCommand
   try {
     file = findConfigFile(launchDir, flags, env);
   } catch (error) {
-    if (error instanceof NoConfigError) throw new VoiceInstallError(`there is no configuration file to change: "${runningPackage().command} init" writes one, then run this again`);
+    if (error instanceof NoConfigError) throw new VoiceInstallError(`there is no configuration file to change: "pi-outpost init" writes one, then run this again`);
     throw error;
   }
   const original = fs.readFileSync(file, "utf8");

@@ -108,7 +108,7 @@ describe("the native build", () => {
         },
         check: () => (order.push("run"), { ok: true, detail: "" }),
       });
-      assert.equal(built.path, path.join(cwd, platform === "win32" ? "pi-outpost-native.exe" : "pi-outpost-native"), system);
+      assert.equal(built.path, path.join(cwd, platform === "win32" ? "pi-outpost.exe" : "pi-outpost"), system);
       assert.equal(readFileSync(built.path, "utf8"), "native", system);
       assert.deepEqual(order, platform === "darwin" ? ["--remove-signature", "--sign", "run"] : ["run"], system);
     }
@@ -118,7 +118,7 @@ describe("the native build", () => {
     const cwd = temp();
     const { run, calls } = buns({ "/bun": BUN_VERSION });
     const built = build(cwd, { run });
-    assert.equal(built.path, path.join(cwd, "pi-outpost-native.exe"));
+    assert.equal(built.path, path.join(cwd, "pi-outpost.exe"));
     assert.equal(built.method, "bun-aot");
     assert.equal(readFileSync(built.path, "utf8"), "native");
     assert.equal(readdirSync(cwd).some((name) => name.startsWith(".pi-outpost-native-")), false);

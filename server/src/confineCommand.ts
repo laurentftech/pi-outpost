@@ -19,10 +19,6 @@ import type { ConfinementVerdict } from "@pi-outpost/shared";
 import { AUTO_RUNNER, NO_RUNNER } from "./autoRunner.ts";
 import { type CliOptions, findConfigFile, loadConfig, NoConfigError, type SandboxConfig } from "./config.ts";
 import { agentShellVerdict, autoUnavailableRefusal, autoVerdictRefusal } from "./confinementStatus.ts";
-import { runningPackage } from "./update.ts";
-
-/** What the user types to run this copy: the native package has a command of its own. */
-const { command } = runningPackage();
 
 export interface ConfineResult {
   /** 0: confined, or nothing to do; 1: refused, the file unchanged. */
@@ -87,7 +83,7 @@ export async function unconfineConfiguration(input: Pick<ConfineInput, "launchDi
     file = findConfigFile(input.launchDir, input.flags, env);
   } catch (error) {
     if (error instanceof NoConfigError) {
-      return { exitCode: 1, lines: [`No configuration file to change: "${command} init" writes one, then run "${command} config --unconfine" again.`] };
+      return { exitCode: 1, lines: [`No configuration file to change: "pi-outpost init" writes one, then run "pi-outpost config --unconfine" again.`] };
     }
     throw error;
   }
@@ -115,7 +111,7 @@ export async function unconfineConfiguration(input: Pick<ConfineInput, "launchDi
     lines: [
       `${file}: "sandbox.bashRunner": ${before} → "none"`,
       ...UNCONFINED_COST,
-      `Restart pi-outpost for it to take effect. Once this machine can confine, "${command} config --confine" confines the shell again.`,
+      `Restart pi-outpost for it to take effect. Once this machine can confine, "pi-outpost config --confine" confines the shell again.`,
     ],
   };
 }
@@ -130,7 +126,7 @@ export async function confineConfiguration(input: ConfineInput): Promise<Confine
       return {
         exitCode: 0,
         lines: [
-          `No configuration file, so nothing to change: the server needs one to start, and "${command} init" writes one`,
+          `No configuration file, so nothing to change: the server needs one to start, and "pi-outpost init" writes one`,
           "whose default sandbox already chooses a runner automatically and confines the shell once it passes its check.",
         ],
       };
@@ -190,7 +186,7 @@ export async function confineConfiguration(input: ConfineInput): Promise<Confine
     // The canary can take a minute: someone — the user, a server persisting Settings — may have
     // written the file meanwhile. Replacing it would lose that; say so, and let them run it again.
     if (fs.readFileSync(file, "utf8") !== original) {
-      return unchanged(1, `It changed while ${label} was being checked, so nothing was written: run "${command} config --confine" again.`);
+      return unchanged(1, `It changed while ${label} was being checked, so nothing was written: run "pi-outpost config --confine" again.`);
     }
     fs.renameSync(candidate, file);
     return {

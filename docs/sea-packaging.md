@@ -27,7 +27,7 @@ tar -xzf pi-outpost-<version>-linux-x64.tar.gz
 ```
 
 **Or install it with npm**, from the registry you already use: see [the packages](getting-started.md#a-precompiled-program).
-The command is then `pi-outpost-native`.
+The command is then `pi-outpost` too (`pi-outpost-native` in 0.90.0).
 
 The Intel Mac's archive is attached a little after the others, with a provenance bundle of its own
 (`pi-outpost-<version>-macos-x64.sigstore.json`), and a release can come without it: GitHub is retiring the machines that
@@ -157,7 +157,7 @@ On Windows x64, Linux x64 and macOS (Apple silicon and Intel), with the npm pack
 ```bash
 npm install -g @oven/bun-windows-x64@1.5.0     # the package for your system, from the table below
 npm install -g --allow-scripts=node-pty,koffi pi-outpost
-pi-outpost build-exe --native                  # → ./pi-outpost-native (.\pi-outpost-native.exe on Windows)
+pi-outpost build-exe --native                  # → ./pi-outpost (.\pi-outpost.exe on Windows)
 ```
 
 | System | Bun, from npm |
