@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { besideDir } from "@pi-outpost/office/beside.ts";
 import type { VoiceStatus } from "@pi-outpost/shared";
 import { userConfigDir, type VoiceConfig } from "./config.ts";
-import { npmExecutable } from "./update.ts";
+import { npmExecutable, runningPackage } from "./update.ts";
 import { VoiceTranscriber } from "./voiceTranscriber.ts";
 
 export interface VoiceModel {
@@ -38,7 +38,7 @@ export const RECOMMENDED_MODEL: VoiceModel = {
 
 /** The engine once unpacked, on the largest platform. */
 const ENGINE_BYTES = 70_000_000;
-const INSTALL = "pi-outpost voice install";
+const INSTALL = `${runningPackage().command} voice install`;
 
 export class VoiceInstallError extends Error {}
 
@@ -128,7 +128,7 @@ export function manualSteps(model: VoiceModel = RECOMMENDED_MODEL, platform: Nod
 }
 
 const enableWith = (setting: string) => `Turn dictation on: "voice": ${setting} in the configuration file, then restart pi-outpost.`;
-const ENABLE = 'Turn dictation on: run "pi-outpost voice enable", or set "voice": { "enabled": true } in the configuration file, then restart pi-outpost.';
+const ENABLE = `Turn dictation on: run "${runningPackage().command} voice enable", or set "voice": { "enabled": true } in the configuration file, then restart pi-outpost.`;
 
 const refuseUnlessGenuine = (actual: string, model: VoiceModel): void => {
   if (actual !== model.sha256) {

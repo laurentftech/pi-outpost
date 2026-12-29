@@ -176,6 +176,10 @@ try {
     await me.npm("install", "-g", NATIVE_PACKAGE);
     assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
     done("InstalledWithScriptsBlocked, InstalledFromAnInternalRegistry: npm install -g");
+    const fresh = path.join(root, "fresh");
+    await mkdir(fresh);
+    assert.match(await typed(me.command(NATIVE_COMMAND), ["init"], { ...me, cwd: fresh }), /then run: pi-outpost-native\s*$/, "init names a command this package does not install");
+    done("init names the package's own command");
     confined(await typed(me.command(NATIVE_COMMAND), ["sandbox", "doctor"], { ...me, cwd: project }));
     done(cannotConfine ? "the sandbox is refused, saying why. NOT PROVEN: this Windows cannot confine" : "TheNativeSandboxIsVerified");
     if (withCli) {

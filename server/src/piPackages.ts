@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { DefaultPackageManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { PiPackageInfo } from "@pi-outpost/shared";
-import { CHECK_INTERVAL_MS, npmExactVersion, npmPackageName, type PublishedVersion, type VersionCheck } from "./update.ts";
+import { CHECK_INTERVAL_MS, npmExactVersion, npmPackageName, type PublishedVersion, runningPackage, type VersionCheck } from "./update.ts";
 
 /** An `npm:` source's package name and, when it names one, the version it is pinned to. */
 export function parseNpmSource(source: string): { name: string; pinned?: string } | undefined {
@@ -433,7 +433,7 @@ export async function hintPiPackagesBehind(options: Pick<PiPackagesUpdateOptions
     const behind = checked.filter((entry) => entry.check?.state === "newer");
     if (behind.length === 0) return;
     say(`[pi] ${behind.length === 1 ? "a pi package has" : `${behind.length} pi packages have`} a newer version: ${behind.map(labelOf).join(", ")}`);
-    say(`[pi]   "pi-outpost update --extensions" updates ${behind.length === 1 ? "it" : "them"}`);
+    say(`[pi]   "${runningPackage().command} update --extensions" updates ${behind.length === 1 ? "it" : "them"}`);
   } catch {
     // Silent, as said.
   }

@@ -80,6 +80,8 @@ The same pi-outpost, compiled ahead of time to machine code. Same interface, con
 | Linux x64 (glibc) | `npm install -g @pi-outpost/native-linux-x64` |
 | macOS, Apple silicon | `npm install -g @pi-outpost/native-macos-arm64` |
 
+On Linux, npm package or archive, the agent's sandboxed shell also needs `sudo apt install bubblewrap slirp4netns iptables iproute2` ([details](docs/sandboxing.md#the-default)).
+
 **Without Node.js**, download the archive for your system from the [latest release](https://github.com/laurentftech/pi-outpost/releases/latest), unpack it, and in the project you want to work on, run the `pi-outpost` it holds:
 
 | System | Archive | Start |

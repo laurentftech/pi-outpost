@@ -33,6 +33,16 @@ runner `"auto"` picks:
 | Linux | [MXC](#linux-as-an-option-mxc) | `/bin/bash` |
 | macOS | [Seatbelt](#macos-every-mac-seatbelt) | `/bin/bash` |
 
+**On Linux, MXC needs four system packages**, which npm cannot install; without them the shell refuses every
+command. On Debian and Ubuntu:
+
+```sh
+sudo apt install bubblewrap slirp4netns iptables iproute2
+```
+
+Start pi-outpost as an ordinary user, not root. Ubuntu 24.04 and later may also refuse the user namespaces Bubblewrap needs; the refusal
+says so, and [a container needs more](#linux-as-an-option-mxc).
+
 The runner is used only after its self-check and the [canary](#check-that-it-is-really-confined) have
 both passed. The session does not wait for them: a command issued earlier waits, then runs. If they
 fail (an [older Windows](#older-windows), a Docker container without user namespaces, a leak), the shell
