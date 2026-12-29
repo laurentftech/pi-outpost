@@ -7,6 +7,13 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.91.1] - 2026-12-29
+
+### Fixed
+
+- **The server no longer crashes at startup with "has no runtime yet".** Since 0.75.0, this could happen on any system when the terminal runs in a sandbox (`terminal.sandbox`) and another project was still open from an earlier run. If you emptied `openProjects` to get around it, you no longer need to. ([#816](https://github.com/laurentftech/pi-outpost/pull/816))
+- **Saving or removing a Git host credential no longer shows that same error** when another open project has not been used yet since the server started. The credential itself was saved. ([#816](https://github.com/laurentftech/pi-outpost/pull/816))
+
 ## [0.91.0] - 2026-12-29
 
 **From 0.90.0 or older, type `pi-outpost update` as usual.** One exception: if you installed both `pi-outpost` and a native package, run `npm uninstall -g pi-outpost` before `pi-outpost-native update`. npm refuses the update otherwise, with `EEXIST`; do not use `--force`, as it suggests.
