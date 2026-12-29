@@ -64,6 +64,7 @@ import { TerminalPanel } from "./components/TerminalPanel";
 import { useAgent } from "./useAgent";
 import { useViewport } from "./useViewport";
 import { useKeyboardFrame } from "./useKeyboardFrame";
+import { useProjectLeft } from "./useProjectLeft";
 import { useFieldInView, usePageStill } from "./usePageStill";
 import { usePressedControl } from "./pressedControl";
 import { createLayerStack, PhoneLayersContext, useLayerOf } from "./phoneLayers";
@@ -682,7 +683,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     setOutcomeActive(planShown);
     return () => setOutcomeActive(false);
   }, [planShown, setOutcomeActive, state.sessionId, boundKey]);
-  useEffect(() => setOpenedWithoutPlan(false), [boundKey]);
+  useProjectLeft(boundKey, () => setOpenedWithoutPlan(false));
   /** Back to the surface itself: everything opened over it goes, unsaved edits staying in their file. */
   function closeOverlays() {
     setOpenSubAgentId(null);
@@ -710,11 +711,11 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   useLayerOf(phoneLayers, state.gitFileHistory !== null, closeGitFileHistory);
   useLayerOf(phoneLayers, state.gitShow !== null, clearGitShow);
   // Another project, or a terminal the server no longer offers: the conversation is what is left.
-  useEffect(() => {
+  useProjectLeft(boundKey, () => {
     setSurface("chat");
     setPhoneSheet(null);
     setPhoneFileShown(false);
-  }, [boundKey]);
+  });
   useEffect(() => {
     if (!terminalEnabled) setSurface((current) => (current === "terminal" ? "chat" : current));
   }, [terminalEnabled]);
