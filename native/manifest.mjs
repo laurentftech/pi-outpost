@@ -25,8 +25,19 @@ export const SYSTEMS = {
     program: "pi-outpost",
     sandbox: { "libmxc_ffi.dylib": "the MXC sandbox" },
   },
+  // Seatbelt, macOS' own, confines there: MXC has nothing for Intel Macs. `apart`: GitHub is retiring its
+  // Intel machines, so a release publishes this one after the others, which never wait for it.
+  "darwin-x64": {
+    name: "@pi-outpost/native-macos-x64",
+    label: "macOS (Intel)",
+    program: "pi-outpost",
+    sandbox: {},
+    apart: true,
+  },
 };
 export const SYSTEM = `${process.platform}-${process.arch}`;
+/** Whether MXC's library confines there, in process: not on Linux, nor on an Intel Mac, for which Microsoft builds none. */
+export const holdsMxcLibrary = ({ sandbox }) => Object.keys(sandbox).some((file) => file.includes("mxc_ffi"));
 
 /** What a release calls the archive of a system, and the folder in it: `pi-outpost-1.2.3-linux-x64`. */
 export const archiveName = (version, system) => `pi-outpost-${version}-${SYSTEMS[system].name.replace("@pi-outpost/native-", "")}`;

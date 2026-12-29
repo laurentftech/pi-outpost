@@ -12,14 +12,14 @@ inlined at build time into the bundle.
 
 **Download it.** Each release carries an archive per platform under
 [Releases](https://github.com/laurentftech/pi-outpost/releases): `pi-outpost-<version>-windows-x64.zip`,
-`-linux-x64.tar.gz`, `-macos-arm64.tar.gz`. Unpack it and run `pi-outpost` in the folder it holds, keeping
+`-linux-x64.tar.gz`, `-macos-arm64.tar.gz` and, after 0.90.0, `-macos-x64.tar.gz` for Intel Macs. Unpack it and run `pi-outpost` in the folder it holds, keeping
 [the files beside it](#what-an-executable-needs-beside-it). Nothing installed, nothing built. The program is the one
 [compiled with Bun](#a-native-executable-compiled-with-bun), and does what the npm package does. Releases up to
 v0.89.1 carry a single file per platform instead, built on Node, without the files beside it.
 
-No Intel macOS artifact is currently published. On an Intel Mac, build your own with
-`npx --allow-scripts=node-pty,koffi pi-outpost build-exe` — the fallback path used for the macOS x64 runtime is covered by
-the build command's launch smoke test.
+The Intel Mac's archive is attached a little after the others, with a provenance bundle of its own
+(`pi-outpost-<version>-macos-x64.sigstore.json`), and a release can come without it: GitHub is retiring the machines that
+build it. Then, build your own with `npx --allow-scripts=node-pty,koffi pi-outpost build-exe`.
 
 ```bash
 tar -xzf pi-outpost-<version>-linux-x64.tar.gz

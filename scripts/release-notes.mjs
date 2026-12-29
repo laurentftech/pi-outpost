@@ -17,6 +17,11 @@
  * somebody wrote in it:
  *
  *   node scripts/release-notes.mjs --existing current.md generated.md
+ *
+ * The Intel Mac's archive is attached later than the others, or not at all: its row joins the
+ * notes once the file is there. Prints the notes with it, or as they were without a table to join:
+ *
+ *   node scripts/release-notes.mjs --add-intel-mac 0.69.0 laurentftech/pi-outpost current.md
  */
 import { readFileSync } from "node:fs";
 import { sectionFor } from "./changelog-section.mjs";
@@ -124,6 +129,15 @@ export function downloads(version, repository) {
   ].join("\n");
 }
 
+/** Published notes with the row of the Intel Mac's archive, after the other Mac's. Added once. */
+export function withIntelMac(notes, version, repository) {
+  const name = `pi-outpost-${version}-macos-x64.tar.gz`;
+  if (notes.includes(name)) return notes;
+  const row = `| macOS, Intel | [\`${name}\`](https://github.com/${repository}/releases/download/v${version}/${name}) |`;
+  // GitHub gives the notes back with CRLF once they were edited on its site.
+  return notes.replace(/^(\| macOS, Apple silicon \|.*)(\r?)$/m, (_, line, cr) => `${line}${cr}\n${row}${cr}`);
+}
+
 /** The whole notes: the changelog section first, as the update notice links it. */
 export function releaseNotes({ version, repository, changelog, generated }) {
   return [sectionFor(changelog, version), downloads(version, repository), groupPullRequests(generated)]
@@ -143,8 +157,12 @@ export function isUnwritten(current, generated) {
 
 // Called by the release workflow: prints the notes, or what to do with those already there.
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/").split("/").pop())) {
-  const [first, second, generatedPath] = process.argv.slice(2);
+  const [first, second, generatedPath, currentPath] = process.argv.slice(2);
   try {
+    if (first === "--add-intel-mac" && currentPath) {
+      process.stdout.write(withIntelMac(readFileSync(currentPath, "utf8"), second, generatedPath));
+      process.exit(0);
+    }
     if (!first || !second || !generatedPath || (first !== "--existing" && !/^[^/\s]+\/[^/\s]+$/.test(second))) {
       throw new Error(
         "usage: node scripts/release-notes.mjs <version> <owner/repo> <generated-notes.md>\n" +

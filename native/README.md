@@ -9,6 +9,7 @@ package, and does the same things.
 | Windows x64 | `npm install -g @pi-outpost/native-windows-x64` |
 | Linux x64 (glibc) | `npm install -g @pi-outpost/native-linux-x64` |
 | macOS on Apple silicon | `npm install -g @pi-outpost/native-macos-arm64` |
+| macOS on Intel | `npm install -g @pi-outpost/native-macos-x64` |
 
 On Linux, the agent's sandboxed shell also needs `bubblewrap`, `slirp4netns`, `iptables` and `iproute2`: `sudo apt install bubblewrap slirp4netns iptables iproute2` on Debian and Ubuntu.
 

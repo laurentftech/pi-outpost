@@ -11,7 +11,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { placeMxcNative } from "../server/src/buildExe.ts";
 import { placeCompanions } from "../server/src/exeCompanions.ts";
-import { archiveFile, archiveName, SYSTEM, SYSTEMS, TAR } from "./manifest.mjs";
+import { archiveFile, archiveName, holdsMxcLibrary, SYSTEM, SYSTEMS, TAR } from "./manifest.mjs";
 
 const HERE = import.meta.dirname;
 const DIST = path.join(HERE, "dist");
@@ -28,7 +28,7 @@ const lacking = [];
 const log = (line) => (/not installed/.test(line) ? lacking.push(line) : undefined);
 const program = path.join(folder, SYSTEMS[SYSTEM].program);
 placeCompanions(program, { force: true, log });
-placeMxcNative(program, { platform: process.platform, arch: process.arch, force: true, log });
+if (process.platform === "linux" || holdsMxcLibrary(SYSTEMS[SYSTEM])) placeMxcNative(program, { platform: process.platform, arch: process.arch, force: true, log });
 if (lacking.length > 0) throw new Error(lacking.join("\n"));
 execFileSync(TAR, [...(file.endsWith(".zip") ? ["-a", "-cf"] : ["-czf"]), file, "-C", OUT, path.basename(folder)], { stdio: "inherit" });
 console.log(`[archive:native] ${file}`);

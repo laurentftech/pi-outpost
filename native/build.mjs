@@ -13,8 +13,7 @@ import path from "node:path";
 import { installedMxcNative, placeMxcExecutor, placePdfjsAssets, producedExecutableRuns } from "../server/src/buildExe.ts";
 import { installedCompanions, packageRootOf, placeCompanions } from "../server/src/exeCompanions.ts";
 import { compileNativeExecutable } from "../server/src/nativeBuild.ts";
-import { mxcRunsInProcess } from "../server/src/mxcExecutor.ts";
-import { nativeFiles, nativeManifest, SYSTEM, SYSTEMS } from "./manifest.mjs";
+import { holdsMxcLibrary, nativeFiles, nativeManifest, SYSTEM, SYSTEMS } from "./manifest.mjs";
 
 const HERE = import.meta.dirname;
 const ROOT = path.resolve(HERE, "..");
@@ -28,7 +27,7 @@ const log = (line) => console.log(line.replace("[build-exe]", "[build:native]"))
 
 const system = SYSTEMS[SYSTEM];
 if (system === undefined) fail(`no native package for ${SYSTEM}`);
-const inProcess = mxcRunsInProcess();
+const inProcess = holdsMxcLibrary(system);
 const bunAt = process.argv.indexOf("--bun");
 const cli = JSON.parse(readFileSync(path.join(CLI, "package.json"), "utf8"));
 if (!existsSync(path.join(CLI, "dist", "pi-outpost.sea.mjs"))) fail("no bundle: run `npm run build --workspace cli` first");

@@ -216,7 +216,8 @@ modules directly are not affected by the variable.
 ### The native package
 
 `native/` builds the package of the system it runs on, with Bun 1.5.0: `@pi-outpost/native-windows-x64`,
-`native-linux-x64` or `native-macos-arm64`. A release publishes the three.
+`native-linux-x64`, `native-macos-arm64` or `native-macos-x64`. A release publishes the first three, then the Intel Mac's
+[apart](#intel-macs-apart).
 
 ```bash
 npm run build --workspace cli      # the bundle it compiles
@@ -645,12 +646,12 @@ by hand, on `main`.
 
 ### The first version of a native package
 
-The three packages are on npm since 0.90.0, and releases publish them. This is for a system added later: npm accepts a
+Three packages are on npm since 0.90.0, and releases publish them; `native-macos-x64` still needs this. npm accepts a
 trusted publisher only for a package that exists. Until then the release leaves the package out, with
 a warning in the *publish* job, and publishes everything else. Once per package, after such a release:
 
 ```bash
-gh run download <run> -p 'native-package-*' -D native-packages   # the files that release proved, kept 7 days
+gh run download <run> -p '*native-package-*' -D native-packages   # the files that release proved, kept 7 days
 npm login
 npm publish ./native-packages/native-package-linux-x64/<file>.tgz --access public
 ```
@@ -661,7 +662,16 @@ Then name the release workflow as its trusted publisher, and the next releases p
 npm trust github @pi-outpost/native-linux-x64 --file release.yml --repo laurentftech/pi-outpost --allow-publish
 ```
 
-npm can answer 404 for a new package for some minutes after accepting it.
+npm validates a new package before showing it: until then it answers 404, or shows a `0.0.0-stage` placeholder.
+
+### Intel Macs, apart
+
+GitHub is retiring its Intel machines. A job whose label is gone does not fail: it queues for 24 hours, with everything
+that needs it. So `native-intel`, the same steps as `native`, is needed by `publish-intel` alone, which runs once the release
+is out: it publishes the package, attaches the archive, and adds its line to the notes. If the build fails or finds no
+machine, the run is not green and the release is complete without it; *Re-run failed jobs* tries again within the 7 days
+the workflow keeps its files. When the label `macos-26-intel` goes, remove both jobs and the system's entry in
+`native/manifest.mjs`, or build elsewhere.
 
 ### The native program against Node
 

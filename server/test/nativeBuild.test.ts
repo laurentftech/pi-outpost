@@ -73,6 +73,7 @@ describe("the Bun it compiles with", () => {
     assert.equal(last("win32", "x64"), path.join(root, "@oven", "bun-windows-x64", "bin", "bun.exe"));
     assert.equal(last("linux", "x64"), path.join(root, "@oven", "bun-linux-x64", "bin", "bun"));
     assert.equal(last("darwin", "arm64"), path.join(root, "@oven", "bun-darwin-aarch64", "bin", "bun"));
+    assert.equal(last("darwin", "x64"), path.join(root, "@oven", "bun-darwin-x64", "bin", "bun"));
     assert.equal(last("linux", "arm64"), undefined);
   });
 });
