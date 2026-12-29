@@ -7,6 +7,25 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.91.0] - 2026-12-29
+
+**From 0.90.0 or older, type `pi-outpost update` as usual.** One exception: if you installed both `pi-outpost` and a native package, run `npm uninstall -g pi-outpost` before `pi-outpost-native update`. npm refuses the update otherwise, with `EEXIST`; do not use `--force`, as it suggests.
+
+### Added
+
+- **`pi-outpost update --native` moves you to the precompiled program**, which starts faster and uses less memory. Stop the server first. It tries the program before it replaces anything, and puts the version on Node back if that fails. `--check` says what it would do, and a plain `update` never changes package. ([#811](https://github.com/laurentftech/pi-outpost/pull/811))
+- **The precompiled program for Intel Macs.** On an iMac with a Core i5-7500, it is ready in 1.5 s instead of 4.0, and uses 107 MB after 40 prompts instead of 531. Its archive and its npm package can come a little after the rest of the release. ([#807](https://github.com/laurentftech/pi-outpost/pull/807))
+- **`build-exe --native` works on Linux and macOS too**, not only on Windows. ([#809](https://github.com/laurentftech/pi-outpost/pull/809))
+
+### Changed
+
+- **The native packages give the command `pi-outpost`**, like the package on Node. `pi-outpost-native`, their command in 0.90.0, still works. The two packages can no longer be installed together: npm gives a command to one only. ([#810](https://github.com/laurentftech/pi-outpost/pull/810))
+
+### Fixed
+
+- **On a phone, a menu opened while the page was loading no longer closes by itself.** ([#808](https://github.com/laurentftech/pi-outpost/pull/808))
+- **In the precompiled program, a download could stop before the end and never finish**, rarely, on a busy machine. It now goes on by itself. The package on Node is not affected. ([#811](https://github.com/laurentftech/pi-outpost/pull/811))
+
 ## [0.90.0] - 2026-12-28
 
 ### Added
