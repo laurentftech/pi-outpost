@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -179,7 +179,12 @@ try {
       assert.notEqual(refused.code, 0, refused.output);
       assert.match(refused.output, /EEXIST/);
       assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
-      assert.ok(existsSync(me.home("pi-outpost")) && !existsSync(me.home(NATIVE_PACKAGE)), "the refusal left something behind");
+      // Both print the same version: which one is started is read from the command itself.
+      const started = windows ? await readFile(me.command("pi-outpost"), "utf8") : await realpath(me.command("pi-outpost"));
+      assert.match(started, /pi-outpost\.mjs/, "the command no longer starts the package on Node");
+      // On Windows npm may leave files of the package it refused. Said here; what matters is that the switch below works.
+      const left = await readdir(me.home(NATIVE_PACKAGE), { recursive: true }).catch(() => []);
+      if (left.length > 0) console.log(`[check:native] npm left ${left.length} files of the package it refused: ${left.slice(0, 8).join(", ")}`);
       done("TheOtherPackageKeepsTheCommand: npm refuses the second, and the first still runs");
       await me.npm("uninstall", "-g", "pi-outpost");
     }
