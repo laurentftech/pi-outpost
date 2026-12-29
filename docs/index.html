@@ -60,6 +60,19 @@
     .install button { border: 0; border-left: 1px solid var(--line); padding: 0 1.1rem; background: var(--ink); color: var(--ground); font: 700 1rem/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
     .install button:focus-visible { outline-offset: -5px; outline-color: var(--ground); }
 
+    .opening .also { margin: 1rem 0 0; }
+
+    .figures { margin-top: 1.75rem; }
+    .figures table { width: 100%; border-collapse: collapse; }
+    .figures th, .figures td { padding: 1rem 1.5rem 1rem 0; border-top: 1px solid var(--line); text-align: left; vertical-align: baseline; }
+    .figures thead th { border-top: 0; padding-block: 0 .6rem; color: var(--quiet); font-weight: 400; }
+    .figures tbody th { font-size: 1.25rem; font-weight: 700; line-height: 1.35; }
+    .figures td { color: var(--quiet); white-space: nowrap; }
+    .figures strong { color: var(--ink); font-size: 1.6rem; font-weight: 700; letter-spacing: -.01em; }
+    .rest h3 { margin: 2.75rem 0 0; font-size: 1.35rem; font-weight: 700; line-height: 1.25; }
+    .rest h3 + dl { margin-top: 1rem; }
+    .rest dd code { color: var(--ink); font-size: .9375rem; overflow-wrap: anywhere; }
+
     .demo { background: var(--stage); border-radius: 18px; padding: clamp(.5rem, 1.5vw, 1.25rem); }
     .screen { position: relative; }
     .demo video { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 10px; background: var(--ground); }
@@ -107,6 +120,11 @@
       .steps { grid-template-columns: 1fr 1fr; }
       .rest dl > div { grid-template-columns: 1fr; }
       .demo { margin-inline: -1rem; border-radius: 12px; }
+      .figures th, .figures td { padding-right: .75rem; }
+      .figures tbody th { font-size: 1rem; }
+      .figures td { font-size: .9375rem; white-space: normal; }
+      .figures strong { white-space: nowrap; }
+      .figures strong { font-size: 1.15rem; }
     }
   </style>
 
@@ -130,6 +148,7 @@
     <nav aria-label="Main navigation">
       <ul>
         <li><a href="#features">Features</a></li>
+        <li><a href="#native">Native program</a></li>
         <li><a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/getting-started.md">Getting started</a></li>
         <li><a href="https://github.com/laurentftech/pi-outpost/tree/main/docs">Documentation</a></li>
         <li><a href="https://github.com/laurentftech/pi-outpost">GitHub</a></li>
@@ -146,6 +165,7 @@
           <pre tabindex="0" aria-label="Start command"><code id="command">npx --allow-scripts=node-pty,koffi pi-outpost</code></pre>
           <button type="button" id="copy">Copy</button>
         </div>
+        <p class="also">Or take the <a href="#native">native program</a>: no Node.js to install, a faster start and less memory.</p>
       </div>
     </div>
 
@@ -235,8 +255,35 @@
         <div><dt>Posters and worksheets</dt><dd>Ask for a one-page visual in HTML, correct it in the built-in editor, then export it to PDF, Word or PowerPoint.</dd></div>
         <div><dt>A task list you can check</dt><dd>The agent keeps its plan and the result of its checks in a panel, next to the files it changed.</dd></div>
         <div><dt>Several projects at once</dt><dd>Each has its own agent, history and sandbox. Start a side session when a second question cannot wait.</dd></div>
-        <div><dt>On your desk, on a server, on your phone</dt><dd>One Node process serves the interface. Install it as an app, <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/deployment.md#remote-transport-https-or-ssh">reach it over HTTPS or SSH</a>, or <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/integrations.md">embed it in your own web application</a>.</dd></div>
+        <div><dt>On your desk, on a server, on your phone</dt><dd>One process serves the interface. Install it as an app, <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/deployment.md#remote-transport-https-or-ssh">reach it over HTTPS or SSH</a>, or <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/integrations.md">embed it in your own web application</a>.</dd></div>
       </dl>
+    </section>
+
+    <section class="rest" id="native">
+      <h2>The same program, native</h2>
+      <p class="lead">Pi Outpost also comes compiled to machine code for your system. Same interface, configuration, sessions and sandbox; it starts sooner and takes less memory.</p>
+      <div class="figures">
+        <table>
+          <thead><tr><th scope="col">On Node.js → native</th><th scope="col">Ready to use</th><th scope="col">Memory after 40 prompts</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Windows</th><td>2.8 → <strong>0.8 s</strong></td><td>450 → <strong>87 MB</strong></td></tr>
+            <tr><th scope="row">Linux</th><td>1.2 → <strong>0.1 s</strong></td><td>498 → <strong>140 MB</strong></td></tr>
+            <tr><th scope="row">macOS, Apple silicon</th><td>1.6 → <strong>0.2 s</strong></td><td>573 → <strong>115 MB</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="truth">Medians of 5 rounds, just before version 0.90.0. <a href="https://github.com/laurentftech/pi-outpost#native-program-no-nodejs-to-install">All figures and the machines used</a></p>
+
+      <h3>Install it</h3>
+      <dl>
+        <div><dt>Without Node.js</dt><dd><a href="https://github.com/laurentftech/pi-outpost/releases/latest">Download the archive for your system</a>, unpack it, and run the <code>pi-outpost</code> it holds.</dd></div>
+        <div><dt>Windows x64, with npm</dt><dd><code>npm install -g @pi-outpost/native-windows-x64</code></dd></div>
+        <div><dt>Linux x64, with npm</dt><dd><code>npm install -g @pi-outpost/native-linux-x64</code></dd></div>
+        <div><dt>macOS on Apple silicon, with npm</dt><dd><code>npm install -g @pi-outpost/native-macos-arm64</code></dd></div>
+        <div><dt>macOS on Intel, with npm</dt><dd><code>npm install -g @pi-outpost/native-macos-x64</code></dd></div>
+        <div><dt>You already have Pi Outpost</dt><dd><code>pi-outpost update --native</code> replaces the package on Node.js, from version 0.91.0. Your settings and conversations stay.</dd></div>
+      </dl>
+      <p class="lead">Then run <code>pi-outpost init</code> and <code>pi-outpost</code> in your project. The program is not signed, so Windows and macOS stop a download at its first launch: <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/sea-packaging.md#the-first-launch-of-a-download">how to open it</a>. On Linux, the agent's shell needs <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/sandboxing.md#the-default">a few system packages</a>.</p>
     </section>
 
     <section class="rest" id="faq">
@@ -244,7 +291,7 @@
       <div class="faq">
         <details>
           <summary>What do I need?</summary>
-          <p>Node.js 26.8 or later (or 24.21 and later in version 24), and a model: a provider account, an API key, or a local or OpenAI-compatible server. Without Node.js, <a href="https://github.com/laurentftech/pi-outpost/releases">download the standalone executable</a>. The <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/getting-started.md">getting started guide</a> takes about five minutes.</p>
+          <p>A model: a provider account, an API key, or a local or OpenAI-compatible server. The command at the top of this page also needs Node.js 26.8 or later (or 24.21 and later in version 24); the <a href="#native">native program</a> does not. The <a href="https://github.com/laurentftech/pi-outpost/blob/main/docs/getting-started.md">getting started guide</a> takes about five minutes.</p>
         </details>
         <details>
           <summary>What does the sandbox not cover?</summary>
