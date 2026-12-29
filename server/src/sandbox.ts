@@ -83,7 +83,8 @@ import { checkGrantRequest, describeGrant, EMPTY_GRANT, hostGrantsRefusal, isApp
 import { gitCredentialsPath, gitHostAuthorizations } from "./gitHostCredentials.ts";
 import type { Refusal } from "./sandboxRefusals.ts";
 import { hostDecision, type SandboxRulesStore } from "./sandboxRules.ts";
-import { carriedSummary, defaultSandboxCache, gitSigningKeysEnabled, isPosixMxc, posixSandboxCache, posixToolchains, proxyCredentialsLeftOut, runnerKind, signingRelayRunnable, signingShimFor, userGitConfig, windowsToolchains, type WindowsToolchains } from "./terminalSandbox.ts";
+import { gitBashInstallation, MKDIR_ADVICE, mkdirRefusesAbsolutePaths } from "./gitBash.ts";
+import { carriedSummary, defaultSandboxCache, diskReader, gitSigningKeysEnabled, isPosixMxc, posixSandboxCache, posixToolchains, proxyCredentialsLeftOut, runnerKind, signingRelayRunnable, signingShimFor, userGitConfig, windowsToolchains, type WindowsToolchains } from "./terminalSandbox.ts";
 import type { RelayRoute } from "./registryRelay.ts";
 
 // Path confinement (realResolve, isWithin, isWithinAny, the protected-files registry and
@@ -486,6 +487,15 @@ export async function createSandboxedTools(
     // The agent asks for it after a failure; nothing calls it on its own.
     const diagnose = operations?.diagnose?.bind(operations);
     const diagnosing = diagnose ? shellToolFor({ exec: diagnose }) : undefined;
+    // Git Bash under MXC on Windows: whether this Windows lets `mkdir -p` take an absolute path.
+    const gitBash = bashOptions && onWindowsMxcProcessContainer(sandbox, process.platform) ? gitBashInstallation(sandbox.bashShell, diskReader) : undefined;
+    const mkdirRefused =
+      gitBash !== undefined &&
+      (await mkdirRefusesAbsolutePaths(gitBash.bash, async (command) => {
+        let output = "";
+        await confinedBashOperations(bashOptions!).exec(command, realRoot, { onData: (data) => (output += data.toString()), timeout: MKDIR_PROBE_TIMEOUT_SECONDS });
+        return output;
+      }));
     // What a confined command cannot do that a model expects it can, said where it writes the
     // command (issue #547): background processes end with their command — each command runs in a
     // sandbox of its own, ended with it — and, under MXC on Windows, no WMI.
@@ -502,6 +512,7 @@ export async function createSandboxedTools(
                 "In this sandbox WMI is unavailable (Get-CimInstance fails) and Get-Process lists only this command's processes. For the machine's free memory: Add-Type -AssemblyName Microsoft.VisualBasic; (New-Object Microsoft.VisualBasic.Devices.ComputerInfo).AvailablePhysicalMemory.",
               ]
             : []),
+          ...(mkdirRefused ? [MKDIR_ADVICE] : []),
           // `~` is the project (issue #549): a `~/projet.log` a document names was looked for there.
           // Not in WSLC's container, which holds no folder of the user's.
           ...(sandbox.bashImage === undefined
@@ -657,6 +668,9 @@ export function withDiagnoseParameter(parameters: ToolDefinition["parameters"]):
 }
 
 /** A shell that runs nothing: every command, granted or not, fails with `reason`. */
+/** How long the session may wait for `mkdirRefusesAbsolutePaths`: a shell that does not answer is advised of nothing. */
+const MKDIR_PROBE_TIMEOUT_SECONDS = 20;
+
 function refusingOperations(reason: string): ConfinedBashOperations {
   const refuse = async (): Promise<never> => {
     throw new Error(reason);
@@ -798,8 +812,8 @@ export function networkSummary(
           : `${signing.join(", ")} off in the sandbox: GnuPG cannot run there — re-sign outside it`,
       );
     }
-    // MSYS2 programs cannot start in the container: their folders are left out of the shell's PATH.
-    if (msys.length > 0) parts.push(`MSYS2 folders left out of PATH: ${msys.join(", ")}`);
+    // MSYS2 folders would shadow native programs: left out of the shell's PATH, but Git Bash's own.
+    if (msys.length > 0) parts.push(`MSYS2 folders left out of PATH, native programs first: ${msys.join(", ")}`);
   }
   return parts.length === 0 ? undefined : parts.join(", ");
 }
@@ -826,7 +840,7 @@ export function posixCacheFor(
   return [sandbox.root, neverReadable.agentDir, neverReadable.configFile].some((p) => p !== undefined && overlaps(cacheDir, p)) ? undefined : cacheDir;
 }
 
-function onWindowsMxcProcessContainer(sandbox: SandboxConfig, platform: NodeJS.Platform): boolean {
+export function onWindowsMxcProcessContainer(sandbox: SandboxConfig, platform: NodeJS.Platform): boolean {
   const runner = sandbox.bashRunner;
   return platform === "win32" && runner !== undefined && sandbox.bashImage === undefined && runnerKind(runner) === "mxc" && !isPosixMxc(runner, platform);
 }

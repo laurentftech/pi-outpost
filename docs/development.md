@@ -533,7 +533,8 @@ by hand, on `main`.
    Pull `main` locally; the working tree must be clean. When the release touches the Windows sandbox,
    also run `npm run sandbox:exercise -- <a real project>` on a Windows 11 machine with MXC: it runs
    the agent's confined shell with your own configuration, tools and layout, which no CI runner has, and
-   exits 1 on a failure. Set `MXC_EXEC=mxc` for `npm test` there too, so the real-MXC suites run.
+   exits 1 on a failure. Set `MXC_EXEC=mxc` for `npm test` there too, so the real-MXC suites run, and
+   `MXC_GIT_BASH` to the folder of a Git for Windows 2.98 or later for the one that runs Git Bash.
 2. **Choose the version.** A `feat` since the last tag makes it a minor release, fixes
    alone a patch. A prerelease (`0.27.0-beta.1`) is published under its own identifier and
    never under `latest` — [`scripts/release-channel.mjs`](../scripts/release-channel.mjs)

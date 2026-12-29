@@ -28,6 +28,7 @@ import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { PROJECT_AUTOMATION_PATHS, type ConfinementRemedy } from "@pi-outpost/shared";
+import { CONFINABLE_GIT_VERSION, gitBashInstallation } from "./gitBash.ts";
 import { askLandstrip } from "./landstripRunner.ts";
 import { linuxMxcExecutor, mxcMissingReason } from "./mxcExecutor.ts";
 import { mxcSdk, runThroughSdk, sdkRequest, type MxcSdk, type MxcWireRequest } from "./mxcSdk.ts";
@@ -822,7 +823,7 @@ function samePath(a: string, b: string): boolean {
   return clean(a) === clean(b);
 }
 
-const diskReader: ToolInstallationReader = {
+export const diskReader: ToolInstallationReader = {
   isFile: (file) => {
     try {
       return statSync(file).isFile();
@@ -878,11 +879,11 @@ const diskReader: ToolInstallationReader = {
 };
 
 /**
- * The search-path folders of MSYS2 programs: those holding `msys-2.0.dll` (Git's `usrin`, an MSYS2
- * install's `usrin`). None of their programs can start in MXC's container — the MSYS2 runtime
- * creates named objects in the global namespace a container may not use, and dies with `0xC0000142`
- * (microsoft/mxc#1061) — so they are left out of a confined command's search path, where they would
- * only shadow the native program of the same name (`perl`, `bash`, `find`).
+ * The search-path folders of MSYS2 programs: those holding `msys-2.0.dll` (Git's `usr\\bin`, an MSYS2
+ * install's). They are left out of a confined command's search path under MXC, where they would shadow
+ * the native program of the same name (`perl`, `bash`, `find`) — with one that cannot start at all when
+ * the runtime is older than Git for Windows 2.98 (microsoft/mxc#1061). The one exception is the
+ * agent's own Git Bash (`gitBashInstallation`).
  */
 export function msysFolders(searchPath: string | undefined, reader: Pick<ToolInstallationReader, "isFile"> = diskReader): string[] {
   const found = (searchPath ?? "").split(";").filter((entry) => entry && path.win32.isAbsolute(entry) && reader.isFile(path.win32.join(entry, "msys-2.0.dll")));
@@ -910,11 +911,17 @@ export function msysProgramNamed(command: string, searchPath: string | undefined
   return undefined;
 }
 
-/** What ends a command whose MSYS2 program could not start (`0xC0000142`). */
-export function msysNote(program: string): string {
+/** What ends a command whose MSYS2 program could not start (`0xC0000142`), true of that program's runtime. */
+export function msysNote(program: string, supported: boolean | undefined): string {
+  if (supported !== false) {
+    return (
+      `[pi-outpost] ${program}, an MSYS2 program, failed to start (0xC0000142). Run the command once more; ` +
+      `if it fails again, use the native program instead: a native Perl (Strawberry) for perl, git itself for git.`
+    );
+  }
   return (
-    `[pi-outpost] ${program} is an MSYS2 program (Git Bash's usr\\bin, MSYS2): none of them can start in this sandbox — ` +
-    `their runtime needs named objects a container may not create (microsoft/mxc#1061). Use the native program instead: ` +
+    `[pi-outpost] ${program} is an MSYS2 program (Git Bash's usr\\bin, MSYS2) whose runtime is too old to start in this sandbox ` +
+    `(microsoft/mxc#1061): Git for Windows ${CONFINABLE_GIT_VERSION} or later can. Until it is updated, use the native program instead: ` +
     `PowerShell or cmd for the shell, a native Perl (Strawberry) for perl, git itself for git.`
   );
 }
@@ -923,6 +930,12 @@ export function msysNote(program: string): string {
 export function withoutMsysFolders(searchPath: string, reader: Pick<ToolInstallationReader, "isFile"> = diskReader): string {
   const dropped = new Set(msysFolders(searchPath, reader).map((entry) => entry.toLowerCase()));
   return searchPath.split(";").filter((entry) => !dropped.has(entry.toLowerCase())).join(";");
+}
+
+/** The MSYS2 folders a confined shell's search path leaves out: all of them, but Git Bash's own when it is the shell. */
+export function msysFoldersLeftOut(searchPath: string | undefined, shell: string | undefined, reader: Pick<ToolInstallationReader, "isFile"> = diskReader): string[] {
+  const own = gitBashInstallation(shell, reader)?.searchPath[0]?.toLowerCase();
+  return msysFolders(searchPath, reader).filter((entry) => entry.toLowerCase().replace(/[\\/]+$/, "") !== own);
 }
 
 /** The sandbox cache's place when `sandbox.cacheDir` names none: beside the user's local data, the sandbox's own. */
@@ -1406,6 +1419,9 @@ export function windowsToolchains(
 /** A search-path folder by one of these names is part of an installation, the folder above it. */
 const INSTALLATION_FOLDERS = new Set(["bin", "cmd", "scripts", "sbin"]);
 
+/** Git for Windows' folder of native programs, `git.exe` among them: `ucrt64` since 2.98, `clangarm64` on ARM. */
+const GIT_PREFIXES = ["mingw64", "ucrt64", "clangarm64"];
+
 /** How many entries of one folder are looked at for launchers: a folder of links, not a system directory. */
 const LAUNCHERS_LOOKED_AT = 400;
 
@@ -1455,11 +1471,11 @@ export function toolInstallations(
     // never a folder directly in the home directory (~\.cargo holds credentials.toml, ~\.bun and ~\go
     // a user's own state), whose bin needs nothing beside it.
     if (INSTALLATION_FOLDERS.has(name) && !(input.home && lower(win.dirname(parent)) === lower(input.home))) take(parent);
-    // Git for Windows: cmd\ and bin\ hold launchers for mingw64\bin\git.exe, which needs usr\bin
-    // beside it; mingw64\bin and usr\bin on PATH are inside the same installation.
+    // Git for Windows: cmd\ and bin\ hold launchers for mingw64\bin\git.exe (`GIT_PREFIXES`), which needs
+    // usr\bin beside it; mingw64\bin and usr\bin on PATH are inside the same installation.
     const parentName = win.basename(parent).toLowerCase();
-    const gitRoot = name === "cmd" ? parent : name === "bin" ? (parentName === "mingw64" || parentName === "usr" ? win.dirname(parent) : parent) : undefined;
-    if (gitRoot !== undefined && reader.isFile(win.join(gitRoot, "mingw64", "bin", "git.exe"))) take(gitRoot);
+    const gitRoot = name === "cmd" ? parent : name === "bin" ? (parentName === "usr" || GIT_PREFIXES.includes(parentName) ? win.dirname(parent) : parent) : undefined;
+    if (gitRoot !== undefined && GIT_PREFIXES.some((prefix) => reader.isFile(win.join(gitRoot, prefix, "bin", "git.exe")))) take(gitRoot);
     // The folder itself a link (nvm-windows' symlink to the active version): its target.
     if (reader.isLink(entry)) take(reader.resolveLink(entry));
     // Only folders of the user's own installs are looked into: links and shims live there, and a
@@ -2316,9 +2332,9 @@ export const MSYS_OBJECT_DIRECTORY_REFUSED = /NtCreateDirectoryObject\(\\BaseNam
 /** What ends a command in whose output an MSYS2 program git started died at start (`MSYS_OBJECT_DIRECTORY_REFUSED`). */
 export function msysObjectNote(): string {
   return (
-    "[pi-outpost] git started an MSYS2 program (its credential helper, or its shell) that cannot run in this sandbox: " +
-    "the MSYS2 runtime needs named objects the container refuses (microsoft/mxc#1061), and no grant changes that. " +
-    "A remote whose HTTPS credential is saved in pi-outpost (Settings, Accounts, Git hosts) is reached through the server instead, " +
+    "[pi-outpost] git started an MSYS2 program (its credential helper, or its shell) that cannot run in this sandbox with this version of Git: " +
+    `its runtime needs named objects the container refuses (microsoft/mxc#1061), and no grant changes that. Git for Windows ${CONFINABLE_GIT_VERSION} or later can: tell the user to install it. Meanwhile, ` +
+    "a remote whose HTTPS credential is saved in pi-outpost (Settings, Accounts, Git hosts) is reached through the server, " +
     "with nothing to ask git for; for any other, run the same git command with run_outside_sandbox, which the user approves, " +
     "or, without that tool, tell the user to push or pull from outside the sandbox."
   );
@@ -2351,6 +2367,8 @@ export function confinedEnvironment(
      * is the command's way out. Behind a company's proxy the network is reached only through it.
      */
     userProxy?: boolean;
+    /** The disk the search path is read on; tests pass their own. */
+    reader?: Pick<ToolInstallationReader, "isFile">;
   },
 ): Record<string, string> {
   const windows = (options.platform ?? process.platform) === "win32";
@@ -2429,8 +2447,13 @@ export function confinedEnvironment(
     env.PYTHONIOENCODING ??= "utf-8";
     if (options.containerProfileInTmp) {
       env.LOCALAPPDATA = options.tmp;
-      // No MSYS2 program starts in MXC's container: their folders would only shadow native ones.
-      if (env.PATH) env.PATH = withoutMsysFolders(env.PATH);
+      // MSYS2 folders would shadow native programs (`msysFolders`). Git Bash as the shell has its own
+      // first, as outside the sandbox: its `find` and `sort` are not Windows', and its hooks are its git's.
+      const reader = options.reader ?? diskReader;
+      const native = withoutMsysFolders(env.PATH ?? "", reader);
+      const gitBash = gitBashInstallation(options.shell, reader);
+      if (gitBash) env.PATH = [...gitBash.searchPath, ...(native ? [native] : [])].join(";");
+      else if (env.PATH) env.PATH = native;
     }
   }
   return env;

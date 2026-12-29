@@ -11,12 +11,14 @@ import path from "node:path";
 import type { ConfinementAttempt, ConfinementRemedy, ConfinementVerdict } from "@pi-outpost/shared";
 import { CONFINE_SUGGESTION, platformRunner, type PlatformRunner } from "./autoRunner.ts";
 import { cachedCheck, confinedBashOperations, isPowerShell, reasonOf, remedyOf } from "./confinedBash.ts";
-import { runCanary } from "./confinementCanary.ts";
-import { agentBashOptions, posixCacheFor } from "./sandbox.ts";
+import { CANARY_SILENT, runCanary } from "./confinementCanary.ts";
+import { gitBashInstallation, oldGitBashReason, runtimeSupportsContainer } from "./gitBash.ts";
+import { agentBashOptions, onWindowsMxcProcessContainer, posixCacheFor } from "./sandbox.ts";
 import type { SandboxConfig } from "./config.ts";
 import { confinedLaunch, type TerminalConfinement } from "./terminalManager.ts";
 import {
   defaultSandboxCache,
+  diskReader,
   gitReadOnlyFiles,
   enumerateLevelFlags,
   isPosixMxc,
@@ -152,7 +154,7 @@ export async function agentShellVerdict(sandbox: SandboxConfig, neverReadable: {
   try {
     const options = await agentBashOptions(sandbox, neverReadable);
     const ops = confinedBashOperations(options);
-    return await runCanary({
+    const verdict = await runCanary({
       runner,
       agentDir: neverReadable.agentDir,
       root: options.root,
@@ -167,10 +169,22 @@ export async function agentShellVerdict(sandbox: SandboxConfig, neverReadable: {
         return output;
       },
     });
+    return gitBashVerdict(verdict, sandbox);
   } catch (error) {
     const remedy = remedyOf(error);
     return { state: "failed", runner, checkedAt: new Date().toISOString(), reason: reasonOf(error), ...(remedy ? { remedy } : {}) };
   }
+}
+
+/**
+ * A Git Bash that never spoke, and whose runtime is too old for the container: that is why, in words
+ * the user can act on. Only the reason changes; the canary alone decided (`gitBash.ts`).
+ */
+export function gitBashVerdict(verdict: ConfinementVerdict, sandbox: SandboxConfig, platform: NodeJS.Platform = process.platform): ConfinementVerdict {
+  if (verdict.state !== "failed" || !verdict.reason?.startsWith(CANARY_SILENT) || !onWindowsMxcProcessContainer(sandbox, platform)) return verdict;
+  const gitBash = gitBashInstallation(sandbox.bashShell, diskReader);
+  if (gitBash === undefined || runtimeSupportsContainer(path.dirname(gitBash.bash)) !== false) return verdict;
+  return { ...verdict, reason: oldGitBashReason(gitBash.bash) };
 }
 
 /**

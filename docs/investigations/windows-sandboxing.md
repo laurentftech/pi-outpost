@@ -13,7 +13,7 @@ investigation can restart from here.
 | On Windows 10, landstrip? | Reads and writes confined; `cmd`, PowerShell, `whoami` run; **`git` and anything using `/dev/null` fail** (the null device, below); Git Bash cannot start (MSYS2). The terminal opens PowerShell when confined. |
 | The agent's `bash` through pi-landstrip on Windows? | Blocked by a pi-landstrip bug (launcher environment, os error 203): **fixed in PR landstrip/landstrip#205**. Even then: Git Bash cannot run, busybox runs until `/dev/null`. |
 | Can the null device be fixed? | Yes, but only by an administrator, once per boot (landstrip/landstrip#204). |
-| MXC (Microsoft eXecution Containers)? | On Windows 10 it falls back to the same AppContainer mechanism, with the same `NUL` wall but 0.3 s launches. **On Windows 11 (tier 1, `BaseContainer`) the `NUL` wall is gone**: `NUL`, `/dev/null`, `git` and busybox (pipes included) work, confined, in ~0.1 s (finding 7). Native git works with the drive root readable and everything beside the project denied (finding 8); Git Bash cannot start until MSYS2 changes (finding 9). |
+| MXC (Microsoft eXecution Containers)? | On Windows 10 it falls back to the same AppContainer mechanism, with the same `NUL` wall but 0.3 s launches. **On Windows 11 (tier 1, `BaseContainer`) the `NUL` wall is gone**: `NUL`, `/dev/null`, `git` and busybox (pipes included) work, confined, in ~0.1 s (finding 7). Native git works with the drive root readable and everything beside the project denied (finding 8); Git Bash runs from Git for Windows 2.98 (finding 9). |
 
 ## Findings
 
@@ -118,7 +118,7 @@ user's own name. It is still an AppContainer underneath: kernel32 puts named obj
 | `git --version` | **works** |
 | busybox `>/dev/null`, `2>/dev/null`, `cat /dev/null`, pipes, `git` called from busybox | **work**, provided busybox's own folder is readable (below) |
 | PowerShell 5.1 | runs, 2.3 s |
-| Git Bash, and every MSYS2 binary (`usr\bin\true.exe` too) | `0xC0000142` at start |
+| Git Bash, and every MSYS2 binary (`usr\bin\true.exe` too) | `0xC0000142` at start, before Git for Windows 2.98 (finding 9) |
 | Launch | 0.1 s for `cmd`, busybox or git |
 
 Three things that are not what they look like:
@@ -208,6 +208,24 @@ restricted token (buhuikongpan/dsh-win-gitbash#10, MSYS 3.6.10) hit the same nam
 MSYS's signal pipe (`couldn't create signal pipe, Win32 error 5`, its DACL lacks the sandbox's SID).
 Git Bash under any Windows sandbox therefore waits for the MSYS runtime, and probably for the OS.
 
+**Settled by Git for Windows 2.98, measured in December 2026.** The runtime alone was enough: one fix
+stops it creating those objects in an AppContainer, a second
+([git-for-windows/msys2-runtime#155](https://github.com/git-for-windows/msys2-runtime/pull/155)) ends about
+1 % of starts crashing. Both report version 3.6.12, so pi-outpost recognises the second by a text it adds to
+`msys-2.0.dll`, and only to word a refusal: the confinement check decides. Measured under pi-outpost's
+policy with the snapshot of 2026-12-17 (`2.98.0-rc2.windows.1-8-gbc7d710cfd`), x64:
+
+| | Windows 11 build 26100.9711 | build 26300.10251 |
+| --- | --- | --- |
+| starts | 600 of 600 | 100 of 100 |
+| scripts of many forks and pipes | 200 of 200 | 40 of 40 |
+| `mkdir -p` with an absolute path | refused on `/c` ([microsoft/mxc#1467](https://github.com/microsoft/mxc/issues/1467)) | works |
+| Git 2.45.1 | `0xC0000142` | `0xC0000142` |
+
+The runtime maps `/tmp` to the container's own `AC\Temp`, which MXC names and does not create:
+pi-outpost creates it from a `BASH_ENV` file. Git Bash is `sandbox.bashShell`'s choice; PowerShell stays the
+default. Windows 11 25H2 and ARM64 were not measured here.
+
 ### 10. Signing commits inside MXC: GnuPG cannot start
 
 Measured 2026-10-10, same machine. With the public keyring (`%APPDATA%\gnupg`) and the agent's socket
@@ -261,8 +279,8 @@ git 2.39, which read a mounted repository without complaint.
 | --- | --- |
 | Native `git.exe` (all ordinary commands) | **works**, with the deny-siblings policy (finding 8) |
 | `cmd`, PowerShell as the terminal's shell | work |
-| Git Bash as the terminal's shell or pi's `bash` | **blocked** upstream (finding 9) |
-| A bash-compatible shell for pi's `bash` tool | only busybox-w32, an extra 700 KB executable |
+| Git Bash as pi's `bash` | **works** from Git for Windows 2.98 (finding 9); older ones cannot start |
+| Another POSIX shell for pi's `bash` tool | busybox-w32, an extra 700 KB executable |
 | Windows PowerShell 5.1 for pi's `powershell` tool | runs (finding 7); the agent's tool since `confined-powershell` |
 | Node tools inside (`npm`, `npx`, pi extensions) | at risk: `realpathSync.native` always fails (finding 8) |
 
@@ -292,7 +310,7 @@ The SDK has `spawnWithPty`, which is what the confined terminal needs.
 1. **Follow microsoft/mxc#1464**, the Mount Manager refusal (finding 8), reported 2026-10-10 with
    `path-apis.cs`: it breaks git's cwd and Node's `realpath.native`, and the fix would remove the need
    for the deny list.
-2. **Follow microsoft/mxc#1061** for Git Bash; until then pi's `bash` on Windows needs busybox.
+2. Git Bash (microsoft/mxc#1061): done with Git for Windows 2.98 (finding 9).
 3. **Prototype the confined terminal on tier 1**: `terminal.sandbox` with an MXC kind beside landstrip,
    PowerShell or `cmd` as the shell, the project writable, `C:\` readable with the computed denies,
    `~\.gitconfig` read-only. Requires Windows 11 24H2 with the August 2026 update, Node ≥ 24 for the SDK,
@@ -357,7 +375,7 @@ All in `scripts/probes/`, each with a header saying what it shows and how to run
 - landstrip/landstrip#40, #77 — earlier Windows reports (Git Bash in AppContainer; per-run ACL cost,
   maintainer waiting for `CreateProcessInSandbox`).
 - `microsoft/mxc` — https://github.com/microsoft/mxc
-- microsoft/mxc#1061 — MSYS2/Cygwin runtimes cannot initialise in `processcontainer` (open).
+- microsoft/mxc#1061 — MSYS2/Cygwin runtimes could not initialise in `processcontainer`; fixed in Git for Windows' runtime (finding 9).
 - microsoft/mxc#1464 — `GetFinalPathNameByHandleW(VOLUME_NAME_DOS)` fails under `BaseContainer`: git's
   cwd, Node's `realpath.native` (ours, open).
 - microsoft/mxc#1484 — a one-shot `wslc` run without `containerId` is named `CLI`, which WSL refuses

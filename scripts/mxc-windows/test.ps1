@@ -29,6 +29,28 @@ Write-Host "TEMP=$tempRoot"
 # node_modules is not committed).
 node -p "require('path').join('tools','npm')" | ForEach-Object { Set-Location $_; npm ci; Set-Location (git rev-parse --show-toplevel) }
 
+# Git Bash as the agent's shell needs Git for Windows 2.98 or later (microsoft/mxc#1061), which the
+# runner does not have: a pinned build, checked before it runs. No release holds both runtime fixes
+# yet, so this is the project's snapshot of 2026-12-17; replace it by 2.98.0 once published.
+if (-not $env:MXC_GIT_BASH) {
+  $snapshot = '2.98.0-rc2.windows.1-8-gbc7d710cfd-20261217105111'
+  $builds = @{
+    arm64 = @{ suffix = 'arm64'; sha256 = 'a054d08e5aa3c6e56d02678244ac68ad7e4e9208c4ac818ce74c10d01ca80adf' }
+    x64 = @{ suffix = '64-bit'; sha256 = 'e7b3c6b135ba535fb69afe99451f0b7be8d219f08446d2fbdebc3f3691c9e6cb' }
+  }
+  $build = $builds[$arch]
+  $archive = Join-Path $tempRoot 'PortableGit.7z.exe'
+  $gitBash = Join-Path $tempRoot 'PortableGit'
+  Invoke-WebRequest -Uri "https://github.com/git-for-windows/git-snapshots/releases/download/prerelease-$snapshot/PortableGit-prerelease-$snapshot-$($build.suffix).7z.exe" -OutFile $archive
+  $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash
+  if ($actual -ne $build.sha256) { throw "PortableGit's SHA-256 is $actual, not $($build.sha256)" }
+  Start-Process -FilePath $archive -ArgumentList '-y', "-o`"$gitBash`"" -Wait
+  $env:MXC_GIT_BASH = $gitBash
+}
+# Named and absent, the suite would fail one test after another: say it once.
+if (-not (Test-Path (Join-Path $env:MXC_GIT_BASH 'usr\bin\bash.exe'))) { throw "No Git Bash in $env:MXC_GIT_BASH" }
+Write-Host "MXC_GIT_BASH=$env:MXC_GIT_BASH ($(& (Join-Path $env:MXC_GIT_BASH 'cmd\git.exe') --version))"
+
 Set-Location server
 
 # On some runners every command of the agent's shell is refused with 0x8007000F (#633): the drives,
@@ -49,7 +71,8 @@ $tests = @(
   'test/confinementCanary.test.ts',
   # What a confined command may read and not write inside its zone: .git, the project's automation.
   'test/gitDirReadOnlyRunners.test.ts',
-  'test/projectAutomationHeldRunners.test.ts'
+  'test/projectAutomationHeldRunners.test.ts',
+  'test/gitBashRunners.test.ts'
 )
 node --import tsx/esm --test @tests
 $failed = $LASTEXITCODE

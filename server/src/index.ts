@@ -115,7 +115,7 @@ import {
   unconfinedShellVerdict,
 } from "./confinementStatus.ts";
 import { readPrompt, runPrintTurn } from "./printMode.ts";
-import { checkRunner, msysFolders, type RunnerCheck } from "./terminalSandbox.ts";
+import { checkRunner, msysFoldersLeftOut, type RunnerCheck } from "./terminalSandbox.ts";
 import { isPowerShell } from "./confinedBash.ts";
 import { onServersOwnScreen } from "./nativeOpening.ts";
 import { browsableUrl, interfaceAddress, withToken, openBrowser, shouldOpenBrowser } from "./openBrowser.ts";
@@ -8022,7 +8022,7 @@ if (config.sandbox) {
           config.sandbox.autoRunner?.unavailable !== undefined
             ? `${isPowerShell(config.sandbox.bashShell) ? "powershell" : "bash"} (REFUSED: "auto" found no runner — ${config.sandbox.autoRunner.unavailable})`
             : config.sandbox.bashRunner
-            ? `${isPowerShell(config.sandbox.bashShell) ? "powershell" : "bash"} (${config.sandbox.autoRunner ? `checking ${config.sandbox.bashRunner}, chosen automatically: no command runs until it shows it confines` : `confined by ${config.sandbox.bashRunner}`}, ${config.sandbox.bashImage ? `WSLC image ${config.sandbox.bashImage}` : `shell ${config.sandbox.bashShell ?? "/bin/bash"}`}${networkSummary(config.sandbox, process.platform, msysFolders(process.env.PATH)) ? `, ${networkSummary(config.sandbox, process.platform, msysFolders(process.env.PATH))}` : ""})`
+            ? `${isPowerShell(config.sandbox.bashShell) ? "powershell" : "bash"} (${config.sandbox.autoRunner ? `checking ${config.sandbox.bashRunner}, chosen automatically: no command runs until it shows it confines` : `confined by ${config.sandbox.bashRunner}`}, ${config.sandbox.bashImage ? `WSLC image ${config.sandbox.bashImage}` : `shell ${config.sandbox.bashShell ?? "/bin/bash"}`}${networkSummary(config.sandbox, process.platform, msysFoldersLeftOut(process.env.PATH, config.sandbox.bashShell)) ? `, ${networkSummary(config.sandbox, process.platform, msysFoldersLeftOut(process.env.PATH, config.sandbox.bashShell))}` : ""})`
             : config.sandbox.bashFrom
               ? `bash (from ${config.sandbox.bashFrom})`
               : "bash (UNCONFINED)",

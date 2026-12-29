@@ -169,7 +169,7 @@ describe("networkSummary", () => {
 
   test("under MXC on Windows the line names the MSYS2 folders left out of PATH, and nothing when there are none", () => {
     const gitUsr = String.raw`C:\Program Files\Git\usr\bin`;
-    assert.ok(networkSummary(mxc, "win32", [gitUsr])!.endsWith(`, MSYS2 folders left out of PATH: ${gitUsr}`));
+    assert.ok(networkSummary(mxc, "win32", [gitUsr])!.endsWith(`, MSYS2 folders left out of PATH, native programs first: ${gitUsr}`));
     assert.doesNotMatch(networkSummary(mxc, "win32", [])!, /MSYS2/);
   });
 
