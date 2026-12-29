@@ -11,7 +11,7 @@ repository's native modules and build folders moved away. CI runs neither yet: `
 | AnotherPlatformIsRefused | covered | `native/check.mjs`: npm, told it runs on Linux then on ARM, stops with EBADPLATFORM naming it |
 | TheNodeVersionBringsNoNativeProgram | covered | `native/check.mjs` with `--cli`: the native package's folder is absent after installing `pi-outpost`, whose command is then run |
 | BothNamesStartIt | covered | `native/check.mjs`: each command prints the version; with `--cli`, after `pi-outpost` is uninstalled |
-| TheOtherPackageKeepsTheCommand | covered | `native/check.mjs` with `--cli`: npm stops with EEXIST, and `pi-outpost` still starts the program on Node, read from the command itself. On Windows npm leaves files of the refused package: they are listed, and the switch is made over them |
+| TheOtherPackageKeepsTheCommand | covered | `native/check.mjs` with `--cli`: npm stops with EEXIST, and `pi-outpost` still starts the program on Node, read from the command itself. On Windows npm leaves the folder of the refused package: any file in it is listed, and the switch is made over it |
 | TheNativeSandboxIsVerified | covered | `native/check.mjs`: `sandbox doctor` from the npm and the Bun installation |
 | AWriteOutsideTheRootIsRefusedByTheNativeProgram | covered | `server/test/sandboxRunnerBash.test.mjs`: real PowerShell commands under MXC; the folder beside the root is read back, unchanged. `server/test/childSessionsWire.test.mjs` for a session an extension starts |
 | TheTerminalOpensInTheNativePackage | covered | `server/test/terminalWire.test.mjs`: a terminal opens and its output arrives |
