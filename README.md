@@ -72,7 +72,7 @@ The same pi-outpost, compiled ahead of time to machine code. Same interface, con
 
 <sub>Medians of 5 rounds, both programs built from the same sources just before 0.90.0. Windows: a desktop PC with an Intel Core i5-7500. Linux x64 and macOS arm64: GitHub's virtual machines. [How it is measured](docs/development.md#the-native-program-against-node).</sub>
 
-**With npm**, install the package for your system, then run `pi-outpost-native init` and `pi-outpost-native` in the project you want to work on ([details](docs/getting-started.md#a-precompiled-program)):
+**With npm**, install the package for your system, then run `pi-outpost init` and `pi-outpost` in the project you want to work on (`pi-outpost-native` in 0.90.0; [details](docs/getting-started.md#a-precompiled-program)):
 
 | System | Installation |
 |---|---|

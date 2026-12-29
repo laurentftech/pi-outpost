@@ -104,9 +104,6 @@ function isJson(text) {
   }
 }
 
-/** What the server under test tells its user to type: npm's native packages have a command of their own. */
-export const COMMAND = /[\\/]node_modules[\\/]@pi-outpost[\\/]native-[^\\/]+[\\/][^\\/]+$/.test(process.env.PI_OUTPOST_TEST_EXE ?? "") ? "pi-outpost-native" : "pi-outpost";
-
 /**
  * Start a server on `config.server.port` with the given config (paths already
  * absolute). Resolves once /health answers. Always `await server.stop()`.

@@ -27,7 +27,7 @@ import path from "node:path";
 import { CONFINE_SUGGESTION } from "./autoRunner.ts";
 import { type AppConfig, implicitConfigCandidates, NoConfigError } from "./config.ts";
 import { browsableUrl } from "./openBrowser.ts";
-import { type InstallChannel, runningPackage } from "./update.ts";
+import type { InstallChannel } from "./update.ts";
 
 /**
  * How much a finding matters.
@@ -132,7 +132,7 @@ export function installationCheck(d: Diagnosis): Check {
  * The operator sees a page that will not load and reasonably concludes the server is
  * broken, when the server never ran.
  *
- * `pi-outpost init` is offered in both forms deliberately. A global *install* does not
+ * "pi-outpost init" is offered in both forms deliberately. A global *install* does not
  * create a global *configuration*, and nothing before this said so: the two are
  * separate acts and only the second one makes a bare `pi-outpost` work in a directory
  * it has never seen.
@@ -160,8 +160,8 @@ export function configurationCheck(d: Diagnosis): Check {
           ...candidates.map((candidate) => `  ${candidate}`),
         ],
         remedy: [
-          `${runningPackage().command} init            writes one here, for this directory only`,
-          `${runningPackage().command} init --global   writes one every directory falls back to`,
+          "pi-outpost init            writes one here, for this directory only",
+          "pi-outpost init --global   writes one every directory falls back to",
           "",
           "Installing pi-outpost globally does not write either file: the install and",
           "the configuration are separate acts, and only this one makes a bare",

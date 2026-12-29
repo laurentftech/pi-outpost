@@ -1,5 +1,6 @@
 /** The native packages' manifests: `pi-outpost`'s own description and version, and what differs. */
-export const NATIVE_COMMAND = "pi-outpost-native";
+/** The command, and the one it had alone up to 0.90.0, kept for the scripts that type it. */
+export const NATIVE_COMMANDS = ["pi-outpost", "pi-outpost-native"];
 
 /**
  * One package per system, as npm knows systems. `sandbox` is what confines there: MXC's library, in
@@ -81,7 +82,7 @@ export function nativeManifest(cli, dependencies, system) {
     os: [os],
     cpu: [cpu],
     ...(libc ? { libc } : {}),
-    bin: { [NATIVE_COMMAND]: program },
+    bin: Object.fromEntries(NATIVE_COMMANDS.map((command) => [command, program])),
     files: [...new Set(Object.keys(nativeFiles(SYSTEMS[system])).map((file) => file.split("/")[0]))],
     publishConfig: { access: "public" },
     dependencies,

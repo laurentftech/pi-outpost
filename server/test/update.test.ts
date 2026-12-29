@@ -131,8 +131,6 @@ describe("detectChannel", () => {
     assert.equal(detectChannel(built), "executable");
     assert.equal(publishedPackage(at(globalRoot)).name, "@pi-outpost/native-windows-x64");
     for (const { name } of NATIVE_PACKAGES) assert.equal(publishedPackage({ isSea: true, execPath: path.join("node_modules", name, "pi-outpost") }).name, name);
-    for (const { name } of NATIVE_PACKAGES) assert.equal(publishedPackage({ isSea: true, execPath: path.join("node_modules", name, "pi-outpost") }).command, "pi-outpost-native");
-    assert.equal(publishedPackage(evidence()).command, "pi-outpost");
     assert.equal(publishedPackage(built).name, "pi-outpost");
     assert.equal(publishedPackage(evidence()).name, "pi-outpost");
   });
@@ -572,7 +570,7 @@ describe("update, by channel", () => {
 
   // openlore: scenario=UpgradesANativePackageInstall spec=update
   test("UpgradesANativePackageInstall: the native package is looked up, printed and installed, not pi-outpost", async () => {
-    const native = { name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" };
+    const native = { name: "@pi-outpost/native-windows-x64" };
     const asked: Array<string | undefined> = [];
     const lookupImpl: VersionLookup = async ({ packageName }) => {
       asked.push(packageName);
@@ -877,9 +875,9 @@ describe("the startup notice", () => {
     ]);
 
     const native: OutpostUpdateNotice[] = [];
-    await notice({ version: "0.26.0", published: { name: "@pi-outpost/native-windows-x64", command: "pi-outpost-native" }, lookupImpl: countingLookup("0.27.0").lookupImpl, onNewer: (n) => native.push(n) });
-    assert.equal(native[0]?.copy, "pi-outpost-native update");
-    assert.match(native[0]?.instruction ?? "", /"pi-outpost-native update"/);
+    await notice({ version: "0.26.0", published: { name: "@pi-outpost/native-windows-x64" }, lookupImpl: countingLookup("0.27.0").lookupImpl, onNewer: (n) => native.push(n) });
+    assert.equal(native[0]?.copy, "pi-outpost update");
+    assert.match(native[0]?.instruction ?? "", /"pi-outpost update"/);
 
     const exe: OutpostUpdateNotice[] = [];
     await notice({ version: "0.26.0", channel: "executable", lookupImpl: countingLookup("0.27.0").lookupImpl, onNewer: (n) => exe.push(n) });

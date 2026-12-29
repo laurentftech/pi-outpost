@@ -10,7 +10,7 @@ the other systems do.
 #### Scenario: InstalledOnAnIntelMac
 - **GIVEN** the package for an Intel Mac
 - **WHEN** the user installs it with install scripts blocked, or unpacks its archive with no Node installed
-- **THEN** `pi-outpost-native --version`, or the archive's `pi-outpost --version`, prints the version, and `sandbox doctor` reports the confinement as verified
+- **THEN** `pi-outpost --version` prints the version, and `sandbox doctor` reports the confinement as verified
 
 #### Scenario: UpdatedOnAnIntelMac
 - **GIVEN** the package installed globally on an Intel Mac

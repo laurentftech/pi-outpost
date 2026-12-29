@@ -13,12 +13,12 @@ package, and does the same things.
 
 On Linux, the agent's sandboxed shell also needs `bubblewrap`, `slirp4netns`, `iptables` and `iproute2`: `sudo apt install bubblewrap slirp4netns iptables iproute2` on Debian and Ubuntu.
 
-Then run `pi-outpost-native`. The command is `pi-outpost-native`: where the documentation says `pi-outpost`, type that instead. Both packages can be
-installed side by side; they read the same configuration.
+Then run `pi-outpost`. If the `pi-outpost` package is installed too, npm refuses with `EEXIST`, as only one can give that command: run
+`npm uninstall -g pi-outpost` first. Both read the same configuration. `pi-outpost-native`, the command of 0.90.0, still works.
 
 No install script needs approving, and nothing is downloaded from outside your npm registry.
 
-- The program is not signed. If an antivirus or your organisation's rules block it, use `pi-outpost`, which runs on Node.
+- The program is not signed. If an antivirus or your organisation's rules block it, use the `pi-outpost` package, which runs on Node.
 - The extensions you add start their own helpers with Node: keep Node on your `PATH`.
 - It is compiled with Bun's ahead-of-time compiler, which Bun calls experimental.
 

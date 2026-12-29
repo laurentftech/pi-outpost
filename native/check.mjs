@@ -17,11 +17,11 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { archiveName, NATIVE_COMMAND, nativeFiles, SYSTEM, SYSTEMS, TAR } from "./manifest.mjs";
+import { archiveName, NATIVE_COMMANDS, nativeFiles, SYSTEM, SYSTEMS, TAR } from "./manifest.mjs";
 
 const HERE = import.meta.dirname;
 // The pinned npm (tools/npm), whichever one runs this script.
@@ -173,24 +173,31 @@ try {
       assert.ok(!existsSync(me.home(NATIVE_PACKAGE)));
       done("TheNodeVersionBringsNoNativeProgram");
     }
+    if (withCli) {
+      // openlore: scenario=TheOtherPackageKeepsTheCommand spec=native-package
+      const refused = await start(process.execPath, [npm, "install", "-g", NATIVE_PACKAGE], { env: me.env }).ended;
+      assert.notEqual(refused.code, 0, refused.output);
+      assert.match(refused.output, /EEXIST/);
+      assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
+      // Both print the same version: which one is started is read from the command itself.
+      const started = windows ? await readFile(me.command("pi-outpost"), "utf8") : await realpath(me.command("pi-outpost"));
+      assert.match(started, /pi-outpost\.mjs/, "the command no longer starts the package on Node");
+      // On Windows npm may leave files of the package it refused. Said here; what matters is that the switch below works.
+      const left = await readdir(me.home(NATIVE_PACKAGE), { recursive: true }).catch(() => []);
+      if (left.length > 0) console.log(`[check:native] npm left ${left.length} files of the package it refused: ${left.slice(0, 8).join(", ")}`);
+      done("TheOtherPackageKeepsTheCommand: npm refuses the second, and the first still runs");
+      await me.npm("uninstall", "-g", "pi-outpost");
+    }
     await me.npm("install", "-g", NATIVE_PACKAGE);
-    assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
-    done("InstalledWithScriptsBlocked, InstalledFromAnInternalRegistry: npm install -g");
+    // openlore: scenario=BothNamesStartIt spec=native-package
+    for (const command of NATIVE_COMMANDS) assert.equal((await typed(me.command(command), ["--version"], me)).trim(), version, command);
+    done("InstalledWithScriptsBlocked, InstalledFromAnInternalRegistry, BothNamesStartIt: npm install -g");
     const fresh = path.join(root, "fresh");
     await mkdir(fresh);
-    assert.match(await typed(me.command(NATIVE_COMMAND), ["init"], { ...me, cwd: fresh }), /then run: pi-outpost-native\s*$/, "init names a command this package does not install");
-    done("init names the package's own command");
-    confined(await typed(me.command(NATIVE_COMMAND), ["sandbox", "doctor"], { ...me, cwd: project }));
+    assert.match(await typed(me.command("pi-outpost"), ["init"], { ...me, cwd: fresh }), /then run: pi-outpost\s*$/, "init names a command this package does not install");
+    done("init names the command to type");
+    confined(await typed(me.command("pi-outpost"), ["sandbox", "doctor"], { ...me, cwd: project }));
     done(cannotConfine ? "the sandbox is refused, saying why. NOT PROVEN: this Windows cannot confine" : "TheNativeSandboxIsVerified");
-    if (withCli) {
-      assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
-      await me.npm("uninstall", "-g", NATIVE_PACKAGE);
-      assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
-      await me.npm("install", "-g", NATIVE_PACKAGE);
-      await me.npm("uninstall", "-g", "pi-outpost");
-      assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
-      done("BothAreInstalled: each runs beside the other, and after the other is removed");
-    }
     await updated();
   };
 
@@ -214,7 +221,7 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     try {
-      const said = await typed(me.command(NATIVE_COMMAND), ["update"], me);
+      const said = await typed(me.command("pi-outpost"), ["update"], me);
       assert.ok(said.includes(`running: npm${windows ? ".cmd" : ""} install -g ${NATIVE_PACKAGE}@latest`), said);
       assert.ok(said.includes(`installed ${NATIVE_PACKAGE} 999.0.0`), said);
       assert.equal(running.child.exitCode, null, "the running server went on");
@@ -223,7 +230,7 @@ try {
       await running.ended;
     }
     assert.equal(JSON.parse(await readFile(path.join(me.home(NATIVE_PACKAGE), "package.json"), "utf8")).version, "999.0.0");
-    assert.equal((await typed(me.command(NATIVE_COMMAND), ["--version"], me)).trim(), version);
+    assert.equal((await typed(me.command("pi-outpost"), ["--version"], me)).trim(), version);
     done("UpgradesANativePackageInstall: while a server runs");
   };
 
@@ -236,7 +243,7 @@ try {
     const me = await user("bun");
     const env = { ...me.env, BUN_INSTALL: me.prefix, BUN_INSTALL_CACHE_DIR: path.join(root, "bun-cache"), BUN_CONFIG_REGISTRY: registry };
     await run(bun, ["add", "--global", `${NATIVE_PACKAGE}@${version}`], { env });
-    const command = path.join(me.prefix, "bin", `${NATIVE_COMMAND}${windows ? ".exe" : ""}`);
+    const command = path.join(me.prefix, "bin", windows ? "pi-outpost.exe" : "pi-outpost");
     assert.equal((await run(command, ["--version"], { env })).trim(), version);
     confined(await run(command, ["sandbox", "doctor"], { env, cwd: project }));
     done("bun add --global");

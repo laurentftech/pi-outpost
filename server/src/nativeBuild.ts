@@ -128,7 +128,7 @@ export function compileNativeExecutable(options: NativeBuildOptions = {}): strin
   const exec = options.run ?? run;
   const wanted = bunPackage(platform, arch);
   if (wanted === undefined) throw new BuildExeError(`the native program is not compiled on ${platform} ${arch}`);
-  const target = path.resolve(cwd, options.out ?? executableName("pi-outpost-native", platform));
+  const target = path.resolve(cwd, options.out ?? executableName("pi-outpost", platform));
   if (fs.existsSync(target) && options.force !== true) throw new BuildExeError(`${target} already exists — pass --force to replace it`);
   if (!fs.existsSync(path.dirname(target))) throw new BuildExeError(`${path.dirname(target)} does not exist`);
   const { bundle } = findBuildInputs(options.inputsFrom);

@@ -37,7 +37,10 @@ the `.exe`: all three ran it, and the sandbox was verified with every install sc
 - *Program without its runtime (`--no-compile-runtime`):* rejected. It saves 80 MB of 274, and then needs exactly the
   same Bun installed.
 
-**The command is `pi-outpost-native`.** Two global packages cannot both own `pi-outpost`.
+**The command is `pi-outpost`.** One name to learn, and the one the documentation uses. Two global packages cannot both own
+it: npm refuses the second with `EEXIST` and leaves the first as it was, so one replaces the other.
+- *A command of its own, `pi-outpost-native`, to install both side by side:* what 0.90.0 did. Rejected since: a longer name
+  every day, for a comparison few make. It is kept as a second name, so that nothing that types it breaks.
 
 **Native modules are ordinary dependencies.** npm leaves `node_modules` out of an archive, and a registry serves them
 like any package. Their versions are exact, those the program was built and tried with. They ship prebuilt Windows files,

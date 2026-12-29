@@ -15,7 +15,7 @@ published only when its confinement is verified there.
 #### Scenario: InstalledOnAnotherSupportedSystem
 - **GIVEN** a published native package for the machine's system
 - **WHEN** the user installs it with install scripts blocked
-- **THEN** `pi-outpost-native --version` prints the version, and `sandbox doctor` reports the confinement as verified
+- **THEN** `pi-outpost --version` prints the version, and `sandbox doctor` reports the confinement as verified
 
 ### Requirement: ANativePackageIsProvenBeforeItIsPublished
 

@@ -5,7 +5,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
-import { COMMAND, connect, makeWorkspace, startServer } from "./harness.mjs";
+import { connect, makeWorkspace, startServer } from "./harness.mjs";
 import { CRASH, FAIL, HANG, installFakeVoice, samples } from "./voiceFixture.mjs";
 
 const MAX_SECONDS = 2;
@@ -218,7 +218,7 @@ describe("dictation that cannot work", () => {
     const { hello, status } = await helloAndPost({ voice: { enabled: true } });
     assert.equal(hello.voice.available, false);
     assert.match(hello.voice.reason, /needs another speech engine.*0\.0\.1/);
-    assert.ok(hello.voice.reason.includes(`Run "${COMMAND} voice install" on the server again`), hello.voice.reason);
+    assert.ok(hello.voice.reason.includes('Run "pi-outpost voice install" on the server again'), hello.voice.reason);
     assert.equal(status, 503);
   });
 
@@ -230,7 +230,7 @@ describe("dictation that cannot work", () => {
     assert.equal(hello.voice.available, false);
     for (const text of [hello.voice.reason, log]) {
       assert.ok(text.includes(modelFile), text);
-      assert.ok(text.includes(`"${COMMAND} voice install"`), text);
+      assert.ok(text.includes('"pi-outpost voice install"'), text);
     }
     assert.equal(status, 503);
   });

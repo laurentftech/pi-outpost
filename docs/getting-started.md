@@ -81,14 +81,23 @@ The Intel Mac's comes with the first release after 0.90.0, and is published a li
 **On Linux**, also install what the sandbox uses, or the agent's shell refuses every command (the `pi-outpost` package needs
 it too): `sudo apt install bubblewrap slirp4netns iptables iproute2` on Debian and Ubuntu ([details](sandboxing.md#the-default)).
 
-Its command is `pi-outpost-native`: wherever this documentation says `pi-outpost`, type that instead. It reads the same
-configuration, sessions and credentials, so both can be installed, and going back means running `pi-outpost` again.
+Its command is `pi-outpost`, as everywhere in this documentation. In 0.90.0 it is `pi-outpost-native`, which still works in
+later versions.
+
+**It takes the place of the `pi-outpost` package**: npm gives a command to one package only, and refuses the second with
+`EEXIST`, on an update from 0.90.0 too. To switch, remove one, then install the other. Both read the same configuration,
+sessions and credentials, so nothing is lost:
+
+```bash
+npm uninstall -g pi-outpost
+npm install -g @pi-outpost/native-linux-x64      # the package for your system
+```
 
 - About 110 MB to download, up to 380 MB installed.
-- **It is not signed.** If an antivirus or an application control rule blocks it, use `pi-outpost`: it runs on Node, which
-  is signed. Compiling it yourself gives an unsigned program too.
+- **It is not signed.** If an antivirus or an application control rule blocks it, use the `pi-outpost` package: it runs on Node,
+  which is signed. Compiling it yourself gives an unsigned program too.
 - **Keep Node on the `PATH`** if you use extensions: they start their helpers with it, and without it those do not start.
-- Bun's ahead-of-time compiler, which makes it, is still experimental. `pi-outpost` on Node stays the reference.
+- Bun's ahead-of-time compiler, which makes it, is still experimental. The `pi-outpost` package on Node stays the reference.
 
 ### Why it insists on a configuration file
 

@@ -15,7 +15,7 @@ in one command, with no install script needing approval, no compilation and no d
 #### Scenario: InstalledWithScriptsBlocked
 - **GIVEN** a Windows x64 machine whose npm blocks every dependency install script
 - **WHEN** the user installs the native package globally
-- **THEN** `pi-outpost-native --version` prints the package's version
+- **THEN** `pi-outpost --version` prints the package's version
 
 #### Scenario: InstalledFromAnInternalRegistry
 - **GIVEN** npm configured with a registry other than the public one
@@ -28,17 +28,22 @@ in one command, with no install script needing approval, no compilation and no d
 
 ### Requirement: TheNativeProgramIsAChoice
 
-Installing or updating `pi-outpost` SHALL NOT download the native program. Both SHALL be installable side by side, each
-under its own command.
+Installing or updating the `pi-outpost` package SHALL NOT download the native program. The native package SHALL give the
+command `pi-outpost`, and `pi-outpost-native`, its name in 0.90.0. Installing it beside the `pi-outpost` package SHALL NOT
+change which program `pi-outpost` starts.
 
 #### Scenario: TheNodeVersionBringsNoNativeProgram
 - **WHEN** a user installs `pi-outpost` on Windows
 - **THEN** the native package is not installed, and `pi-outpost` runs on Node as before
 
-#### Scenario: BothAreInstalled
-- **GIVEN** `pi-outpost` installed globally
-- **WHEN** the native package is installed globally too
-- **THEN** both commands run, and removing either leaves the other working
+#### Scenario: BothNamesStartIt
+- **WHEN** the native package is installed globally, on its own or once the `pi-outpost` package is removed
+- **THEN** `pi-outpost` and `pi-outpost-native` both start it
+
+#### Scenario: TheOtherPackageKeepsTheCommand
+- **GIVEN** the `pi-outpost` package installed globally
+- **WHEN** the user installs the native package globally too
+- **THEN** the package manager refuses, naming the file already there, and `pi-outpost` runs on Node as before
 
 ### Requirement: TheNativeProgramConfinesLikeTheNodeVersion
 
@@ -47,7 +52,7 @@ session an extension starts. Where it cannot, it SHALL refuse, saying why, rathe
 
 #### Scenario: TheNativeSandboxIsVerified
 - **GIVEN** the native package installed on Windows 11
-- **WHEN** the user runs `pi-outpost-native sandbox doctor`
+- **WHEN** the user runs `pi-outpost sandbox doctor`
 - **THEN** it reports the confinement as verified
 
 #### Scenario: AWriteOutsideTheRootIsRefusedByTheNativeProgram

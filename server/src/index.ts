@@ -130,7 +130,6 @@ import {
   runUpdateCommand,
   updateCheckEnabled,
   whyCheckingDisabled,
-  runningPackage,
 } from "./update.ts";
 import { installVoice, removeVoice, voiceAssetsDir, VoiceInstallError, voiceReadiness, voiceStatus } from "./voiceInstall.ts";
 import { offerDictation, setDictation, setSpeechServer } from "./voiceCommand.ts";
@@ -404,7 +403,7 @@ if (cli.command === "init") {
     // The same directory discovery will search — writing where a later start won't
     // look would be a cruel joke under any `npm run` wrapper.
     const written = runInit(LAUNCH_DIR, cli.init);
-    console.log(`[pi] wrote ${written}\n[pi] edit it, then run: ${runningPackage().command}`);
+    console.log(`[pi] wrote ${written}\n[pi] edit it, then run: pi-outpost`);
     process.exit(0);
   } catch (error) {
     complain(error);
@@ -965,7 +964,7 @@ if (cli.command === "login") {
     }
     const key = await readSecret(`API key for ${cli.login.provider} (not echoed): `);
     const written = await storeApiKey(AGENT_DIR, cli.login.provider, key);
-    console.log(`[pi] stored ${cli.login.provider} credentials in ${written}\n[pi] run: ${runningPackage().command}`);
+    console.log(`[pi] stored ${cli.login.provider} credentials in ${written}\n[pi] run: pi-outpost`);
     process.exit(0);
   } catch (error) {
     complain(error);
@@ -5252,7 +5251,7 @@ async function adoptUsableModel(workspace: Workspace, socket: WebSocket): Promis
 const loginRelay = new LoginRelay<WebSocket>();
 
 const CREDENTIALS_LOCKED =
-  `Credentials are locked on this server ("credentialsLock"): ask whoever runs it, or use "${runningPackage().command} login" there.`;
+  `Credentials are locked on this server ("credentialsLock"): ask whoever runs it, or use "pi-outpost login" there.`;
 
 /** Under `credentialsLock`, refuse a change to the server's credentials, saying why. */
 function credentialsRefused(socket: WebSocket): boolean {
@@ -8030,7 +8029,7 @@ if (!credentialStatus(workspace).usableModel) {
   console.warn(
     configured
       ? `[pi] no model available — providers are configured, but "allowedModels" leaves nothing to choose from`
-      : `[pi] no credentials in ${AGENT_DIR} — open the UI to set one up, or run "${runningPackage().command} login --provider <name>" (provider environment variables work too)`,
+      : `[pi] no credentials in ${AGENT_DIR} — open the UI to set one up, or run "pi-outpost login --provider <name>" (provider environment variables work too)`,
   );
 }
 

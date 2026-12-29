@@ -10,7 +10,6 @@
 import { BUNDLED_MXC, mxcInstalled, mxcNotInstalledReason } from "./mxcExecutor.ts";
 import { SANDBOX_EXEC } from "./terminalSandbox.ts";
 import { ownExecutable } from "./standalone.ts";
-import { runningPackage } from "./update.ts";
 
 /** The value of `sandbox.bashRunner` that asks the server to choose a runner. */
 export const AUTO_RUNNER = "auto";
@@ -46,4 +45,4 @@ export function platformRunner(lookup: PlatformRunnerLookup = {}): PlatformRunne
 }
 
 /** The configuration line that confines an unconfined shell, and the command that writes it after checking. */
-export const CONFINE_SUGGESTION = `run "${runningPackage().command} config --confine" (it checks this machine, then sets "sandbox.bashRunner": "auto")`;
+export const CONFINE_SUGGESTION = `run "pi-outpost config --confine" (it checks this machine, then sets "sandbox.bashRunner": "auto")`;
