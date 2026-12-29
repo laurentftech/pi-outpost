@@ -60,8 +60,8 @@ file:
 [Releases](https://github.com/laurentftech/pi-outpost/releases): unpack it, keep its files
 together, and run `pi-outpost` in it. It does what the npm package does. Unsigned, so macOS
 blocks a fresh download outright and Windows SmartScreen warns on
-first launch — both clear in a step; see [docs/sea-packaging.md](sea-packaging.md), which
-also covers building one yourself with `npx --allow-scripts=node-pty,koffi pi-outpost build-exe`.
+first launch — both clear in a step; see [the first launch](sea-packaging.md#the-first-launch-of-a-download).
+The same page covers [compiling it yourself with Bun](sea-packaging.md#build-it-with-bun).
 
 ### A precompiled program
 

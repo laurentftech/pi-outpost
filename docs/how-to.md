@@ -388,8 +388,8 @@ Download the archive for their platform from
 [Releases](https://github.com/laurentftech/pi-outpost/releases) and unpack it: the program and
 all it needs are in one folder, nothing to install. It is unsigned, so macOS blocks a fresh download
 outright and Windows SmartScreen warns on first launch;
-[`sea-packaging.md`](sea-packaging.md) covers clearing both, and building one yourself
-with `pi-outpost build-exe`.
+[`sea-packaging.md`](sea-packaging.md#the-first-launch-of-a-download) covers clearing both, and
+[compiling it yourself with Bun](sea-packaging.md#build-it-with-bun).
 
 Ship a configuration file beside it (`pi-outpost.config.json` in the directory they
 launch from) so they never see a start that refuses. Double-clicked, it opens the

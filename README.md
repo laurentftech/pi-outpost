@@ -92,7 +92,7 @@ On Linux, npm package or archive, the agent's sandboxed shell also needs `sudo a
 | macOS, Apple silicon | `pi-outpost-<version>-macos-arm64.tar.gz` | the same, after `xattr -dr com.apple.quarantine <folder>` |
 | macOS, Intel (after 0.90.0) | `pi-outpost-<version>-macos-x64.tar.gz` | the same |
 
-Keep the files of the archive together. The program is not signed: Windows SmartScreen asks once (**More info**, then **Run anyway**), and macOS blocks it until the command above. [Verify a download](docs/sea-packaging.md#verify-a-download), or [compile it yourself](docs/sea-packaging.md#a-native-executable-compiled-with-bun).
+Keep the files of the archive together. The program is not signed: Windows SmartScreen asks once (**More info**, then **Run anyway**), and macOS blocks it until the command above. [Verify a download](docs/sea-packaging.md#verify-a-download), or [compile it yourself](docs/sea-packaging.md#build-it-with-bun).
 
 > The server listens on loopback by default. Network deployments require an auth token, encrypted transport (native HTTPS/WSS, a TLS proxy or an SSH tunnel) and a suitable sandbox. Remote HTTP refuses startup by default. Everyone connected shares the same projects and conversations: this is a single-tenant application. Read the [HTTPS/SSH guide](docs/deployment.md#remote-transport-https-or-ssh), the [private Tailscale guide](docs/deployment.md#private-access-with-tailscale), [deployment recipes](docs/how-to.md#lock-down-a-shared-deployment) and [sandboxing guide](docs/sandboxing.md) before exposing it.
 
