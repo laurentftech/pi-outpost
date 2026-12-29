@@ -76,7 +76,7 @@ to approve:
 | macOS on Apple silicon | `npm install -g @pi-outpost/native-macos-arm64` |
 | macOS on Intel | `npm install -g @pi-outpost/native-macos-x64` |
 
-The Intel Mac's comes with the first release after 0.90.0, and is published a little after the others.
+The Intel Mac's exists since 0.91.0. In each release, it is published a little after the others.
 
 **On Linux**, also install what the sandbox uses, or the agent's shell refuses every command (the `pi-outpost` package needs
 it too): `sudo apt install bubblewrap slirp4netns iptables iproute2` on Debian and Ubuntu ([details](sandboxing.md#the-default)).
