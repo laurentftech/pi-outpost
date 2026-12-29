@@ -221,28 +221,30 @@ the next `npm run dev` to clear it, and never commit it.
 
 ### Server-only / embed mode (no inlined UI)
 
-By default the bundle inlines the entire web UI (≈ 185 assets) so the
-executable is self-contained. When you only need the **server** — e.g. to embed
-the UI as a Shadow-DOM widget in another app, or to serve a `web/` folder you
-build/update separately — skip the inlining with `BUILD_EMBED_WEB=0`:
+An executable carries the whole interface. When you only need the **server**, to embed the UI as a Shadow-DOM widget in
+another app or to serve an interface you build and update separately, leave it out with `BUILD_EMBED_WEB=0`. From a clone,
+with [Bun 1.5.0](#build-it-with-bun) installed:
 
 ```bash
-BUILD_EMBED_WEB=0 npm run build --workspace pi-outpost   # the bundle Bun compiles, no inlined UI
-BUILD_EMBED_WEB=0 npm run build:sea --workspace server   # or the Node SEA, no inlined UI
+BUILD_EMBED_WEB=0 npm run build --workspace pi-outpost   # the bundle, without the interface
+npm run build:native                                     # the program, compiled by Bun
+npm run archive:native                                   # native/archives/: the program with its files
 ```
 
-With `BUILD_EMBED_WEB=0`:
+Or as a Node SEA, in `server/dist/`:
 
-- `server/src/embedded-web.ts` is written **empty** (`EMBEDDED_WEB = {}`), so the
-  server falls back to serving the UI from a `web/` folder on disk (the
-  `fastifyStatic` path in `server/src/index.ts`).
-- The build still copies `web/dist` to `cli/dist/web/`, for the npm package. For an executable, say where the
-  folder is: `PI_OUTPOST_WEB_DIST=/path/to/web/dist` at runtime.
-- Updating the UI is then a matter of rebuilding `web/` — no need to recompile
-  the server.
+```bash
+npm run build --workspace web
+BUILD_EMBED_WEB=0 npm run build:sea --workspace server
+```
 
-This is the recommended setup when the executable is a **backend for an embedded
-widget** rather than a standalone desktop app.
+In PowerShell, set the variable first: `$env:BUILD_EMBED_WEB = "0"`.
+
+The program then answers on `/ws`, `/branding` and `/health`, and has no page of its own. To have it serve an interface from
+the disk, name its folder when you start it: `PI_OUTPOST_WEB_DIST=/path/to/web/dist`. The program compiled with
+Bun does not look for a `web/` folder beside it. Updating the interface is then a matter of rebuilding `web/`, without recompiling the server.
+
+This is the recommended setup when the executable is a **backend for an embedded widget** rather than a standalone app.
 
 ### Building a SEA from a clone
 
@@ -252,7 +254,7 @@ npm run build:sea --workspace server # server/dist/: pi-outpost.exe and sea-prep
 ```
 
 The `build:sea` step in `server/scripts/build-sea.mjs`:
-1. **Builds the web UI** (`npm run build --workspace web`) and **inlines it** into
+1. **Inlines the web UI**, which must be built already, into
    `server/src/embedded-web.ts` so the bundle is self-contained.
 2. **Bundles** `server/src/index.ts` via esbuild into one ESM file (`bundle.mjs`).
 3. **Generates a cross-platform blob** (`sea-prep.blob`) via `--experimental-sea-config`.
