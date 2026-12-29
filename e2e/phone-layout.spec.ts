@@ -225,6 +225,39 @@ test("SwitchProjectFromTheHeader: the other project's conversation, files and se
   await expect(page.getByRole("banner")).toContainText(path.basename(world.root));
 });
 
+test("a menu or a surface opened before the server's first message stays open when it arrives", async ({ browser }) => {
+  for (const what of ["menu", "surface"]) {
+    const context = await browser.newContext({ storageState: undefined, ...PHONE });
+    contexts.push(context);
+    const page = await context.newPage();
+    page.on("pageerror", (error) => errors.push(error.message));
+    // Everything the server says is held until the page has been touched.
+    const held: (() => void)[] = [];
+    let holding = true;
+    await page.routeWebSocket(/.*/, (socket) => {
+      socket.connectToServer().onMessage((message) => {
+        if (holding) held.push(() => socket.send(message));
+        else socket.send(message);
+      });
+    });
+    await page.goto(world.url);
+    await expect(page.getByTitle("connected", { exact: true })).toBeVisible();
+    await (what === "menu" ? page.getByRole("button", { name: "More actions" }) : entry(page, "Files")).click();
+    await expect.poll(() => held.length).toBeGreaterThan(0);
+    holding = false;
+    for (const deliver of held) deliver();
+    // The project's name is in the header once the first message has been read.
+    await expect(page.locator("header")).toContainText(path.basename(world.root));
+    if (what === "menu") {
+      await page.getByRole("button", { name: "Open settings" }).click();
+      await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    } else {
+      await expect(entry(page, "Files")).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("button", { name: "readme.md", exact: true })).toBeVisible();
+    }
+  }
+});
+
 // openlore: scenario=OpenAndReturn spec=phone-layout
 test("OpenAndReturn: each surface replaces the last, and the conversation is where it was", async ({ browser }) => {
   const page = await phone(browser);
