@@ -5,7 +5,7 @@
  * Git Bash could not start in MXC's container until Git for Windows 2.98 (microsoft/mxc#1061). Whether
  * one runs is decided by the confinement canary, never here: this module chooses paths and words.
  */
-import { readFileSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { ToolInstallationReader } from "./terminalSandbox.ts";
 
@@ -29,15 +29,20 @@ const examined = new Map<string, { size: number; modified: number; supported: bo
  */
 export function runtimeSupportsContainer(folder: string): boolean | undefined {
   const file = path.join(folder, MSYS_RUNTIME);
+  let open: number | undefined;
   try {
-    const { size, mtimeMs: modified } = statSync(file);
+    // One open file, so that what is dated is what is read, even while an update replaces it.
+    open = openSync(file, "r");
+    const { size, mtimeMs: modified } = fstatSync(open);
     const known = examined.get(file);
     if (known && known.size === size && known.modified === modified) return known.supported;
-    const supported = readFileSync(file).includes(CONTAINER_SUPPORT_MARKER);
+    const supported = readFileSync(open).includes(CONTAINER_SUPPORT_MARKER);
     examined.set(file, { size, modified, supported });
     return supported;
   } catch {
     return undefined;
+  } finally {
+    if (open !== undefined) closeSync(open);
   }
 }
 
@@ -99,7 +104,7 @@ export const GIT_BASH_PREPARE = [
 
 /** A Windows path as the value of `BASH_ENV`, which bash expands before it opens the file. */
 export function bashEnvValue(file: string): string {
-  return file.replaceAll("\\", "/").replace(/[$`]/g, "\\$&");
+  return file.replace(/[\\$`]/g, (character) => (character === "\\" ? "/" : `\\${character}`));
 }
 
 /**

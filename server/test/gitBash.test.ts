@@ -4,7 +4,7 @@
  * a fake or a temporary folder, so this runs everywhere; `gitBashRunners.test.ts` runs the real one.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
@@ -64,10 +64,12 @@ describe("the MSYS2 runtime's support for the container", () => {
   test("a runtime replaced by an update is read again, even one of the same size", () => {
     const folder = path.join(gitOnDisk("updated", UNFIXED.padEnd(100, "\0")), "usr", "bin");
     const file = path.join(folder, "msys-2.0.dll");
+    const installed = new Date("2026-01-01T00:00:00Z");
+    utimesSync(file, installed, installed);
     assert.equal(runtimeSupportsContainer(folder), false);
-    const { mtime } = statSync(file);
     writeFileSync(file, FIXED.padEnd(100, "\0"));
-    utimesSync(file, mtime, new Date(mtime.getTime() + 60_000));
+    const updated = new Date("2026-02-01T00:00:00Z");
+    utimesSync(file, updated, updated);
     assert.equal(runtimeSupportsContainer(folder), true);
   });
 });
