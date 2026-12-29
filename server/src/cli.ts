@@ -126,8 +126,8 @@ voice install options
 build-exe options
   --out <path>       where to write it (default: ./pi-outpost, ./pi-outpost.exe on Windows)
   --force            replace an existing file at that path
-  --native           compile it ahead of time with Bun: starts faster, uses less memory (Windows x64;
-                     default name: ./pi-outpost-native.exe)
+  --native           compile it ahead of time with Bun: starts faster, uses less memory (Windows and
+                     Linux x64, macOS; default name: ./pi-outpost-native, .exe on Windows)
   --bun <path>       with --native: the Bun to compile with, instead of the installed one
 
 update options

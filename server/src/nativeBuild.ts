@@ -112,8 +112,8 @@ export interface NativeBuildOptions {
 /** Compile the native program and place its files, or refuse saying what to do. */
 export function buildNativeExecutable(options: NativeBuildOptions = {}): BuildResult {
   const { platform = process.platform, arch = process.arch } = options;
-  if (platform !== "win32" || arch !== "x64") {
-    throw new BuildExeError(`the native program is built on Windows x64 only, not ${platform} ${arch} — run "pi-outpost build-exe" without --native`);
+  if (bunPackage(platform, arch) === undefined) {
+    throw new BuildExeError(`the native program is not compiled on ${platform} ${arch} — run "pi-outpost build-exe" without --native`);
   }
   const target = compileNativeExecutable(options);
   return placeBeside({ path: target, method: "bun-aot" }, platform, options.force, options.log ?? ((line: string) => console.log(line)));
@@ -150,7 +150,7 @@ export function compileNativeExecutable(options: NativeBuildOptions = {}): strin
     const built = exec(bun, nativeCompileArgs(source, compiled), { cwd: nowhere });
     if (!built.ok) throw new BuildExeError(`Bun could not compile it: ${built.output.split(/\r?\n/).slice(-20).join("\n")}`);
     // As for the other executable: macOS kills a program whose signature does not match its bytes.
-    if (platform === "darwin") resignMacho(compiled);
+    if (platform === "darwin") resignMacho(compiled, exec);
     const verdict = (options.check ?? producedExecutableRuns)(compiled);
     if (!verdict.ok) throw new BuildExeError(`Bun compiled a program that does not run — ${verdict.detail}`);
     try {

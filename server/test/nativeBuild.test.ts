@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import { BuildExeError } from "../src/buildExe.ts";
 import { BUN_VERSION, bunCandidates, buildNativeExecutable, findBun, nativeCompileArgs, type NativeBuildOptions } from "../src/nativeBuild.ts";
+import { SYSTEMS } from "../../native/manifest.mjs";
 
 const dirs: string[] = [];
 const temp = () => {
@@ -80,9 +81,36 @@ describe("the Bun it compiles with", () => {
 
 describe("the native build", () => {
   // openlore: scenario=NativeIsRefusedElsewhere spec=standalone-executable
-  test("NativeIsRefusedElsewhere: refused, naming build-exe without the option", () => {
-    for (const [platform, arch] of [["linux", "x64"], ["darwin", "arm64"], ["win32", "arm64"]] as const) {
-      assert.throws(() => build(temp(), { platform, arch }), refusal(/Windows x64 only.*without --native/));
+  test("NativeIsRefusedElsewhere: refused where no Bun compiles it, naming build-exe without the option", () => {
+    for (const [platform, arch] of [["linux", "arm64"], ["win32", "arm64"], ["freebsd", "x64"]] as const) {
+      const { run, calls } = buns({ "/bun": BUN_VERSION });
+      assert.throws(() => build(temp(), { platform, arch, run }), refusal(new RegExp(`not compiled on ${platform} ${arch}.*without --native`)));
+      assert.deepEqual(calls, []);
+    }
+  });
+
+  // openlore: scenario=EverySystemWithAPublishedProgramCompilesIt spec=standalone-executable
+  test("EverySystemWithAPublishedProgramCompilesIt: under the system's own name, and signed on macOS before it is run", () => {
+    // The systems come from what is published, so that one added there is asked for here.
+    assert.ok(Object.keys(SYSTEMS).length >= 4);
+    for (const system of Object.keys(SYSTEMS)) {
+      const [platform, arch] = system.split("-") as [NodeJS.Platform, string];
+      const cwd = temp();
+      const order: string[] = [];
+      const { run: bun } = buns({ "/bun": BUN_VERSION });
+      const built = build(cwd, {
+        platform,
+        arch,
+        run: (command, args, options) => {
+          if (command !== "codesign") return bun(command, args, options);
+          order.push(args[0]!);
+          return { ok: true, output: "", missing: false };
+        },
+        check: () => (order.push("run"), { ok: true, detail: "" }),
+      });
+      assert.equal(built.path, path.join(cwd, platform === "win32" ? "pi-outpost-native.exe" : "pi-outpost-native"), system);
+      assert.equal(readFileSync(built.path, "utf8"), "native", system);
+      assert.deepEqual(order, platform === "darwin" ? ["--remove-signature", "--sign", "run"] : ["run"], system);
     }
   });
 

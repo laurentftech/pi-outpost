@@ -101,13 +101,19 @@ jobs:
       - name: On older Linux distributions
         if: runner.os == 'Linux'
         run: native/old-linux.sh "$ARCHIVE"
-      # `pi-outpost build-exe` stays, for whoever builds their own on Node: no other job runs it on
-      # the three systems.
+      # Both ways of `pi-outpost build-exe`, for whoever builds their own: no other job runs them on
+      # every system.
       - name: The package still builds an executable on Node
         run: |
           name=$RUNNER_TEMP/own-exe/pi-outpost; [ "$RUNNER_OS" = Windows ] && name=$name.exe
           mkdir -p "$(dirname "$name")"
           node --import tsx/esm server/src/index.ts build-exe --out "$name"
+          test "$("$name" --version)" = "$(node -p "require('./cli/package.json').version")"
+      - name: The package compiles its own program with Bun
+        run: |
+          name=$RUNNER_TEMP/own-native/pi-outpost-native; [ "$RUNNER_OS" = Windows ] && name=$name.exe
+          mkdir -p "$(dirname "$name")"
+          node --import tsx/esm server/src/index.ts build-exe --native --bun "$BUN" --out "$name"
           test "$("$name" --version)" = "$(node -p "require('./cli/package.json').version")"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
