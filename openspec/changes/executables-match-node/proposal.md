@@ -9,7 +9,7 @@ the same bundle compiled ahead of time by Bun starts three times faster with a q
 ## What Changes
 
 - `build-exe` places beside the executable, in `pi-outpost-files/`, what a bundle cannot hold, and the program finds it.
-- `build-exe --native` compiles the program with Bun on Windows x64. It never downloads Bun.
+- `build-exe --native` compiles the program with Bun, on every system a native program is published for. It never downloads Bun.
 - In every executable, the RPC runtime starts, codemode cards render, and extensions start their helpers under Node.
 - Extensions get the program's own SDK in the native program too, so that their sub-agents stay confined. The executables
   published so far already refuse another copy.

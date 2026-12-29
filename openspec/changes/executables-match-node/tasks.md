@@ -16,6 +16,7 @@
 - [x] 2.1 Find Bun (`--bun`, installed package, `PATH`) and check its version; verify with unit tests for missing, wrong version and refused platform
 - [x] 2.2 Compile, place the files, run the result; verify `CompilingFromTheInstalledPackage` from a packed `pi-outpost`
 - [x] 2.3 Document `build-exe --native` in `docs/command-line.md` and `docs/sea-packaging.md`; verify the commands run as written
+- [x] 2.4 Accept `--native` on every system a native program is published for; verify with unit tests, and by running the command in `release.yml`
 
 ## 3. Integration
 

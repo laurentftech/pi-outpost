@@ -88,9 +88,10 @@ any that is not installed there. The single files of releases up to v0.89.1 have
 | `pdfjs/` | Some PDF text is reported as unextractable, and some scans do not decode |
 | MXC's files, below | `"mxc"` is refused |
 
-MXC confines the agent's shell. Its files are, on Windows and macOS, its library (`mxc_ffi.dll`, `libmxc_ffi.dylib`),
+MXC confines the agent's shell. Its files are, on Windows and Apple silicon, its library (`mxc_ffi.dll`, `libmxc_ffi.dylib`),
 `node_modules/koffi` and `node_modules/@koromix/koffi-<os>-<arch>`; on Windows also `wxc-exec.exe`, for the confined terminal;
 on Linux, `lxc-exec` alone. An executable without them refuses `"mxc"` and says why.
+An Intel Mac has none: Seatbelt, macOS' own, confines there.
 
 ## Starting it
 
@@ -151,18 +152,24 @@ neither.
 
 ## Build it with Bun
 
-Bun compiles only for the system it runs on, and only version **1.5.0** is accepted. Compiling takes about a minute and
-2 GB of memory. Bun is not needed afterwards.
+On Windows x64, Linux x64 and macOS (Apple silicon and Intel), with the npm package:
 
-### On Windows x64: from the npm package
-
-```powershell
-npm install -g @oven/bun-windows-x64@1.5.0
+```bash
+npm install -g @oven/bun-windows-x64@1.5.0     # the package for your system, from the table below
 npm install -g --allow-scripts=node-pty,koffi pi-outpost
-pi-outpost build-exe --native          # → .\pi-outpost-native.exe
+pi-outpost build-exe --native                  # → ./pi-outpost-native (.\pi-outpost-native.exe on Windows)
 ```
 
-The command never downloads Bun: without that exact version, it stops and says what to install.
+| System | Bun, from npm |
+|---|---|
+| Windows x64 | `@oven/bun-windows-x64@1.5.0` |
+| Linux x64 | `@oven/bun-linux-x64@1.5.0` |
+| macOS, Apple silicon | `@oven/bun-darwin-aarch64@1.5.0` |
+| macOS, Intel | `@oven/bun-darwin-x64@1.5.0` |
+
+Only version **1.5.0** of Bun is accepted, and it compiles only for the system it runs on. The command never downloads it:
+without that exact version, it stops and says what to install. Compiling takes about a minute and 2 GB of memory. Bun is not
+needed afterwards.
 
 | Option | Effect |
 |---|---|
@@ -170,20 +177,8 @@ The command never downloads Bun: without that exact version, it stops and says w
 | `--out <path>` | Where to write the executable |
 | `--force` | Replace an existing file at that path |
 
-### On Linux x64 and macOS: from a clone
-
-Bun compiles there too, but `build-exe --native` refuses to run on them for now. A clone builds the archive that a release
-publishes:
-
-```bash
-git clone https://github.com/laurentftech/pi-outpost.git
-cd pi-outpost
-npm install
-npm install -g @oven/bun-linux-x64@1.5.0    # macOS: @oven/bun-darwin-aarch64, or @oven/bun-darwin-x64 on Intel
-npm run build --workspace cli               # the interface and the bundle
-npm run build:native                        # the program, compiled
-npm run archive:native                      # native/archives/: the program with its files, ready to use
-```
+Up to 0.90.0, `--native` works on Windows only. To build what a release publishes, from a clone: see
+[the native package](development.md#the-native-package).
 
 ### Good to know
 

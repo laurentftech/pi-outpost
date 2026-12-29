@@ -38,8 +38,8 @@ found on the `PATH`. Such a child loads the guard from `NODE_OPTIONS`, so it is 
   a sub-agent would run unconfined.
 
 **`build-exe --native` finds Bun and never fetches it.** It looks at `--bun <path>`, then the installed
-`@oven/bun-windows-x64`, then the `PATH`, and accepts only the pinned version. The message suggests
-`npm install -g @oven/bun-windows-x64@1.5.0`, which holds `bun.exe` and needs no script. It shares the bundle, the
+`@oven/bun-<system>` package, then the `PATH`, and accepts only the pinned version. The message suggests
+`npm install -g @oven/bun-<system>@1.5.0`, which holds the compiler and needs no script. It shares the bundle, the
 placement of files and the final run with `build-exe`.
 
 ## Risks / Trade-offs

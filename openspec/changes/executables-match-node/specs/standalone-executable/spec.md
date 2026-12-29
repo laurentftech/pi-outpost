@@ -4,8 +4,8 @@
 
 ### Requirement: OneCommandCompilesTheNativeProgram
 
-On Windows x64, `build-exe --native` SHALL compile the native program from the installed package, place beside it the
-files it needs, run it, and print its path. It SHALL use a compiler already present on the machine, and SHALL NOT
+On every system a native program is published for, `build-exe --native` SHALL compile it from the installed package,
+place beside it the files it needs, run it, and print its path. It SHALL use a compiler already present on the machine, and SHALL NOT
 download one.
 
 #### Scenario: CompilingFromTheInstalledPackage
@@ -23,8 +23,13 @@ download one.
 - **WHEN** the user runs `pi-outpost build-exe --native`
 - **THEN** it exits non-zero naming both versions, and leaves no file behind
 
+#### Scenario: EverySystemWithAPublishedProgramCompilesIt
+- **GIVEN** a system a native program is published for, and the supported compiler present
+- **WHEN** the user runs `pi-outpost build-exe --native`
+- **THEN** a program that runs is produced under the name that system expects
+
 #### Scenario: NativeIsRefusedElsewhere
-- **WHEN** `build-exe --native` runs on a platform other than Windows x64
+- **WHEN** `build-exe --native` runs on a system no native program is published for
 - **THEN** it exits non-zero saying so, and names `build-exe` without the option
 
 ### Requirement: ABuiltExecutableDoesWhatThePackageDoes

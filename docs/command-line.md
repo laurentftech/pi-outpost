@@ -72,7 +72,7 @@ pi-outpost update --extensions [--check]
 | `build-exe` | Without `--native`: a [Node SEA](sea-packaging.md#the-alternative-node-sea), on every system. Compiling with Bun is recommended where it can be used |
 | `build-exe --out <path>` | Where to write the executable (default `./pi-outpost`, `.exe` on Windows) |
 | `build-exe --force` | Replace an existing file at that path |
-| `build-exe --native` | Windows x64: [compile it with Bun](sea-packaging.md#build-it-with-bun), for a faster start and less memory (default `./pi-outpost-native.exe`) |
+| `build-exe --native` | Windows x64, Linux x64, macOS: [compile it with Bun](sea-packaging.md#build-it-with-bun), for a faster start and less memory (default `./pi-outpost-native`, `.exe` on Windows) |
 | `build-exe --bun <path>` | With `--native`: the Bun to compile with, instead of the installed one |
 | `update --check` | Report what is available and install nothing |
 | `update --extensions` | Update the agent's npm pi packages instead of pi-outpost |

@@ -173,11 +173,11 @@ export function run(command: string, args: string[], options: { cwd?: string } =
  * distribution signature: Gatekeeper still warns on a downloaded file, which is a
  * separate problem with a separate cost and is not solved here.
  */
-export function resignMacho(target: string): void {
+export function resignMacho(target: string, exec: typeof run = run): void {
   // Removing first: the signature that came with the node binary describes bytes
   // that are no longer there, and re-signing over it is refused.
-  run("codesign", ["--remove-signature", target]);
-  const signed = run("codesign", ["--sign", "-", target]);
+  exec("codesign", ["--remove-signature", target]);
+  const signed = exec("codesign", ["--sign", "-", target]);
   if (signed.missing) {
     throw new BuildExeError(
       "codesign is required on macOS to make the executable launchable — install the Xcode command line tools (xcode-select --install)",
