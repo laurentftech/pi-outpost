@@ -88,6 +88,7 @@ Usage
                                  offers the model, then writes both in the configuration file
   pi-outpost build-exe [options] build a standalone executable from this installation
   pi-outpost update [--check]    move to the newest published version, or just look
+  pi-outpost update --native [--check]
   pi-outpost update --extensions [--check]
                                  the same for the agent's pi packages (--all: both)
 
@@ -134,6 +135,8 @@ update options
   --check            report what is available and install nothing
   --extensions       update the npm pi packages the agent loads instead of pi-outpost
   --all              update pi-outpost, then those packages
+  --native           replace the package on Node with the precompiled program, which starts faster
+                     and uses less memory; stop the running server first
 
 Nothing installs on its own: the server may say a newer version exists, and only
 "pi-outpost update" acts on that. What it does depends on how this copy was
@@ -223,7 +226,7 @@ export interface ParsedCli {
   login: { provider?: string };
   logout: { provider?: string };
   buildExe: { out?: string; force: boolean; native: boolean; bun?: string };
-  update: { check: boolean; extensions: boolean; all: boolean };
+  update: { check: boolean; extensions: boolean; all: boolean; native: boolean };
   voice: { modelFile?: string; inPlace: boolean; yes: boolean; server?: string; model?: string };
   /** undefined when neither --open nor --no-open was given, so config still decides. */
   open?: boolean;
@@ -326,10 +329,13 @@ export function parseCli(argv: string[]): ParsedCli {
   if (values.out !== undefined && command !== "build-exe") {
     throw new CliError('"--out" belongs to "pi-outpost build-exe" — see "pi-outpost --help"');
   }
-  if (values.native && command !== "build-exe") {
-    throw new CliError('"--native" belongs to "pi-outpost build-exe" — see "pi-outpost --help"');
+  if (values.native && command !== "build-exe" && command !== "update") {
+    throw new CliError('"--native" belongs to "pi-outpost build-exe" or "pi-outpost update" — see "pi-outpost --help"');
   }
-  if (values.bun !== undefined && !values.native) {
+  if (values.native && (values.extensions || values.all)) {
+    throw new CliError('"--native" changes how pi-outpost itself is installed: run "pi-outpost update --extensions" after it — see "pi-outpost --help"');
+  }
+  if (values.bun !== undefined && !(values.native && command === "build-exe")) {
     throw new CliError('"--bun" belongs to "pi-outpost build-exe --native" — see "pi-outpost --help"');
   }
   if ((values["model-file"] !== undefined || values["in-place"] || values.yes) && !(command === "voice" && subcommand === "install")) {
@@ -417,7 +423,7 @@ export function parseCli(argv: string[]): ParsedCli {
     login: { provider: values.provider },
     logout: { provider: values.provider },
     buildExe: { out: values.out, force: values.force, native: values.native, bun: values.bun },
-    update: { check: values.check, extensions: values.extensions, all: values.all },
+    update: { check: values.check, extensions: values.extensions, all: values.all, native: values.native },
     voice: { ...(values["model-file"] !== undefined ? { modelFile: values["model-file"] } : {}), inPlace: values["in-place"], yes: values.yes, ...(namesServer ? { server: rest[1], model: values.model } : {}) },
     // Left undefined unless asked for, so configuration still has its say.
     ...(values.open ? { open: true } : values["no-open"] ? { open: false } : {}),

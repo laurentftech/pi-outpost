@@ -163,6 +163,7 @@ asking:
 | How you run it | What `update` does |
 |------|------|
 | Global npm install | Prints `npm install -g --allow-scripts=node-pty,koffi pi-outpost@latest`, runs it, reports the version it moved to |
+| Global npm install, with `--native` | Replaces it with the [precompiled program](getting-started.md#a-precompiled-program), after trying it; stop the server first |
 | Source checkout | Refuses, and tells you to `git pull` — installing would put a *second* copy elsewhere and leave the one you are running untouched |
 | `npx --allow-scripts=node-pty,koffi pi-outpost` | Explains that your next `npx` already fetches the newest version |
 | Standalone executable | Refuses to overwrite itself, and points at the [releases](https://github.com/laurentftech/pi-outpost/releases) |

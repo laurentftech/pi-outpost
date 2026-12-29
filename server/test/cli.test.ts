@@ -309,10 +309,18 @@ describe("build-exe and the browser flags", () => {
     assert.throws(() => parseCli(["build-exe", "--check"]), CliError);
   });
 
+  test("update --native is recognised, combines with --check, and changes pi-outpost alone", () => {
+    assert.deepEqual(parseCli(["update", "--native", "--check"]).update, { check: true, extensions: false, all: false, native: true });
+    assert.equal(parseCli(["update"]).update.native, false);
+    for (const flag of ["--extensions", "--all"]) assert.throws(() => parseCli(["update", "--native", flag]), /update --extensions" after it/);
+    assert.throws(() => parseCli(["update", "--native", "--bun", "bun"]), /--bun/);
+    assert.throws(() => parseCli(["doctor", "--native"]), /"pi-outpost build-exe" or "pi-outpost update"/);
+  });
+
   test("--extensions and --all are recognised, and combine with --check", () => {
-    assert.deepEqual(parseCli(["update"]).update, { check: false, extensions: false, all: false });
-    assert.deepEqual(parseCli(["update", "--extensions", "--check"]).update, { check: true, extensions: true, all: false });
-    assert.deepEqual(parseCli(["update", "--all"]).update, { check: false, extensions: false, all: true });
+    assert.deepEqual(parseCli(["update"]).update, { check: false, extensions: false, all: false, native: false });
+    assert.deepEqual(parseCli(["update", "--extensions", "--check"]).update, { check: true, extensions: true, all: false, native: false });
+    assert.deepEqual(parseCli(["update", "--all"]).update, { check: false, extensions: false, all: true, native: false });
     const help = helpText();
     assert.match(help, /--extensions/);
     assert.match(help, /--all/);

@@ -85,12 +85,20 @@ Its command is `pi-outpost`, as everywhere in this documentation. In 0.90.0 it i
 later versions.
 
 **It takes the place of the `pi-outpost` package**: npm gives a command to one package only, and refuses the second with
-`EEXIST`, on an update from 0.90.0 too. To switch, remove one, then install the other. Both read the same configuration,
-sessions and credentials, so nothing is lost:
+`EEXIST`, on an update from 0.90.0 too. To move from one to the other, stop the running server, then:
 
 ```bash
-npm uninstall -g pi-outpost
-npm install -g @pi-outpost/native-linux-x64      # the package for your system
+pi-outpost update            # from 0.90.0 or older: it does not know --native
+pi-outpost update --native   # --check says what it would replace
+```
+
+It downloads the program and starts it once before touching anything, then exchanges the packages, and puts the first one
+back if that fails. Both read the same configuration, sessions and credentials, so nothing is lost. If a service starts the
+file of the npm package by its path, make it start the command `pi-outpost`. To go back to Node:
+
+```bash
+npm uninstall -g @pi-outpost/native-linux-x64      # the package for your system
+npm install -g --allow-scripts=node-pty,koffi pi-outpost
 ```
 
 - About 110 MB to download, up to 380 MB installed.
