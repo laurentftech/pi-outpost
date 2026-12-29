@@ -240,6 +240,49 @@ describe("Workspace Outcome", () => {
   });
 });
 
+describe("the project arriving after the interface", () => {
+  const inside = (root: string | null) => ({ workspace: root === null ? null : { root, name: root.slice(1), activity: "idle" } });
+  const realMatchMedia = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+  /** App, and what the server says next. */
+  function mount(state: Record<string, unknown>) {
+    mockUseAgent.mockReturnValue(agentApi(agentState(state)));
+    const { rerender } = render(<App />);
+    return (next: Record<string, unknown>) => {
+      mockUseAgent.mockReturnValue(agentApi(agentState(next)));
+      rerender(<App />);
+    };
+  }
+
+  it("on a phone, a menu opened before it stays open, through a reconnection too, and another project closes it", () => {
+    window.matchMedia = ((query: string) => ({ matches: /max-width|coarse/.test(query), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    const next = mount(inside(null));
+    const menu = () => screen.queryByRole("button", { name: "Open settings" });
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(menu()).toBeInTheDocument();
+    next(inside("/first"));
+    expect(menu()).toBeInTheDocument();
+    next({ ...inside("/first"), connected: false });
+    next(inside("/first"));
+    expect(menu()).toBeInTheDocument();
+    next(inside("/second"));
+    expect(menu()).toBeNull();
+  });
+
+  it("the panel opened before it, without a plan, stays open, and another project closes it", () => {
+    const next = mount(inside(null));
+    const panel = () => screen.queryByRole("complementary", { name: "Work Plan" });
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+    expect(panel()).toBeInTheDocument();
+    next(inside("/first"));
+    expect(panel()).toBeInTheDocument();
+    next(inside("/second"));
+    expect(panel()).toBeNull();
+  });
+});
+
 describe("App — sub-agents", () => {
   const agent = { id: "a", name: "Explore", task: "Survey the code", status: "running" as const, startedAt: 0, toolCalls: 1 };
   const conversation = { id: "a", items: [{ kind: "user", text: "Survey it all" }] as ChatItem[], omitted: 0 };
