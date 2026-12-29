@@ -7,6 +7,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { removeTree } from "./removeTree.ts";
 import {
   currentEvidence,
   detectChannel,
@@ -151,7 +152,7 @@ async function tryIt<T>(root: string, trial: (folder: string) => Promise<T>): Pr
     await fs.writeFile(path.join(folder, "package.json"), '{ "private": true }\n');
     return await trial(folder);
   } finally {
-    await fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
+    await removeTree(folder, { maxRetries: 10, retryDelay: 200 }).catch(() => {});
   }
 }
 
