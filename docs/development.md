@@ -523,8 +523,8 @@ the same arguments, records both themes by default, and writes the chapters' tim
 
 A release is a version tag. Pushing `vX.Y.Z` runs
 [`.github/workflows/release.yml`](../.github/workflows/release.yml), which builds the
-native programs, publishes `pi-outpost` (`cli/`), `@pi-outpost/embed` (`embed/`) and the three
-[native packages](#the-native-package) to npm, and
+native programs, publishes `pi-outpost` (`cli/`), `@pi-outpost/embed` (`embed/`) and the four
+[native packages](#the-native-package) to npm (the Intel Mac's [last, apart](#intel-macs-apart)), and
 creates the GitHub Release with the programs' archives and the Claude Desktop bundles
 (`pi-outpost-plannings.mcpb` and `pi-outpost-posters.mcpb`, at the release's version) attached. Everything before the tag is done
 by hand, on `main`.
@@ -646,7 +646,7 @@ by hand, on `main`.
 
 ### The first version of a native package
 
-Three packages are on npm since 0.90.0, and releases publish them; `native-macos-x64` still needs this. npm accepts a
+The four packages are on npm, and releases publish them. A package for another system would need this: npm accepts a
 trusted publisher only for a package that exists. Until then the release leaves the package out, with
 a warning in the *publish* job, and publishes everything else. Once per package, after such a release:
 

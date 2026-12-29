@@ -14,7 +14,7 @@ package, and does the same things.
 On Linux, the agent's sandboxed shell also needs `bubblewrap`, `slirp4netns`, `iptables` and `iproute2`: `sudo apt install bubblewrap slirp4netns iptables iproute2` on Debian and Ubuntu.
 
 Then run `pi-outpost`. If the `pi-outpost` package is installed too, npm refuses with `EEXIST`, as only one can give that command: run
-`pi-outpost update --native` instead, which exchanges them (after 0.90.0), or `npm uninstall -g pi-outpost` first. Both read the same configuration. `pi-outpost-native`, the command of 0.90.0, still works.
+`pi-outpost update --native` instead, which exchanges them (since 0.91.0), or `npm uninstall -g pi-outpost` first. Both read the same configuration. `pi-outpost-native`, the command of 0.90.0, still works.
 
 No install script needs approving, and nothing is downloaded from outside your npm registry.
 

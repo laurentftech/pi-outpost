@@ -18,7 +18,7 @@ for a machine where Bun cannot be used.
 
 **Download it.** Each release carries an archive per platform under
 [Releases](https://github.com/laurentftech/pi-outpost/releases): `pi-outpost-<version>-windows-x64.zip`,
-`-linux-x64.tar.gz`, `-macos-arm64.tar.gz` and, after 0.90.0, `-macos-x64.tar.gz` for Intel Macs. Unpack it, keep its files
+`-linux-x64.tar.gz`, `-macos-arm64.tar.gz` and, since 0.91.0, `-macos-x64.tar.gz` for Intel Macs. Unpack it, keep its files
 together, and run the `pi-outpost` it holds:
 
 ```bash
