@@ -70,6 +70,8 @@ jobs:
           npm run build:native -- --bun "$BUN"
           npm run archive:native
           echo "ARCHIVE=$(ls "$PWD"/native/archives/pi-outpost-*-${{ matrix.system }}.*)" >> "$GITHUB_ENV"
+      - name: A program with an extension compiled in
+        run: node --import tsx/esm --test --test-timeout=900000 native/builtInProgram.test.mjs
       - name: Install it as a user does
         id: check
         run: npm run check:native -- --bun "$BUN" --cli --keep "$RUNNER_TEMP/kept" --archive "$ARCHIVE" --pack-to native/packed ${{ matrix.check }}
@@ -194,6 +196,9 @@ jobs:
         uses: ./.github/actions/setup-npm
       - run: npm ci
       - run: npm run build --workspace @pi-outpost/embed
+      - name: Fetch Bun
+        if: matrix.suite == 'server'
+        uses: ./.github/actions/setup-bun
       - run: npm test --workspace ${{ matrix.suite }}
 
   # The widget's integration surface — Shadow DOM, cross-origin — is exactly what a consumer

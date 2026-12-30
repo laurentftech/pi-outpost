@@ -83,15 +83,32 @@ function nodePtyKeeps(file: string): boolean {
  * A package with everything it depends on, each at a place where the ones that need it resolve it: the
  * top `node_modules`, or the dependent's own when another version is already at the top.
  */
-function collect(name: string, source: string, parent: string, parts: Map<string, string>): void {
+export function collect(
+  name: string,
+  source: string,
+  parent: string,
+  parts: Map<string, string>,
+  /** `everyKind`: optional and peer dependencies too, where they are installed. `without`: packages left out. */
+  options: { everyKind?: boolean; without?: (name: string) => boolean } = {},
+): void {
+  // What the dependent finds already, going up as Node does: this copy, and there is nothing to add (two packages may
+  // need each other), or another, which this one must then stand in front of.
+  let hidden = false;
+  for (let above = parent; above !== "" && !hidden; above = above.slice(0, Math.max(0, above.lastIndexOf("/node_modules/")))) {
+    const held = parts.get(`${above}/node_modules/${name}`);
+    if (held === source) return;
+    hidden = held !== undefined;
+  }
   const top = `node_modules/${name}`;
-  const at = parts.get(top) === undefined || parts.get(top) === source ? top : `${parent}/node_modules/${name}`;
+  const at = !hidden && (parts.get(top) === undefined || parts.get(top) === source) ? top : `${parent}/node_modules/${name}`;
   if (parts.get(at) === source) return;
   parts.set(at, source);
-  const manifest = JSON.parse(fs.readFileSync(path.join(source, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
-  for (const dependency of Object.keys(manifest.dependencies ?? {})) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(source, "package.json"), "utf8")) as Partial<Record<"dependencies" | "optionalDependencies" | "peerDependencies", Record<string, string>>>;
+  const wanted = { ...manifest.dependencies, ...(options.everyKind ? { ...manifest.optionalDependencies, ...manifest.peerDependencies } : {}) };
+  for (const dependency of Object.keys(wanted)) {
+    if (options.without?.(dependency)) continue;
     const found = installedFrom(source, dependency);
-    if (found !== undefined) collect(dependency, found, at, parts);
+    if (found !== undefined) collect(dependency, found, at, parts, options);
   }
 }
 

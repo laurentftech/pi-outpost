@@ -1,7 +1,8 @@
 import { Credits } from "./Credits";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { PiPackageInfo, ProjectExtensionDecision } from "@pi-outpost/shared";
+import type { BuiltInExtensionInfo, PiPackageInfo, ProjectExtensionDecision } from "@pi-outpost/shared";
 import type { AgentState } from "../useAgent";
+import { BuiltInExtensions } from "./BuiltInExtensions";
 import { PiPackages, type PiPackageEdits } from "./PiPackages";
 import { ProjectExtensionDecisions } from "./ProjectExtensionDecisions";
 import { RestartNeeded } from "./RestartNeeded";
@@ -90,6 +91,8 @@ export interface SettingsMenuProps {
   extensionLock: boolean;
   /** The npm pi packages the agent loads, and the update and restart they offer. */
   piPackages?: PiPackageInfo[] | null;
+  /** The extensions compiled into the program the server runs. */
+  builtInExtensions?: BuiltInExtensionInfo[];
   piPackageUpdate?: AgentState["piPackageUpdate"];
   /** Adding and removing packages; absent, the list offers updates only. */
   piPackageEdits?: PiPackageEdits;
@@ -174,6 +177,7 @@ export function SettingsMenu({
   userExtensionPaths,
   extensionLock,
   piPackages = null,
+  builtInExtensions = [],
   piPackageUpdate = null,
   piPackageEdits,
   canRestartServer = false,
@@ -524,6 +528,7 @@ export function SettingsMenu({
       </p>
     ) : null}
 
+    <BuiltInExtensions extensions={builtInExtensions} />
     <PiPackages
       packages={piPackages}
       update={piPackageUpdate}

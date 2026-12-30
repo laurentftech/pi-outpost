@@ -37,6 +37,7 @@ const piSdkVersion = JSON.parse(readFileSync(resolve(dirname(piSdkMain), "..", "
 const changelog = readFileSync(resolve(REPO_ROOT, "CHANGELOG.md"), "utf-8");
 // Loaded by the processes extensions start, from a copy the server writes: see server/src/childChannel.ts.
 const childGuard = readFileSync(resolve(REPO_ROOT, "server/src/childGuard.mjs"), "utf-8");
+const extensionBundler = readFileSync(resolve(REPO_ROOT, "server/src/extensionBundler.mjs"), "utf-8");
 const OUT_DIR = resolve(SERVER_DIR, "dist");
 const BUNDLE_PATH = resolve(OUT_DIR, "bundle.mjs");
 const SEA_CONFIG_PATH = resolve(OUT_DIR, "sea-config.json");
@@ -77,7 +78,7 @@ await esbuild.build({
   format: "esm",
   target: "node26",
   outfile: BUNDLE_PATH,
-  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_RPC_EXTENSIONS__: await rpcExtensionsDefine(REPO_ROOT) },
+  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_EXTENSION_BUNDLER__: JSON.stringify(extensionBundler), __PI_OUTPOST_RPC_EXTENSIONS__: await rpcExtensionsDefine(REPO_ROOT) },
   // Nothing beside the executable: photon, QuickJS and codemode's worker travel inside
   // the bundle, or the agent reads no image and runs no script (sea-inline-assets.mjs).
   plugins: [inlineSeaAssets()],

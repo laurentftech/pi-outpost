@@ -28,6 +28,7 @@ import {
   getAgentDir,
   type SessionInfo,
   SessionManager,
+  type SettingsManager,
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import {
@@ -46,6 +47,7 @@ import {
   type RecordedUsage,
   type OutpostChanges,
   type OutpostUpdateNotice,
+  type BuiltInExtensionInfo,
   type PiPackageInfo,
   type QueuedPrompt,
   type SessionSnapshot,
@@ -279,7 +281,7 @@ import {
   toSummary,
 } from "./sessions.ts";
 import { registerPosterPictureHooks } from "./posterPictureHooks.ts";
-import { seaExtensionFactories } from "./sea-extensions.ts";
+import { builtInExtensions, builtInFactory, builtInPaths, CHECK_EXTENSIONS, checkBuiltInExtensions, chooseBuiltIn } from "./builtInExtensions.ts";
 // Generated at build time (cli/scripts/build.mjs, server/scripts/build-sea.mjs).
 // Empty map in dev — see the comment at the static-serving block below.
 import { EMBEDDED_WEB } from "./embedded-web.ts";
@@ -397,6 +399,11 @@ if (cli.command === "help") {
   process.exit(0);
 }
 if (cli.command === "version") {
+  if (process.env[CHECK_EXTENSIONS]) {
+    const problems = await checkBuiltInExtensions();
+    for (const problem of problems) console.error(problem);
+    if (problems.length > 0) process.exit(1);
+  }
   console.log(VERSION);
   process.exit(0);
 }
@@ -418,8 +425,8 @@ if (cli.command === "init") {
 // because no config file exists would be an obstacle invented for its own sake.
 if (cli.command === "build-exe") {
   try {
-    const { native, bun, out, force } = cli.buildExe;
-    const built = native ? buildNativeExecutable({ out, force, bun, cwd: LAUNCH_DIR }) : buildExecutable({ out, force, cwd: LAUNCH_DIR });
+    const { native, bun, out, force, extensions } = cli.buildExe;
+    const built = native ? buildNativeExecutable({ out, force, bun, extensions, cwd: LAUNCH_DIR }) : buildExecutable({ out, force, cwd: LAUNCH_DIR });
     console.log(`[pi] wrote ${built.path} (${built.method})\n[pi] run it: ${built.path}`);
     process.exit(0);
   } catch (error) {
@@ -1928,6 +1935,33 @@ try {
 
 const DEBUG = process.env.PI_OUTPOST_DEBUG ? console.log : () => {};
 
+/** What became of the program's own extensions in each project folder, at its last session: what Settings shows. */
+const builtInStates = new Map<string, BuiltInExtensionInfo[]>();
+
+function chooseBuiltInFor(cwd: string, settingsManager: SettingsManager) {
+  const { load, described } = chooseBuiltIn({
+    cwd,
+    agentDir: AGENT_DIR,
+    settingsManager,
+    extensionPaths: [...allExtensionPaths(config), ...config.extensionScripts],
+    noExtensions: config.noExtensions,
+  });
+  builtInStates.set(cwd, described);
+  return load;
+}
+
+function noteBuiltInFailures(cwd: string, errors: ReadonlyArray<{ path: string; error: string }>): void {
+  const described = builtInStates.get(cwd);
+  if (described === undefined || errors.length === 0) return;
+  builtInStates.set(
+    cwd,
+    described.map((entry) => {
+      const error = errors.find((candidate) => candidate.path === `<inline:${entry.name}>`)?.error;
+      return error === undefined ? entry : { ...entry, state: "failed", reason: error };
+    }),
+  );
+}
+
 /**
  * The SDK's session factory, bound to ONE project's toolset.
  *
@@ -1960,7 +1994,7 @@ const makeCreateRuntime =
 
   // Pictures in a poster stay out of what the agent reads and survive what it writes.
   // Both also load in an RPC child, through piOutpostTools.ts
-  const extraFactories = [...seaExtensionFactories, registerPosterPictureHooks, registerPendingWriteHooks];
+  const extraFactories = [registerPosterPictureHooks, registerPendingWriteHooks];
   // extensionScripts are loaded via the SDK's jiti-based loader (same as
   // extensionPaths), which uses createRequire under the hood — this works
   // inside SEA blobs where native import() can only resolve built-in modules.
@@ -1973,6 +2007,8 @@ const makeCreateRuntime =
   // to pi (`extensionApproval.ts`). The rest waits for an answer, and is said.
   const gate = await extensionGate(cwd, AGENT_DIR, approvalStoreFor(AGENT_DIR, cwd));
   warnNotAllowed(gate.undecided);
+  const builtIn = chooseBuiltInFor(cwd, gate.settingsManager);
+  const builtInFiles = builtInPaths(builtIn);
   // Listening before the extensions load: they register their apps as they do.
   const eventBus = createEventBus();
   const extensionApps = new ExtensionApps(eventBus);
@@ -2001,17 +2037,20 @@ const makeCreateRuntime =
        * and being given nothing is a worse surprise than either.
        */
       ...(() => {
-        const paths = [...allSkillPaths(config), ...(config.noSkills ? [] : BUNDLED_SKILLS)];
+        const paths = [...allSkillPaths(config), ...(config.noSkills ? [] : [...builtInFiles.skills, ...BUNDLED_SKILLS])];
         return paths.length > 0 ? { additionalSkillPaths: paths } : {};
       })(),
       ...(config.noPromptTemplates ? { noPromptTemplates: true } : {}),
-      ...(config.promptPaths.length > 0
-        ? { additionalPromptTemplatePaths: config.promptPaths }
-        : {}),
+      ...(() => {
+        const paths = [...config.promptPaths, ...(config.noPromptTemplates ? [] : builtInFiles.prompts)];
+        return paths.length > 0 ? { additionalPromptTemplatePaths: paths } : {};
+      })(),
       ...(config.systemPrompt !== undefined ? { systemPrompt: config.systemPrompt } : {}),
       ...(appendSystemPrompt.length > 0 ? { appendSystemPrompt } : {}),
       extensionFactories: [
         ...extraFactories,
+        // Those compiled into this program. Not replaceable: one of them may stand in for pi's own below.
+        ...builtIn.map((extension) => builtInFactory(extension, cwd)),
         // pi-outpost's own, like its tools, so not dropped under noExtensions (which keeps
         // out extension code found on disk). Replaceable: a `btw` the user installs wins.
         { name: "btw", factory: createBtwExtension(), replaceable: true },
@@ -2046,6 +2085,7 @@ const makeCreateRuntime =
   if (reloadResources) await services.resourceLoader.reload();
   publishInto?.setExtensionQuestions(gate.undecided);
   const extResult = services.resourceLoader.getExtensions();
+  noteBuiltInFailures(cwd, extResult.errors);
   if (extResult.errors.length > 0) {
     for (const err of extResult.errors) {
       console.error("[pi-outpost] Extension error:", err.path, err.error);
@@ -2350,6 +2390,9 @@ async function buildRuntimeFor(target: Workspace): Promise<AgentRuntime> {
       console.warn(`[pi] extension apps are not available: ${error.message}`);
       return undefined;
     });
+    const builtIn = builtInPaths(
+      builtInExtensions().length === 0 ? [] : chooseBuiltInFor(cwd, (await extensionGate(cwd, AGENT_DIR, approvalStoreFor(AGENT_DIR, cwd))).settingsManager),
+    );
     return await createRpcRuntime({
       settings: config.agentRuntime,
       cwd,
@@ -2362,6 +2405,7 @@ async function buildRuntimeFor(target: Workspace): Promise<AgentRuntime> {
         ...(appRelay ? ["--extension", appRelayExtension] : []),
         ...rpcResourceArgs(config, {
           bundledSkills: config.noSkills ? [] : BUNDLED_SKILLS,
+          builtIn,
           appendSystemPrompt: composeAppendSystemPrompt(config),
         }),
         "--extension",
@@ -3375,6 +3419,7 @@ function projectFields(workspace: Workspace) {
     ...(outpostUpdate ? { outpostUpdate } : {}),
     ...(outpostChanges ? { outpostChanges } : {}),
     ...(piPackageLists.has(workspace.root) ? { piPackages: piPackageLists.get(workspace.root) } : {}),
+    ...((builtInStates.get(workspace.settings.cwd)?.length ?? 0) > 0 ? { builtInExtensions: builtInStates.get(workspace.settings.cwd) } : {}),
     ...(currentRestartReasons().length > 0 ? { restartNeeded: currentRestartReasons() } : {}),
     ...(config.workspaceLock ? { workspaceLocked: true } : {}),
     // Absent means "settings", so a client that predates the setting sees what it saw before.

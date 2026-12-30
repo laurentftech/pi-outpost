@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { randomId } from "./util/randomId";
-import type { ExtensionDisplay, LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, RecordedUsage, SessionSnapshot, VoiceStatus } from "@pi-outpost/shared";
+import type { BuiltInExtensionInfo, ExtensionDisplay, LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, RecordedUsage, SessionSnapshot, VoiceStatus } from "@pi-outpost/shared";
 type PiPackageScope = PiPackageInfo["scope"];
 import type { ProjectAppearance, StructuredConformance } from "@pi-outpost/shared/structured-exchange/profile";
 import { workspaceKey } from "./util/workspaceKey";
@@ -469,6 +469,8 @@ export interface AgentState {
   outpostChanges: OutpostChanges | null;
   /** The npm pi packages this project's agent loads. Null until the server lists them. */
   piPackages: PiPackageInfo[] | null;
+  /** The extensions compiled into the program, for this project; empty when it has none. */
+  builtInExtensions: BuiltInExtensionInfo[];
   /** The one package update in flight, or the last one's answer. */
   piPackageUpdate:
     | { requestId: string; source: string; status: "pending" }
@@ -678,6 +680,7 @@ const initialState: AgentState = {
   outpostUpdate: null,
   outpostChanges: null,
   piPackages: null,
+  builtInExtensions: [],
   piPackageUpdate: null,
   piPackageLookup: null,
   piPackageChange: null,
@@ -924,6 +927,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     outpostChanges: message.outpostChanges ?? state.outpostChanges,
     // Absent from a snapshot the server built before listing: keep what is known — of
     // this project. Another project's list, form and answers are not this one's.
+    builtInExtensions: message.builtInExtensions ?? [],
     piPackages: message.piPackages ?? (message.type === "workspace_switched" || message.type === "workspace_starting" ? null : state.piPackages),
     ...(message.type === "workspace_switched" || message.type === "workspace_starting"
       ? { piPackageLookup: null, piPackageChange: null, piPackageUpdate: null }
