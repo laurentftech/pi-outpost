@@ -7,6 +7,17 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.91.2] - 2026-12-30
+
+### Added
+
+- **Experimental: on Windows 11, Git Bash can be the agent's shell in the sandbox.** Name its `bin\bash.exe` in `sandbox.bashShell`: the agent then has a real bash, with Git's own `find`, `sort` and `sed`. It needs Git for Windows 2.98, not published yet: its release candidate 2.98.0-rc1 works, but about 1 start in 100 fails. PowerShell stays the default. ([#819](https://github.com/laurentftech/pi-outpost/pull/819), [#821](https://github.com/laurentftech/pi-outpost/pull/821))
+
+### Changed
+
+- **When Git Bash is too old for the Windows sandbox, the reason the agent has no shell now says so**, and names the version to install. ([#819](https://github.com/laurentftech/pi-outpost/pull/819), [#821](https://github.com/laurentftech/pi-outpost/pull/821))
+- **The sandbox guide says that a confined program can show windows on your desktop** on Windows 11 26H2: do not type a password in a window you did not expect. It also says that Python's asyncio now works with `sandbox.hostLoopback: false` on an up-to-date 26H2. ([#820](https://github.com/laurentftech/pi-outpost/pull/820))
+
 ## [0.91.1] - 2026-12-29
 
 ### Fixed
