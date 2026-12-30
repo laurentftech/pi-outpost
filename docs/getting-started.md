@@ -105,6 +105,8 @@ npm install -g --allow-scripts=node-pty,koffi pi-outpost
 - **It is not signed.** If an antivirus or an application control rule blocks it, use the `pi-outpost` package: it runs on Node,
   which is signed. Compiling it yourself gives an unsigned program too.
 - **Keep Node on the `PATH`** if you use extensions: they start their helpers with it, and without it those do not start.
+- **It follows `HTTP_PROXY` and `HTTPS_PROXY`**, even to `localhost`, unlike the package on Node: behind a company proxy,
+  [set `NO_PROXY`](configuration.md#behind-a-company-proxy).
 - Bun's ahead-of-time compiler, which makes it, is still experimental. The `pi-outpost` package on Node stays the reference.
 
 ### Why it insists on a configuration file
