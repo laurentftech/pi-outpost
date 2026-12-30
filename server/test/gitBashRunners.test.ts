@@ -223,7 +223,7 @@ describe("Git Bash under MXC's real container", { skip }, () => {
     const shell = path.join(installed, "bin", "bash.exe");
     const verdict = await agentShellVerdict(sandbox(shell), {});
     assert.equal(verdict.state, "failed", JSON.stringify(verdict));
-    assert.match((verdict as { reason: string }).reason, /too old for this sandbox.*Git for Windows 2\.98 or later.*powershell\.exe/);
+    assert.match((verdict as { reason: string }).reason, /too old for this sandbox.*Git for Windows 2\.98 or later.*2\.98\.0-rc1 runs.*powershell\.exe/);
     const { output, exitCode } = await bash("echo never", { shell });
     assert.notEqual(exitCode, 0);
     assert.doesNotMatch(output, /^never$/m);

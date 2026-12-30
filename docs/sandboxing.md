@@ -455,9 +455,13 @@ failure, though Windows PowerShell 5.1 shows each such line as an error.
 arrays or `$'…'`.
 
 <a id="git-bash-on-windows"></a>
-**Or Git Bash, from Git for Windows 2.98** (still a release candidate at the end of December 2026):
-older ones cannot start in a Windows sandbox (microsoft/mxc#1061). Give the path of its `bin\bash.exe`;
-the agent keeps `bash`, a real one, with Git's own `find`, `sort`, `sed` and the rest:
+**Or Git Bash, from Git for Windows 2.98**: older ones cannot start in a Windows sandbox
+(microsoft/mxc#1061). Until 2.98 is published, its release candidate
+[2.98.0-rc1](https://github.com/git-for-windows/git/releases/tag/v2.98.0-rc1.windows.1) can be used, but it
+lacks a second fix: about 1 start in 100 fails (6 in 600 measured, `0xC0000142`). When the command's own shell
+fails so, nothing ran: try again. If the check at startup fails so, restart pi-outpost.
+
+Give the path of its `bin\bash.exe`; the agent keeps `bash`, a real one, with Git's own `find`, `sort`, `sed` and the rest:
 
 ```json
 { "sandbox": { "root": ".", "allowWrite": true, "allowBash": true, "bashRunner": "auto", "bashShell": "C:\\Program Files\\Git\\bin\\bash.exe" } }

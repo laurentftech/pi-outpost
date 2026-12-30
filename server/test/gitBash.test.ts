@@ -173,7 +173,7 @@ describe("what is said", () => {
     const old = sandboxFor(path.join(gitOnDisk("old", UNFIXED), "bin", "bash.exe"));
     const verdict = gitBashVerdict(silent, old, "win32");
     assert.equal(verdict.state, "failed");
-    assert.match((verdict as { reason: string }).reason, /too old for this sandbox.*Git for Windows 2\.98 or later.*powershell\.exe/);
+    assert.match((verdict as { reason: string }).reason, /too old for this sandbox.*Git for Windows 2\.98 or later.*2\.98\.0-rc1 runs.*powershell\.exe/);
     // Another failure, a working shell, another shell and a fixed Git Bash keep their own words.
     const other = { ...silent, reason: "MXC could not start" } as ConfinementVerdict;
     assert.equal(gitBashVerdict(other, old, "win32"), other);
