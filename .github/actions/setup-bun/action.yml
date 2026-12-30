@@ -1,21 +1,20 @@
-name: Fetch Bun
+name: Use the pinned Bun
 description: >-
-  Fetches the Bun the native program is compiled with (server/src/nativeBuild.ts, BUN_VERSION) and names it in BUN.
-  The server's tests bundle extensions with it (server/test/bundleExtensions.test.ts), a matter of seconds.
+  Installs the Bun the native program is compiled with from tools/bun/package-lock.json, verified against its integrity
+  hash, and names it in BUN. See docs/development.md#the-pinned-bun.
 runs:
   using: composite
   steps:
-    - name: Fetch Bun
+    - name: Install the pinned Bun
       shell: bash
+      # The lockfile names the four systems' packages as optional, so npm installs this one's alone. It would also go on
+      # without an optional package it could not install: hence the check that exactly one is there.
       run: |
-        case "$RUNNER_OS" in
-          Windows) package=bun-windows-x64 ;;
-          Linux) package=bun-linux-x64 ;;
-          *) echo "::error::no Bun named here for $RUNNER_OS"; exit 1 ;;
-        esac
-        mkdir -p "$RUNNER_TEMP/bun"
-        npm install --prefix "$RUNNER_TEMP/bun" --no-save --ignore-scripts "@oven/$package@1.5.0"
-        bun=$(ls "$RUNNER_TEMP/bun/node_modules/@oven/$package/bin/"bun*)
-        "$bun" --version
+        npm ci --prefix "$GITHUB_WORKSPACE/tools/bun" --ignore-scripts --no-audit --no-fund
+        shopt -s nullglob
+        found=("$GITHUB_WORKSPACE"/tools/bun/node_modules/@oven/bun-*/bin/bun*)
+        test "${#found[@]}" = 1 || { echo "::error::expected one Bun for $RUNNER_OS $RUNNER_ARCH, found ${#found[@]}"; exit 1; }
+        bun=${found[0]}
         if [ "$RUNNER_OS" = Windows ]; then bun=$(cygpath -m "$bun"); fi
+        "$bun" --version
         echo "BUN=$bun" >> "$GITHUB_ENV"

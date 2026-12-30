@@ -128,6 +128,22 @@ it with what the install put in `tools/npm/node_modules/npm/node_modules`.
 Then update `packageManager`, `engines.npm` and the version named in this guide,
 [CONTRIBUTING.md](../CONTRIBUTING.md) and the `deploy/docker/test.mjs` check, in one commit.
 
+### The pinned Bun
+
+Bun compiles the programs a release hands out, so CI and the release workflow verify it the same way: they install it from
+[`tools/bun`](../tools/bun/package.json) with `npm ci`, through the [`setup-bun`](../.github/actions/setup-bun/action.yml)
+action. Its lockfile holds the integrity hash of Bun for the four systems, and npm installs the one it runs on. To get the same
+one here, from a clone: `npm ci --prefix tools/bun --ignore-scripts`. It is then in `tools/bun/node_modules/@oven/`, for `--bun`.
+
+To move to another version, change it in `BUN_VERSION` (`server/src/nativeBuild.ts`), in the guides that name it and in
+`tools/bun/package.json`, then:
+
+```bash
+npx -y npm@12.2.3 install --prefix tools/bun --package-lock-only --ignore-scripts
+```
+
+`npm run test:scripts` fails if the versions differ, if a hash is missing, or if a workflow fetches Bun another way.
+
 The e2e jobs run on Linux, where `node-pty` is compiled at install with the build tools the runner
 image carries: nothing is fetched from Ubuntu's mirrors, so a mirror that does not resolve cannot
 fail a run before any test. The `macos` job gets a prebuilt one. Their install step shows lifecycle
