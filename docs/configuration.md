@@ -54,6 +54,29 @@ There is deliberately **no configuration key that disables TLS verification**: i
 disable it for every outbound connection — including the one carrying your API key — and a
 flag in a file gets copied between machines and outlives the reason it was added.
 
+### Behind a company proxy
+
+When `HTTP_PROXY` or `HTTPS_PROXY` is set on a machine, the precompiled program and the npm package do not treat it alike:
+
+| | The server's requests, its extensions' included |
+|---|---|
+| The precompiled program, from a release or [compiled with Bun](sea-packaging.md#build-it-with-bun) | go through the proxy, **even to `localhost`** |
+| The `pi-outpost` package, on Node | go direct, unless `NODE_USE_ENV_PROXY=1` is set too |
+
+With the [RPC runtime](#agent-runtimes), the requests to the model are pi's, and pi follows these variables.
+
+So with the program, name in `NO_PROXY` what must be reached directly: this machine, and your internal servers, such as a
+model or an API that an extension calls.
+
+```bash
+export NO_PROXY=localhost,127.0.0.1,.corp.example
+```
+
+`corp.example`, `.corp.example` and `*.corp.example` all cover its subdomains. A range (`10.0.0.0/8`) covers the addresses
+written as such in a URL, not the names that lead to them. `NO_PROXY=*` turns the proxy off.
+
+The agent's commands follow [their own rules](sandboxing.md#behind-a-company-proxy).
+
 ## Projects
 
 One server can hold several projects at once. Each has its own agent session, its own

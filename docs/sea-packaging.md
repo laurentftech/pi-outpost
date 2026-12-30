@@ -206,6 +206,8 @@ your machine. The users install nothing, and the program starts faster than with
 - **An installed copy wins.** When a user installs the same package, that version runs, and Settings says so.
 - **To turn one off**, add `"-builtin:<name>"` to `extensions` in pi's `settings.json`, the agent's or a project's:
   `{ "extensions": ["-builtin:pi-lens"] }`. The name is the package's, without its `@scope/`.
+- **An extension that calls a server of yours** goes through the proxy where `HTTP_PROXY` or `HTTPS_PROXY` is set, which it
+  does not on Node. Name that server in `NO_PROXY` on your users' machines ([details](configuration.md#behind-a-company-proxy)).
 
 Themes are not included. A [Node SEA](#the-alternative-node-sea) cannot hold extensions.
 
@@ -213,6 +215,8 @@ Themes are not included. A [Node SEA](#the-alternative-node-sea) cannot hold ext
 
 - **Experimental**: that is how Bun describes this compiler. The npm package on Node remains the reference.
 - **Not signed**: an antivirus or an application control rule may block it, as any program built on the spot.
+- **It follows `HTTP_PROXY` and `HTTPS_PROXY`**, even to `localhost`, unlike the npm package:
+  [what to put in `NO_PROXY`](configuration.md#behind-a-company-proxy).
 
 ## The alternative: Node SEA
 

@@ -1025,6 +1025,7 @@ conversation tree as a single branch. See [Agent runtimes](configuration.md#agen
 | `cannot start: … is already in use` | Something else holds the port. `--port <n>` |
 | The setup screen keeps coming back | No provider can answer. `pi-outpost config` shows which `agentDir` it reads. Built-in provider credentials live in `<agentDir>/auth.json`; custom provider declarations and keys live in `<agentDir>/models.json` |
 | A bare `fetch failed` | A TLS-inspecting proxy. `export NODE_EXTRA_CA_CERTS=/path/to/corp-ca.pem` |
+| With the precompiled program, a local model or an internal server cannot be reached, or the answer is the proxy's | `HTTP_PROXY` or `HTTPS_PROXY` is set. Name the server in `NO_PROXY` ([how](configuration.md#behind-a-company-proxy)) |
 | Every turn fails on your own endpoint | The compatibility flags. Untick both, or set `compat` in `models.json` |
 | `At most N image(s) may be provided in one prompt` | The model takes few images per request and does not say so. Declare `inputLimits.images.maxPerRequest` on it ([how](#use-a-local-or-self-hosted-model)) |
 | `ripgrep (rg) is not available and could not be downloaded` | The agent's `grep` needs ripgrep, and this machine cannot fetch it. [Copy it there](#use-a-local-or-self-hosted-model) |
