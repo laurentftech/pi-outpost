@@ -109,8 +109,9 @@ export interface SandboxConfig {
   allowedHosts?: string[];
   /**
    * MXC's process container on Windows, without `allowedHosts`: whether a command reaches the
-   * host's loopback. Windows blocks a process's connection to itself otherwise, and with it
-   * `socket.socketpair()` and every Python asyncio loop (microsoft/mxc#1261). Absent: `true`.
+   * host's loopback. Without its November 2026 update, Windows otherwise blocks a process's
+   * connection to itself, and with it `socket.socketpair()` and every Python asyncio loop
+   * (microsoft/mxc#1261). Absent: `true`.
    * The server still refuses a command without its token (serverToken.ts).
    */
   hostLoopback?: boolean;
