@@ -16,6 +16,12 @@ export const MSYS_RUNTIME = "msys-2.0.dll";
 export const CONFINABLE_GIT_VERSION = "2.98";
 
 /**
+ * The first release candidate that can run there. It has one of the two fixes: 6 starts in 600 failed with
+ * `0xC0000142`, measured on Windows 11 26300.10253, and none with the second fix.
+ */
+const USABLE_GIT_CANDIDATE = "2.98.0-rc1";
+
+/**
  * A message of the fix that lets the runtime start in a container every time
  * (git-for-windows/msys2-runtime#155). The version cannot tell: 3.6.12 is reported with and without it.
  */
@@ -78,8 +84,8 @@ export function gitBashInstallation(shell: string | undefined, reader: Pick<Tool
 /** Why a Git Bash whose runtime lacks the fix gives the agent no shell, and what to do. */
 export function oldGitBashReason(bash: string): string {
   return (
-    `${bash} is too old for this sandbox: its MSYS2 runtime cannot start in MXC's container. ` +
-    `Install Git for Windows ${CONFINABLE_GIT_VERSION} or later, or name powershell.exe as "sandbox.bashShell"`
+    `${bash} is too old for this sandbox: its MSYS2 runtime cannot start in MXC's container, or not every time. ` +
+    `Install Git for Windows ${CONFINABLE_GIT_VERSION} or later (its release candidate ${USABLE_GIT_CANDIDATE} runs, but about 1 start in 100 fails: try again), or name powershell.exe as "sandbox.bashShell"`
   );
 }
 

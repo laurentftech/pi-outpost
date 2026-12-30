@@ -113,6 +113,20 @@ model (`e2e/git-bash-mxc-win.spec.ts`):
 
 Not tried: a real model choosing its own commands.
 
+## The release candidate, measured
+
+2026-12-30, Windows 11 build 26300.10253, x64, `wxc-exec.exe` 1.3.0, `bash.exe` started by PowerShell inside the container.
+rc1 has the first runtime fix only; the snapshot of 2026-12-17 has both. rc0 was not measured, and rc2 is a tag without a
+published build.
+
+| | 2.98.0-rc1 | snapshot |
+|---|---|---|
+| Starts | 594/600, the others `0xC0000142` | 200/200 |
+| Scripts of 10 substitutions with a pipe of 4 | 199/200, the other `0xC0000142` | 66/66 |
+
+`server/test/gitBashRunners.test.ts` passes on rc1 but for the two tests that need the second fix's marker. So rc1 is named
+as usable, not as the version to install. Nothing refuses it: the check at startup decides.
+
 ## Risks / Trade-offs
 
 - [2.98.0 is released without the second fix, or under another number] → the text naming 2.98 is confirmed against the

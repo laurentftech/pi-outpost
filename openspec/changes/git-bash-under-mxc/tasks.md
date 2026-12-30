@@ -12,7 +12,7 @@
 - [x] 2.1 Put the shell's own `usr\bin` first on the confined search path, leave other MSYS2 folders out, keep PowerShell as the confined terminal's default (`OnWindowsTheConfinedShellIsPowerShell`), make the installation readable under the existing guard, and start `usr\bin\bash.exe`. Verify with unit tests on the environment and the request, including `AnotherMsysInstallationStaysOut` and unchanged output for PowerShell and busybox.
 - [x] 2.2 Prepare `/tmp` through a `BASH_ENV` file and drop the runtime's warning from the start of standard error. Verify with unit tests on the filter (split chunks, no newline, `OnlyTheRuntimesWarningIsHidden`).
 - [x] 2.3 Add a real-MXC suite, `server/test/gitBashRunners.test.ts`, covering `OnWindowsGitBashRunsConfined`, `EitherGitBashPathWorks`, `GitBashStaysConfined`, `AShellHookRunsInACommit`, `CancellingEndsGitBash`, `AWorkingGitBashIsNeverRefusedByDetection`, `GitBashWritesInTmp`, `TmpDoesNotOutliveItsCommand` and `PreparingTmpChangesNothingElse`. Verify it passes on this machine with a 2.98 Git, and that it fails with task 2.1 or 2.2 reverted.
-- [ ] 2.4 Run that suite in CI: add it to `scripts/mxc-windows/test.ps1` with a pinned ARM64 Git for Windows (the runner is ARM64, never measured) checked by SHA-256, failing rather than skipping when it is absent. Verify in the `mxc-windows` job's log that no test was skipped.
+- [x] 2.4 Run that suite in CI: add it to `scripts/mxc-windows/test.ps1` with a pinned ARM64 Git for Windows (the runner is ARM64, never measured) checked by SHA-256, failing rather than skipping when it is absent. Verify in the `mxc-windows` job's log that no test was skipped.
 
 ## 3. What is said
 
