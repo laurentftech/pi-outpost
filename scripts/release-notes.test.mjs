@@ -76,7 +76,7 @@ test("a release with no pull request but its own keeps the comparison link alone
 /** What the release workflow attaches and publishes, read from the workflow itself. */
 function published() {
   const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8").replaceAll("\r\n", "\n");
-  const matrix = [...workflow.matchAll(/- \{ runner: \S+, system: ([\w-]+),/g)].map(([, system]) => system);
+  const matrix = [...workflow.matchAll(/- \{ runner: \S+, system: ([\w-]+)[ ,]/g)].map(([, system]) => system);
   // The ones published apart come later: their job adds their row.
   const archives = Object.keys(SYSTEMS).filter((system) => !SYSTEMS[system].apart).map((system) => archiveFile("{v}", system));
   assert.deepEqual(matrix.map((system) => `pi-outpost-{v}-${system}`).sort(), Object.keys(SYSTEMS).map((system) => archiveName("{v}", system)).sort(), "the workflow builds every system's archive");

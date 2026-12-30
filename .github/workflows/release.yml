@@ -33,9 +33,9 @@ jobs:
       matrix:
         include:
           # GitHub's Windows x64 machines cannot confine (no process container): `native-confined` proves it.
-          - { runner: windows-latest, system: windows-x64, bun: bun-windows-x64, check: --cannot-confine }
-          - { runner: ubuntu-latest, system: linux-x64, bun: bun-linux-x64 }
-          - { runner: macos-latest, system: macos-arm64, bun: bun-darwin-aarch64 }
+          - { runner: windows-latest, system: windows-x64, check: --cannot-confine }
+          - { runner: ubuntu-latest, system: linux-x64 }
+          - { runner: macos-latest, system: macos-arm64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -57,13 +57,8 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           command -v bwrap && command -v slirp4netns || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap slirp4netns; }
-      - name: Fetch Bun
-        run: |
-          mkdir -p "$RUNNER_TEMP/bun"
-          npm install --prefix "$RUNNER_TEMP/bun" --no-save --ignore-scripts "@oven/${{ matrix.bun }}@1.5.0"
-          bun=$(ls "$RUNNER_TEMP/bun/node_modules/@oven/${{ matrix.bun }}/bin/"bun*)
-          "$bun" --version
-          echo "BUN=$bun" >> "$GITHUB_ENV"
+      - name: Use the pinned Bun
+        uses: ./.github/actions/setup-bun
       - run: npm run build
       - name: Compile the program, and place what it needs beside it
         run: |
@@ -140,7 +135,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { runner: macos-26-intel, system: macos-x64, bun: bun-darwin-x64, apart: apart- }
+          - { runner: macos-26-intel, system: macos-x64, apart: apart- }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:

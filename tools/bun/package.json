@@ -1,0 +1,11 @@
+{
+  "name": "pi-outpost-bun",
+  "private": true,
+  "description": "The Bun the native program is compiled with, pinned by its lockfile's integrity hashes and installed with `npm ci`, which takes the package of the system it runs on. Used by CI and the release workflow; see docs/development.md#the-pinned-bun.",
+  "optionalDependencies": {
+    "@oven/bun-darwin-aarch64": "1.5.0",
+    "@oven/bun-darwin-x64": "1.5.0",
+    "@oven/bun-linux-x64": "1.5.0",
+    "@oven/bun-windows-x64": "1.5.0"
+  }
+}
