@@ -114,6 +114,10 @@ describe("the agent's powershell under MXC's real executor", { skip }, () => {
     if (!process.env.SESSIONNAME) return t.skip("needs an interactive desktop session (a hosted runner runs in Session 0)");
     const probe = path.join(root, "desktop-probe.exe");
     execFileSync(csc, ["/nologo", `/out:${probe}`, fileURLToPath(new URL("./fixtures/desktop-probe.cs", import.meta.url))]);
+    // The same calls outside, first: something is there to read, and writing works. They leave
+    // what the user copied in place, and their own format beside it, so there is always one.
+    execFileSync(probe, ["clipboard"]);
+    assert.match(execFileSync(probe, ["clipboard"], { encoding: "utf8" }), /clipboard open=True formats=\d+ readable=[1-9]\d* written=True/);
     const result = await ps("& ./desktop-probe.exe");
     assert.equal(result.exitCode, 0, result.output);
     // SendInput answers 1 inside — Windows drops the input silently — so the cursor is the proof.
@@ -122,7 +126,7 @@ describe("the agent's powershell under MXC's real executor", { skip }, () => {
     assert.match(result.output, /SetCursorPos=False/, result.output);
     assert.doesNotMatch(result.output, /SetCursorPos=\w+ cursor=1,1\b/, "the program moved the user's cursor");
     assert.match(result.output, /visibleWindows=0\b/, "the user's windows were visible");
-    assert.match(result.output, /OpenClipboard=False/, "the user's clipboard was open to the program");
+    assert.match(result.output, /clipboard open=\w+ formats=\d+ readable=0 written=False/, "the user's clipboard could be read or written");
   });
 
   test("the server's keys are not in the command's environment", async () => {

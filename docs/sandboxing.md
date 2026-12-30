@@ -455,10 +455,14 @@ failure, though Windows PowerShell 5.1 shows each such line as an error.
 arrays or `$'…'`. Git Bash cannot start in a Windows sandbox (microsoft/mxc#1061).
 
 Inside: native git (`status`, `log`, `diff`, branches, commits with your identity), `node`, `npm`,
-`cmd` and PowerShell. Your desktop is out of reach: a program the agent builds and runs there cannot
-type or click in your session, move the cursor, see your windows or read the clipboard — pi-outpost asks
-MXC for no clipboard and no input injection. Limits:
+`cmd` and PowerShell. A program the agent builds and runs there cannot type or click in your session,
+move the cursor, see your windows, or read or replace what you copied — pi-outpost asks MXC for no
+clipboard and no input injection. Limits:
 
+- **A program there can show windows on your desktop**, a dialog included, and nothing marks them as coming
+  from the sandbox: do not type a password in a window you did not expect. Measured on Windows 11 26H2; on
+  24H2 the dialogs tried did not appear. PowerShell, Node and git do not start with MXC's setting that
+  prevents it ([microsoft/mxc#2059](https://github.com/microsoft/mxc/issues/2059)).
 - The sandbox is a whitelist: only what a command opens is readable — the root, its temporary
   directory, the shell's folder, the tools below (a `node_modules\.bin` on `PATH` brings its
   `node_modules`, whose packages its scripts run), the grants — plus Windows' own folders and the
@@ -536,12 +540,17 @@ OpenShell, and when to revisit: [`investigations/sandbox-backend-strategy.md`](i
 
 ### The loopback and Python
 
-Windows does not let a process in MXC's container connect even to a port it listens on itself, unless
-the container may reach the host's loopback. CPython on Windows builds `socket.socketpair()` — and with it
+Without Microsoft's fix, Windows does not let a process in MXC's container connect even to a port it listens
+on itself, unless the container may reach the host's loopback. CPython on Windows builds `socket.socketpair()` — and with it
 every asyncio event loop — from exactly such a connection, so without it any Python using asyncio
 (pytest-asyncio, uvicorn, lancedb as it is imported, MCP servers) hangs forever, silently. It is a Windows
-bug Microsoft has acknowledged ([microsoft/mxc#1261](https://github.com/microsoft/mxc/issues/1261)); no
-MXC setting opens a process's own loopback without the host's.
+bug ([microsoft/mxc#1261](https://github.com/microsoft/mxc/issues/1261)), and no MXC setting opens a
+process's own loopback without the host's.
+
+**Without `allowedHosts`, an up-to-date Windows 11 26H2 no longer has it** (measured on build 26300.10253):
+with `hostLoopback: false`, asyncio, Python's multiprocessing connections and a Node server with its client
+work, while this machine's services and other commands' ports stay out of reach. Microsoft names
+KB5132057, for 25H2 and 26H2, as the fix; 25H2 is not measured here.
 
 So by default, without `sandbox.allowedHosts`, the agent's shell and the confined terminal run with the
 host's loopback open, and asyncio works. What that opens: **services listening on this machine's
@@ -549,23 +558,26 @@ loopback are reachable from a command** — a database, a development server, an
 pi-outpost itself is not: it requires its token on every connection, and the token lives in the agent
 directory, which no command can read. Inbound connections from the network stay denied.
 
-To close the loopback again, at the price of asyncio:
+To close the loopback, at the price of asyncio on a Windows without the fix:
 
 ```json
 { "sandbox": { "hostLoopback": false } }
 ```
 
+It stays open by default because closing it also stops what the server relays to a command there: commit
+signing, and the credentials for private registries and git hosts.
+
 Under `sandbox.allowedHosts` the loopback reaches the proxy alone and asyncio hangs: MXC accepts no other
 loopback rule beside its proxy ([microsoft/mxc#1731](https://github.com/microsoft/mxc/issues/1731)). The
 server's startup line says which way it is (`loopback open: …` or `loopback closed: Python's asyncio
-cannot start in the shell`). An empty list closes it too: to use asyncio, remove `allowedHosts` and leave
-`hostLoopback` unset. **Commands are then no longer limited to a list of hosts, and you are no longer asked
+cannot start in the shell`; with `hostLoopback: false` it says the latter even where Windows is fixed).
+An empty list closes it too: to use asyncio, remove `allowedHosts` and leave `hostLoopback` unset.
+**Commands are then no longer limited to a list of hosts, and you are no longer asked
 about them.** They can also reach this machine's local services, and the private network if
 `privateNetwork` is `true`.
 
-Microsoft says KB5132057 (Windows 11 25H2 and 26H2) fixes the case without a proxy, and plans a fix for
-the `allowedHosts` case in late January 2027, for 24H2 and later. pi-outpost has not tested either one, and
-follows them in [#630](https://github.com/laurentftech/pi-outpost/issues/630).
+Microsoft plans a fix for the `allowedHosts` case in late January 2027, for 24H2 and later. pi-outpost
+follows it in [#630](https://github.com/laurentftech/pi-outpost/issues/630).
 
 With the loopback closed, when a command that looks like Python reaches its time limit, its output says
 that asyncio may be why. It also gives a five-second check for the agent to run: `ok` means that asyncio

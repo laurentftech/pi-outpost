@@ -1,14 +1,15 @@
 /**
  * The host's loopback under MXC's real executor (Windows 11, tier 1), with Python.
  *
- * Windows blocks a contained process's connection to its own listener unless the host's
- * loopback is open, and CPython builds `socket.socketpair()` — every asyncio loop — from such
- * a connection (microsoft/mxc#1261). So the agent's shell and a confined terminal run with the
+ * Without its update of November 2026, Windows blocks a contained process's connection to its own
+ * listener unless the host's loopback is open, and CPython builds `socket.socketpair()` — every
+ * asyncio loop — from such a connection (microsoft/mxc#1261). So the agent's shell and a confined terminal run with the
  * loopback open (`sandbox.hostLoopback`, default true), and the server answers a command only
  * with its token. Checked from the command's side, with a real server beside it.
  *
- * The first two tests watch MXC itself: if a Windows update lets a process reach its own loopback
- * with the loopback closed, or under a proxy, one fails, and says what to reconsider.
+ * The first two tests watch MXC itself: with the loopback closed, a Windows measured as fixed must
+ * let a process reach itself; under a proxy, the test fails once an update does, and says what to
+ * reconsider.
  *
  * Only where `MXC_EXEC` names the executor and a Python is on the search path: no CI runner has
  * MXC tier 1.
@@ -17,7 +18,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
-import { tmpdir } from "node:os";
+import { release, tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { WebSocket } from "ws";
@@ -95,6 +96,15 @@ while True:
     data += 1
 `;
 
+/** This Windows' build and update revision, e.g. 26300 and 10253. */
+function windowsBuild(): { build: number; revision: number } {
+  const key = "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
+  const answer = execFileSync("reg.exe", ["query", key, "/v", "UBR"], { encoding: "utf8", windowsHide: true });
+  const revision = /UBR\s+REG_DWORD\s+(0x[0-9a-f]+)/i.exec(answer)?.[1];
+  assert.ok(revision, `no update revision in: ${answer}`);
+  return { build: Number(release().split(".")[2]), revision: Number(revision) };
+}
+
 describe("the host's loopback under MXC's real executor", { skip }, () => {
   let base: string;
   let root: string;
@@ -145,14 +155,14 @@ describe("the host's loopback under MXC's real executor", { skip }, () => {
     return { output, exitCode };
   }
 
-  test("MXC itself: with the loopback closed a process cannot reach its own listener (microsoft/mxc#1261)", async () => {
+  // openlore: scenario=AnUpdatedWindowsRunsAsyncioWithTheLoopbackClosed spec=sandbox-runner-bash
+  test("AnUpdatedWindowsRunsAsyncioWithTheLoopbackClosed: asyncio starts with hostLoopback false on 26H2 as measured, and elsewhere starts or hangs in socketpair (microsoft/mxc#1261)", async () => {
+    const { build, revision } = windowsBuild();
     const closed = await ps("python asyncio_probe.py", false);
-    assert.doesNotMatch(
-      closed.output,
-      /asyncio-ok/,
-      "Windows now lets a contained process reach its own loopback: reconsider sandbox.hostLoopback's default (docs/sandboxing.md)",
-    );
-    assert.match(closed.output, /_fallback_socketpair|accept/, "the hang is socketpair's accept, as measured");
+    // Measured fixed on 26300.10253. Other builds get the fix with their own update, so either
+    // answer is right there, but nothing else is: no other error, and no silence.
+    if (build === 26300 && revision >= 10253) assert.match(closed.output, /asyncio-ok/, closed.output);
+    else assert.match(closed.output, /asyncio-ok|_fallback_socketpair|accept/, `${build}.${revision}: ${closed.output}`);
   });
 
   // openlore: scenario=TheAsyncioCheckTellsTheSandboxApart spec=sandbox-runner-bash
