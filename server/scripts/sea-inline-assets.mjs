@@ -70,12 +70,16 @@ export function inlineSeaAssets() {
     name: "sea-inline-assets",
     setup(build) {
       // What extensions compiled into the program are lent (server/src/builtInExtensions.ts): the map jiti gives the others.
-      build.onLoad({ filter: /[\\/]server[\\/]src[\\/]hostModules\.ts$/ }, async () => {
+      build.onLoad({ filter: /[\\/]server[\\/]src[\\/]hostModules\.ts$/ }, () => ({
+        contents: 'export const loadHostModules = async () => (await import("pi-outpost:virtual-modules")).VIRTUAL_MODULES;',
+        loader: "js",
+      }));
+      build.onResolve({ filter: /^pi-outpost:virtual-modules$/ }, async () => {
         const file = path.join(path.dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"))), "core/extensions/virtual-modules.js");
         if (!/export const VIRTUAL_MODULES\b/.test(await readFile(file, "utf8").catch(() => ""))) {
           throw new Error(`[sea-inline-assets] ${file} no longer exports VIRTUAL_MODULES — extensions compiled into the program would find no pi`);
         }
-        return { contents: `export const loadHostModules = async () => (await import(${JSON.stringify(file)})).VIRTUAL_MODULES;`, loader: "js" };
+        return { path: file };
       });
 
       build.onLoad({ filter: /[\\/]@silvia-odwyer[\\/]photon-node[\\/]photon_rs\.js$/ }, async (args) => {

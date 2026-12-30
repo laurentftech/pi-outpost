@@ -127,6 +127,28 @@ console.log(JSON.stringify(["dark", "light"].map((name) => getThemeByName(name)?
   });
 });
 
+describe("what extensions compiled into the program are lent", () => {
+  const HOST = fileURLToPath(new URL("../src/hostModules.ts", import.meta.url));
+  /** Whether the program has pi to lend, and whether it is the SDK the program itself runs on. */
+  const lent = (plugins) =>
+    runBundled(
+      (sdk) => `import { SessionManager } from ${sdk("index.js")};
+import { loadHostModules } from ${JSON.stringify(HOST)};
+const modules = await loadHostModules();
+console.log(JSON.stringify({ lent: modules !== undefined, same: modules?.["@earendil-works/pi-coding-agent"].SessionManager === SessionManager }));
+process.exit(0);`,
+      plugins,
+    );
+
+  test("the executable's own SDK", { timeout: 120_000 }, async () => {
+    assert.deepEqual(await lent([inlineSeaAssets()]), { lent: true, same: true });
+  });
+
+  test("nothing, without the plugin", { timeout: 120_000 }, async () => {
+    assert.deepEqual(await lent([]), { lent: false, same: false });
+  });
+});
+
 describe("an extension beside its own copy of the SDK", () => {
   /** Loads an `.mjs` extension as pi does in an executable, and says whose SDK it was given. */
   const sdkGivenTo = async (plugins) => {

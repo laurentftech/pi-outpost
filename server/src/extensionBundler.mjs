@@ -54,21 +54,24 @@ function placed(source, n) {
  */
 function asFunctionBody(module, entry) {
   let exported = "";
-  const body = module
+  // What it exports is said once, at its end: the last such line, as a text in it may hold another.
+  const at = module.lastIndexOf("\nexport {");
+  const end = at < 0 ? -1 : module.indexOf("};", at);
+  if (end >= 0) {
+    exported = module
+      .slice(at + "\nexport {".length, end)
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .map((name) => {
+        const [local, as = local] = name.split(/\s+as\s+/);
+        return `get ${JSON.stringify(as)}() { return ${local}; }`;
+      })
+      .join(", ");
+  }
+  const body = (end < 0 ? module : `${module.slice(0, at)}\n${module.slice(end + 2)}`)
     .replace(/^import \{ createRequire \} from "(?:node:)?module";$/m, 'const { createRequire } = __piLent("node:module");')
     .replace(/\bcreateRequire\(import\.meta\.url\)/g, `createRequire(__piAt(${JSON.stringify(entry)}).url)`)
-    .replace(/^export \{([^}]*)\};\s*(\/\/[^\n]*\s*)*$/m, (_, names) => {
-      exported = names
-        .split(",")
-        .map((name) => name.trim())
-        .filter(Boolean)
-        .map((name) => {
-          const [local, as = local] = name.split(/\s+as\s+/);
-          return `get ${JSON.stringify(as)}() { return ${local}; }`;
-        })
-        .join(", ");
-      return "";
-    })
     // An entry in CommonJS: all it exports is its default.
     .replace(/^export default (require_[\w$]+\(\));\s*$/m, (_, call) => {
       exported = `default: ${call}`;
