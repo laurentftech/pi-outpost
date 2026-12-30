@@ -15,7 +15,7 @@ Releases before 0.41.0 are described on
 
 ### Changed
 
-- **A Git Bash too old for the Windows sandbox is named as such**, with the version to install, instead of leaving the agent without a shell and no clear reason. ([#819](https://github.com/laurentftech/pi-outpost/pull/819), [#821](https://github.com/laurentftech/pi-outpost/pull/821))
+- **When Git Bash is too old for the Windows sandbox, the reason the agent has no shell now says so**, and names the version to install. ([#819](https://github.com/laurentftech/pi-outpost/pull/819), [#821](https://github.com/laurentftech/pi-outpost/pull/821))
 - **The sandbox guide says that a confined program can show windows on your desktop** on Windows 11 26H2: do not type a password in a window you did not expect. It also says that Python's asyncio now works with `sandbox.hostLoopback: false` on an up-to-date 26H2. ([#820](https://github.com/laurentftech/pi-outpost/pull/820))
 
 ## [0.91.1] - 2026-12-29
