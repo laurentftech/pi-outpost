@@ -7,11 +7,11 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
-## [Unreleased]
+## [0.92.0] - 2026-12-30
 
 ### Added
 
-- **Extensions can be compiled into the program you hand out.** `pi-outpost build-exe --native --with-extension <path>`, repeated for each one: your users install nothing, and all run the same versions. Settings lists them under *Built into this program*, apart from the packages that can be updated. A copy the user installs runs instead. See [the guide](docs/sea-packaging.md#put-extensions-in-the-program). ([#825](https://github.com/laurentftech/pi-outpost/pull/825))
+- **Extensions can be compiled into the program you hand out.** `pi-outpost build-exe --native --with-extension <path>`, repeated for each one: your users install nothing, and all run the same versions. Settings lists them under *Built into this program*, apart from the packages that can be updated. A copy the user installs runs instead. See [the guide](https://github.com/laurentftech/pi-outpost/blob/main/docs/sea-packaging.md#put-extensions-in-the-program). ([#825](https://github.com/laurentftech/pi-outpost/pull/825))
 
 ### Removed
 
