@@ -893,6 +893,18 @@ export interface PiPackageInfo {
     | { state: "off"; reason: string };
 }
 
+/** An extension compiled into the program the server runs. It changes with the program, never on its own. */
+export interface BuiltInExtensionInfo {
+  name: string;
+  version?: string;
+  /** `replaced`: its package is installed too, and that copy runs. */
+  state: "loaded" | "off" | "replaced" | "failed";
+  /** The version of the copy that runs instead, when it has one. */
+  installed?: string;
+  /** Why it did not load. */
+  reason?: string;
+}
+
 /** What the interface says about a newer pi-outpost: what to do, and what to copy. */
 export interface OutpostUpdateNotice {
   running: string;
@@ -986,6 +998,8 @@ export interface SessionSnapshot {
   outpostChanges?: OutpostChanges;
   /** The npm pi packages this project's agent loads. Absent until first listed. */
   piPackages?: PiPackageInfo[];
+  /** The extensions compiled into the program, and what became of each in this project. Absent when it has none. */
+  builtInExtensions?: BuiltInExtensionInfo[];
   /** What waits on a restart to run; absent when nothing does. */
   restartNeeded?: string[];
   branding: Branding;

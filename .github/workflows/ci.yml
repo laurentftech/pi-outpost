@@ -125,6 +125,9 @@ jobs:
           echo "LANDSTRIP_BIN=$RUNNER_TEMP/landstrip/squashfs-root/usr/bin/landstrip" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/landstrip/squashfs-root/usr/bin/landstrip" doctor -s container
 
+      - name: Fetch Bun
+        uses: ./.github/actions/setup-bun
+
       # On Ubuntu the server suites run once, instrumented: every suite, unit and integration,
       # including the servers the integration suites start. Their coverage is reported with the
       # UI's further down. Windows runs them uninstrumented: there the harness ends a server
@@ -241,6 +244,8 @@ jobs:
         uses: ./.github/actions/setup-npm
       - run: npm ci
       - run: npm run build --workspace @pi-outpost/embed
+      - name: Fetch Bun
+        uses: ./.github/actions/setup-bun
       - run: npm test --workspace server
         env:
           CI: true

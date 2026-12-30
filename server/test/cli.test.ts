@@ -265,7 +265,7 @@ describe("build-exe and the browser flags", () => {
     assert.equal(parsed.buildExe.out, "./dist/pi");
     assert.equal(parsed.buildExe.force, true);
     assert.equal(parsed.buildExe.native, false);
-    assert.deepEqual(parseCli(["build-exe", "--native", "--bun", "./bun.exe"]).buildExe, { out: undefined, force: false, native: true, bun: "./bun.exe" });
+    assert.deepEqual(parseCli(["build-exe", "--native", "--bun", "./bun.exe"]).buildExe, { out: undefined, force: false, native: true, bun: "./bun.exe", extensions: [] });
   });
 
   test("help lists it", () => {

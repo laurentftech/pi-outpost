@@ -1395,6 +1395,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     onCloseProject: closeProject,
     onOpenSideSession: openSideSession,
     piPackages: state.piPackages,
+    builtInExtensions: state.builtInExtensions,
     piPackageUpdate: state.piPackageUpdate,
     piPackageEdits: {
       lookup: state.piPackageLookup,

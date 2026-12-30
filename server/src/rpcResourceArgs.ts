@@ -26,6 +26,8 @@ import { allExtensionPaths, allSkillPaths, type AppConfig } from "./config.ts";
 export interface RpcResourceContext {
   /** Skills shipped with pi-outpost, already filtered by `noSkills` upstream. */
   bundledSkills: string[];
+  /** The files of the extensions compiled into this program that this project loads. */
+  builtIn?: { entries: string[]; skills: string[]; prompts: string[] };
   /** The final prompt suffix, web-UI context block included when enabled. */
   appendSystemPrompt: string[];
 }
@@ -145,16 +147,16 @@ export function rpcResourceArgs(config: AppConfig, context: RpcResourceContext):
   // keeps `-e`/`--skill` paths under `--no-extensions`/`--no-skills`, which is the
   // same rule the embedded loader applies to additionalSkillPaths.
   if (config.noExtensions) args.push("--no-extensions");
-  each("--extension", [...allExtensionPaths(config), ...config.extensionScripts]);
+  each("--extension", [...allExtensionPaths(config), ...config.extensionScripts, ...(context.builtIn?.entries ?? [])]);
 
   if (config.noSkills) args.push("--no-skills");
   // The operator's paths come first for the same reason as in the embedded
   // runtime: the loader keeps the first skill under a given name, so theirs must
   // precede ours for an override to override anything.
-  each("--skill", [...allSkillPaths(config), ...context.bundledSkills]);
+  each("--skill", [...allSkillPaths(config), ...(config.noSkills ? [] : (context.builtIn?.skills ?? [])), ...context.bundledSkills]);
 
   if (config.noPromptTemplates) args.push("--no-prompt-templates");
-  each("--prompt-template", config.promptPaths);
+  each("--prompt-template", [...config.promptPaths, ...(config.noPromptTemplates ? [] : (context.builtIn?.prompts ?? []))]);
 
   if (config.tools !== undefined) args.push("--tools", config.tools.join(","));
 

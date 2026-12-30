@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { PiPackageInfo, ProjectExtensionDecision, Theme } from "@pi-outpost/shared";
+import type { BuiltInExtensionInfo, PiPackageInfo, ProjectExtensionDecision, Theme } from "@pi-outpost/shared";
 import type { AgentState } from "../useAgent";
 import { MIN_SESSION_QUERY_LENGTH, type AgentResourceInventory, type GitUnavailable, type SessionSummary, type TreeNode, type WorkPlan, type WorkspaceInfo } from "@pi-outpost/shared";
 import { ProjectMenu } from "./ProjectMenu";
@@ -76,6 +76,7 @@ export interface HeaderProps {
   onOpenSideSession?: (root: string) => void;
   /** The npm pi packages the agent loads, and the update and restart they offer. */
   piPackages?: PiPackageInfo[] | null;
+  builtInExtensions?: BuiltInExtensionInfo[];
   piPackageUpdate?: AgentState["piPackageUpdate"];
   /** Adding and removing packages; absent, Settings offers updates only. */
   piPackageEdits?: PiPackageEdits;
@@ -604,6 +605,7 @@ export function HeaderSettings({ page, ...props }: HeaderProps & { page?: { open
       userExtensionPaths={props.userExtensionPaths}
       extensionLock={props.extensionLock}
       piPackages={props.piPackages ?? null}
+      builtInExtensions={props.builtInExtensions ?? []}
       piPackageUpdate={props.piPackageUpdate ?? null}
       {...(props.piPackageEdits ? { piPackageEdits: props.piPackageEdits } : {})}
       canRestartServer={props.canRestartServer ?? false}

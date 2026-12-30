@@ -5,11 +5,14 @@
  * accepts Bun but not the precompiled package, or for whoever wants to build what they run. Bun is found,
  * never fetched: installing it stays the user's decision, through their own registry.
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { BuildExeError, type BuildResult, executableName, findBuildInputs, placeBeside, producedExecutableRuns, resignMacho, run } from "./buildExe.ts";
+import { CHECK_EXTENSIONS } from "./builtInExtensions.ts";
+import { bundleExtensions, extensionsFolder, readExtensions, withExtensions } from "./bundleExtensions.ts";
 import { findOnPath } from "./config.ts";
 import { globalNodeModules } from "./update.ts";
 
@@ -99,6 +102,8 @@ export interface NativeBuildOptions {
   cwd?: string;
   /** A Bun named by the user, instead of the one found. */
   bun?: string;
+  /** Folders of the extensions to put in the program. */
+  extensions?: readonly string[];
   platform?: NodeJS.Platform;
   arch?: string;
   log?: (line: string) => void;
@@ -107,6 +112,14 @@ export interface NativeBuildOptions {
   run?: Run;
   candidates?: Iterable<string>;
   check?: typeof producedExecutableRuns;
+  checkExtensions?: typeof extensionsLoad;
+}
+
+/** Whether the extensions in a program load there: bundling may break one in a way only running it shows. */
+function extensionsLoad(target: string): { ok: boolean; detail: string } {
+  const result = spawnSync(target, ["--version"], { encoding: "utf8", timeout: 120_000, env: { ...process.env, [CHECK_EXTENSIONS]: "1" } });
+  if (result.error !== undefined) return { ok: false, detail: result.error.message };
+  return { ok: result.status === 0, detail: result.stderr.trim() || `exited ${result.status ?? result.signal}` };
 }
 
 /** Compile the native program and place its files, or refuse saying what to do. */
@@ -135,6 +148,7 @@ export function compileNativeExecutable(options: NativeBuildOptions = {}): strin
   if (bundle === undefined) {
     throw new BuildExeError("no bundle beside this installation — build from an installed package (npm i pi-outpost) or a clone, not from an executable");
   }
+  const extensions = readExtensions(options.extensions ?? [], cwd);
   const bun = findBun(options.bun, cwd, exec, options.candidates, wanted);
 
   // Compiled beside the target, so that putting it in place is a rename; and by a Bun started in an
@@ -145,7 +159,13 @@ export function compileNativeExecutable(options: NativeBuildOptions = {}): strin
   try {
     const compiled = path.join(unfinished, executableName("pi-outpost", platform));
     const source = path.join(nowhere, "pi-outpost.mjs");
-    fs.copyFileSync(bundle, source);
+    const folder = extensionsFolder(target);
+    if (extensions.length === 0) fs.copyFileSync(bundle, source);
+    else {
+      log(`[build-exe] putting in ${extensions.map(({ name, version }) => (version === undefined ? name : `${name} ${version}`)).join(", ")}`);
+      const module = bundleExtensions(extensions, { bun, run: exec, workspace: nowhere, staging: unfinished, folder });
+      fs.writeFileSync(source, withExtensions(fs.readFileSync(bundle, "utf8"), path.basename(module)));
+    }
     log(`[build-exe] compiling with Bun ${BUN_VERSION} (${bun}): about a minute, and 2 GB of memory`);
     const built = exec(bun, nativeCompileArgs(source, compiled), { cwd: nowhere });
     if (!built.ok) throw new BuildExeError(`Bun could not compile it: ${built.output.split(/\r?\n/).slice(-20).join("\n")}`);
@@ -153,10 +173,22 @@ export function compileNativeExecutable(options: NativeBuildOptions = {}): strin
     if (platform === "darwin") resignMacho(compiled, exec);
     const verdict = (options.check ?? producedExecutableRuns)(compiled);
     if (!verdict.ok) throw new BuildExeError(`Bun compiled a program that does not run — ${verdict.detail}`);
+    if (extensions.length > 0) {
+      const loaded = (options.checkExtensions ?? extensionsLoad)(compiled);
+      if (!loaded.ok) throw new BuildExeError(`cannot put these extensions in the program: they do not load there —\n${loaded.detail}`);
+    }
     try {
       fs.renameSync(compiled, target);
     } catch (error) {
       throw new BuildExeError(`could not write ${target} — is it running? (${(error as NodeJS.ErrnoException).code})`);
+    }
+    // This program's own folder, so what an earlier one of the same name had there goes with it.
+    const beside = path.join(path.dirname(target), folder);
+    fs.rmSync(beside, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (extensions.length > 0) {
+      fs.mkdirSync(path.dirname(beside), { recursive: true });
+      fs.renameSync(path.join(unfinished, folder), beside);
+      log(`[build-exe] placed the extensions' files beside it: ${beside}`);
     }
   } finally {
     fs.rmSync(unfinished, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

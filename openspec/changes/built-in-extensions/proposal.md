@@ -33,7 +33,7 @@ None. `standalone-executable` and `pi-package-updates` keep their requirements: 
 ## Impact
 
 - `server/src/nativeBuild.ts`, `cli.ts`, `exeCompanions.ts`; new `server/src/bundleExtensions.ts` (build) and `server/src/builtInExtensions.ts` (run time)
-- `server/src/index.ts`, `embeddedRuntime.ts`, `rpcResourceArgs.ts`; `shared/src/protocol.ts` (one optional field)
-- `ui/src/components/PiPackages.tsx`, `SettingsMenu.tsx`, `useAgent.ts`
-- `docs/sea-packaging.md`, `docs/command-line.md`
+- `server/src/index.ts`, `rpcResourceArgs.ts`; `shared/src/protocol.ts` (one optional field)
+- new `ui/src/components/BuiltInExtensions.tsx`, `SettingsMenu.tsx`, `useAgent.ts`
+- `docs/sea-packaging.md`, `docs/command-line.md`, `docs/development.md`; CI fetches Bun for the server's tests
 - No new dependency: Bun, which the build already requires, bundles the extensions.

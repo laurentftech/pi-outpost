@@ -1,0 +1,21 @@
+name: Fetch Bun
+description: >-
+  Fetches the Bun the native program is compiled with (server/src/nativeBuild.ts, BUN_VERSION) and names it in BUN.
+  The server's tests bundle extensions with it (server/test/bundleExtensions.test.ts), a matter of seconds.
+runs:
+  using: composite
+  steps:
+    - name: Fetch Bun
+      shell: bash
+      run: |
+        case "$RUNNER_OS" in
+          Windows) package=bun-windows-x64 ;;
+          Linux) package=bun-linux-x64 ;;
+          *) echo "::error::no Bun named here for $RUNNER_OS"; exit 1 ;;
+        esac
+        mkdir -p "$RUNNER_TEMP/bun"
+        npm install --prefix "$RUNNER_TEMP/bun" --no-save --ignore-scripts "@oven/$package@1.5.0"
+        bun=$(ls "$RUNNER_TEMP/bun/node_modules/@oven/$package/bin/"bun*)
+        "$bun" --version
+        if [ "$RUNNER_OS" = Windows ]; then bun=$(cygpath -m "$bun"); fi
+        echo "BUN=$bun" >> "$GITHUB_ENV"

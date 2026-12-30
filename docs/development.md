@@ -235,7 +235,8 @@ installation there, to run the wire tests on:
 PI_OUTPOST_TEST_EXE=<folder>/node_modules/@pi-outpost/native-windows-x64/pi-outpost.exe
 ```
 
-(On Linux and macOS, `<folder>/lib/node_modules/…/pi-outpost`.) The `native` job of `release.yml` does all of this on the
+(On Linux and macOS, `<folder>/lib/node_modules/…/pi-outpost`.) `native/builtInProgram.test.mjs` compiles a program with an
+extension in it and runs it; `BUN` names the Bun. The `native` job of `release.yml` does all of this on the
 three systems, and leaves the package and the archive a release publishes. GitHub's Windows x64 machines cannot
 confine: `--cannot-confine` then expects the refusal, and `native-confined` proves the same files on `windows-11-arm`, which
 runs them emulated. `native/old-linux.sh <archive>` starts the Linux one on older distributions, in Docker.

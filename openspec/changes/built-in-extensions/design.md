@@ -20,17 +20,17 @@ hiding an extension's source (its files are placed with the program); updating o
 Taking "what is installed here" would make the program depend on the machine that built it. One that cannot be compiled in
 stops the build: a program silently lacking one would be found out by its users.
 
-**Each extension is one function in the program.** Bun bundles its entry into a CommonJS module, which is wrapped in a
-function taking `require`, `module` and `exports`. Calling it evaluates the extension's modules afresh. As plain imports they
+**Each extension is one function in the program.** Bun bundles its entry into a module whose every import is a call, which is
+then the body of an async function (some extensions have an `await` at their top). Calling it evaluates the extension's modules afresh. As plain imports they
 would be evaluated once per process and two open projects would share their state, which files read by jiti do not. The
-function is kept per project folder, as the SDK keeps an extension's factory, and called again on a reload. An extension
-with a top-level `await` cannot be wrapped so, and is refused.
+function is kept per project folder, as the SDK keeps an extension's factory, and called again on a reload. The build
+then loads each in the program it made, before keeping it.
 
 **The modules reach the server through one global, set by a file imported first.** The bundle is finished: it cannot
 import them by name. The build adds an import at its head; the file sets `Symbol.for("pi-outpost.built-in-extensions")`,
 which `builtInExtensions.ts` reads. Nothing of an extension runs then, only when a session loads it.
 
-**Pi's packages are left out and lent.** Imports of the names in the SDK's virtual module map stay `require` calls,
+**Pi's packages are left out and lent.** Imports of the names in the SDK's virtual module map become calls
 answered from that same map. The map is not exported by the SDK; the bundle's build reads it by its file, as
 `sea-inline-assets.mjs` does for others, and stops if it moves.
 
@@ -39,8 +39,9 @@ each extension gets its own `pi-outpost-files/extensions/<name>/node_modules`, s
 `import.meta.url`, `__dirname` and the like become the place of that module there. Native modules and packages that cannot
 be bundled are loaded from there too. This costs disk, not start time, and lets the RPC process load the same files.
 
-**Pi's own notion of built-in.** The SDK loads `{ builtin: true }` factories as `builtin:<name>`, and `-builtin:<name>` turns
-one off. Nothing new to learn, and pi's rules for a project overriding the agent apply.
+**Pi's own way to turn one off.** `-builtin:<name>`, as for those pi builds in, with its rules for a project overriding the
+agent. Nothing new to learn. The rule is applied here rather than by the SDK's `{ builtin: true }`, so that one choice serves
+both runtimes, the skills and prompts, and what Settings says.
 
 **The installed copy wins.** Someone who installs a package wants that version, perhaps to get a fix sooner. The opposite
 would make an installation look done and change nothing. Settings says which one runs. The SDK's own `replaceable` is not

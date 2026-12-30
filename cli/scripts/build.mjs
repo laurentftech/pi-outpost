@@ -38,6 +38,7 @@ const piSdkVersion = JSON.parse(readFileSync(resolve(dirname(piSdkMain), "..", "
 const changelog = readFileSync(resolve(REPO_ROOT, "CHANGELOG.md"), "utf-8");
 // Loaded by the processes extensions start, from a copy the server writes: see server/src/childChannel.ts.
 const childGuard = readFileSync(resolve(REPO_ROOT, "server/src/childGuard.mjs"), "utf-8");
+const extensionBundler = readFileSync(resolve(REPO_ROOT, "server/src/extensionBundler.mjs"), "utf-8");
 // Also ship plain Markdown so agents can read release notes without running the server.
 await writeFile(resolve(CLI_DIR, "CHANGELOG.md"), changelog, "utf-8");
 
@@ -91,7 +92,7 @@ await esbuild.build({
     "koffi",
     ...MERMAID_RUNTIME,
   ],
-  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard) },
+  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_EXTENSION_BUNDLER__: JSON.stringify(extensionBundler) },
   banner: {
     js: [
       "#!/usr/bin/env node",
@@ -160,7 +161,7 @@ await esbuild.build({
   format: "esm",
   target: "node26",
   outfile: SEA_BUNDLE,
-  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_RPC_EXTENSIONS__: await rpcExtensionsDefine(REPO_ROOT) },
+  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_EXTENSION_BUNDLER__: JSON.stringify(extensionBundler), __PI_OUTPOST_RPC_EXTENSIONS__: await rpcExtensionsDefine(REPO_ROOT) },
   // As in server/scripts/build-sea.mjs: photon, QuickJS and codemode's worker inside the
   // bundle, or the executable reads no image and runs no script (sea-inline-assets.mjs).
   plugins: [inlineSeaAssets()],

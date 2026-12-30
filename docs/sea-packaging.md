@@ -176,9 +176,38 @@ needed afterwards.
 | `--bun <path>` | Compile with this copy of Bun 1.5.0 |
 | `--out <path>` | Where to write the executable |
 | `--force` | Replace an existing file at that path |
+| `--with-extension <path>` | Put an extension in the program. Repeat it for each one |
 
 Up to 0.90.0, `--native` works on Windows only. To build what a release publishes, from a clone: see
 [the native package](development.md#the-native-package).
+
+### Put extensions in the program
+
+To hand out one program with the extensions your team uses, already there and all in the same version, name each one:
+
+```bash
+npm install --prefix ./team pi-mcp-adapter pi-lens
+pi-outpost build-exe --native \
+  --with-extension ./team/node_modules/pi-mcp-adapter \
+  --with-extension ./my-extension
+```
+
+A path is the folder of a package, or a single `.ts` or `.js` file. Only what you name goes in, whatever is installed on
+your machine. The users install nothing, and the program starts faster than with the same extensions on disk.
+
+- **Hand out the whole folder.** What the extensions read, and their native modules, are in `pi-outpost-files/extensions/`
+  beside the program. An extension's own files are there in clear: compiling one in does not hide its code. Of a folder you
+  develop in, only what `files` in its `package.json` lists goes along; without that list, everything but the names starting
+  with a dot. **Check that no secret is among them.**
+- **The build stops, saying why,** when an extension cannot go in: a missing package, for example. It also loads each one in
+  the new program before keeping it. Still try their commands and tools before you hand it out.
+- **Settings lists them apart**, under *Built into this program*. They have no update button: a new version comes with a new
+  program.
+- **An installed copy wins.** When a user installs the same package, that version runs, and Settings says so.
+- **To turn one off**, add `"-builtin:<name>"` to `extensions` in pi's `settings.json`, the agent's or a project's:
+  `{ "extensions": ["-builtin:pi-lens"] }`. The name is the package's, without its `@scope/`.
+
+Themes are not included. A [Node SEA](#the-alternative-node-sea) cannot hold extensions.
 
 ### Good to know
 
@@ -275,26 +304,6 @@ npx postject pi-outpost.exe NODE_SEA_BLOB node_modules/pi-outpost/dist/sea-prep.
   --overwrite
 signtool sign /fd SHA256 pi-outpost.exe   # re-sign after injection
 ```
-
-### Static imports at build time (`src/sea-extensions.ts`)
-
-For extensions that should be baked into the bundle itself (no external file
-to deploy alongside the binary), add them as static imports in
-`server/src/sea-extensions.ts`:
-
-```ts
-import myExtension from "../extensions/my-extension.ts";
-
-export const seaExtensionFactories: ExtensionFactory[] = [myExtension];
-```
-
-This goes through the SDK's `extensionFactories` instead of `import()` — no
-dynamic loading, so esbuild bundles it like any other import. The tradeoff:
-the set of extensions is fixed at build time.
-
-`sea-extensions.ts` is empty by default and has no effect on the normal
-`npm run dev` / `npm run start` flow, which reads `extensionScripts` from
-config as usual.
 
 ### How extensions reach the bundled packages
 

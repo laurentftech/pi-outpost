@@ -77,6 +77,7 @@ pi-outpost update --extensions [--check]
 | `build-exe --force` | Replace an existing file at that path |
 | `build-exe --native` | Windows x64, Linux x64, macOS: [compile it with Bun](sea-packaging.md#build-it-with-bun), for a faster start and less memory |
 | `build-exe --bun <path>` | With `--native`: the Bun to compile with, instead of the installed one |
+| `build-exe --with-extension <path>` | With `--native`: [put this extension in the program](sea-packaging.md#put-extensions-in-the-program), a folder or a file. Repeat it for each one |
 | `update --check` | Report what is available and install nothing |
 | `update --extensions` | Update the agent's npm pi packages instead of pi-outpost |
 | `update --all` | Update pi-outpost, then those packages |

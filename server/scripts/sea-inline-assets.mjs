@@ -30,6 +30,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 
 const require = createRequire(import.meta.url);
@@ -68,6 +69,15 @@ export function inlineSeaAssets() {
   return {
     name: "sea-inline-assets",
     setup(build) {
+      // What extensions compiled into the program are lent (server/src/builtInExtensions.ts): the map jiti gives the others.
+      build.onLoad({ filter: /[\\/]server[\\/]src[\\/]hostModules\.ts$/ }, async () => {
+        const file = path.join(path.dirname(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"))), "core/extensions/virtual-modules.js");
+        if (!/export const VIRTUAL_MODULES\b/.test(await readFile(file, "utf8").catch(() => ""))) {
+          throw new Error(`[sea-inline-assets] ${file} no longer exports VIRTUAL_MODULES — extensions compiled into the program would find no pi`);
+        }
+        return { contents: `export const loadHostModules = async () => (await import(${JSON.stringify(file)})).VIRTUAL_MODULES;`, loader: "js" };
+      });
+
       build.onLoad({ filter: /[\\/]@silvia-odwyer[\\/]photon-node[\\/]photon_rs\.js$/ }, async (args) => {
         const wasm = await base64(path.join(path.dirname(args.path), "photon_rs_bg.wasm"));
         const contents = replaceOnce(
