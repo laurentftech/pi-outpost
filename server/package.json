@@ -31,7 +31,7 @@
     "fastify": "^5.12.7",
     "ignore": "^7.0.8",
     "katex": "^0.18.7",
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.25",
     "pdfjs-dist": "6.5.438",
     "qrcode-generator": "^2.0.4",
     "remark-gfm": "^4.0.1",
