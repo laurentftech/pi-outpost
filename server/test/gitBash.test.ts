@@ -184,7 +184,7 @@ describe("what is said", () => {
   });
 
   test("with no shell named, a command is told every shell that works, the Git Bash version included", { skip: process.platform !== "win32" && "elsewhere /bin/bash is the default" }, async () => {
-    const ops = confinedBashOperations({ runner: "mxc", root: scratch, allowWrite: true });
+    const ops = confinedBashOperations({ runner: "mxc", root: scratch, allowWrite: true, check: async () => ({ ok: true }) });
     await assert.rejects(ops.exec("true", scratch, { onData: () => {} }), /names no shell.*powershell\.exe.*Git for Windows 2\.98 or later.*busybox/);
   });
 

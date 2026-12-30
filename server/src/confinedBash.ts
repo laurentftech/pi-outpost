@@ -1144,15 +1144,16 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         if (directoriesNote !== undefined) onData(Buffer.from(`\n${directoriesNote}\n`));
         // An MSYS2 program named by its path: it died at start, and nothing here can make it run.
         const dllInitFailed = diagnosable && (exitCode === STATUS_DLL_INIT_FAILED || exitCode === STATUS_DLL_INIT_FAILED_UNSIGNED);
-        // The shell itself: a Git Bash older than the sandbox takes, which printed nothing.
-        const tooOld = dllInitFailed && gitBash !== undefined && runtimeSupportsContainer(path.dirname(gitBash.bash)) === false;
+        // The shell itself: a Git Bash older than the sandbox takes. It printed nothing (Git 2.45), or its
+        // runtime's own refusal (Git 2.56), which git had no part in.
+        const tooOld = (dllInitFailed || (msysObjectRefused && diagnosable && exitCode !== 0)) && gitBash !== undefined && runtimeSupportsContainer(path.dirname(gitBash.bash)) === false;
         const msys = dllInitFailed && !tooOld ? msysProgramNamed(command, process.env.PATH) : undefined;
         if (tooOld) onData(Buffer.from(`\n[pi-outpost] ${oldGitBashReason(gitBash.bash)}. No command ran.\n`));
         if (msys !== undefined) onData(Buffer.from(`\n${msysNote(msys, runtimeSupportsContainer(path.dirname(msys)))}\n`));
         if (bunInstallRefused && diagnosable) onData(Buffer.from(`\n${bunInstallNote()}\n`));
         if (swiftSandboxRefused && !diagnose) onData(Buffer.from(`\n${swiftSandboxNote()}\n`));
         if (sqliteCannotOpen && !diagnose && directories.grantedRead.length > 0) onData(Buffer.from(`\n${sqliteReadOnlyNote()}\n`));
-        if (msysObjectRefused && !diagnose) onData(Buffer.from(`\n${msysObjectNote()}\n`));
+        if (msysObjectRefused && !diagnose && !tooOld) onData(Buffer.from(`\n${msysObjectNote()}\n`));
         // The project's automation absent when the command started and there now, no grant naming it:
         // created past the runner's hold — a rename onto a denied name gets through MXC on Windows
         // (measured), and Bubblewrap holds no absent path at all. Moved out of the project before an

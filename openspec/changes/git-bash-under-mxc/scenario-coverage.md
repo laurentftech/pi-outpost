@@ -3,7 +3,7 @@
 Scenario inventory: `rg '^#### Scenario:' openspec/changes/git-bash-under-mxc/specs` (19 scenarios).
 
 The real-container suites run where `MXC_GIT_BASH` names a Git for Windows 2.98 or later: CI's `mxc-windows` job
-(ARM64, not yet seen running) and a Windows 11 machine. Run here on build 26300.10251, x64. They fail with the search path
+(ARM64) and a Windows 11 machine. Run here on build 26300.10251, x64. They fail with the search path
 or the `/tmp` preparation removed.
 
 | Scenario | Status | Evidence |

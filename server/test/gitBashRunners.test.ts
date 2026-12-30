@@ -106,7 +106,8 @@ describe("Git Bash under MXC's real container", { skip }, () => {
     await mkdir(path.dirname(hook), { recursive: true });
     await writeFile(hook, `#!/bin/sh\necho hook-ran | tr a-z A-Z\n`);
     await chmod(hook, 0o755);
-    const { output, exitCode } = await bash(`git -c user.name=Tester -c user.email=tester@example.com -c commit.gpgsign=false commit -q --allow-empty -m from-git-bash`, {
+    // CI's runner is elevated: its files belong to Administrators, whom the container's user is not.
+    const { output, exitCode } = await bash(`git -c safe.directory=* -c user.name=Tester -c user.email=tester@example.com -c commit.gpgsign=false commit -q --allow-empty -m from-git-bash`, {
       // `.git` is held read-only: a commit takes a grant, as the agent asks one.
       grants: () => ({ hosts: [], directories: [{ path: path.join(root, ".git"), access: "write" as const }] }),
     });
@@ -227,5 +228,6 @@ describe("Git Bash under MXC's real container", { skip }, () => {
     assert.notEqual(exitCode, 0);
     assert.doesNotMatch(output, /^never$/m);
     assert.match(output, /too old for this sandbox/);
+    assert.doesNotMatch(output, /git started an MSYS2 program/, "the shell failed, not a helper of git's");
   });
 });

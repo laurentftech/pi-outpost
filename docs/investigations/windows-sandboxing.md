@@ -224,7 +224,7 @@ policy with the snapshot of 2026-12-17 (`2.98.0-rc2.windows.1-8-gbc7d710cfd`), x
 
 The runtime maps `/tmp` to the container's own `AC\Temp`, which MXC names and does not create:
 pi-outpost creates it from a `BASH_ENV` file. Git Bash is `sandbox.bashShell`'s choice; PowerShell stays the
-default. Windows 11 25H2 and ARM64 were not measured here.
+default. Windows 11 25H2 was not measured. On ARM64, CI runs the same snapshot (`gitBashRunners.test.ts`); starts were not counted there.
 
 ### 10. Signing commits inside MXC: GnuPG cannot start
 
