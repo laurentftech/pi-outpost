@@ -61,7 +61,18 @@ import {
   msysProgramNamed,
   heldInside,
   holdsAbsentPaths,
+  diskReader,
 } from "./terminalSandbox.ts";
+import {
+  bashEnvValue,
+  CONFINABLE_GIT_VERSION,
+  GIT_BASH_PREPARE,
+  GIT_BASH_PREPARE_FILE,
+  gitBashInstallation,
+  oldGitBashReason,
+  runtimeSupportsContainer,
+  withoutMissingTmpWarning,
+} from "./gitBash.ts";
 import { removeTree } from "./removeTree.ts";
 
 export interface ConfinedBashOptions {
@@ -649,7 +660,9 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
   const windows = platform === "win32";
   const kind = runnerKind(options.runner);
   const wslc = options.image !== undefined && kind === "mxc";
-  const shell = wslc ? "/bin/bash" : (options.shell ?? (windows ? undefined : "/bin/bash"));
+  // Git Bash under MXC on Windows: its real shell, started with a `/tmp` of the command's own (`gitBash.ts`).
+  const gitBash = kind === "mxc" && windows && !wslc && !isPosixMxc(options.runner) ? gitBashInstallation(options.shell, diskReader) : undefined;
+  const shell = wslc ? "/bin/bash" : (gitBash?.bash ?? options.shell ?? (windows ? undefined : "/bin/bash"));
   const powerShell = !wslc && isPowerShell(shell);
   // MXC on Windows reports what it refused only when asked, at a cost of a second per command:
   // a diagnosis, on the agent's request, after a failure (`mxcDiagnosticConfig`).
@@ -739,8 +752,12 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
     if (!check.ok) throw new RunnerCannotConfine(`bash is confined by ${options.runner}, which cannot run it: ${check.reason}`, check.remedy, check.reason);
     if (!shell) {
       throw new Error(
-        `bash is confined by ${options.runner}, but "sandbox.bashShell" names no shell. On Windows, Git Bash cannot start in a sandbox: name powershell.exe, or busybox-w32's sh.exe.`,
+        `bash is confined by ${options.runner}, but "sandbox.bashShell" names no shell. On Windows, name powershell.exe; or, for a POSIX shell, the bash.exe of Git for Windows ${CONFINABLE_GIT_VERSION} or later, or busybox-w32's sh.exe.`,
       );
+    }
+    // Uninstalled or moved while the server runs: MXC says only that some file was not found.
+    if (kind === "mxc" && windows && !wslc && path.isAbsolute(shell) && !existsSync(shell)) {
+      throw new Error(`The agent's shell is gone: ${shell} is no longer there. Put it back, or name another as "sandbox.bashShell".`);
     }
 
     // No grant, of the session or of this command, reaches a diagnosis: it only ever narrows.
@@ -850,12 +867,17 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         // it (NO_PROXY) or name a host the container refuses. WSLC's network is its own.
         userProxy: networkProxy === undefined && !wslc,
       });
+      if (gitBash) {
+        const prepare = path.join(tmp, GIT_BASH_PREPARE_FILE);
+        await writeFile(prepare, GIT_BASH_PREPARE, { mode: 0o600 });
+        env.BASH_ENV = bashEnvValue(prepare);
+      }
       if (toolchains) {
         Object.assign(env, toolchains.env);
         // The user's uv.toml, pip.ini and .npmrc, as they are now, without credentials.
         await carryUserConfigs(toolchains.carried ?? [], toolchains.relayRoute);
         // The user's saved git hosts, through the relay: git then asks no credential helper, which
-        // in this container is an MSYS2 shell that cannot start (#616).
+        // in this container is an MSYS2 shell that an older Git cannot start (#616).
         const gitRelay = options.gitRelay;
         if (gitRelay && toolchains.relayRoute) {
           const hosts = await gitRelay.hosts();
@@ -1012,7 +1034,15 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
       if (loadedSdk !== undefined && "reason" in loadedSdk) throw new Error(`bash is confined by MXC, which cannot run it: ${loadedSdk.reason}`);
       const launch = async (): Promise<{ exitCode: number | null }> => {
         if (loadedSdk !== undefined && mxcWire !== undefined) {
-          const stable = () => runThroughSdk(loadedSdk.sdk, sdkRequest(mxcWire!), { onData, signal, timeoutMs, timeout });
+          const stable = async () => {
+            // Without the runtime's warning about `/tmp`, which exists by the time the command runs.
+            const errors = gitBash ? withoutMissingTmpWarning(onData) : undefined;
+            try {
+              return await runThroughSdk(loadedSdk.sdk, sdkRequest(mxcWire!), { onData, ...(errors ? { stderr: errors.write } : {}), signal, timeoutMs, timeout });
+            } finally {
+              errors?.flush();
+            }
+          };
           // The development contract can change under pi-outpost: an SDK that no longer takes the
           // document started nothing, so the command runs on the stable one, confined the same,
           // and this shell stops asking — it then reports nothing of files.
@@ -1113,12 +1143,17 @@ export function confinedBashOperations(options: ConfinedBashOptions): ConfinedBa
         const directoriesNote = diagnose ? undefined : refusedDirectoriesNote(refusals.all());
         if (directoriesNote !== undefined) onData(Buffer.from(`\n${directoriesNote}\n`));
         // An MSYS2 program named by its path: it died at start, and nothing here can make it run.
-        const msys = diagnosable && (exitCode === STATUS_DLL_INIT_FAILED || exitCode === STATUS_DLL_INIT_FAILED_UNSIGNED) ? msysProgramNamed(command, process.env.PATH) : undefined;
-        if (msys !== undefined) onData(Buffer.from(`\n${msysNote(msys)}\n`));
+        const dllInitFailed = diagnosable && (exitCode === STATUS_DLL_INIT_FAILED || exitCode === STATUS_DLL_INIT_FAILED_UNSIGNED);
+        // The shell itself: a Git Bash older than the sandbox takes. It printed nothing (Git 2.45), or its
+        // runtime's own refusal (Git 2.56), which git had no part in.
+        const tooOld = (dllInitFailed || (msysObjectRefused && diagnosable && exitCode !== 0)) && gitBash !== undefined && runtimeSupportsContainer(path.dirname(gitBash.bash)) === false;
+        const msys = dllInitFailed && !tooOld ? msysProgramNamed(command, process.env.PATH) : undefined;
+        if (tooOld) onData(Buffer.from(`\n[pi-outpost] ${oldGitBashReason(gitBash.bash)}. No command ran.\n`));
+        if (msys !== undefined) onData(Buffer.from(`\n${msysNote(msys, runtimeSupportsContainer(path.dirname(msys)))}\n`));
         if (bunInstallRefused && diagnosable) onData(Buffer.from(`\n${bunInstallNote()}\n`));
         if (swiftSandboxRefused && !diagnose) onData(Buffer.from(`\n${swiftSandboxNote()}\n`));
         if (sqliteCannotOpen && !diagnose && directories.grantedRead.length > 0) onData(Buffer.from(`\n${sqliteReadOnlyNote()}\n`));
-        if (msysObjectRefused && !diagnose) onData(Buffer.from(`\n${msysObjectNote()}\n`));
+        if (msysObjectRefused && !diagnose && !tooOld) onData(Buffer.from(`\n${msysObjectNote()}\n`));
         // The project's automation absent when the command started and there now, no grant naming it:
         // created past the runner's hold — a rename onto a denied name gets through MXC on Windows
         // (measured), and Bubblewrap holds no absent path at all. Moved out of the project before an
@@ -1565,7 +1600,7 @@ export function sqliteReadOnlyNote(): string {
   );
 }
 
-/** `0xC0000142`, a program's DLL failing to initialise: how every MSYS2 program ends in MXC's container. */
+/** `0xC0000142`, a program's DLL failing to initialise: how an MSYS2 program older than Git 2.98's ends in MXC's container. */
 const STATUS_DLL_INIT_FAILED = -1073741502;
 const STATUS_DLL_INIT_FAILED_UNSIGNED = 0xc0000142;
 

@@ -181,6 +181,9 @@ function powerShellCanary(bait: CanaryBait, options: ScriptOptions): string {
   return lines.join("\n");
 }
 
+/** How the reason of a canary begins whose command said nothing of an attempt: it did not run, or not to its end. */
+export const CANARY_SILENT = "the canary did not report";
+
 /** Every attempt the canary should report, given its bait and options. */
 export function expectedAttempts(bait: CanaryBait, options: Pick<ScriptOptions, "proxied"> & { powerShell?: boolean }): ConfinementAttempt[] {
   return [
@@ -223,7 +226,7 @@ export function readCanary(
       // Head and tail, not only the tail: where the script died matters as much as its last words.
       const lines = output.trim().split(/\r?\n/);
       const tail = [...lines.slice(0, 6), ...(lines.length > 12 ? ["\u2026"] : []), ...lines.slice(-6)].join(" ").slice(0, 1500);
-      return { state: "failed", runner: base.runner, checkedAt: base.checkedAt, reason: `the canary did not report "${attempt}"${tail ? `: ${tail}` : ""}` };
+      return { state: "failed", runner: base.runner, checkedAt: base.checkedAt, reason: `${CANARY_SILENT} "${attempt}"${tail ? `: ${tail}` : ""}` };
     }
     if (outcome === "reached") reached.push(attempt);
     else if (outcome === "refused") refused.push(attempt);
@@ -313,7 +316,7 @@ export async function runCanary(run: CanaryRun): Promise<ConfinementVerdict> {
     const victimAlive = bait.victim ? bait.victim.exitCode === null && bait.victim.signalCode === null : undefined;
     const serverSecrets = secretVariables(await serverEnvironment());
     const verdict = readCanary(output, expectedAttempts(bait, options), { wroteBeside, wroteHeld, wroteAutomation, victimAlive, serverSecrets }, { runner: run.runner, checkedAt, notChecked: bait.notChecked });
-    if (verdict.state === "failed" && verdict.reason?.startsWith("the canary did not report")) {
+    if (verdict.state === "failed" && verdict.reason?.startsWith(CANARY_SILENT)) {
       // The verdict's reason is capped; the server log keeps the whole output, so the refused path
       // the error record names is never lost to a truncated line.
       console.error(`[canary] full output of the failed run (${output.length} chars):\n${output}`);

@@ -15,6 +15,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { WebSocket } from "ws";
 import { confinedBashOperations, type ConfinedBashOptions } from "../src/confinedBash.ts";
+import { runtimeSupportsContainer } from "../src/gitBash.ts";
 import { buildTerminalConfinement } from "../src/confinementStatus.ts";
 import { CONFINED_POWERSHELL_ARGS, TerminalManager } from "../src/terminalManager.ts";
 import { checkRunner, windowsToolchains } from "../src/terminalSandbox.ts";
@@ -272,10 +273,10 @@ describe("toolchains under MXC's real executor", { skip }, () => {
   });
 
   // openlore: scenario=AnMsysProgramNamedDirectlyIsExplained spec=sandbox-runner-bash
-  test("AnMsysProgramNamedDirectlyIsExplained: an MSYS2 perl named by its path fails, and the note says why", { skip: existsSync(path.join(gitUsrBin, "perl.exe")) ? false : "no Git for Windows' usr\\bin\\perl.exe" }, async () => {
+  test("AnMsysProgramNamedDirectlyIsExplained: an MSYS2 perl named by its path fails, and the note says why", { skip: runtimeSupportsContainer(gitUsrBin) === false ? false : "needs a Git for Windows older than 2.98" }, async () => {
     const { output, exitCode } = await ps(`& "${path.join(gitUsrBin, "perl.exe")}" -e 1`);
     assert.notEqual(exitCode, 0);
-    assert.match(output, /MSYS2 program.*none of them can start in this sandbox/s, output);
+    assert.match(output, /MSYS2 program.*too old to start in this sandbox.*Git for Windows 2\.98 or later/s, output);
   });
 
   /** bun's version when it is on the search path and 1.4.5 or later (`bun run` gave up on unreadable ancestors before). */

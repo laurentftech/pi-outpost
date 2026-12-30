@@ -46,10 +46,11 @@ describe("toolInstallations", () => {
   // openlore: scenario=AGitInstalledForTheUserRuns spec=sandbox-runner-bash
   test("AGitInstalledForTheUserRuns: Git's cmd, bin, mingw64\\bin or usr\\bin on PATH opens its installation", () => {
     const git = `${HOME}\\AppData\\Local\\Programs\\Git`;
-    const disk = fakeDisk({ files: { [`${git}\\mingw64\\bin\\git.exe`]: "" } });
-    for (const entry of ["cmd", "bin", "mingw64\\bin", "usr\\bin"]) {
-      assert.deepEqual(found(`${git}\\${entry}`, disk), [git], entry);
+    for (const prefix of ["mingw64", "ucrt64", "clangarm64"]) {
+      const disk = fakeDisk({ files: { [`${git}\\${prefix}\\bin\\git.exe`]: "" } });
+      for (const entry of ["cmd", "bin", `${prefix}\\bin`, "usr\\bin"]) assert.deepEqual(found(`${git}\\${entry}`, disk), [git], `${prefix}: ${entry}`);
     }
+    const disk = fakeDisk({});
     // Another program's cmd folder opens its own installation, as any bin does (windows-toolchains-in-sandbox).
     assert.deepEqual(found(`${HOME}\\AppData\\Local\\Programs\\Other\\cmd`, disk), [`${HOME}\\AppData\\Local\\Programs\\Other`]);
   });
@@ -269,7 +270,7 @@ describe("MSYS2 folders", () => {
     assert.equal(msysProgramNamed("C:/msys64/usr/bin/bash.exe -lc true", "", disk), String.raw`${msys64}\bash.exe`, "a folder holding msys-2.0.dll, on PATH or not");
     assert.equal(msysProgramNamed(String.raw`& ${strawberry}\perl.exe -e 1`, gitUsr, disk), undefined);
     assert.equal(msysProgramNamed("perl -e 1", gitUsr, disk), undefined, "a bare name finds no MSYS2 folder: they left the PATH");
-    assert.match(msysNote(String.raw`${strawberry}\perl.exe`), /MSYS2 program.*none of them can start in this sandbox.*mxc#1061.*native program/);
+    assert.match(msysNote(String.raw`${gitUsr}\perl.exe`, false), /MSYS2 program.*too old to start in this sandbox.*mxc#1061.*2\.98 or later.*native program/);
   });
 });
 

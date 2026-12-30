@@ -78,7 +78,7 @@ Name the same runner for the agent's `bash` (`sandbox.bashRunner`) and for the t
 | Where the server runs | Runner | Shell (`sandbox.bashShell`) |
 | --- | --- | --- |
 | Linux: a Docker container, the host, a VM, WSL2 | [landstrip](#linux-landstrip) or [MXC](#linux-as-an-option-mxc) — current versions need namespace permissions in Docker; see the [Docker recipe](docker.md) | `/bin/bash`, the default |
-| Windows 11 with the August 2026 update or later | [MXC](#windows-11-mxc-and-powershell): `"mxc"`, installed with pi-outpost | `powershell.exe` (the agent gets a `powershell` tool), busybox-w32's `sh.exe`, or — experimental — a real bash in a [Linux container](#a-real-bash-wslc-experimental) (`sandbox.bashImage`) |
+| Windows 11 with the August 2026 update or later | [MXC](#windows-11-mxc-and-powershell): `"mxc"`, installed with pi-outpost | `powershell.exe` (the agent gets a `powershell` tool), [Git Bash](#git-bash-on-windows) from Git for Windows 2.98, busybox-w32's `sh.exe`, or — experimental — a real bash in a [Linux container](#a-real-bash-wslc-experimental) (`sandbox.bashImage`) |
 | Older Windows | none works natively: see [Older Windows](#older-windows) | |
 | macOS on Apple silicon | [MXC](#macos-on-apple-silicon-mxc): `"mxc"`, installed with pi-outpost — or [Seatbelt](#macos-every-mac-seatbelt): `"seatbelt"` | `/bin/bash`, the default |
 | macOS on Intel | [Seatbelt](#macos-every-mac-seatbelt): `"seatbelt"`, part of macOS | `/bin/bash`, the default |
@@ -452,7 +452,23 @@ failure, though Windows PowerShell 5.1 shows each such line as an error.
 
 **For a POSIX shell instead**, name busybox-w32: download `busybox64.exe` from frippery.org, save it as
 `sh.exe` and give its path as `bashShell`; the agent keeps `bash`. busybox is `ash`, not bash: no `[[ ]]`,
-arrays or `$'…'`. Git Bash cannot start in a Windows sandbox (microsoft/mxc#1061).
+arrays or `$'…'`.
+
+<a id="git-bash-on-windows"></a>
+**Or Git Bash, from Git for Windows 2.98** (still a release candidate at the end of December 2026):
+older ones cannot start in a Windows sandbox (microsoft/mxc#1061). Give the path of its `bin\bash.exe`;
+the agent keeps `bash`, a real one, with Git's own `find`, `sort`, `sed` and the rest:
+
+```json
+{ "sandbox": { "root": ".", "allowWrite": true, "allowBash": true, "bashRunner": "auto", "bashShell": "C:\\Program Files\\Git\\bin\\bash.exe" } }
+```
+
+The check at startup decides, not the version: a Git Bash that is too old leaves the agent without a
+shell, and the reason names the version to install. Its folder is readable, never writable. `/tmp` is the
+command's own and goes with it. PowerShell stays the default, and the shell of the confined terminal.
+Where Windows lacks the November 2026 update, `mkdir -p` refuses absolute paths
+([microsoft/mxc#1467](https://github.com/microsoft/mxc/issues/1467)): pi-outpost tries it when the first
+session starts and, only there, tells the agent to give relative ones.
 
 Inside: native git (`status`, `log`, `diff`, branches, commits with your identity), `node`, `npm`,
 `cmd` and PowerShell. Your desktop is out of reach: a program the agent builds and runs there cannot
@@ -503,7 +519,7 @@ MXC for no clipboard and no input injection. Limits:
 - A folder readable but not writable can be neither listed nor entered: leave the whole root writable
   (no narrower `writableRoot`) where git runs.
 - **Git remotes over HTTPS go through the server's relay**, as authenticated registries do. Git's
-  credential helpers are run by its MSYS2 shell, which cannot start in the sandbox, and a credential
+  credential helpers are run by its MSYS2 shell, which cannot start in the sandbox before Git for Windows 2.98, and a credential
   handed to the sandbox is one the agent could read. So for each host whose credential you saved in
   Settings › Accounts › Git hosts, the shell's git is pointed (`url.<relay>.insteadOf`, through `GIT_CONFIG_*`) at
   the relay, which forwards git's smart HTTP alone to that host with the credential added. The list
@@ -514,7 +530,7 @@ MXC for no clipboard and no input injection. Limits:
   `403` and nothing is sent. A credential the host refuses is a `403` that says to update it in
   Settings › Accounts › Git hosts. A host without a saved credential, or an SSH remote: the agent asks to
   [run the push outside the sandbox](#outside-the-sandbox-when-you-approve-it), or you push yourself; in
-  the terminal panel, push from outside it. A command whose output carries MSYS2's failure
+  the terminal panel, push from outside it. A command whose output carries the failure of an older Git's MSYS2
   (`NtCreateDirectoryObject(\BaseNamedObjects\msys-…): 0xC0000022`) ends with a note saying so.
 - Commits are signed through the server when your `~/.gitconfig`
   asks for them (`commit.gpgsign`/`tag.gpgsign`): GnuPG for Windows is built without ASLR, which the
@@ -704,10 +720,11 @@ work, and what it costs:
 
   The startup line lists what is carried (`your uv.toml, .npmrc (credentials kept in the server, its
   registries relayed) carried in`).
-- **MSYS2 programs cannot start** — Git's `usr\bin` (its `bash`, `perl`, coreutils), an MSYS2 install:
-  their runtime needs named objects a container may not create (microsoft/mxc#1061). Their folders are
-  left out of the confined `PATH`, so `perl` finds a native Perl, and the startup line names them. A
-  command naming one by its path ends with a note saying so.
+- **MSYS2 programs are left out of the confined `PATH`** — Git's `usr\bin` (its `bash`, `perl`, coreutils),
+  an MSYS2 install — so `perl` finds a native Perl, and the startup line names their folders. The one
+  exception is [Git Bash as the agent's shell](#git-bash-on-windows), whose own programs come first. Before
+  Git for Windows 2.98 none of them can start: their runtime needs named objects a container may not create
+  (microsoft/mxc#1061), and a command naming one by its path ends with a note saying so.
 - **bun**: 1.4.5 or later for `bun run` and `bun test` (1.3 gave up on folders above the project). `bun
   install` and `bun add` cannot complete inside the container — it refuses the rename bun uses to probe
   its cache — and the command ends with a note; run them outside the sandbox.
@@ -1099,8 +1116,8 @@ write them: the agent directory is denied to every runner.
 
 ### Outside the sandbox, when you approve it
 
-Some commands need what no sandbox gives: your credential manager behind `git push` (a helper MSYS2
-cannot start under MXC on Windows), an SSH agent, your desktop session. For those the agent can ask,
+Some commands need what no sandbox gives: your credential manager behind `git push` (out of
+the sandbox's reach), an SSH agent, your desktop session. For those the agent can ask,
 with `run_outside_sandbox`, to run **one command outside the sandbox**: by your own shell, as you,
 with every file, credential and network you can reach. Codex does the same with its "escalation".
 
