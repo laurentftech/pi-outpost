@@ -56,6 +56,10 @@ export const COVERAGE_EXCLUSIONS = [
     pattern: "ui/src/{test-setup.ts,components/codeEditorTesting.ts,export/testImages.ts,export/testSupport.ts}",
     reason: "helpers only the UI's tests import",
   },
+  {
+    pattern: "server/src/extensionBundler.mjs",
+    reason: "a script Bun runs, out of reach of Node's coverage: server/test/bundleExtensions.test.ts runs it with a real Bun and checks what it writes",
+  },
 ];
 
 const CODE = /\.(?:[cm]?js|[cm]?ts|tsx)$/;

@@ -35,7 +35,7 @@ const extension = (name: string, modules: BuiltInExtension["modules"] = []): Bui
 const counting = () => {
   const counted: Array<[cwd: string, count: number]> = [];
   const place = temp();
-  const evaluate = (built: BuiltInExtension) => evaluateExtension({ ...built, place }, place, async () => undefined);
+  const evaluate = (built: BuiltInExtension) => evaluateExtension({ ...built, place }, place);
   const built = extension("counter", [
     async () => {
       let loads = 0;
