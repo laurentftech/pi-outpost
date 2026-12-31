@@ -162,14 +162,17 @@ test("Monkey: attached while the agent works, a saved file deleted before the po
   const late = await photo(page, 200, 300);
   await drop(page, [{ name: "first.jpg", type: "image/jpeg", bytes: first }]);
   const save = { tool: "attached_pictures", args: { save: [{ picture: 1, path: "posters/images/first.jpg" }] } };
-  const seen = client.received.length;
   await composerOf(page).fill(`Save it twice. STEPS:${JSON.stringify([FIND, save, save])}`);
   await composerOf(page).press("Enter");
-  // Sent without waiting: it joins the turn, or follows it.
+  // Read before the first save, the next message would take the script's place in the model.
+  await expect.poll(() => fs.stat(path.join(root, "posters", "images", "first.jpg")).then(() => true, () => false), { timeout: 30_000 }).toBe(true);
+  // Sent without waiting for the end: it joins the turn, or follows it.
   await drop(page, [{ name: "late.jpg", type: "image/jpeg", bytes: late }]);
   await composerOf(page).fill("and this one");
   await composerOf(page).press("Enter");
-  await client.waitFor((message: { type: string }) => client.received.indexOf(message as never) >= seen && message.type === "agent_end", 60_000);
+  // The end of the turn that read it, whichever that is.
+  const read = await client.waitFor((message: { type: string; text?: string }) => message.type === "user" && message.text === "and this one", 60_000);
+  await client.waitFor((message: { type: string }) => client.received.indexOf(message as never) > client.received.indexOf(read as never) && message.type === "agent_end", 60_000);
   await expect(page.getByText("working…")).toHaveCount(0);
   expect(await fs.readFile(path.join(root, "posters", "images", "first.jpg"))).toEqual(first);
 

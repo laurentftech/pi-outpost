@@ -42,9 +42,11 @@ export function createFileVersionHooks(versions: FileVersions, rootOf: () => str
       turn += 1;
     });
     pi.on("tool_call", async (event, ctx) => {
+      const touched = filesOfCall(event.toolName, event.input);
+      // It touches no file: nothing to look up, and the call is not held.
+      if (touched !== undefined && touched.reads === undefined && touched.writes === undefined) return;
       try {
         const project = await realResolve(rootOf() ?? ctx.cwd);
-        const touched = filesOfCall(event.toolName, event.input);
         const by = actor();
         if (touched === undefined) {
           const watch: CommandWatch = await versions.commandStarts(project, by, event.toolName);

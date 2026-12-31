@@ -424,13 +424,23 @@ export class FileVersions {
     const directory = path.join(this.root, FOLLOWED);
     for (const name of await fs.readdir(directory).catch(() => [] as string[])) {
       const list = path.join(directory, name);
-      const stat = await fs.stat(list).catch(() => undefined);
-      if (stat === undefined) continue;
-      if (stat.mtimeMs < oldest) await fs.rm(list, { force: true });
-      else if (stat.size > FOLLOWED_LIST_BYTES) {
-        const lines = (await fs.readFile(list, "utf8")).split("\n").filter(Boolean);
-        await fs.writeFile(list, `${[...new Set(lines.reverse())].slice(0, MAX_FOLLOWED).reverse().join("\n")}\n`, { mode: 0o600 });
+      // One opened file from the measure to the write: the other process may drop the list meanwhile,
+      // which must not bring it back.
+      const handle = await fs.open(list, "r+").catch(() => undefined);
+      if (handle === undefined) continue;
+      let unused = false;
+      try {
+        const stat = await handle.stat();
+        unused = stat.mtimeMs < oldest;
+        if (!unused && stat.size > FOLLOWED_LIST_BYTES) {
+          const lines = (await handle.readFile("utf8")).split("\n").filter(Boolean);
+          await handle.truncate(0);
+          await handle.write(`${[...new Set(lines.reverse())].slice(0, MAX_FOLLOWED).reverse().join("\n")}\n`, 0);
+        }
+      } finally {
+        await handle.close();
       }
+      if (unused) await fs.rm(list, { force: true });
     }
   }
 }

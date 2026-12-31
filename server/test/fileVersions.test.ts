@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { loadConfig } from "../src/config.ts";
-import { filesOfCall } from "../src/fileVersionHooks.ts";
-import { DEFAULT_VERSIONS, FileVersions, mayKeep, USER_BURST_MS, type VersionsConfig } from "../src/fileVersions.ts";
+import { createFileVersionHooks, filesOfCall } from "../src/fileVersionHooks.ts";
+import { DEFAULT_VERSIONS, FileVersions, MAX_FOLLOWED, mayKeep, USER_BURST_MS, type VersionsConfig } from "../src/fileVersions.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 let root: string;
@@ -248,6 +248,22 @@ describe("limits", () => {
     assert.equal(await storedBytes(), 0);
   });
 
+  test("a list of followed files grown too long keeps the latest, and an unused one is dropped", async () => {
+    const versions = open();
+    await versions.follow(project, file("a.txt"));
+    const lists = path.join(store, "followed");
+    const [name] = await fs.readdir(lists);
+    const list = path.join(lists, name!);
+    const followed = Array.from({ length: 5000 }, (_, i) => file(`${"long-name-".repeat(6)}${i}.txt`));
+    await fs.writeFile(list, `${followed.join("\n")}\n`);
+    await versions.sweep();
+    assert.deepEqual((await fs.readFile(list, "utf8")).split("\n"), [...followed.slice(-MAX_FOLLOWED), ""]);
+    const old = new Date(Date.now() - (DEFAULT_VERSIONS.maxAgeDays + 1) * DAY);
+    await fs.utimes(list, old, old);
+    await versions.sweep();
+    assert.deepEqual(await fs.readdir(lists), []);
+  });
+
   test("a description that cannot be read hides its version only, and an id is never a path", async () => {
     const versions = open();
     await fs.writeFile(file("a.txt"), "one");
@@ -283,4 +299,17 @@ test("a call says which file it writes, which it reads, or that it may change an
   assert.deepEqual(filesOfCall("read", { path: "a" }), { reads: "a" });
   assert.deepEqual(filesOfCall("ls", {}), {});
   for (const tool of ["bash", "powershell", "mcp_server_convert"]) assert.equal(filesOfCall(tool, { path: "a" }), undefined, tool);
+});
+
+test("a call that touches no file is not held while its project is looked up", async () => {
+  let lookedUp = 0;
+  let onCall: ((event: object, ctx: object) => unknown) | undefined;
+  createFileVersionHooks(open(), () => {
+    lookedUp += 1;
+    return project;
+  })({ on: (name: string, handler: typeof onCall) => void (name === "tool_call" && (onCall = handler)) } as never);
+  await onCall!({ toolName: "tool_search", toolCallId: "1", input: { query: "x" } }, { cwd: project });
+  assert.equal(lookedUp, 0);
+  await onCall!({ toolName: "write", toolCallId: "2", input: { path: "a.txt" } }, { cwd: project });
+  assert.equal(lookedUp, 1);
 });

@@ -231,8 +231,15 @@ export function createFileBrowserMessageHandlers({
   async function handleCompareVersion(workspace: Workspace, socket: WebSocket, filePath: string, id: string, requestId: string): Promise<void> {
     const { file, content } = await versionContent(workspace, filePath, id);
     const read = async (source: string): Promise<string> => {
-      if ((await fs.stat(source)).size > MAX_PREVIEW_BYTES) throw new FileBrowserError("too-large", "Too large to compare here: download the version instead");
-      const bytes = await fs.readFile(source);
+      // One opened file: what is read is what was measured, though the agent may replace it meanwhile.
+      const handle = await fs.open(source, "r");
+      let bytes: Buffer;
+      try {
+        if ((await handle.stat()).size > MAX_PREVIEW_BYTES) throw new FileBrowserError("too-large", "Too large to compare here: download the version instead");
+        bytes = await handle.readFile();
+      } finally {
+        await handle.close();
+      }
       if (looksBinary(bytes)) throw new FileBrowserError("binary", "Not a text file: download the version to look at it");
       return bytes.toString("utf8");
     };
