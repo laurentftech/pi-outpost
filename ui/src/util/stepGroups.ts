@@ -12,7 +12,7 @@ import type { ToolItem } from "../presentations/types";
 export interface StepGroup {
   /** Index of the item the row is drawn above. */
   at: number;
-  /** The finished calls the row stands for. */
+  /** The calls the row stands for: finished, or running since too little to be shown. */
   steps: ToolItem[];
 }
 
@@ -41,15 +41,17 @@ const saysNothing = (item: ChatItem) =>
 
 /**
  * `live` is whether the agent is at work: its last message is then still being written.
- * `kept` names the calls the reader used on their own card, which do not fold under them.
+ * The run it is in has its row from the first call: a card that gave way to a row at the second
+ * would only flicker. `apart` names the calls that keep their own card: those the reader used on
+ * it, which do not fold under them, and those that have been running for long.
  */
-export function groupSteps(items: readonly ChatItem[], live: boolean, kept: ReadonlySet<string>): StepGroups {
+export function groupSteps(items: readonly ChatItem[], live: boolean, apart: ReadonlySet<string>): StepGroups {
   const groups = new Map<number, StepGroup>();
   let foldable: number[] = [];
   let steps: ToolItem[] = [];
 
-  const close = () => {
-    if (steps.length >= MIN_STEPS) {
+  const close = (least = MIN_STEPS) => {
+    if (steps.length >= least) {
       const group: StepGroup = { at: foldable[0]!, steps };
       for (const index of foldable) groups.set(index, group);
     }
@@ -59,7 +61,7 @@ export function groupSteps(items: readonly ChatItem[], live: boolean, kept: Read
 
   items.forEach((item, index) => {
     if (item.kind === "tool") {
-      if (item.running || kept.has(item.toolCallId) || showsItsResult(item)) return;
+      if ((item.running && !live) || apart.has(item.toolCallId) || showsItsResult(item)) return;
       foldable.push(index);
       steps.push(item);
     } else if (saysNothing(item)) {
@@ -69,6 +71,6 @@ export function groupSteps(items: readonly ChatItem[], live: boolean, kept: Read
       close();
     }
   });
-  close();
+  close(live ? 1 : MIN_STEPS);
   return groups;
 }

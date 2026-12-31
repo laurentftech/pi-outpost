@@ -100,6 +100,9 @@ test("an agent's steps fold into one row while it works, and survive rough handl
     await expect(row(page)).toHaveCount(2, { timeout: 30_000 });
     await row(page).nth(1).click();
     await expect(row(page).nth(0)).toHaveAttribute("aria-expanded", "false");
+    // Its row is there from its first call: released only once it has made them all.
+    await expect(row(page).nth(1)).toHaveText(/^3 steps/);
+    await expect(page.getByText("omega").nth(1)).toBeAttached();
     model.release();
     await expect(page.getByText("ALL DONE")).toHaveCount(2);
 

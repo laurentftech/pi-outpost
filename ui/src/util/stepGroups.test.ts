@@ -38,6 +38,17 @@ describe("groupSteps", () => {
     expect([...groupSteps(items, true, new Set()).keys()]).toEqual([0, 1, 2]);
   });
 
+  // openlore: scenario=ShortCallsDoNotFlicker spec=conversation-steps
+  it("ShortCallsDoNotFlicker: while the agent works, the last run has its row from its first call, running or not", () => {
+    const running = tool("b", { running: true });
+    expect(groups([text("so"), tool("a", { running: true })], { live: true })).toEqual([{ at: 1, steps: ["a"] }]);
+    expect(groups([tool("a"), running], { live: true })).toEqual([{ at: 0, steps: ["a", "b"] }]);
+    expect(groups([tool("a"), tool("b"), text("so"), tool("c")], { live: true })).toEqual([{ at: 0, steps: ["a", "b"] }, { at: 3, steps: ["c"] }]);
+    // Said to last: on its own card. Not at work any more: nothing is running.
+    expect(groups([tool("a"), running], { live: true, kept: ["b"] })).toEqual([{ at: 0, steps: ["a"] }]);
+    expect(groups([tool("a"), tool("c"), running])).toEqual([{ at: 0, steps: ["a", "c"] }]);
+  });
+
   it("leaves out what shows its own result, runs, or was kept, without splitting the run", () => {
     const items = [
       tool("a"),
@@ -48,6 +59,6 @@ describe("groupSteps", () => {
       tool("kept"),
       tool("running", { running: true }),
     ];
-    expect(groups(items, { live: true, kept: ["kept"] })).toEqual([{ at: 0, steps: ["a", "b"] }]);
+    expect(groups(items, { live: false, kept: ["kept"] })).toEqual([{ at: 0, steps: ["a", "b"] }]);
   });
 });

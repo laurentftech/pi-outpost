@@ -23,7 +23,8 @@
   frames and forms never reach the page
 - Tool cards with live output and, for tools that report it, a progress bar. Two or more finished
   steps in a row share one line — how many, how long, which tools, how many failed — and a click
-  unfolds them. A running call, an edit, a picture or a figure keeps its own card. **Choose what is
+  unfolds them. An edit, a picture or a figure keeps its own card; so does a call that
+  runs for more than two seconds, while it runs. **Choose what is
   shown**, in the header's menu, shows every step unfolded instead, or hides tool calls altogether,
   and the preference sticks
 - Results rendered by what they are, not by which tool produced them: a `git diff` becomes

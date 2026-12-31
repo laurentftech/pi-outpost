@@ -10,7 +10,8 @@
 | TextSeparatesRows | covered | `ui/src/util/stepGroups.test.ts` — TextSeparatesRows: text, a prompt or an error ends the run |
 | OneCallKeepsItsCard | covered | `ui/src/util/stepGroups.test.ts` — OneCallKeepsItsCard: a lone call is not grouped, with or without reasoning |
 | AResultIsNotFolded | covered | `ui/src/App.test.tsx` — AResultIsNotFolded: a picture and an edit stay in sight; `e2e/folded-steps.spec.ts` — an agent's steps fold into one row while it works, and survive rough handling |
-| ARunningCallIsShown | covered | `ui/src/App.test.tsx` — ARunningCallIsShown: it has its card, then joins the row |
+| ARunningCallIsShown | covered | `ui/src/App.test.tsx` — ARunningCallIsShown: counted in the row, on its own card once it lasts, then back in the row; `ui/src/useSlowSteps.test.ts` — ARunningCallIsShown: once it lasts, whatever streams meanwhile, and long enough to be read |
+| ShortCallsDoNotFlicker | covered | `ui/src/util/stepGroups.test.ts` — ShortCallsDoNotFlicker: while the agent works, the last run has its row from its first call, running or not; `ui/src/useSlowSteps.test.ts` — ShortCallsDoNotFlicker: a call that ends early is never shown apart |
 | AnOpenedCallIsKept | covered | `ui/src/App.test.tsx` — AnOpenedCallIsKept: a card opened while it ran does not fold under its reader; nor does one opened when it was the only step |
 | AJumpUnfoldsTheRow | covered | `ui/src/App.test.tsx` — AJumpUnfoldsTheRow: the analysis panel lands on a folded call |
 | EveryStepUnfolded | covered | `ui/src/App.test.tsx` — EveryStepUnfolded: chosen in the menu, kept across a reload, and not counted as hidden; `e2e/folded-steps.spec.ts` — an agent's steps fold into one row while it works, and survive rough handling |

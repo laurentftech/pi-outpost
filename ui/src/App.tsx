@@ -28,6 +28,7 @@ import { FileVersionsDialog } from "./components/FileVersionsDialog";
 import { StepsRow } from "./components/StepsRow";
 import { ToolCard } from "./components/ToolCard";
 import { groupSteps, type StepGroups } from "./util/stepGroups";
+import { useSlowSteps } from "./useSlowSteps";
 import { ExtensionAppContext } from "./components/ExtensionAppContext";
 import { createActionDispatch } from "./presentations/actions";
 import { UserMessage } from "./components/UserMessage";
@@ -1218,9 +1219,10 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   // the reader used before a row could take them.
   const [openSteps, setOpenSteps] = useState<ReadonlySet<string>>(new Set());
   const [keptSteps, setKeptSteps] = useState<ReadonlySet<string>>(new Set());
+  const slowSteps = useSlowSteps(state.items);
   const stepGroups = useMemo<StepGroups>(
-    () => (filters.steps ? new Map() : groupSteps(state.items, state.isStreaming, keptSteps)),
-    [state.items, state.isStreaming, filters.steps, keptSteps],
+    () => (filters.steps ? new Map() : groupSteps(state.items, state.isStreaming, new Set([...keptSteps, ...slowSteps]))),
+    [state.items, state.isStreaming, filters.steps, keptSteps, slowSteps],
   );
   useEffect(() => {
     setOpenSteps(new Set());
