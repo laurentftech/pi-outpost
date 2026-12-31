@@ -16,10 +16,12 @@
 One finding shapes the design: **a popup is another target, and request interception does not see it.** Only the proxy stopped it.
 Interception alone is therefore not the boundary.
 
-**On Windows 11 (build 26300, not administrator)** the probe answers the same with Edge 159, and with a Chromium 160 named by
-its path (Playwright's `chrome-headless-shell`), while the user's own Edge is open. A development server and its WebSocket work.
+**On Windows 11 (build 26300, not administrator)** the probe answers the same with Edge 159, with Chrome 159, and with a
+Chromium 160 named by its path (Playwright's `chrome-headless-shell`), while the user's own Edge is open. A development server and its WebSocket work.
 
-Not established: a company policy that forbids remote debugging, a full Chromium named by its path on Windows, Linux.
+The application was run with the interface in the installed Edge and Chrome named by its path, and with the interface in Chrome.
+
+Not established: a company policy that forbids remote debugging, Linux.
 
 ## What the spike taught
 
@@ -39,6 +41,8 @@ the user had clicked. Code to throw away, but these are to keep:
 - **The browser dies with the server, its profile does not** when the server is killed: old ones are to be removed at the next start.
   On Windows that is every stop from outside: a process ended there runs no exit handler. The folder's name holds the server's
   process, so that a server never removes the profile of another one still running.
+- **The last interface connected is not the one in use.** At its start the server opens a tab in the default browser: Edge was driven
+  for a user whose interface was in Chrome. The kind to follow is that of the client that accepts the question.
 - **Paths are written the Windows way there**: `C:\…\page.html`, another case and `.\page.html` open; the standard
   `file:///C:/…` was refused as outside the project. It must be read as a URL, not by cutting `file://` off.
 
@@ -55,7 +59,7 @@ stands in for `browser.executable`); a session without a sandbox; `pi-outpost -p
 loopback included, and WebRTC held to it. That proxy knows one thing: the addresses the user accepted. Every new target is
 attached before it runs, and a popup is closed and reported. Either mechanism failing leaves the other.
 
-**No configuration is needed.** Without `browser.executable`, the choice is the kind of browser that shows the interface (Edge or
+**No configuration is needed.** Without `browser.executable`, the choice is the kind of browser in which the user accepts the question (Edge or
 Chrome, as its connection says) when it is installed on the server's machine; else the first found of Edge, Chrome, Chromium and
 Brave. Firefox and Safari cannot be driven this way, so their users get one of those. It is always a separate process with an
 empty profile: "the same browser" is the same program, never the user's window. The choice looks at what is installed, not at what

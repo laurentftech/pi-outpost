@@ -30,12 +30,17 @@ The agent SHALL be able to open, in a browser it controls, an HTML file the proj
 
 ### Requirement: TheBrowserIsFoundOrNamed
 
-`browser.executable` SHALL be optional and, when set, SHALL name the browser to use, whichever is the default or shows the interface. Without it, the browser used SHALL be the installed one of the kind that shows the interface, else the first installed that can be driven this way. A browser that cannot be started or driven SHALL be reported with that setting, and no other SHALL be tried in its place.
+`browser.executable` SHALL be optional and, when set, SHALL name the browser to use, whichever is the default or shows the interface. Without it, the browser used SHALL be the installed one of the kind in which the user accepted the page, else the first installed that can be driven this way. A browser that cannot be started or driven SHALL be reported with that setting, and no other SHALL be tried in its place.
 
 #### Scenario: WithoutConfigurationTheCurrentBrowserIsUsed
 - **GIVEN** no `browser.executable`, Edge and Chrome installed, and the interface open in Chrome
 - **WHEN** the agent opens a page
 - **THEN** Chrome is started, in a process and a profile of its own, and the user's windows are unchanged
+
+#### Scenario: TheInterfaceInUseDecides
+- **GIVEN** the interface open in Chrome, and opened since in Edge
+- **WHEN** the user accepts the page in Chrome
+- **THEN** Chrome is started
 
 #### Scenario: AnotherOneStandsInForFirefoxAndSafari
 - **GIVEN** no `browser.executable`, the interface open in Firefox or Safari, and Edge installed
