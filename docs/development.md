@@ -149,6 +149,12 @@ Ubuntu's mirrors, so a mirror that does not resolve cannot fail a run before any
 output and checks that the native terminal binding loads before building: npm can silently omit this
 optional dependency when its install fails.
 
+Keep `node-pty` at exactly 1.2.0-beta.19 until 1.2.0 is out. On Windows, 1.1.0 brings the whole
+process down when terminals end together ([#1007](https://github.com/microsoft/node-pty/issues/1007)):
+`node scripts/probes/node-pty-close-race.mjs <folder of a node-pty>` counts it, on Windows. The root
+`overrides` keeps one copy here, since MXC's SDK asks for `^1.1.0`; an npm install of pi-outpost gets
+that second copy, which the terminal does not use. Remove the override when the SDK accepts 1.2.
+
 Keep jsdom on `~30.0.1` for now: 30.1.2 breaks the Blob/object-URL path used by
 the Mermaid raster export tests (`Cannot read properties of undefined (reading
 '_buffer')`). Revisit this pin with those tests and the running-app export checks.
