@@ -372,7 +372,7 @@ export class AgentBrowser {
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^file:/i.test(target)) {
       const url = URL.canParse(target) ? new URL(target) : undefined;
       const host = url?.hostname.replace(/^\[|\]$/g, "") ?? "";
-      if (!url || url.protocol !== "http:" || url.username || url.password || !(host === "localhost" || host === "::1" || /^127\./.test(host)))
+      if (!url || url.protocol !== "http:" || url.username || url.password || !(host === "localhost" || host === "::1" || host.startsWith("127.")))
         throw new Error("Only a file of the project, or an http address of this machine such as http://localhost:5173, can be opened.");
       if (ownPorts.has(Number(url.port || 80))) throw new Error("This is pi-outpost's own address: it is never opened.");
       return { origin: url.origin, url: url.href, label: url.href };

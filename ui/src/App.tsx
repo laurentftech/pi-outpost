@@ -348,6 +348,13 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   usePressedControl(phone);
   useFieldInView(keyboard?.height);
   const [surface, setSurface] = useState<PhoneSurface>("chat");
+  // The page of the agent's browser is shown as it opens, except on a phone, where it covers the
+  // conversation: there it waits behind a line, and makes way for a question.
+  const browserOpen = state.browser !== null;
+  const [browserWanted, setBrowserWanted] = useState(!phone);
+  useEffect(() => {
+    if (browserOpen) setBrowserWanted(!phone);
+  }, [browserOpen, phone, boundKey]);
   const [phoneSheet, setPhoneSheet] = useState<PhoneSheet | null>(null);
   // Whether the open file covers the screen: on a phone a file stays open, edits included, without
   // being shown.
@@ -1386,13 +1393,6 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   // A project extension waiting for the user's say: after any question or grant, which hold a turn.
   const extensionQuestion = question || grant ? undefined : state.extensionQuestions?.[0];
 
-  // The page of the agent's browser is shown as it opens, except on a phone, where it covers the
-  // conversation: there it waits behind a line, and makes way for a question.
-  const browserOpen = state.browser !== null;
-  const [browserWanted, setBrowserWanted] = useState(!phone);
-  useEffect(() => {
-    if (browserOpen) setBrowserWanted(!phone);
-  }, [browserOpen, phone, boundKey]);
   const browserShown = browserWanted && !(phone && (question !== undefined || grant !== undefined || surface !== "chat"));
 
   const viewerAgentStatus = agentStatus(state.items, state.isStreaming, question ? "question" : grant ? "grant" : null);
