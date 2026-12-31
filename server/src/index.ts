@@ -273,6 +273,7 @@ import {
   unsuppliedBuiltIns,
   type OfficeTemplates,
 } from "./sandbox.ts";
+import { realRoot, trustShareOf } from "./pathConfinement.ts";
 import {
   firstExchange,
   hasBeenNamed,
@@ -1463,6 +1464,7 @@ app.post("/files/docx-template", { config: { rateLimit: { max: DOCX_TEMPLATE_EXP
   const templatePath = config.docx.template;
   if (templatePath === undefined) return reply.code(404).send({ error: "no-template", message: "No Word template is configured (docx.template)." });
   if (!Buffer.isBuffer(req.body)) return reply.code(415).send({ error: "unsupported", message: "Send the document as a .docx body." });
+  trustShareOf(path.resolve(templatePath)); // the operator's
   const resolvedTemplatePath = await realResolve(path.resolve(templatePath));
   const template = await readFileSafely(resolvedTemplatePath, DOCX_TEMPLATE_EXPORT_MAX_BYTES);
   if (template.kind === "too-large") {
@@ -2339,8 +2341,8 @@ const makeCreateRuntime =
     // The skills the agent is told about, made readable: they live outside the project.
     if (publishInto) {
       const skillDirs = services.resourceLoader.getSkills().skills.map((skill) => skill.baseDir || path.dirname(skill.filePath));
-      const real = await Promise.all([...new Set(skillDirs)].map((dir) => fs.realpath(dir).catch(() => path.resolve(dir))));
-      const agentDir = await fs.realpath(AGENT_DIR).catch(() => path.resolve(AGENT_DIR));
+      const real = await Promise.all([...new Set(skillDirs)].map((dir) => realRoot(dir).catch(() => path.resolve(dir))));
+      const agentDir = await realRoot(AGENT_DIR).catch(() => path.resolve(AGENT_DIR));
       // Never a directory that would open more than skills: the disk's root, the home
       // directory, or one holding the agent directory — where auth.json keeps the keys.
       publishInto.setSkillReadRoots(

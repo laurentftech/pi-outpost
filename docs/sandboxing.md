@@ -107,6 +107,10 @@ Pi's own `bash`, `powershell`, `edit` and `write` are never registered in a sand
 switch them back on. The file tools' confinement is pi-outpost checking paths, not an operating-system
 boundary; the runner is one.
 
+On Windows, network paths (`\\server\share\…`) and device paths (`\\.\…`) are refused without being opened,
+since opening one contacts the server it names. Only the shares that hold your project, or a folder you
+configured, are read. To grant the agent another share, use its drive letter.
+
 ### Sub-agents
 
 An extension may start agents of its own (`@gotgenes/pi-subagents`, `@tintinweb/pi-subagents`,

@@ -91,7 +91,7 @@ import type { RelayRoute } from "./registryRelay.ts";
 // piConfigWriteRefusal) lives in pathConfinement.ts, so the standalone MCP servers get it
 // without this module's shell sandbox and agent runtime. Re-exported: existing imports of
 // "./sandbox.ts" keep working unchanged.
-import { isWithin, isWithinAny, realResolve, piConfigWriteRefusal } from "./pathConfinement.ts";
+import { isWithin, isWithinAny, realResolve, realRoot as realRootOf, piConfigWriteRefusal, trustShareOf } from "./pathConfinement.ts";
 export { isWithin, isWithinAny, realResolve, isProtectedFromWrites, piConfigWriteRefusal, protectFromWrites } from "./pathConfinement.ts";
 
 /**
@@ -157,6 +157,8 @@ function scopeToRoot(
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const target = (params as { path?: unknown }).path;
       if (typeof target === "string" && target !== "") {
+        // A folder the user granted may be on a share, which the agent then names as the grant does.
+        for (const granted of extraReadRoots?.() ?? []) trustShareOf(granted);
         for (const place of placesOf(cwd, target)) {
           const resolved = await realResolve(place);
           const inAllowed = isWithin(allowedRoot, resolved);
@@ -241,7 +243,7 @@ export async function createSandboxedTools(
    */
   officeTemplates: OfficeTemplates = {},
 ): Promise<ToolDefinition[]> {
-  const realRoot = await fs.realpath(sandbox.root);
+  const realRoot = await realRootOf(sandbox.root);
   const readFactories: Array<(cwd: string) => ToolDefinition> = [
     (cwd) => createReadToolDefinition(cwd) as ToolDefinition,
     (cwd) => createLsToolDefinition(cwd) as ToolDefinition,
@@ -250,14 +252,14 @@ export async function createSandboxedTools(
   ];
   const readExceptions: string[] | undefined =
     sandbox.readExceptions.length > 0
-      ? await Promise.all(sandbox.readExceptions.map((p) => fs.realpath(p).catch(() => p)))
+      ? await Promise.all(sandbox.readExceptions.map((p) => realRootOf(p).catch(() => p)))
       : undefined;
   // The zone a document extraction may write into. Computed before the read tools
   // are built because they take it too — `null` when writes are disabled, which
   // makes every output_path a refusal rather than an unchecked write.
   let realWritableRoot: string | null = null;
   if (sandbox.allowWrite) {
-    realWritableRoot = sandbox.writableRoot ? await fs.realpath(sandbox.writableRoot) : realRoot;
+    realWritableRoot = sandbox.writableRoot ? await realRootOf(sandbox.writableRoot) : realRoot;
     if (!isWithin(realRoot, realWritableRoot)) {
       throw new Error(`sandbox.writableRoot (${realWritableRoot}) must be inside sandbox.root (${realRoot})`);
     }
@@ -687,8 +689,8 @@ export async function agentBashOptions(
   neverReadable: { agentDir?: string; configFile?: string } = {},
 ): Promise<ConfinedBashOptions> {
   if (!sandbox.bashRunner) throw new Error("the agent's shell has no sandbox runner");
-  const realRoot = await fs.realpath(sandbox.root);
-  const realWritableRoot = !sandbox.allowWrite ? null : sandbox.writableRoot ? await fs.realpath(sandbox.writableRoot) : realRoot;
+  const realRoot = await realRootOf(sandbox.root);
+  const realWritableRoot = !sandbox.allowWrite ? null : sandbox.writableRoot ? await realRootOf(sandbox.writableRoot) : realRoot;
   // Under MXC's process container on Windows, signed commits go through the server's signing relay
   // (the key stays out of the sandbox): start it once and point the shell's gpg.program at its shim.
   const signingShim = onWindowsMxcProcessContainer(sandbox, process.platform)

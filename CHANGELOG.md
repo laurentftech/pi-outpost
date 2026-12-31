@@ -7,6 +7,20 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.94.0] - 2026-12-31
+
+### Security
+
+- **On Windows, a network path given to the agent's file tools was contacted before it was refused.** An agent misled by a file it reads could make your Windows account contact a server of someone's choice, which normally discloses its NTLM challenge response. Nothing outside the project was read or written. Every version up to 0.93.0 is affected, on Windows only: update. Your projects on a network share or a mapped drive keep working. ([GHSA-m42x-cqg2-x524](https://github.com/laurentftech/pi-outpost/security/advisories/GHSA-m42x-cqg2-x524), [#848](https://github.com/laurentftech/pi-outpost/pull/848))
+
+### Added
+
+- **Search the model list.** Click the model's name, then type words from its provider, id or name, in any order, such as `openrouter free`. Click a model's star, or press `Alt+Enter`, to keep it in **Favorites** at the top. ([#844](https://github.com/laurentftech/pi-outpost/pull/844))
+
+### Fixed
+
+- **A provider's refusal shows its message instead of raw JSON**, with the time a rate limit is lifted when the provider gives it. Old conversations benefit too. ([#845](https://github.com/laurentftech/pi-outpost/pull/845))
+
 ## [0.93.0] - 2026-12-31
 
 ### Added
