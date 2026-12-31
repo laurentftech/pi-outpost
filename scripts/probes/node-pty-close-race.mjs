@@ -48,6 +48,11 @@ async function child(folder, ending) {
   process.exit(0);
 }
 
+/** The helper node-pty starts to list a console's processes fails on its own, and says so on the same stream. */
+function withoutHelper(errors) {
+  return errors.replaceAll("\r\n", "\n").replace(/^.*conpty_console_list_agent\.\w+:\d+\n[\s\S]*?^Node\.js v.*\n?/gm, "").trim();
+}
+
 function runChild(folder, ending) {
   return new Promise((resolve) => {
     const run = spawn(process.execPath, [fileURLToPath(import.meta.url), "--child", folder, ending], { stdio: ["ignore", "pipe", "pipe"] });
@@ -55,7 +60,7 @@ function runChild(folder, ending) {
     let errors = "";
     let timedOut = false;
     run.stdout.on("data", (data) => (rounds += String(data).split("round ").length - 1));
-    run.stderr.on("data", (data) => (errors = (errors + data).slice(-4000)));
+    run.stderr.on("data", (data) => (errors = (errors + data).slice(-20_000)));
     const timer = setTimeout(() => {
       timedOut = true;
       run.kill();
@@ -84,9 +89,11 @@ async function parent(given, minutes) {
       if (timedOut) total.stuck++;
       else if (code !== 0) {
         total.died++;
-        const said = /Assertion failed[^\r\n]*|^\w*Error: (?!AttachConsole)[^\r\n]*/m.exec(errors)?.[0] ?? "nothing said";
+        const own = withoutHelper(errors);
+        const said = /Assertion failed.*|^\w*Error\b.*/m.exec(own)?.[0] ?? "nothing said";
         const cause = `${signal ?? `0x${(code >>> 0).toString(16)}`}: ${said}`;
-        causes.set(cause, (causes.get(cause) ?? 0) + 1);
+        const seen = causes.get(cause);
+        causes.set(cause, { times: (seen?.times ?? 0) + 1, example: seen?.example ?? own });
       }
     }
   };
@@ -95,7 +102,8 @@ async function parent(given, minutes) {
   for (const [ending, { runs, rounds, died, stuck }] of Object.entries(totals)) {
     console.log(`  ${ending}: ${died} of ${runs} processes died, ${stuck} stuck, ${rounds} rounds`);
   }
-  for (const [cause, times] of causes) console.log(`  ${times} x ${cause}`);
+  for (const [cause, { times }] of causes) console.log(`  ${times} x ${cause}`);
+  for (const [cause, { example }] of causes) if (example) console.log(`\n--- ${cause}\n${example}`);
   const all = Object.values(totals);
   process.exitCode = all.some(({ died }) => died > 0) ? 1 : all.every(({ rounds }) => rounds > 0) ? 0 : 2;
 }

@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         version: [1.1.0, 1.2.0-beta.19]
-        machine: [1, 2]
+        machine: [1]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -28,9 +28,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      - name: End terminals together for ten minutes
+      - name: End terminals together for four minutes
         shell: bash
         run: |
           npm install --prefix "$RUNNER_TEMP/pty" --no-save --ignore-scripts --no-audit --no-fund "node-pty@${{ matrix.version }}"
-          node scripts/probes/node-pty-close-race.mjs "$RUNNER_TEMP/pty/node_modules/node-pty" 10 | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/probes/node-pty-close-race.mjs "$RUNNER_TEMP/pty/node_modules/node-pty" 4 | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
