@@ -247,15 +247,21 @@ describe("TerminalManager", () => {
     assert.ok((agent.innerPid as number) > 0);
     assert.ok("exitCode" in agent && agent.exitCode === undefined);
     assert.equal(typeof (agent.inSocket as { destroy?: unknown }).destroy, "function");
+    assert.equal((agent.outSocket as { destroyed?: unknown }).destroyed, false);
   });
 
   for (const ending of ["left open", "just closed"]) {
     test(`a process exits with terminals ${ending}`, { timeout: 60_000 }, async () => {
+      // Hanging takes bad timing, so what prevents it is checked too, after the manager's own exit listener.
       const script = `
         const { TerminalManager } = await import(${JSON.stringify(new URL("../src/terminalManager.ts", import.meta.url).href)});
         const manager = new TerminalManager();
-        await Promise.all(["a", "b", "c"].map((id) => new Promise((said) => manager.open({}, id, process.cwd(), 80, 24, said, () => {}))));
-        ${ending === "just closed" ? "manager.closeAll();" : ""}
+        const agents = [];
+        await Promise.all(["a", "b", "c"].map((id) => new Promise((said) =>
+          manager.open({}, id, process.cwd(), 80, 24, said, () => {}).then(({ ptyProcess }) => agents.push(ptyProcess._agent)))));
+        process.on("exit", () => { if (process.platform === "win32" && !agents.every((agent) => agent.outSocket.destroyed)) process.exitCode = 8; });
+        ${ending === "just closed" ? `manager.closeAll();
+        while (process.platform === "win32" && !agents[0].inSocket.destroyed) await new Promise(setImmediate);` : ""}
         process.exit(7);`;
       // A file, not `-e`: node-pty's own worker and helper inherit Node's options, and refuse those of an inline script.
       const dir = mkdtempSync(path.join(tmpdir(), "terminals-exit-"));
@@ -268,7 +274,7 @@ describe("TerminalManager", () => {
         const stuck = setTimeout(() => run.kill("SIGKILL"), 30_000);
         const [code, signal] = await once(run, "exit");
         clearTimeout(stuck);
-        assert.equal(code, 7, `it never exited, or died: ${code ?? signal} ${said}`);
+        assert.equal(code, 7, `8: a terminal's output was still held; a signal: it never exited. ${code ?? signal} ${said}`);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

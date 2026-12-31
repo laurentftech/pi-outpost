@@ -251,6 +251,7 @@ interface WindowsAgent {
   readonly innerPid: number;
   readonly exitCode: number | undefined;
   readonly inSocket?: { destroy(): void };
+  readonly outSocket?: { destroy(): void; readonly destroyed: boolean };
   _getConsoleProcessList(): Promise<number[]>;
 }
 
@@ -304,33 +305,24 @@ export function closeWhileShellLives(ptyProcess: object, ownPid = process.pid, k
   };
 }
 
-/** The agents of the Windows terminals whose shell may still run. */
-const windowsShells = new Set<WindowsAgent>();
+/** The agents of the Windows terminals whose output is still being read. */
+const windowsOutputs = new Set<WindowsAgent>();
 
 /**
- * A process that exits while the shell of one of its Windows terminals runs never does: node-pty waits for that
- * shell, without limit, as Node.js unloads it. The shell outlives even a terminal just closed, whose processes are
- * still being listed. So what is left of them ends first, whichever way the server stops; Windows ends the rest
- * of each terminal with the process that held its console.
+ * On Windows, node-pty reads a terminal's output in a worker thread, which passes it to the main one through a pipe.
+ * When the console closes, the worker waits for the last of it to be read. A process that exits just then waits for
+ * the worker, reads no more, and so never ends. Closing the reading end as the process exits lets the worker go.
  */
-function endShellWithProcess(ptyProcess: object): void {
+function releaseOutputAtExit(ptyProcess: object): void {
   const added = (ptyProcess as { _agent?: WindowsAgent })._agent;
   if (!added) return;
-  if (windowsShells.size === 0 && !process.listeners("exit").includes(endWindowsShells)) process.on("exit", endWindowsShells);
-  for (const agent of windowsShells) if (agent.exitCode !== undefined) windowsShells.delete(agent);
-  windowsShells.add(added);
+  if (!process.listeners("exit").includes(releaseWindowsOutputs)) process.on("exit", releaseWindowsOutputs);
+  for (const agent of windowsOutputs) if (agent.outSocket?.destroyed) windowsOutputs.delete(agent);
+  windowsOutputs.add(added);
 }
 
-function endWindowsShells(): void {
-  for (const agent of windowsShells) {
-    // node-pty holds the shell open until it reports the exit, so its pid is still its own.
-    if (agent.exitCode !== undefined || !(agent.innerPid > 0)) continue;
-    try {
-      process.kill(agent.innerPid);
-    } catch {
-      // Gone meanwhile.
-    }
-  }
+function releaseWindowsOutputs(): void {
+  for (const agent of windowsOutputs) agent.outSocket?.destroy();
 }
 
 /** How long a shell gets to act on SIGHUP before it is killed outright. */
@@ -595,7 +587,7 @@ export class TerminalManager {
       }
       }
 
-      if (process.platform === "win32") endShellWithProcess(ptyProcess);
+      if (process.platform === "win32") releaseOutputAtExit(ptyProcess);
 
       const session: TerminalSession = {
         terminalId,

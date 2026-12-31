@@ -8,13 +8,15 @@ if (a === "--child") {
   const { TerminalManager } = await import(pathToFileURL(path.resolve(b)).href);
   const manager = new TerminalManager();
   const shell = { shell: "cmd.exe", shellArgs: [] };
-  await Promise.all([0, 1, 2, 3].map((i) => new Promise((said) => manager.open({}, `t${i}`, process.cwd(), 80, 24, said, () => {}, process.platform === "win32" ? shell : undefined))));
+  const agents = [];
+  await Promise.all([0, 1, 2, 3].map((i) => new Promise((said) => manager.open({}, `t${i}`, process.cwd(), 80, 24, said, () => {}, process.platform === "win32" ? shell : undefined).then(({ ptyProcess }) => agents.push(ptyProcess._agent)))));
   if (c !== "open") manager.closeAll();
+  if (c === "console" && process.platform === "win32") while (!agents[0].inSocket.destroyed) await new Promise(setImmediate);
   if (c === "closed200") await new Promise((r) => setTimeout(r, 200));
   process.exit(0);
 }
 const until = Date.now() + Number(b) * 60_000;
-const kinds = ["open", "closed", "closed200"];
+const kinds = ["open", "console", "closed", "console"];
 const totals = Object.fromEntries(kinds.map((k) => [k, { runs: 0, died: 0, stuck: 0, helperHeld: 0 }]));
 const cdb = "C:\\Program Files (x86)\\Windows Kits\\10\\Debuggers\\x64\\cdb.exe";
 let next = 0, dumps = 0;
@@ -40,6 +42,6 @@ const one = (kind) => new Promise((resolve) => {
   });
   run.on("close", () => { clearTimeout(held); resolve(); });
 });
-await Promise.all([0, 1, 2].map(async () => { while (Date.now() < until) await one(kinds[next++ % 3]); }));
+await Promise.all([0, 1, 2].map(async () => { while (Date.now() < until) await one(kinds[next++ % 4]); }));
 console.log(`TOTALS ${JSON.stringify(totals)}`);
 process.exit(0);

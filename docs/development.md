@@ -155,7 +155,7 @@ process down when terminals end together (fixed by [#922](https://github.com/mic
 `overrides` keeps one copy here, since MXC's SDK asks for `^1.1.0`; an npm install of pi-outpost gets
 that second copy, which the terminal does not use. Remove the override when the SDK accepts 1.2.
 
-When moving to another `node-pty`, check `closeWhileShellLives` in `server/src/terminalManager.ts`: it replaces
+When moving to another `node-pty`, check `closeWhileShellLives` and `releaseOutputAtExit` in `server/src/terminalManager.ts`: it replaces
 how node-pty closes a Windows terminal, which can kill other programs by a reused pid, through fields its types do not show.
 
 Keep jsdom on `~30.0.1` for now: 30.1.2 breaks the Blob/object-URL path used by
