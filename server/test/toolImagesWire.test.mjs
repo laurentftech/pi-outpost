@@ -40,7 +40,11 @@ test("a tool's picture reaches the browser with its end and in a later snapshot;
   assert.deepEqual(ended.images, [{ data: PNG, mimeType: "image/png" }], "the PNG, as the tool returned it");
   assert.equal(ended.imagesOmitted, 1, "the SVG is not sent, and is counted");
   assert.match(ended.text, /Here is the picture:/);
-  assert.ok(asked <= ended.startedAt && ended.startedAt <= ended.endedAt && ended.endedAt <= Date.now(), "timed by the host, after the prompt");
+  // The server is another process: on Windows its clock is some milliseconds off this one's.
+  const apart = 1_000;
+  const times = [asked, ended.startedAt, ended.endedAt, Date.now()];
+  assert.ok(ended.startedAt <= ended.endedAt, `ended after it started: ${times}`);
+  assert.ok(asked - apart <= ended.startedAt && ended.endedAt <= Date.now() + apart, `timed by the host, after the prompt: ${times}`);
   await client.waitFor((message) => message.type === "agent_end" || (message.type === "status" && message.isStreaming === false));
 
   const later = connect(server.wsUrl());
