@@ -4208,7 +4208,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       noteCompaction("start");
       break;
     case "compaction_end": {
-      broadcast(workspace, { type: "compaction_end", ...(event.errorMessage ? { errorMessage: event.errorMessage } : {}) });
+      broadcast(workspace, { type: "compaction_end", ...(event.errorMessage ? { errorMessage: describeProviderError(event.errorMessage) } : {}) });
       // Compaction summarizes the branch with a model call of its own, so it
       // fails the same ways a turn does — and reaches the same red list.
       if (event.errorMessage && isStackExhaustion(event.errorMessage)) {
