@@ -10,21 +10,25 @@
  * would silently flip the preference of everyone who already set it. The
  * inversion happens here, once, at the boundary.
  */
-export type ConversationFilterKind = "tools" | "reasoning";
+export type ConversationFilterKind = "tools" | "reasoning" | "steps";
 
-/** True means the kind is shown. */
+/** True means the kind is shown; for `steps`, that each has its own card rather than a shared row. */
 export type ConversationFilters = Record<ConversationFilterKind, boolean>;
 
-const HIDE_KEYS: Record<ConversationFilterKind, string> = {
+const HIDE_KEYS: Record<Exclude<ConversationFilterKind, "steps">, string> = {
   tools: "pi-outpost:hide-tools",
   reasoning: "pi-outpost:hide-reasoning",
 };
 
-export const CONVERSATION_FILTER_KINDS: ConversationFilterKind[] = ["tools", "reasoning"];
+/** The one preference that is off until chosen, so it is stored as what it is. */
+const EACH_STEP_KEY = "pi-outpost:each-step";
+
+export const CONVERSATION_FILTER_KINDS: ConversationFilterKind[] = ["tools", "reasoning", "steps"];
 
 export const CONVERSATION_FILTER_LABELS: Record<ConversationFilterKind, string> = {
   tools: "Tool calls",
   reasoning: "Reasoning",
+  steps: "Every step unfolded",
 };
 
 /**
@@ -32,28 +36,29 @@ export const CONVERSATION_FILTER_LABELS: Record<ConversationFilterKind, string> 
  * data, an embed on a third-party origin. Showing everything is the right answer
  * there: it is what an unconfigured browser sees, and it loses nothing.
  */
-function hidden(kind: ConversationFilterKind): boolean {
+function stored(key: string): boolean {
   try {
-    return localStorage.getItem(HIDE_KEYS[kind]) === "1";
+    return localStorage.getItem(key) === "1";
   } catch {
     return false;
   }
 }
 
 export function readConversationFilters(): ConversationFilters {
-  return { tools: !hidden("tools"), reasoning: !hidden("reasoning") };
+  return { tools: !stored(HIDE_KEYS.tools), reasoning: !stored(HIDE_KEYS.reasoning), steps: stored(EACH_STEP_KEY) };
 }
 
 /** Writes one kind's preference; the other's key is never touched. */
 export function persistConversationFilter(kind: ConversationFilterKind, shown: boolean): void {
   try {
-    localStorage.setItem(HIDE_KEYS[kind], shown ? "0" : "1");
+    if (kind === "steps") localStorage.setItem(EACH_STEP_KEY, shown ? "1" : "0");
+    else localStorage.setItem(HIDE_KEYS[kind], shown ? "0" : "1");
   } catch {
     // Storage unavailable — the filter still works for this session.
   }
 }
 
-/** How many kinds are hidden, for the closed menu's own label. */
+/** How many kinds are hidden, for the closed menu's own label. Folded steps are not: their row says they are there. */
 export function hiddenCount(filters: ConversationFilters): number {
-  return CONVERSATION_FILTER_KINDS.filter((kind) => !filters[kind]).length;
+  return CONVERSATION_FILTER_KINDS.filter((kind) => kind !== "steps" && !filters[kind]).length;
 }

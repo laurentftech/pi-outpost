@@ -1,4 +1,4 @@
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { ChangesNotice } from "./components/ChangesNotice";
 import { ReplyConformanceContext } from "./components/ReplyStructuredExchange";
@@ -24,7 +24,9 @@ import { analyzeSession } from "./util/sessionAnalysis";
 import { sessionUsage } from "./util/sessionUsage";
 import { repoForPath } from "./util/gitRepos";
 import { SubAgentPanel, SubAgentStrip } from "./components/SubAgents";
+import { StepsRow } from "./components/StepsRow";
 import { ToolCard } from "./components/ToolCard";
+import { groupSteps, type StepGroups } from "./util/stepGroups";
 import { ExtensionAppContext } from "./components/ExtensionAppContext";
 import { createActionDispatch } from "./presentations/actions";
 import { UserMessage } from "./components/UserMessage";
@@ -1205,11 +1207,33 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     }
   }, [state.items, state.olderHistory, state.workspace, state.model, sessionLabel, fetchOlderItems, serverUrl, authToken, rawWorkspace]);
 
+  // Steps folded into one row (`util/stepGroups.ts`). A row is open when one of its calls is in
+  // `openSteps`: loading older messages may give it another first call. `keptSteps` are the calls
+  // the reader used before a row could take them.
+  const [openSteps, setOpenSteps] = useState<ReadonlySet<string>>(new Set());
+  const [keptSteps, setKeptSteps] = useState<ReadonlySet<string>>(new Set());
+  const stepGroups = useMemo<StepGroups>(
+    () => (filters.steps ? new Map() : groupSteps(state.items, state.isStreaming, keptSteps)),
+    [state.items, state.isStreaming, filters.steps, keptSteps],
+  );
+  useEffect(() => {
+    setOpenSteps(new Set());
+    setKeptSteps(new Set());
+  }, [state.sessionId]);
+  const revealStep = useCallback(
+    (index: number) => {
+      const group = stepGroups.get(index);
+      if (group) setOpenSteps((current) => new Set(current).add(group.steps[0]!.toolCallId));
+    },
+    [stepGroups],
+  );
+
   const { jumpToItem, highlightIndex } = useConversationJump({
     items: state.items,
     scrollerRef: mainRef,
     hideTools: !filters.tools,
     onShowTools: showTools,
+    onReveal: revealStep,
     onJump: handleJump,
   });
 
@@ -1914,21 +1938,45 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               )}
               {state.olderHistory && <OlderMessages older={state.olderHistory} onLoad={loadOlder} />}
               {state.items.map((item, i) => {
+                // Grouped even while tool calls are hidden: a jump shows them and opens the row at once.
+                const group = filters.tools ? stepGroups.get(i) : undefined;
+                const folded = group !== undefined && !group.steps.some((step) => openSteps.has(step.toolCallId));
+                const row = group?.at === i && (
+                  <StepsRow
+                    steps={group.steps}
+                    open={!folded}
+                    onToggle={() =>
+                      setOpenSteps((current) => {
+                        const next = new Set(current);
+                        if (folded) next.add(group.steps[0]!.toolCallId);
+                        else for (const step of group.steps) next.delete(step.toolCallId);
+                        return next;
+                      })
+                    }
+                  />
+                );
                 // Scope keys to the session so component state (collapsed cards…)
                 // never bleeds across session_replaced
                 const key = `${state.sessionId}:${i}`;
                 // `data-item-index` is what the analysis panel scrolls to; the ring
                 // marks the arrival long enough to find it among its neighbours.
                 const anchor = (content: React.ReactNode, anchorKey = key) => (
-                  <div
-                    key={anchorKey}
-                    data-item-index={i}
-                    className={`flex flex-col gap-3 rounded-lg transition-shadow ${
-                      highlightIndex === i ? "ring-2 ring-blue-400 dark:ring-blue-500" : ""
-                    }`}
-                  >
-                    {content}
-                  </div>
+                  <Fragment key={anchorKey}>
+                    {row}
+                    <div
+                      data-item-index={i}
+                      hidden={folded}
+                      // Used while it has its own card: it must not fold away under its reader later.
+                      {...(item.kind === "tool" && !group && !filters.steps
+                        ? { onClickCapture: () => setKeptSteps((current) => (current.has(item.toolCallId) ? current : new Set(current).add(item.toolCallId))) }
+                        : {})}
+                      className={`${folded ? "hidden" : "flex"} flex-col gap-3 rounded-lg transition-shadow ${
+                        highlightIndex === i ? "ring-2 ring-blue-400 dark:ring-blue-500" : ""
+                      }`}
+                    >
+                      {content}
+                    </div>
+                  </Fragment>
                 );
                 if (item.kind === "user") {
                   return anchor(
@@ -1975,7 +2023,12 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                   ? item.blocks
                   : item.blocks.filter((block) => block.type !== "thinking");
                 if (visibleBlocks.length === 0 && !item.errorMessage) {
-                  return <div key={key} data-item-index={i} className="sr-only" aria-hidden />;
+                  return (
+                    <Fragment key={key}>
+                      {row}
+                      <div data-item-index={i} className="sr-only" aria-hidden />
+                    </Fragment>
+                  );
                 }
                 return anchor(
                   <AssistantMessage

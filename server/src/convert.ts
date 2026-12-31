@@ -75,9 +75,23 @@ interface AnyMessage {
   display?: boolean;
   /** Billing counters, on finished assistant messages. Shape: pi-ai's `Usage`. */
   usage?: unknown;
+  /** Milliseconds: when an assistant's request started, or a tool's result was made. */
+  timestamp?: unknown;
 }
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/** A message's own time, or nothing: an older session or another runtime may carry none. */
+export const messageTime = (message: unknown): number | undefined => {
+  const time = (message as { timestamp?: unknown } | null)?.timestamp;
+  return isNumber(time) ? time : undefined;
+};
+
+/** The two times of a finished call, each left out when unknown. */
+export const toolTimes = (startedAt: number | undefined, endedAt: number | undefined) => ({
+  ...(startedAt === undefined ? {} : { startedAt }),
+  ...(endedAt === undefined ? {} : { endedAt }),
+});
 
 /**
  * Billing counters off a finished assistant message.
@@ -242,7 +256,7 @@ export function historyToItems(
 ): ChatItem[] {
   const items: ChatItem[] = [];
   const userItems: Extract<ChatItem, { kind: "user" }>[] = [];
-  const pendingCalls = new Map<string, { name: string; args: unknown }>();
+  const pendingCalls = new Map<string, { name: string; args: unknown; startedAt: number | undefined }>();
   // Item emitted for the trailing message, when that message is assistant
   let trailingAssistantItem: Extract<ChatItem, { kind: "assistant" }> | undefined;
 
@@ -272,7 +286,7 @@ export function historyToItems(
         const content = Array.isArray(message.content) ? message.content : [];
         for (const c of content) {
           if (c.type === "toolCall" && c.id && c.name) {
-            pendingCalls.set(c.id, { name: c.name, args: c.arguments });
+            pendingCalls.set(c.id, { name: c.name, args: c.arguments, startedAt: messageTime(message) });
           }
         }
         const blocks = assistantBlocks(message.content);
@@ -317,6 +331,7 @@ export function historyToItems(
           args: call?.args ?? {},
           output: truncate(contentText(message.content)),
           isError: message.isError ?? false,
+          ...toolTimes(call?.startedAt, messageTime(message)),
           ...toolResultImages(message.content),
           ...(callHtml ? { callHtml } : {}),
           ...(rendered

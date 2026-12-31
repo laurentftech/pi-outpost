@@ -9,6 +9,8 @@ interface JumpOptions {
   hideTools: boolean;
   /** Reveals tool cards; called before jumping to one that is filtered out. */
   onShowTools: () => void;
+  /** Unfolds whatever row the item is folded into; called before every jump. */
+  onReveal: (index: number) => void;
   /**
    * Called once the jump has been issued, so the conversation can stop following
    * the bottom and not yank the arrival back to the end.
@@ -35,7 +37,7 @@ const HIGHLIGHT_MS = 2000;
  * revealed first — scrolling to an unrendered node would make the click a
  * silent no-op, the worst outcome for a navigation affordance.
  */
-export function useConversationJump({ items, scrollerRef, hideTools, onShowTools, onJump }: JumpOptions) {
+export function useConversationJump({ items, scrollerRef, hideTools, onShowTools, onReveal, onJump }: JumpOptions) {
   const [highlightIndex, setHighlightIndex] = useState<number | null>(null);
   const pending = useRef<number | null>(null);
   // Bumped per jump so a second jump to the same item still scrolls.
@@ -53,10 +55,11 @@ export function useConversationJump({ items, scrollerRef, hideTools, onShowTools
       // Revealing tools re-renders; the effect below runs after that render, so
       // the target node exists by the time it is looked up.
       if (item.kind === "tool" && hideTools) onShowTools();
+      onReveal(index);
       pending.current = index;
       setNonce((current) => current + 1);
     },
-    [items, hideTools, onShowTools],
+    [items, hideTools, onShowTools, onReveal],
   );
 
   useEffect(() => {
