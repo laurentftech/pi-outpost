@@ -8,6 +8,7 @@
 // ends them together, again and again, and counts the children that died. Exit code: 0 when none did,
 // 1 when some did, 2 when nothing was measured.
 import { spawn } from "node:child_process";
+import { writeSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +25,12 @@ else await parent(first, Number(second ?? 5));
 
 /** Terminals ended together, either closed by us or by their shell's own `exit`; then closed as the server does. */
 async function child(folder, ending) {
+  // node-pty kills by pid what it takes for the terminal's processes. Killing ourselves says nothing on Windows.
+  const kill = process.kill.bind(process);
+  process.kill = (pid, signal) => {
+    if (pid === process.pid) writeSync(2, "Error: node-pty killed the process that closed the terminal\n");
+    return kill(pid, signal);
+  };
   if (folder === "app") return await appChild(ending);
   const pty = createRequire(import.meta.url)(folder);
   const windows = process.platform === "win32";

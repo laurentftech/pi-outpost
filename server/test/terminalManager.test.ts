@@ -232,6 +232,13 @@ describe("TerminalManager", () => {
     assert.equal(wroteAfterClose, false);
   });
 
+  test("node-pty still lists a console's processes where closing a terminal filters them", { skip: process.platform !== "win32" && "Windows consoles" }, async () => {
+    const manager = new TerminalManager();
+    const { ptyProcess } = await manager.open({} as WebSocket, "listed", process.cwd(), 80, 24, () => {}, () => {});
+    const agent = (ptyProcess as unknown as { _agent?: { _getConsoleProcessList?: unknown } })._agent;
+    assert.equal(typeof agent?._getConsoleProcessList, "function", "spareOwnConsole would do nothing");
+  });
+
   test("isolates terminals strictly per socket", async () => {
     const manager = new TerminalManager();
     const socketA = { id: "a" } as unknown as WebSocket;

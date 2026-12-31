@@ -236,6 +236,7 @@ function endSession(session: TerminalSession): void {
     }
   }
   closeInputOnKill(session.ptyProcess);
+  if (process.platform === "win32") spareOwnConsole(session.ptyProcess);
   try {
     session.ptyProcess.kill();
   } catch {
@@ -262,6 +263,22 @@ function closeInputOnKill(ptyProcess: pty.IPty | PtyLike): void {
     } finally {
       agent.inSocket?.destroy?.();
     }
+  };
+}
+
+/**
+ * On Windows, node-pty ends what is left in a closed terminal's console by listing that console's processes,
+ * from a helper it starts and by the shell's pid. The shell is ending meanwhile, and Windows gives its pid to
+ * the next process that starts, which can be that very helper: the console listed is then the server's own,
+ * and node-pty kills the server, without a word. A list with this process in it is of the wrong console.
+ */
+export function spareOwnConsole(ptyProcess: object, ownPid: number = process.pid): void {
+  const agent = (ptyProcess as { _agent?: { _getConsoleProcessList?: () => Promise<number[]> } })._agent;
+  if (typeof agent?._getConsoleProcessList !== "function") return;
+  const list = agent._getConsoleProcessList.bind(agent);
+  agent._getConsoleProcessList = async () => {
+    const pids = await list();
+    return pids.includes(ownPid) ? [] : pids;
   };
 }
 

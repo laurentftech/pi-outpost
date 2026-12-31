@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import type { WebSocket } from "ws";
-import { setPtyModuleForTesting, TerminalManager } from "../src/terminalManager.ts";
+import { setPtyModuleForTesting, spareOwnConsole, TerminalManager } from "../src/terminalManager.ts";
 
 /** A pty that keeps producing after `kill()`, exactly as ConPTY does. */
 function fakePty() {
@@ -97,5 +97,27 @@ describe("closing a terminal", () => {
       process.finish();
       assert.deepEqual(seen, [], `${closer} leaves nothing to call back`);
     }
+  });
+});
+
+describe("what node-pty kills in a closed terminal's console", () => {
+  const listed = async (pids: number[]) => {
+    const pty = { _agent: { _getConsoleProcessList: async () => pids } };
+    spareOwnConsole(pty, 100);
+    return pty._agent._getConsoleProcessList();
+  };
+
+  it("nothing, when the console listed is the server's own", async () => {
+    assert.deepEqual(await listed([4000, 100, 4004]), []);
+  });
+
+  it("everything listed, when it is the terminal's", async () => {
+    assert.deepEqual(await listed([4000, 4004]), [4000, 4004]);
+  });
+
+  it("a terminal that is not node-pty's is left alone", () => {
+    const pty = {};
+    spareOwnConsole(pty);
+    assert.deepEqual(pty, {});
   });
 });
