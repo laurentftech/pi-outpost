@@ -64,6 +64,7 @@ import { Sidebar } from "./components/Sidebar";
 import { TokenGate } from "./components/TokenGate";
 import { ConnectPhone } from "./components/ConnectPhone";
 import { WorkPlanPanel } from "./components/WorkPlanPanel";
+import { NotificationOffer } from "./components/NotificationOffer";
 import { TerminalPanel } from "./components/TerminalPanel";
 import { useAgent } from "./useAgent";
 import { useViewport } from "./useViewport";
@@ -291,7 +292,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   // bound to, so its raw bytes are asked of that project — not of whichever one the
   // server booted with.
   const rawWorkspace = rawFileWorkspace(state.workspace);
-  useWorkspaceNotifications(state.workspaces, state.workspace ? workspaceKey(state.workspace) : null);
+  useWorkspaceNotifications(state.workspaces, state.workspace ? workspaceKey(state.workspace) : null, switchWorkspace);
   /**
    * Drop everything a switch must not carry across.
    *
@@ -1819,6 +1820,13 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               >
                 ✕
               </button>
+            </div>
+          )}
+          {/* Above the panels, which would cover its end. Not in a widget: the permission would be
+              the host page's. */}
+          {!embedded && (
+            <div className="shrink-0" inert={conversationHidden}>
+              <NotificationOffer />
             </div>
           )}
           {/* What lies over the conversation — the Work Plan and its folded chip, the

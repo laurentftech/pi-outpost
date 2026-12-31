@@ -75,7 +75,7 @@
 - [Several projects open at once](configuration.md#projects), each with its own agent, sandbox, sessions and
   history — switch between them while work continues in the ones you are not watching, and
   get a system notification when a project, the open one included, needs an answer or is ready for
-  review while the page is in the background (turn it on in **Settings → Notifications**)
+  review while you are not looking at it (turn it on in **Settings → Notifications**)
 - Double-click a file the viewer cannot show (Word, Excel, a CAD part, an archive) and it opens in the program your
   machine associates with it. Only when the browser runs on the server's own machine, and never for a file that is itself a
   program or a script: the file's menu has **Open with associated app** for that

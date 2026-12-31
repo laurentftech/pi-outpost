@@ -12,7 +12,7 @@ const extension = `export default pi => {
 };`;
 
 type Recorded = { title: string; body?: string };
-type Probe = Window & { raised: Recorded[]; asked: number };
+type Probe = Window & { raised: Recorded[]; asked: number; last?: Notification };
 
 let root: string;
 let server: Awaited<ReturnType<typeof startServer>>;
@@ -34,6 +34,7 @@ test.beforeEach(async ({ page }) => {
       static override async requestPermission() { probe.asked += 1; permission = "granted"; return permission; }
       constructor(title: string, options?: NotificationOptions) {
         super(title, options);
+        probe.last = this;
         probe.raised.push({ title, ...(options?.body ? { body: options.body } : {}) });
       }
     };
@@ -100,4 +101,52 @@ test("notifications are turned on in Settings, then the only open project asks f
   expect(all).toHaveLength(2);
   expect(all[1]).toEqual({ title: `${name} needs you`, body: "The agent needs an answer to continue." });
   expect(JSON.stringify(all)).not.toContain("SECRET-DETAIL");
+});
+
+test("notifications are offered on opening, once; accepted, they come while another window is in use", async ({ page }) => {
+  const offer = page.getByTestId("notification-offer");
+  const asked = () => page.evaluate(() => (window as unknown as Probe).asked);
+  const reload = async () => {
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: /message pi/i })).toBeEnabled();
+  };
+  await expect(offer).toBeVisible();
+  expect(await asked()).toBe(0);
+  await reload();
+  await offer.getByRole("button", { name: "No thanks" }).click();
+  await expect(offer).toHaveCount(0);
+  await reload();
+  await expect(offer).toHaveCount(0);
+
+  // Another browser, as it were: accepted this time, by an impatient reader.
+  await page.evaluate(() => localStorage.removeItem("pi-outpost:notification-offer-answered"));
+  await reload();
+  await offer.getByRole("button", { name: "Turn on notifications" }).dblclick({ delay: 0 });
+  await expect(offer).toHaveCount(0);
+  await expect.poll(async () => (await raised(page))[0]?.title).toBe("Notifications are on");
+
+  // Still on screen, without the focus. Simulated: a headless page always believes it has it.
+  const before = (await raised(page)).length;
+  await page.evaluate(() => { document.hasFocus = () => false; });
+  client.send({ type: "prompt", text: "/ask" });
+  await expect(page.getByText("Proceed?")).toBeVisible();
+  await expect.poll(async () => (await raised(page)).slice(before).map(({ title }) => title)).toEqual([expect.stringMatching(/needs you$/)]);
+});
+
+test("a question in a project out of sight notifies, the page in front; the click shows it", async ({ page }) => {
+  const other = await makeWorkspace({ "readme.md": "other" });
+  try {
+    await page.getByTestId("notification-offer").getByRole("button", { name: "Turn on notifications" }).click();
+    client.send({ type: "open_project", root: other });
+    await client.waitFor("workspace_switched", 30_000);
+    client.send({ type: "prompt", text: "/ask" });
+    await expect.poll(async () => (await raised(page)).at(-1)?.title).toBe(`${path.basename(other)} needs you`);
+    await expect(page.getByText("Proceed?")).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as Probe).last?.onclick?.(new Event("click")));
+    await expect(page.getByText("Proceed?")).toBeVisible();
+    expect(await raised(page)).toHaveLength(2);
+  } finally {
+    await server.stop();
+    await rm(other, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+  }
 });
