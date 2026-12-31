@@ -3285,19 +3285,32 @@ describe("App — folded steps", () => {
   });
 
   // openlore: scenario=ARunningCallIsShown spec=conversation-steps
-  it("ARunningCallIsShown: it has its card, then joins the row", () => {
-    const { rerender } = render(show([...work, call("live", "bash", { running: true, output: "" })], { isStreaming: true }));
-    expect(row()).toHaveTextContent(/^3 steps/);
-    expect(card("live")).toBeVisible();
+  it("ARunningCallIsShown: counted in the row, on its own card once it lasts, then back in the row", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(show([...work, call("live", "bash", { running: true, output: "" })], { isStreaming: true }));
+      expect(row()).toHaveTextContent(/^4 steps/);
+      expect(card("live")).not.toBeVisible();
+      act(() => void vi.advanceTimersByTime(2_000));
+      expect(row()).toHaveTextContent(/^3 steps/);
+      expect(card("live")).toBeVisible();
 
-    rerender(show([...work, call("live", "bash")], { isStreaming: true }));
-    expect(row()).toHaveTextContent(/^4 steps/);
-    expect(card("live")).not.toBeVisible();
+      rerender(show([...work, call("live", "bash")], { isStreaming: true }));
+      expect(card("live")).toBeVisible();
+      act(() => void vi.advanceTimersByTime(2_000));
+      expect(row()).toHaveTextContent(/^4 steps/);
+      expect(card("live")).not.toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // openlore: scenario=AnOpenedCallIsKept spec=conversation-steps
   it("AnOpenedCallIsKept: a card opened while it ran does not fold under its reader", () => {
+    vi.useFakeTimers();
     const { rerender } = render(show([...work, call("live", "bash", { running: true })], { isStreaming: true }));
+    act(() => void vi.advanceTimersByTime(2_000));
+    vi.useRealTimers();
     fireEvent.click(card("live"));
     expect(screen.getByText("output of live")).toBeVisible();
 
@@ -3307,7 +3320,7 @@ describe("App — folded steps", () => {
   });
 
   it("AnOpenedCallIsKept: nor does one opened when it was the only step", () => {
-    const { rerender } = render(show([call("first", "read")], { isStreaming: true }));
+    const { rerender } = render(show([call("first", "read")]));
     fireEvent.click(card("first"));
     rerender(show([call("first", "read"), ...work], { isStreaming: true }));
     expect(screen.getByText("output of first")).toBeVisible();

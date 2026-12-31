@@ -47,7 +47,7 @@ A row SHALL state how long its calls took, from the start of the model request t
 
 ### Requirement: ResultsAndRunningCallsStayVisible
 
-A call whose card shows its result unasked — a file edit or write, a picture, a structured document, an extension's page — and a call still running SHALL keep their own card outside the row. A call the user opened on its own card SHALL NOT be folded afterwards.
+A call whose card shows its result unasked — a file edit or write, a picture, a structured document, an extension's page — SHALL keep its own card outside the row. While the agent works, the calls it has made since its last text SHALL have their row from the first one, a running call included. A call that has been running for two seconds SHALL have its own card, which SHALL stay for at least two seconds. A call the user opened on its own card SHALL NOT be folded afterwards.
 
 #### Scenario: AResultIsNotFolded
 - **GIVEN** a run of calls, one of which returned a picture and one of which edited a file
@@ -56,9 +56,14 @@ A call whose card shows its result unasked — a file edit or write, a picture, 
 
 #### Scenario: ARunningCallIsShown
 - **GIVEN** finished calls followed by one still running
-- **WHEN** the conversation is shown
+- **WHEN** it has been running for two seconds
 - **THEN** the running call has its own card
-- **AND** it joins the row when it ends
+- **AND** it joins the row after it ends
+
+#### Scenario: ShortCallsDoNotFlicker
+- **GIVEN** an agent making calls that each end within two seconds
+- **WHEN** the conversation is followed live
+- **THEN** no card appears for them: the row alone counts them, from the first one
 
 #### Scenario: AnOpenedCallIsKept
 - **GIVEN** a call still running, or alone so far, whose card the user opened

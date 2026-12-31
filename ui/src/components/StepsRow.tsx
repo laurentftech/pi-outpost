@@ -12,12 +12,13 @@ function toolCounts(steps: readonly ToolItem[]): string {
 /**
  * From the request that made the first call to the end of the last one, the agent's thinking
  * between them included. Nothing when a time is missing — a partial sum would look exact — or
- * under a second.
+ * under a second. A call still running is left out: the row then says how long the others took.
  */
 function duration(steps: readonly ToolItem[]): string | undefined {
   let from = Infinity;
   let to = -Infinity;
-  for (const { startedAt, endedAt } of steps) {
+  for (const { startedAt, endedAt, running } of steps) {
+    if (running) continue;
     if (startedAt === undefined || endedAt === undefined) return undefined;
     from = Math.min(from, startedAt);
     to = Math.max(to, endedAt);
@@ -36,7 +37,7 @@ export function StepsRow({ steps, open, onToggle }: { steps: readonly ToolItem[]
       onClick={onToggle}
       className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900"
     >
-      <span className="shrink-0 font-medium">{steps.length} steps</span>
+      <span className="shrink-0 font-medium">{steps.length} {steps.length === 1 ? "step" : "steps"}</span>
       {lasted && <span className="shrink-0">{lasted}</span>}
       <span className="min-w-0 truncate font-mono">{toolCounts(steps)}</span>
       {failed > 0 && <span className="shrink-0 text-red-700 dark:text-red-400">{failed} failed</span>}
