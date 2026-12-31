@@ -333,7 +333,8 @@ test("embedded: the queue left by a stop is sent now, all of it in the new turn'
   const ended = next(client, (message) => message.type === "agent_end");
   client.send({ type: "abort" });
   await ended;
-  assert.deepEqual(queueTexts(client), ["A", "B"], "left pending by the stop");
+  // Queued again one at a time once the turn has ended, so not both at the first look.
+  await eventually(() => queueTexts(client).join("|") === "A|B", "left pending by the stop");
   const before = (await requests(log)).length;
 
   client.send({ type: "send_queue_now" });
