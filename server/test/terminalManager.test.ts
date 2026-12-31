@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, describe, test } from "node:test";
 import { CONFINED_POWERSHELL_ARGS, TERMINAL_KILL_GRACE_MS, TerminalManager as RealTerminalManager, bashOnPath, findWindowsGitBash, resetGitBashCache, setPtyModuleForTesting, terminalEnvironment, withTemporaryDirectoryRestored } from "../src/terminalManager.ts";
 import type { WebSocket } from "ws";
+import { envWithoutCoverageSink } from "./childEnv.mjs";
 
 /**
  * Every manager a test makes, closed after it whatever the test did.
@@ -261,7 +262,7 @@ describe("TerminalManager", () => {
       const file = path.join(dir, "child.mjs");
       writeFileSync(file, script);
       try {
-        const run = spawn(process.execPath, ["--import", "tsx/esm", file], { cwd: path.join(import.meta.dirname, ".."), stdio: ["ignore", "ignore", "pipe"] });
+        const run = spawn(process.execPath, ["--import", "tsx/esm", file], { cwd: path.join(import.meta.dirname, ".."), env: envWithoutCoverageSink(), stdio: ["ignore", "ignore", "pipe"] });
         let said = "";
         run.stderr.on("data", (data) => (said += data));
         const stuck = setTimeout(() => run.kill("SIGKILL"), 30_000);
