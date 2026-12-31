@@ -1852,6 +1852,8 @@ function reduce(state: AgentState, action: Action): AgentState {
           output: message.text,
           isError: message.isError,
           running: false,
+          startedAt: message.startedAt,
+          endedAt: message.endedAt,
           images: message.images,
           imagesOmitted: message.imagesOmitted,
           outputHtml: message.outputHtml,

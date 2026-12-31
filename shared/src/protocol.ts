@@ -101,6 +101,10 @@ export type ChatItem = ChatItemProvenance &
        * never rebuilt from history, so a replayed tool call has none.
        */
       progress?: number;
+      /** When the request that made the call started, by the host's clock (ms). Absent until the call ends. */
+      startedAt?: number;
+      /** When the call ended, by the same clock. */
+      endedAt?: number;
       /** HTML from pi's renderResult (re-invoked server-side). */
       outputHtml?: string;
       /** Collapsed preview when it differs from outputHtml. */
@@ -1602,6 +1606,9 @@ export type ServerMessage =
       toolCallId: string;
       isError: boolean;
       text: string;
+      /** As on the tool item: when the request that made the call started, and when the call ended. */
+      startedAt?: number;
+      endedAt?: number;
       outputHtml?: string;
       outputHtmlCollapsed?: string;
       images?: WireImage[];

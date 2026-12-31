@@ -239,6 +239,8 @@ export class Workspace {
   documentToolsEverUsed = new Set<string>();
   /** Called during the turn now running, so the end of it does not count as idle. */
   documentToolsUsedThisTurn = new Set<string>();
+  /** When the last finished model request started: the calls now ending are the ones it made. */
+  requestStartedAt: number | undefined;
   /**
    * The project's model files — its structured-exchange registry and the paths it lists —
    * as last read, relative to the project. Naming, reading or writing one of them is what

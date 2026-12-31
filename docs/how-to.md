@@ -101,8 +101,12 @@ or awaiting review, and at least one awaits review. It is not inferred merely be
 a turn ended.
 
 Both actionable states raise the existing attention count. If the browser tab is in
-the background, the notification names the project and whether it needs an answer or
-is ready for review, but never includes plan or workspace content. Switching to the
+the background, a system notification names the project and whether it needs an answer or
+is ready for review, but never includes plan or workspace content. The project you have open
+notifies too, even when it is the only one. Turn notifications on once in **Settings →
+Notifications**, which can also send a test; the address must be HTTPS or localhost, and a page
+must stay open in the browser. If the test does not appear, look at your system's notification
+settings for the browser, and its do-not-disturb mode. Switching to the
 project does not clear the state; acknowledge the result in the conversation, or ask
 for meaningful follow-up work.
 

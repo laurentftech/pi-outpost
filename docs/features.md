@@ -21,8 +21,11 @@
   sources folds away, and its classes reach a host page's CSS. Reply text is untrusted whoever
   wrote it, so all of it is filtered first: scripts, event handlers, `javascript:` links, styles,
   frames and forms never reach the page
-- Tool cards with live output and, for tools that report it, a progress bar. One toggle
-  hides them all when they drown the conversation, and the preference sticks
+- Tool cards with live output and, for tools that report it, a progress bar. Two or more finished
+  steps in a row share one line — how many, how long, which tools, how many failed — and a click
+  unfolds them. A running call, an edit, a picture or a figure keeps its own card. **Choose what is
+  shown**, in the header's menu, shows every step unfolded instead, or hides tool calls altogether,
+  and the preference sticks
 - Results rendered by what they are, not by which tool produced them: a `git diff` becomes
   per-file diffs with `open` and `history` beside each path, a search becomes hits grouped
   by file, an edit becomes the diff it applied — the raw output always one keystroke away
@@ -70,7 +73,8 @@
 
 - [Several projects open at once](configuration.md#projects), each with its own agent, sandbox, sessions and
   history — switch between them while work continues in the ones you are not watching, and
-  get a browser notification when a background project needs an answer or is ready for review
+  get a system notification when a project, the open one included, needs an answer or is ready for
+  review while the page is in the background (turn it on in **Settings → Notifications**)
 - Double-click a file the viewer cannot show (Word, Excel, a CAD part, an archive) and it opens in the program your
   machine associates with it. Only when the browser runs on the server's own machine, and never for a file that is itself a
   program or a script: the file's menu has **Open with associated app** for that
@@ -378,14 +382,14 @@ Pi Outpost provides an interactive pseudo-terminal (PTY) directly in the browser
 - **1-Click Workspace Repointing**: The terminal detects current working directory (`pwd`) in real time (supporting OSC 7). Clicking `📁 <dir> → open as project` repositions the AI agent, file browser, and git view to that subdirectory.
 
 The terminal runs on [`node-pty`](https://github.com/microsoft/node-pty), an optional
-native dependency. It comes prebuilt for macOS and Windows. **On Linux, WSL included, npm
-compiles it at install time**, and because it is optional a missing compiler fails
-silently: Pi Outpost installs and runs, and only the terminal is missing. Install a
-toolchain, then reinstall:
+native dependency. It comes prebuilt for macOS, Windows, and Linux x64 and arm64 with glibc 2.28
+or later, WSL included. **Elsewhere on Linux it is compiled at install time**: Alpine, an older
+system, another processor. Because it is optional, a failure is silent: Pi Outpost installs and
+runs, and only the terminal is missing. Install a toolchain, then ask for the compilation:
 
 ```bash
-sudo apt install -y build-essential python3   # Debian, Ubuntu, WSL
-npm install -g --allow-scripts=node-pty,koffi pi-outpost
+sudo apt install -y build-essential python3   # Debian, Ubuntu
+npm_config_build_from_source=true npm install -g --allow-scripts=node-pty,koffi pi-outpost
 ```
 
 With npm 12, the explicit script permissions build the terminal binding and native

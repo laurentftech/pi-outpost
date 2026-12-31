@@ -14,6 +14,7 @@ import { GitHostList } from "./GitHostCredentialPrompt";
 import type { AgentResourceInventory, GitUnavailable } from "@pi-outpost/shared";
 import type { CredentialStatus } from "@pi-outpost/shared";
 import { LoginFlow } from "./LoginFlow";
+import { NotificationSettings } from "./NotificationSettings";
 import type { LoginFlowState } from "../useAgent";
 import { HEADER_CONTROL } from "./headerControl";
 import { keepInViewport } from "../util/keepInViewport";
@@ -658,6 +659,8 @@ export function SettingsMenu({
       {sandboxChanged ? "Saved to the server's configuration file, then the session is rebuilt — the change survives a restart." : "Start a fresh session to reload extensions and MCP connections. Settings are kept."}
     </p>
   </div>
+
+  <NotificationSettings />
 
   {/* Versions section */}
   {versions && (

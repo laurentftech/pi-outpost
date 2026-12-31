@@ -297,6 +297,18 @@ describe("historyToItems", () => {
     assert.equal(done.progress, undefined);
   });
 
+  test("a finished call carries its request's start and its own end, and neither when unknown", () => {
+    const messages = [
+      { role: "assistant", timestamp: 1000, content: [{ type: "toolCall", id: "a", name: "read", arguments: {} }, { type: "toolCall", id: "b", name: "read", arguments: {} }] },
+      { role: "toolResult", timestamp: 2000, toolCallId: "a", toolName: "read", content: "a" },
+      { role: "toolResult", timestamp: 3000, toolCallId: "b", toolName: "read", content: "b" },
+      { role: "assistant", content: [{ type: "toolCall", id: "c", name: "read", arguments: {} }] },
+      { role: "toolResult", toolCallId: "c", toolName: "read", content: "c" },
+    ];
+    const times = historyToItems(messages).flatMap((item) => (item.kind === "tool" ? [[item.startedAt, item.endedAt]] : []));
+    assert.deepEqual(times, [[1000, 2000], [1000, 3000], [undefined, undefined]]);
+  });
+
   test("does not add running tool cards without streaming flag", () => {
     const items = historyToItems([
       {

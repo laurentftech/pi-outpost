@@ -70,7 +70,7 @@ function setup(overrides: Partial<Props> = {}) {
     sidebarOpen: false,
     workPlan: null,
     planOpen: false,
-    filters: { tools: true, reasoning: true },
+    filters: { tools: true, reasoning: true, steps: false },
     gitAvailable: false,
     gitStatus: null,
     gitUnavailable: null,
@@ -506,7 +506,7 @@ describe("Header", () => {
     const openMenu = () => openMore("Choose what is shown");
 
     it("reports the kind that was toggled rather than holding the state", () => {
-      const { onFilterChange, rerenderWith } = setup({ filters: { tools: true, reasoning: true } });
+      const { onFilterChange, rerenderWith } = setup({ filters: { tools: true, reasoning: true, steps: false } });
       openMenu();
       fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Tool calls/ }));
       expect(onFilterChange).toHaveBeenCalledWith("tools", false);
@@ -514,22 +514,22 @@ describe("Header", () => {
       // The header did not decide anything on its own: it still shows both kinds
       // until its consumer says otherwise.
       expect(screen.getByRole("menuitemcheckbox", { name: /Tool calls/ })).toHaveAttribute("aria-checked", "true");
-      rerenderWith({ filters: { tools: false, reasoning: true } });
+      rerenderWith({ filters: { tools: false, reasoning: true, steps: false } });
       expect(screen.getByRole("menuitemcheckbox", { name: /Tool calls/ })).toHaveAttribute("aria-checked", "false");
     });
 
     it("says on the closed trigger whether the conversation is filtered", () => {
-      const { rerenderWith } = setup({ filters: { tools: true, reasoning: true } });
+      const { rerenderWith } = setup({ filters: { tools: true, reasoning: true, steps: false } });
       expect(trigger()).toHaveTextContent(/^$/);
 
-      rerenderWith({ filters: { tools: false, reasoning: true } });
+      rerenderWith({ filters: { tools: false, reasoning: true, steps: false } });
       expect(trigger()).toHaveTextContent(/1 hidden/);
-      rerenderWith({ filters: { tools: false, reasoning: false } });
+      rerenderWith({ filters: { tools: false, reasoning: false, steps: false } });
       expect(trigger()).toHaveTextContent(/2 hidden/);
     });
 
     it("exposes each entry as a checkbox carrying whether that kind is shown", () => {
-      setup({ filters: { tools: true, reasoning: false } });
+      setup({ filters: { tools: true, reasoning: false, steps: false } });
       openMenu();
       expect(screen.getByRole("menuitemcheckbox", { name: /Tool calls/ })).toHaveAttribute("aria-checked", "true");
       expect(screen.getByRole("menuitemcheckbox", { name: /Reasoning/ })).toHaveAttribute("aria-checked", "false");
@@ -629,7 +629,7 @@ describe("Header — more actions", () => {
   it("TheClosedMenuSaysWhatIsHidden: the number of hidden kinds shows on the button and in its name", () => {
     const { rerenderWith } = setup();
     expect(screen.getByRole("button", { name: "More actions" })).toHaveTextContent(/^$/);
-    rerenderWith({ filters: { tools: false, reasoning: true } });
+    rerenderWith({ filters: { tools: false, reasoning: true, steps: false } });
     expect(screen.getByRole("button", { name: "More actions, 1 hidden in the conversation" })).toHaveTextContent("1 hidden");
   });
 

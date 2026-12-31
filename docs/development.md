@@ -144,11 +144,21 @@ npx -y npm@12.2.3 install --prefix tools/bun --package-lock-only --ignore-script
 
 `npm run test:scripts` fails if the versions differ, if a hash is missing, or if a workflow fetches Bun another way.
 
-The e2e jobs run on Linux, where `node-pty` is compiled at install with the build tools the runner
-image carries: nothing is fetched from Ubuntu's mirrors, so a mirror that does not resolve cannot
-fail a run before any test. The `macos` job gets a prebuilt one. Their install step shows lifecycle
+The e2e and `macos` jobs get a prebuilt `node-pty`: nothing is compiled, and nothing is fetched from
+Ubuntu's mirrors, so a mirror that does not resolve cannot fail a run before any test. Their install step shows lifecycle
 output and checks that the native terminal binding loads before building: npm can silently omit this
 optional dependency when its install fails.
+
+Keep `node-pty` at exactly 1.2.0-beta.19 until 1.2.0 is out. On Windows, 1.1.0 brings the whole
+process down when terminals end together (fixed by [#922](https://github.com/microsoft/node-pty/pull/922)):
+`node scripts/probes/node-pty-close-race.mjs <folder of a node-pty>` counts it, on Windows. The root
+`overrides` keeps one copy here, since MXC's SDK asks for `^1.1.0`; an npm install of pi-outpost gets
+that second copy, which the terminal does not use. Remove the override when the SDK accepts 1.2.
+
+When moving to another `node-pty`, check `closeWhileShellLives` and `releaseOutputAtExit` in
+`server/src/terminalManager.ts`. On Windows they replace how node-pty closes a terminal, which can kill other
+programs by a reused pid, and keep an exiting server from waiting for a terminal's last output. Both use
+fields node-pty's types do not show; `terminalManager.test.ts` checks on Windows that they are still there.
 
 Keep jsdom on `~30.0.1` for now: 30.1.2 breaks the Blob/object-URL path used by
 the Mermaid raster export tests (`Cannot read properties of undefined (reading

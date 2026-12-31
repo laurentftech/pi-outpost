@@ -12,8 +12,12 @@ const raised: { title: string; options?: NotificationOptions }[] = [];
 
 class FakeNotification {
   static permission: NotificationPermission = "granted";
+  static last: FakeNotification | undefined;
+  onclick: (() => void) | null = null;
+  close = vi.fn();
   constructor(title: string, options?: NotificationOptions) {
     raised.push({ title, options });
+    FakeNotification.last = this;
   }
 }
 
@@ -87,7 +91,7 @@ describe("raising attention from a workspace nobody is watching", () => {
     expect(raised).toEqual([
       {
         title: "beta is ready for review",
-        options: { body: "Background work is ready for review.", tag: "pi-outpost:/srv/beta" },
+        options: { body: "The agent's work is ready for review.", tag: "pi-outpost:/srv/beta" },
       },
       {
         title: "gamma needs you",
@@ -97,12 +101,46 @@ describe("raising attention from a workspace nobody is watching", () => {
     expect(JSON.stringify(raised)).not.toMatch(/task|artifact|result/i);
   });
 
-  it("says nothing about the project the user is already looking at", () => {
-    renderHook(() =>
-      useWorkspaceNotifications([workspace({ activity: "waiting", needsAttention: true })], "/srv/alpha"),
-    );
-
+  // openlore: scenario=TheOnlyProjectAsksWhileUnattended spec=multi-project-workspaces
+  it("TheOnlyProjectAsksWhileUnattended: the project in view notifies too, once", () => {
+    const { rerender } = renderHook(({ list }) => useWorkspaceNotifications(list, "/srv/alpha"), {
+      initialProps: { list: [workspace({ activity: "working" })] },
+    });
     expect(raised).toHaveLength(0);
+
+    rerender({ list: [workspace({ activity: "waiting", needsAttention: true })] });
+    rerender({ list: [workspace({ activity: "waiting", needsAttention: true })] });
+    expect(raised).toEqual([
+      { title: "alpha needs you", options: { body: "The agent needs an answer to continue.", tag: "pi-outpost:/srv/alpha" } },
+    ]);
+  });
+
+  // openlore: scenario=AlreadySeenIsNotNotified spec=multi-project-workspaces
+  it("AlreadySeenIsNotNotified: a question seen before leaving the page is not announced, the next one is", () => {
+    setVisibility("visible");
+    const waiting = () => [workspace({ activity: "waiting", needsAttention: true })];
+    const { rerender } = renderHook(({ list }) => useWorkspaceNotifications(list, "/srv/alpha"), {
+      initialProps: { list: waiting() },
+    });
+
+    setVisibility("hidden");
+    rerender({ list: waiting() });
+    expect(raised).toHaveLength(0);
+
+    rerender({ list: [workspace({ activity: "working" })] });
+    rerender({ list: waiting() });
+    expect(raised.map((n) => n.title)).toEqual(["alpha needs you"]);
+  });
+
+  // openlore: scenario=NotificationBringsTheWindowForward spec=multi-project-workspaces
+  it("NotificationBringsTheWindowForward: a click focuses the window", () => {
+    const focus = vi.spyOn(window, "focus").mockImplementation(() => {});
+    renderHook(() => useWorkspaceNotifications([workspace({ activity: "waiting", needsAttention: true })], "/srv/alpha"));
+    expect(focus).not.toHaveBeenCalled();
+
+    FakeNotification.last?.onclick?.();
+    expect(focus).toHaveBeenCalledOnce();
+    focus.mockRestore();
   });
 
   it("raises one notification per blocked turn, not one per render", () => {

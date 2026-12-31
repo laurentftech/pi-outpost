@@ -91,8 +91,8 @@ projects you are not looking at.
   idle, working, waiting for you, or ready for review. Waiting means the agent needs an answer;
   ready for review means its authoritative Work Plan has no unfinished task and at least one
   task awaiting review. Both raise the selector's attention badge. When the window is in the
-  background, a browser notification names the project and the kind of attention without
-  exposing its plan or workspace content. Nothing ever interrupts the project you are looking
+  background, a system notification names the project and the kind of attention without
+  exposing its plan or workspace content, once turned on in **Settings → Notifications**. Nothing ever interrupts the project you are looking
   at, and merely selecting it does not acknowledge either state
 - **Close one** to release its resources; the sessions on disk stay, so reopening the same
   directory finds them again. Closing is refused while its agent is running a turn, and the

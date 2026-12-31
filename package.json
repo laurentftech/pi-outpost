@@ -68,6 +68,7 @@
   },
   "overrides": {
     "minimatch": "^11.0.10",
+    "node-pty": "1.2.0-beta.19",
     "rehype-katex": {
       "katex": "^0.18.10"
     },
@@ -80,7 +81,7 @@
     "esbuild@0.28.2": true,
     "fsevents@2.3.3": true,
     "koffi@3.5.0": true,
-    "node-pty@1.1.0": true,
+    "node-pty@1.2.0-beta.19": true,
     "protobufjs": false
   },
   "packageManager": "npm@12.2.3",

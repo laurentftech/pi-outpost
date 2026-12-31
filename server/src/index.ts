@@ -180,7 +180,7 @@ import {
 } from "./credentials.ts";
 import { ExtensionAppRelay } from "./extensionAppRelay.ts";
 import { ExtensionApps, extensionAppField, setExtensionApps } from "./extensionApps.ts";
-import { assistantToItem, bashExecutionToItem, contentText, customMessageToItem, historyToItems, messageUsage, structuredExchangeField, toProgressFraction, toolResultImages, truncate, userMessageText } from "./convert.ts";
+import { assistantToItem, bashExecutionToItem, contentText, customMessageToItem, historyToItems, messageTime, messageUsage, structuredExchangeField, toProgressFraction, toolResultImages, toolTimes, truncate, userMessageText } from "./convert.ts";
 
 import { HistoryUnavailableError, type HistoryContext, historyWindow, olderItemCount } from "./history.ts";
 import { isStackExhaustion, noteCompaction, noteToolOutcome, noteTurnOutcome, recordTurnFailure } from "./turnFailureLog.ts";
@@ -4040,6 +4040,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
     case "assistant_end": {
       // Full sync of the finished message (covers retries/partial rebuilds)
       const finished = assistantToItem(event.message as never);
+      workspace.requestStartedAt = messageTime(event.message);
       broadcast(workspace, { type: "assistant_end", item: finished });
       void announceReplyConformance(workspace, [finished]);
       void announceStructuredAppearance(workspace);
@@ -4131,6 +4132,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
         toolCallId: event.toolCallId,
         isError: event.isError,
         text: truncate(contentText(event.content as never)),
+        ...toolTimes(workspace.requestStartedAt, Date.now()),
         ...toolResultImages(event.content as never),
         ...(rendered ? { outputHtml: rendered.expanded, outputHtmlCollapsed: rendered.collapsed } : {}),
         ...structured,
