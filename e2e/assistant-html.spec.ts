@@ -59,10 +59,12 @@ test("nothing in the same reply executes", async ({ page }) => {
   // The message carries a <script>, an onerror on an image whose src really does
   // 404, and a javascript: href. Give the image time to fail before reading back.
   const probe = shadow(page).locator('img[alt="probe"]');
-  await expect(probe).toBeVisible();
+  // Not whether it is visible: once the load has failed, WebKit gives the picture a size only when
+  // the page is next painted, which on macOS may not come. Asked for at once, since pictures are lazy.
+  await probe.evaluate((image: HTMLImageElement) => void (image.loading = "eager"));
   await expect
-    .poll(async () => probe.evaluate((image: HTMLImageElement) => image.complete))
-    .toBe(true);
+    .poll(async () => probe.evaluate((image: HTMLImageElement) => ({ done: image.complete, width: image.naturalWidth })))
+    .toEqual({ done: true, width: 0 });
 
   // Located by text, not by role: the filter took the href off, so it is no
   // longer a link at all — which is the first thing to assert about it.
