@@ -1,0 +1,98 @@
+/**
+ * System notifications for the project in view, from a real question asked by an extension.
+ * The browser's own `Notification` is wrapped, not replaced: it is still built, and recorded.
+ */
+import path from "node:path";
+import { rm } from "node:fs/promises";
+import { expect, test, type Page } from "@playwright/test";
+import { connect, makeWorkspace, startServer } from "../server/test/harness.mjs";
+
+const extension = `export default pi => {
+  pi.registerCommand("ask", {handler: async (_args, ctx) => { await ctx.ui.confirm("Proceed?", "SECRET-DETAIL"); }});
+};`;
+
+type Recorded = { title: string; body?: string };
+type Probe = Window & { raised: Recorded[]; asked: number };
+
+let root: string;
+let server: Awaited<ReturnType<typeof startServer>>;
+let client: ReturnType<typeof connect>;
+
+test.beforeEach(async ({ page }) => {
+  root = await makeWorkspace({ "ask.mjs": extension });
+  server = await startServer(root, { noExtensions: false, extensionPaths: [path.join(root, "ask.mjs")] }, { env: { ANTHROPIC_API_KEY: "e2e-not-a-real-key" } });
+  client = connect(server.wsUrl());
+  await client.waitFor("hello", 30_000);
+  await page.addInitScript(() => {
+    const probe = window as unknown as Probe;
+    probe.raised = [];
+    probe.asked = 0;
+    let permission: NotificationPermission = "default";
+    const Real = window.Notification;
+    window.Notification = class extends Real {
+      static override get permission() { return permission; }
+      static override async requestPermission() { probe.asked += 1; permission = "granted"; return permission; }
+      constructor(title: string, options?: NotificationOptions) {
+        super(title, options);
+        probe.raised.push({ title, ...(options?.body ? { body: options.body } : {}) });
+      }
+    };
+  });
+  await page.goto(`${server.base}/?token=${encodeURIComponent(server.token)}`);
+  await expect(page.getByRole("textbox", { name: /message pi/i })).toBeEnabled();
+});
+
+test.afterEach(async () => {
+  client?.close();
+  if (server) await server.stop();
+  if (root) await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+});
+
+const raised = (page: Page) => page.evaluate(() => (window as unknown as Probe).raised);
+const setVisibility = (page: Page, state: DocumentVisibilityState) =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, "visibilityState", { value, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+
+test("notifications are turned on in Settings, then the only open project asks from the background", async ({ page }) => {
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  await settings.click();
+  const section = page.getByTestId("notification-settings");
+  await expect(section).toContainText("Get a system notification");
+  expect(await page.evaluate(() => (window as unknown as Probe).asked)).toBe(0);
+
+  await section.getByRole("button", { name: "Turn on notifications" }).click();
+  await expect(section).toContainText("On.");
+  expect(await raised(page)).toEqual([{ title: "Notifications are on", body: "You will be told when the agent needs you." }]);
+
+  // Hammered: closed and opened again, the state is read back and nothing is asked twice.
+  for (let i = 0; i < 5; i += 1) await settings.click();
+  await settings.click();
+  await expect(section).toContainText("On.");
+  await settings.click();
+  await expect(section).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as Probe).asked)).toBe(1);
+
+  // Seen in the foreground, then left: not announced.
+  const name = path.basename(root);
+  const confirmation = page.getByText("Proceed?", { exact: true });
+  client.send({ type: "prompt", text: "/ask" });
+  await expect(confirmation).toBeVisible();
+  await setVisibility(page, "hidden");
+  await page.waitForTimeout(500);
+  expect(await raised(page)).toHaveLength(1);
+  await setVisibility(page, "visible");
+  await page.getByRole("button", { name: /^(yes|confirm|ok)$/i }).click();
+  await expect(confirmation).toHaveCount(0);
+
+  // Asked while away: announced once, naming the project and nothing of the question.
+  await setVisibility(page, "hidden");
+  client.send({ type: "prompt", text: "/ask" });
+  await expect.poll(() => raised(page)).toHaveLength(2);
+  await page.waitForTimeout(500);
+  const all = await raised(page);
+  expect(all).toHaveLength(2);
+  expect(all[1]).toEqual({ title: `${name} needs you`, body: "The agent needs an answer to continue." });
+  expect(JSON.stringify(all)).not.toContain("SECRET-DETAIL");
+});
