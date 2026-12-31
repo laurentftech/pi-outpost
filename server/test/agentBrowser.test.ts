@@ -140,6 +140,7 @@ describe("the agent's browser", { skip: installed.length === 0 && !process.env.C
     await assert.rejects(browser.open("https://example.com", SIZE, "x"), /Only a file of the project/);
     await assert.rejects(browser.open("http://192.168.1.1/", SIZE, "x"), /Only a file of the project/);
     await assert.rejects(browser.open("http://localhost.example.com/", SIZE, "x"), /Only a file of the project/);
+    await assert.rejects(browser.open("http://127.example.com/", SIZE, "x"), /Only a file of the project/);
     await rm(linked, { recursive: true, force: true });
     assert.deepEqual(asked, []);
   });

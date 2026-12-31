@@ -124,12 +124,13 @@ export async function startWayOut(origin: string | undefined, refused: (address:
   const server = createServer((req, res) =>
     void contained(res, () => {
       const url = URL.canParse(req.url ?? "") ? new URL(req.url!) : undefined;
-      if (url?.protocol !== "http:" || !allowed(url.hostname, Number(url.port || 80))) {
+      if (!accepted || url?.protocol !== "http:" || !allowed(url.hostname, Number(url.port || 80))) {
         if (url) refused(url.host);
         res.writeHead(403).end();
         return;
       }
-      const out = httpRequest(url, { method: req.method, headers: req.headers }, (answer) => {
+      // To the accepted address as the user saw it: only the path is the page's.
+      const out = httpRequest({ host: bare(accepted.hostname), port: Number(accepted.port || 80), path: `${url.pathname}${url.search}`, method: req.method, headers: req.headers }, (answer) => {
         if (writeRelayedHead(answer, res, answer.headers)) answer.pipe(res);
       });
       refuseProtocolSwitch(out, res);

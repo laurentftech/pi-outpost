@@ -8,6 +8,7 @@
  * (`agentBrowserProcess.ts`), for what interception does not see.
  */
 import { readFile, stat } from "node:fs/promises";
+import { isIPv4 } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BrowserInput, BrowserView, SandboxGrantOutcome } from "@pi-outpost/shared";
@@ -372,7 +373,7 @@ export class AgentBrowser {
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(target) && !/^file:/i.test(target)) {
       const url = URL.canParse(target) ? new URL(target) : undefined;
       const host = url?.hostname.replace(/^\[|\]$/g, "") ?? "";
-      if (!url || url.protocol !== "http:" || url.username || url.password || !(host === "localhost" || host === "::1" || host.startsWith("127.")))
+      if (!url || url.protocol !== "http:" || url.username || url.password || !(host === "localhost" || host === "::1" || (isIPv4(host) && host.startsWith("127."))))
         throw new Error("Only a file of the project, or an http address of this machine such as http://localhost:5173, can be opened.");
       if (ownPorts.has(Number(url.port || 80))) throw new Error("This is pi-outpost's own address: it is never opened.");
       return { origin: url.origin, url: url.href, label: url.href };
@@ -556,7 +557,7 @@ export class AgentBrowser {
       }
       return send("Fetch.fulfillRequest", {
         responseCode: 200,
-        responseHeaders: [{ name: "content-type", value: /^text|json|javascript|xml/.test(type) ? `${type}; charset=utf-8` : type }, { name: "cache-control", value: "no-store" }],
+        responseHeaders: [{ name: "content-type", value: ["text/", "json", "javascript", "xml"].some((part) => type.includes(part)) ? `${type}; charset=utf-8` : type }, { name: "cache-control", value: "no-store" }],
         body: body.toString("base64"),
       });
     }
