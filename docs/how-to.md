@@ -904,6 +904,12 @@ Two things address that:
   model's context — the ✎ and the fork are offered again if you navigate back to them through the
   conversation tree.
 
+To find one of your own questions again, use the marks in the left margin: one per message you sent,
+top to bottom, with those on screen highlighted. Pointing at a mark shows the message, a click goes to
+it; from the keyboard, Tab reaches the map, the arrow keys move along it and Enter goes. A **⋯** above the
+first mark loads earlier messages. The marks are there once the conversation is longer than the screen
+and the window leaves a margin beside the text; on a phone they are not.
+
 To keep a conversation or send it to someone who does not run pi-outpost, open **⋯** in the
 header and choose **Export as HTML**. It saves the whole exchange — everything above the compaction point included, whatever the
 transcript happens to have loaded and whatever the conversation filters hide — as one file:

@@ -43,6 +43,7 @@ import {
 } from "./attachments";
 import { uploadLimit } from "./uploads";
 import { Composer } from "./components/Composer";
+import { ConversationMap, mapMarks } from "./components/ConversationMap";
 import { ExtensionDialog } from "./components/ExtensionDialog";
 import { SandboxGrantDialog } from "./components/SandboxGrantDialog";
 import { SandboxGrantNotices } from "./components/SandboxGrantNotices";
@@ -1272,6 +1273,17 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     main.scrollTop = anchor.top + (main.scrollHeight - anchor.height);
   }, [state.olderHistory?.have]);
 
+  // The same array while a reply streams: the items change with each token, the user's messages do not.
+  const lastMarks = useRef<ReturnType<typeof mapMarks>>([]);
+  const marks = useMemo(() => {
+    const next = mapMarks(state.items);
+    const same = next.length === lastMarks.current.length && next.every((mark, i) => mark.index === lastMarks.current[i]!.index && mark.title === lastMarks.current[i]!.title);
+    return same ? lastMarks.current : (lastMarks.current = next);
+  }, [state.items]);
+  // Through a ref: `jumpToItem` changes with every token, and would redraw the map with it.
+  const jumpRef = useRef(jumpToItem);
+  jumpRef.current = jumpToItem;
+  const jumpToMessage = useCallback((index: number) => jumpRef.current(index, "start"), []);
   useEffect(() => {
     // An extension's setTitle() (see extensions.md#custom-ui) wins until branding changes again.
     // Skipped when embedded: the host page owns its own <title>.
@@ -1970,7 +1982,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                       {...(item.kind === "tool" && !group && !filters.steps
                         ? { onClickCapture: () => setKeptSteps((current) => (current.has(item.toolCallId) ? current : new Set(current).add(item.toolCallId))) }
                         : {})}
-                      className={`${folded ? "hidden" : "flex"} flex-col gap-3 rounded-lg transition-shadow ${
+                      className={`${folded ? "hidden" : "flex"} scroll-mt-4 flex-col gap-3 rounded-lg transition-shadow ${
                         highlightIndex === i ? "ring-2 ring-blue-400 dark:ring-blue-500" : ""
                       }`}
                     >
@@ -2135,6 +2147,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               <div ref={bottomRef} />
             </div>
           </main>
+          {!phone && <ConversationMap marks={marks} scroller={scrollerElement} older={state.olderHistory ?? undefined} onJump={jumpToMessage} onLoadOlder={loadOlder} />}
           {/* Outside <main> on purpose: a child of the scroller travels with the
               transcript. Absolute against the `relative z-0` wrapper rather than
               `fixed`, which would resolve against the host page's viewport when

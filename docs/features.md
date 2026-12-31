@@ -26,6 +26,8 @@
   unfolds them. A running call, an edit, a picture or a figure keeps its own card. **Choose what is
   shown**, in the header's menu, shows every step unfolded instead, or hides tool calls altogether,
   and the preference sticks
+- A map of the conversation in its left margin, when the window is wide enough: one mark per message
+  of yours, those on screen highlighted. Point at one to read it, click to go to it
 - Results rendered by what they are, not by which tool produced them: a `git diff` becomes
   per-file diffs with `open` and `history` beside each path, a search becomes hits grouped
   by file, an edit becomes the diff it applied — the raw output always one keystroke away

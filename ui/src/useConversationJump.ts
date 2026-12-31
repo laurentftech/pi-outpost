@@ -39,7 +39,7 @@ const HIGHLIGHT_MS = 2000;
  */
 export function useConversationJump({ items, scrollerRef, hideTools, onShowTools, onReveal, onJump }: JumpOptions) {
   const [highlightIndex, setHighlightIndex] = useState<number | null>(null);
-  const pending = useRef<number | null>(null);
+  const pending = useRef<{ index: number; block: "start" | "center" } | null>(null);
   // Bumped per jump so a second jump to the same item still scrolls.
   const [nonce, setNonce] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -49,27 +49,29 @@ export function useConversationJump({ items, scrollerRef, hideTools, onShowTools
   }, []);
 
   const jumpToItem = useCallback(
-    (index: number) => {
+    (index: number, block: "start" | "center" = "center") => {
       const item = items[index];
       if (!item) return;
       // Revealing tools re-renders; the effect below runs after that render, so
       // the target node exists by the time it is looked up.
       if (item.kind === "tool" && hideTools) onShowTools();
       onReveal(index);
-      pending.current = index;
+      pending.current = { index, block };
       setNonce((current) => current + 1);
     },
     [items, hideTools, onShowTools, onReveal],
   );
 
   useEffect(() => {
-    const index = pending.current;
-    if (index === null) return;
+    if (pending.current === null) return;
+    const { index, block } = pending.current;
     pending.current = null;
     const target = scrollerRef.current?.querySelector(`[data-item-index="${index}"]`);
     if (!target) return;
     onJump(target);
-    target.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    // The browser animates `smooth` whatever the reader's system asks: the preference is read here.
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    target.scrollIntoView?.({ behavior: reduced ? "auto" : "smooth", block });
     setHighlightIndex(index);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setHighlightIndex(null), HIGHLIGHT_MS);
