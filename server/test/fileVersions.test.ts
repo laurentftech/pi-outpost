@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { loadConfig } from "../src/config.ts";
+import { createFileBrowserMessageHandlers } from "../src/fileBrowserMessageHandlers.ts";
 import { createFileVersionHooks, filesOfCall } from "../src/fileVersionHooks.ts";
 import { DEFAULT_VERSIONS, FileVersions, MAX_FOLLOWED, mayKeep, USER_BURST_MS, type VersionsConfig } from "../src/fileVersions.ts";
 
@@ -312,4 +313,44 @@ test("a call that touches no file is not held while its project is looked up", a
   assert.equal(lookedUp, 0);
   await onCall!({ toolName: "write", toolCallId: "2", input: { path: "a.txt" } }, { cwd: project });
   assert.equal(lookedUp, 1);
+});
+
+test("a file is shown once it is followed: a command run on seeing it finds it on the list", async () => {
+  await fs.writeFile(file("a.txt"), "one");
+  const versions = open();
+  const follow = versions.follow.bind(versions);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const reached = new Promise<void>((resolve) => {
+    versions.follow = async (...args) => {
+      resolve();
+      await held;
+      await follow(...args);
+    };
+  });
+  const sent: { type: string }[] = [];
+  const handlers = createFileBrowserMessageHandlers({
+    send: (_socket: unknown, message: { type: string }) => void sent.push(message),
+    versions,
+    structuredExchangeMaxBytes: () => 1_000_000,
+  } as never);
+  handlers.handle({ browserRoot: project } as never, {} as never, { type: "read_file", path: "a.txt", requestId: "r1" });
+  await reached;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(sent, []);
+  release();
+  for (let tries = 0; tries < 200 && sent.length === 0; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(sent.map(({ type }) => type), ["file_content"]);
+  assert.deepEqual(await versions.followed(project), [file("a.txt")]);
+});
+
+test("a file that could not be put on the list is put there the next time", async () => {
+  await fs.writeFile(file("a.txt"), "one");
+  const versions = open();
+  await fs.mkdir(store, { recursive: true });
+  await fs.writeFile(path.join(store, "followed"), "in the way");
+  await assert.rejects(versions.follow(project, file("a.txt")));
+  await fs.rm(path.join(store, "followed"));
+  await versions.follow(project, file("a.txt"));
+  assert.deepEqual(await versions.followed(project), [file("a.txt")]);
 });

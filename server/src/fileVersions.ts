@@ -405,11 +405,12 @@ export class FileVersions {
     const written = this.followedHere.get(file);
     if (written !== undefined && this.now() - written < FOLLOW_AGAIN_MS) return;
     if ((await fs.stat(file).catch(() => undefined))?.isDirectory()) return;
-    this.followedHere.set(file, this.now());
     const list = this.followedFile(project);
     await fs.mkdir(path.dirname(list), { recursive: true, mode: 0o700 });
     // Appended, never rewritten: the agent's process and the server both add to it.
     await fs.appendFile(list, `${file}\n`, { mode: 0o600 });
+    // Once written: neither a failure nor a second call meanwhile may take it for done.
+    this.followedHere.set(file, this.now());
   }
 
   /** The files followed in `project`, the latest first. */

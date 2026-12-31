@@ -142,7 +142,7 @@ export function createFileBrowserMessageHandlers({
         expectedDigest,
       );
       const documentIssues = documentIssuesFor(content);
-      opened(workspace, filePath);
+      await opened(workspace, filePath);
       // A file being shown is displayed as surely as a listed directory: its directory is
       // watched too, so a change to it is announced even when nobody expanded the folder —
       // a diagram drawn in a reply, a file opened from a link. Before the reply, as for a
@@ -176,7 +176,7 @@ export function createFileBrowserMessageHandlers({
       if (opensAsAProgram(resolved, head)) {
         throw new FileBrowserError("binary", "This file is a program, or cannot be told from one: it is not started from here. Its menu in the file tree has “Open with associated app”.");
       }
-      opened(workspace, filePath);
+      await opened(workspace, filePath);
       if (!onOwnScreen(socket)) throw new FileBrowserError("binary", "Binary file: there is no preview. Download it from its menu in the file tree to open it on this device.");
       await openFileNative(workspace.browserRoot, filePath);
       send(socket, { type: "file_operation_result", requestId, operation: "open_native", path: filePath });
@@ -198,9 +198,12 @@ export function createFileBrowserMessageHandlers({
     return result;
   }
 
-  /** A file the user opened: a command of the agent that overwrites it must not lose it. */
-  function opened(workspace: Workspace, filePath: string): void {
-    void resolveConfined(workspace.browserRoot, filePath).then((file) => versions.follow(workspace.browserRoot, file)).catch(versionsFailed);
+  /**
+   * A file the user opened: a command of the agent that overwrites it must not lose it. Awaited
+   * before the reply: a prompt sent on seeing the file may run its command at once.
+   */
+  async function opened(workspace: Workspace, filePath: string): Promise<void> {
+    await resolveConfined(workspace.browserRoot, filePath).then((file) => versions.follow(workspace.browserRoot, file)).catch(versionsFailed);
   }
 
   const toWire = ({ id, keptAt, size, cause, tool, sha256 }: StoredVersion): FileVersion => ({
@@ -368,7 +371,7 @@ export function createFileBrowserMessageHandlers({
   async function handleOpenNative(workspace: Workspace, socket: WebSocket, filePath: string, requestId: string): Promise<void> {
     try {
       await openFileNative(workspace.browserRoot, filePath);
-      opened(workspace, filePath);
+      await opened(workspace, filePath);
       send(socket, { type: "file_operation_result", requestId, operation: "open_native", path: filePath });
     } catch (error) {
       sendFileBrowserError(socket, requestId, filePath, error);

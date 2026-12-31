@@ -1523,7 +1523,7 @@ app.get("/files/raw", async (req, reply) => {
     // PDFs and images are measured against the PDF ceiling; everything else keeps 1 MB.
     const bytes = await readFileRaw(target.browserRoot, relPath, config.pdf.maxBytes);
     // Shown to the user: kept before a command of the agent, as a text opened in the viewer is.
-    void resolveConfined(target.browserRoot, relPath).then((file) => VERSIONS.follow(target.browserRoot, file)).catch(() => {});
+    await resolveConfined(target.browserRoot, relPath).then((file) => VERSIONS.follow(target.browserRoot, file)).catch(() => {});
     reply.header("X-Content-Type-Options", "nosniff");
     // Workspace content may be stale seconds later (agent regenerates a plot)
     reply.header("Cache-Control", "no-store");
