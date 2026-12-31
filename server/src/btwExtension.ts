@@ -14,6 +14,7 @@
  *
  * Loaded in the embedded runtime (index.ts) and, through piOutpostTools.ts, in an RPC child.
  */
+import { describeProviderError } from "@pi-outpost/shared/provider-error";
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
@@ -207,7 +208,7 @@ async function answer(ctx: ExtensionContext, question: string, budget: number, t
     .streamSimple(model, context, { signal, cacheRetention: "none", sessionId: randomUUID() })
     .result();
   const spent: Spent | undefined = reply.usage ? { provider: model.provider, model: model.id, usage: reply.usage } : undefined;
-  if (reply.stopReason === "error") return { answered: false, reason: reply.errorMessage ?? "the provider failed", spent };
+  if (reply.stopReason === "error") return { answered: false, reason: reply.errorMessage ? describeProviderError(reply.errorMessage) : "the provider failed", spent };
   const text = textOf(reply.content);
   return text ? { answered: true, text, spent } : { answered: false, reason: "the model returned nothing", spent };
 }

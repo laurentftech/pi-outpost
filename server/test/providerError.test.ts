@@ -83,4 +83,76 @@ describe("describeProviderError", () => {
     assert.equal(describeProviderError(""), "");
     assert.equal(describeProviderError("   "), "");
   });
+
+  // Verbatim from the providers, cut only where a body repeats itself.
+  it("says what an API's JSON refusal says, behind its status", () => {
+    assert.equal(
+      describeProviderError(
+        `Mistral API error (402): {"object":"error","message":"Your plan's monthly included Vibe usage is used up · resets 2027-01-01 00:00 UTC. Enable pay-as-you-go to keep going.","type":"billing_vibe_budget_exhausted","param":null,"code":"2304","raw_status_code":402}`,
+      ),
+      "Mistral API error (402): Your plan's monthly included Vibe usage is used up · resets 2027-01-01 00:00 UTC. Enable pay-as-you-go to keep going.",
+    );
+    assert.equal(
+      describeProviderError('OAuth refresh failed for openai: OpenAI OAuth token request failed (400): {\n  "error": "invalid_grant"\n}'),
+      "OAuth refresh failed for openai: OpenAI OAuth token request failed (400): invalid_grant",
+    );
+    assert.equal(
+      describeProviderError('529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_1"}'),
+      "529: Overloaded",
+    );
+    assert.equal(
+      describeProviderError('422: {"detail":[{"loc":["body","model"],"msg":"field required"},{"loc":["body","n"],"msg":"not an integer"}]}'),
+      "422: field required; not an integer",
+    );
+  });
+
+  it("gives the time a rate limit is lifted, which only a quoted header holds", () => {
+    const message =
+      "Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit";
+    const body = (reset: string) =>
+      `429: ${JSON.stringify({
+        message,
+        code: 429,
+        metadata: { headers: { "X-RateLimit-Limit": "50", "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset }, provider_name: null, previous_errors: [{ code: 429, message }] },
+      })}`;
+    assert.equal(describeProviderError(body("1798761600000")), `429: ${message} — Resets 2027-01-01 00:00 UTC.`);
+    assert.equal(describeProviderError(body("1798761600")), `429: ${message} — Resets 2027-01-01 00:00 UTC.`);
+    // A delay, or nonsense: no date is better than a wrong one.
+    for (const reset of ["60", "soon", "9e99", ""]) assert.equal(describeProviderError(body(reset)), `429: ${message}`);
+  });
+
+  it("reads a body quoted inside another, and what the provider behind a gateway said", () => {
+    const google = JSON.stringify({ error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } }, null, 2);
+    assert.equal(describeProviderError(JSON.stringify({ error: { message: `${google}\n`, code: 400, status: "" } })), "400: API key not valid. Please pass a valid API key.");
+    assert.equal(
+      describeProviderError(`502: ${JSON.stringify({ error: { message: "Provider returned error", code: 502, metadata: { raw: '{"error":{"message":"model is loading"}}' } } })}`),
+      "502: Provider returned error: model is loading",
+    );
+    assert.equal(
+      describeProviderError(`504: ${JSON.stringify({ message: "<html><body><h1>504 Gateway Time-out</h1></body></html>" })}`),
+      "504 Gateway Time-out",
+    );
+  });
+
+  it("leaves alone JSON that is not a refusal's wrapping", () => {
+    for (const message of [
+      // The quote is the diagnosis.
+      'Failed to parse the tool call: {"message":"hello","path":"a.md"}',
+      // Cut short, no sentence in it, or followed by more.
+      '500: {"error":{"message":"cut',
+      '500: {"trace":"abc","code":7}',
+      '500: {"message":"no"} while calling {"tool":1}',
+      "500: {}",
+      '500: ["message"]',
+    ]) {
+      assert.equal(describeProviderError(message), message);
+    }
+  });
+
+  it("survives a body nested without end", () => {
+    let nested: unknown = "deep";
+    for (let i = 0; i < 40; i++) nested = { error: nested };
+    const message = `500: ${JSON.stringify(nested)}`;
+    assert.equal(describeProviderError(message), message);
+  });
 });
