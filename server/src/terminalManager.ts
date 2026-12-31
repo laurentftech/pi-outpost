@@ -246,7 +246,7 @@ function endSession(session: TerminalSession): void {
 }
 
 /**
- * On Windows, node-pty (1.1.0) never closes the pipe it writes a terminal's input to: each
+ * On Windows, node-pty (still so in 1.2.0-beta.19) never closes the pipe it writes a terminal's input to: each
  * terminal closed left a pipe and its handle in the server for as long as it ran.
  *
  * Closed right after node-pty's own teardown rather than here: `kill()` waits for a terminal

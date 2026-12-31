@@ -407,10 +407,11 @@ describe("terminalCheck", () => {
 
   const missing = async () => ({ ok: false as const, error: "Cannot find module 'node-pty'" });
 
-  test("on Linux it names the toolchain and the reinstall, with explicit npm 12 script permissions", async () => {
+  test("on Linux it names the reinstall, with explicit npm 12 script permissions, and how to compile where the prebuilt binary cannot load", async () => {
     const check = await terminalCheck(healthy({ platform: "linux", channel: "global", loadPty: missing }), true);
     assert.ok(check);
-    assert.match(text(check), /no prebuilt binary for Linux \(WSL included\)/);
+    assert.match(text(check), /prebuilt for Linux x64 and arm64 with glibc 2\.28 or later/);
+    assert.match(text(check), /npm_config_build_from_source=true npm install -g/);
     assert.match(text(check), /sudo apt install -y build-essential python3/);
     assert.match(text(check), /npm install -g --allow-scripts=node-pty,koffi pi-outpost/);
   });

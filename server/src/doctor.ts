@@ -337,11 +337,10 @@ export async function terminalCheck(d: Diagnosis, enabled: boolean): Promise<Che
 /**
  * How to get `node-pty` on this machine, as far as the platform and the install say.
  *
- * Linux is the case that needs spelling out. node-pty ships prebuilt binaries for
- * macOS and Windows only, so on Linux — WSL included — npm compiles it at install, and
- * as an optional dependency a missing toolchain fails silently: pi-outpost installs and
- * runs, and only the terminal is gone. npm 12 skips install scripts by default, which
- * fails the same way with a toolchain present.
+ * Linux is the case that needs spelling out. node-pty's prebuilt binaries need glibc 2.28,
+ * on x64 or arm64. Another processor has none and npm compiles it at install; Alpine is given
+ * the glibc one, which cannot load there, unless it is told to compile. As an optional
+ * dependency a failure is silent: pi-outpost installs and runs, and only the terminal is gone.
  */
 export function ptyRemedy(platform: NodeJS.Platform, channel: InstallChannel): string[] {
   if (channel === "executable") {
@@ -355,10 +354,11 @@ export function ptyRemedy(platform: NodeJS.Platform, channel: InstallChannel): s
   }
   const reinstall = channel === "checkout" ? "npm ci" : "npm install -g --allow-scripts=node-pty,koffi pi-outpost";
   return [
-    "node-pty has no prebuilt binary for Linux (WSL included): npm compiles it at install,",
-    "and a missing toolchain fails silently because it is optional. Install one, then reinstall:",
-    "  sudo apt install -y build-essential python3    (Debian, Ubuntu, WSL)",
+    "node-pty comes prebuilt for Linux x64 and arm64 with glibc 2.28 or later (WSL included). Reinstall:",
     `  ${reinstall}`,
+    "Elsewhere (Alpine, an older system, another processor) it is compiled, which needs a toolchain:",
+    "  sudo apt install -y build-essential python3    (Debian, Ubuntu)",
+    `  npm_config_build_from_source=true ${reinstall}`,
     "Use npm 12; allow the reviewed native scripts for global installs and npx. The checkout carries its own allowScripts policy.",
   ];
 }

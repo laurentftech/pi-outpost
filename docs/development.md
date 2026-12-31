@@ -144,9 +144,8 @@ npx -y npm@12.2.3 install --prefix tools/bun --package-lock-only --ignore-script
 
 `npm run test:scripts` fails if the versions differ, if a hash is missing, or if a workflow fetches Bun another way.
 
-The e2e jobs run on Linux, where `node-pty` is compiled at install with the build tools the runner
-image carries: nothing is fetched from Ubuntu's mirrors, so a mirror that does not resolve cannot
-fail a run before any test. The `macos` job gets a prebuilt one. Their install step shows lifecycle
+The e2e and `macos` jobs get a prebuilt `node-pty`: nothing is compiled, and nothing is fetched from
+Ubuntu's mirrors, so a mirror that does not resolve cannot fail a run before any test. Their install step shows lifecycle
 output and checks that the native terminal binding loads before building: npm can silently omit this
 optional dependency when its install fails.
 
