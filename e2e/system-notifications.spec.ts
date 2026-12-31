@@ -77,14 +77,19 @@ test("notifications are turned on in Settings, then the only open project asks f
   // Seen in the foreground, then left: not announced.
   const name = path.basename(root);
   const confirmation = page.getByText("Proceed?", { exact: true });
+  const waiting = page.getByTitle(`Project: ${name} (waiting for you)`, { exact: true });
   client.send({ type: "prompt", text: "/ask" });
   await expect(confirmation).toBeVisible();
+  await expect(waiting).toBeVisible();
   await setVisibility(page, "hidden");
   await page.waitForTimeout(500);
   expect(await raised(page)).toHaveLength(1);
   await setVisibility(page, "visible");
   await page.getByRole("button", { name: /^(yes|confirm|ok)$/i }).click();
   await expect(confirmation).toHaveCount(0);
+  // The question leaves the page before the server has ended the wait: asked again too soon, the
+  // second one would belong to the same episode, which was seen.
+  await expect(waiting).toHaveCount(0);
 
   // Asked while away: announced once, naming the project and nothing of the question.
   await setVisibility(page, "hidden");
