@@ -16,7 +16,10 @@
 One finding shapes the design: **a popup is another target, and request interception does not see it.** Only the proxy stopped it.
 Interception alone is therefore not the boundary.
 
-Not established: Windows (the pipe, and a company policy that forbids remote debugging), Linux, a page of a development server.
+**On Windows 11 (build 26300, not administrator)** the probe answers the same with Edge 159, and with a Chromium 160 named by
+its path (Playwright's `chrome-headless-shell`), while the user's own Edge is open. A development server and its WebSocket work.
+
+Not established: a company policy that forbids remote debugging, a full Chromium named by its path on Windows, Linux.
 
 ## What the spike taught
 
@@ -34,11 +37,17 @@ the user had clicked. Code to throw away, but these are to keep:
 - **Stop must also take back the session's approval**, or the agent may open the page again at once.
 - **Every wait must end with the browser**: a `wait` step went on for five seconds after Stop.
 - **The browser dies with the server, its profile does not** when the server is killed: old ones are to be removed at the next start.
+  On Windows that is every stop from outside: a process ended there runs no exit handler. The folder's name holds the server's
+  process, so that a server never removes the profile of another one still running.
+- **Paths are written the Windows way there**: `C:\…\page.html`, another case and `.\page.html` open; the standard
+  `file:///C:/…` was refused as outside the project. It must be read as a URL, not by cutting `file://` off.
 
-Measured: 2 to 4 s to open a page the first time, 0.2 s from the user's click to the new picture.
+Measured: 2 to 4 s to open a page the first time, 0.2 s from the user's click to the new picture. On Windows, 1.4 to 1.9 s and
+under 0.1 s; Stop closes the panel in 0.1 s and leaves neither process nor profile. Edge is 8 to 12 processes there, and opened
+no window (every new visible window was watched, every 15 ms). Run through the interface, with a scripted model in place of an agent.
 
 Not covered: typing on a phone, whose keyboard the panel does not open; copy and paste; the configuration keys (`PI_OUTPOST_BROWSER`
-stands in for `browser.executable`); a session without a sandbox; `pi-outpost -p`; Windows and Linux.
+stands in for `browser.executable`); a session without a sandbox; `pi-outpost -p`; Linux; a real agent on Windows.
 
 ## Decisions
 

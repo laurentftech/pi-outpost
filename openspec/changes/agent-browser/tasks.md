@@ -1,6 +1,6 @@
-- [ ] 1. Run the probe on Windows 11 (not administrator: the office's managed Edge, then a Chromium named by path) and on Linux; add a development server to it
+- [ ] 1. Run the probe where it has not run: the office's managed Edge on Windows 11, then a full Chromium named by path; Linux; add a development server to it. Done: Windows 11, not administrator, Edge 159 and a headless Chromium named by path
 - [ ] 2. Record the decisions in OpenLore: the installed browser over a pipe, the proxy as the boundary
-- [ ] 3. The browser's process: start, attach every target, close, throw the profile away
+- [ ] 3. The browser's process: start, attach every target, close, throw the profile away, and at the start those of servers that are gone
 - [ ] 4. The way out: project files, accepted addresses, everything else refused and reported
 - [ ] 5. The question, in the existing dialog
 - [ ] 6. The three tools, loaded on demand

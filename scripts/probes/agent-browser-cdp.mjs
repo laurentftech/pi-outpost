@@ -9,7 +9,7 @@
  * leave: fetch, WebSocket, WebRTC, file://, a loopback service, a popup, a navigation.
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createSocket } from "node:dgram";
@@ -62,7 +62,8 @@ const child = spawn(browser, [
 
 // A browser that is missing, forbidden by a policy or refuses the pipe says so, rather than EPIPE.
 let closing = false;
-const refused = (why) => { if (closing) return; console.error(`CANNOT BE DRIVEN: ${browser}\n  ${why}\n  Name another one with PROBE_BROWSER.`); process.exit(1); };
+const forget = () => rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+const refused = (why) => { if (closing) return; console.error(`CANNOT BE DRIVEN: ${browser}\n  ${why}\n  Name another one with PROBE_BROWSER.`); forget(); process.exit(1); };
 child.on("error", (error) => refused(error.message));
 child.on("exit", (code) => refused(`it exited with code ${code} before the end`));
 child.stdio[3].on("error", () => {});
@@ -83,7 +84,7 @@ const send = (method, params = {}, sessionId) => new Promise((resolve, reject) =
   const id = ++next; waiting.set(id, { resolve, reject });
   child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
 });
-const deadline = setTimeout(() => { console.error(`probe timed out: ${browser} started but did not answer in 45 s`); closing = true; child.kill("SIGKILL"); process.exit(1); }, 45_000);
+const deadline = setTimeout(() => { console.error(`probe timed out: ${browser} started but did not answer in 45 s`); closing = true; child.kill("SIGKILL"); child.once("exit", () => { forget(); process.exit(1); }); }, 45_000);
 
 try {
   console.log("browser", browser, (await send("Browser.getVersion")).product, `up in ${Date.now() - t0} ms`);

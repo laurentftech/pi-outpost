@@ -2,7 +2,7 @@
 
 ### Requirement: TheAgentOpensAPageOfTheProject
 
-The agent SHALL be able to open, in a browser it controls, an HTML file the project's sandbox lets it read, or an HTTP address of this machine's loopback. The browser SHALL be one already installed, started without a window and with an empty profile that is deleted when it closes. Where none is installed, or `browser.enabled` is false, the tools SHALL be absent.
+The agent SHALL be able to open, in a browser it controls, an HTML file the project's sandbox lets it read, or an HTTP address of this machine's loopback. The browser SHALL be one already installed, started without a window and with an empty profile that is deleted when it closes, or at the next start of a server that was killed. Where none is installed, or `browser.enabled` is false, the tools SHALL be absent.
 
 #### Scenario: AFileOfTheProjectIsOpened
 - **GIVEN** an HTML file of the project with a stylesheet and a script beside it
@@ -17,6 +17,11 @@ The agent SHALL be able to open, in a browser it controls, an HTML file the proj
 #### Scenario: AFileOutsideTheProjectIsRefused
 - **WHEN** the agent opens a file the sandbox does not let it read, through a symbolic link included
 - **THEN** it is refused and the user is not asked
+
+#### Scenario: AKilledServerLeavesNoProfileForLong
+- **GIVEN** a page open in the agent's browser, and a second pi-outpost with a page of its own
+- **WHEN** the first server is killed, then started again
+- **THEN** its browser ended with it, its profile is gone, and the second one's is untouched
 
 #### Scenario: NoBrowserNoTools
 - **GIVEN** a machine with no supported browser, or `browser.enabled` set to false
