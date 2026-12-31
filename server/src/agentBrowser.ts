@@ -262,6 +262,15 @@ export class AgentBrowser {
     return this.read();
   }
 
+  /**
+   * What the user did on the page and the page as they left it, to go with their message: asked "do
+   * you see what I played?", a model that has not been told does not look, and says that it cannot.
+   */
+  async sinceLastLook(): Promise<string | undefined> {
+    if (!this.pipe || this.userDid.length === 0) return undefined;
+    return this.read().catch(() => undefined);
+  }
+
   async screenshot(): Promise<string> {
     return (await this.cdp("Page.captureScreenshot", { format: "jpeg", quality: 80 })).data as string;
   }
@@ -741,7 +750,7 @@ export function createBrowserToolDefinitions(browser: AgentBrowser): ToolDefinit
         "After you write or change a web page, open it with browser_open and use it with browser_act before saying that it works. Never say that you tested a page you did not open.",
       ],
       description:
-        "Open a page of the project in a browser you control, to see and test what you built: an HTML file, or a development server on this machine (http://localhost:5173). The user is asked first, watches the page live, and can click on it too. Returns the page as text with a ref for each control, and its errors. The page has no internet: libraries come from the project.",
+        "Open a page of the project in a browser you control, to see and test what you built: an HTML file, or a development server on this machine (http://localhost:5173). The user is asked first, watches the page live, and can click and type on it too: you see what they did. Returns the page as text with a ref for each control, and its errors. The page has no internet: libraries come from the project.",
       parameters: Type.Object({
         target: Type.String({ description: "An HTML file of the project, or an http://localhost address" }),
         reason: Type.String({ description: "What you want to check, in one short sentence shown to the user" }),

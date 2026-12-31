@@ -7,6 +7,7 @@
  * The agent has bash/edit/write tools: never weaken either check.
  */
 // First: it must run before anything uses the thread pool it sizes.
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { neverBrowse, noteInterface } from "./agentBrowser.ts";
 import "./threadPool.mjs";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
@@ -2102,6 +2103,18 @@ const makeCreateRuntime =
         // The images a request may carry, as the active model declares them: pi reads the
         // limit but does not apply it, and a gateway that does refuses the whole turn (#526).
         { name: "image-limit", factory: createImageLimitExtension() },
+        // SPIKE: what the user did in the agent's browser goes with their next message.
+        ...(publishInto
+          ? [{
+              name: "browser-hand",
+              factory: (pi: ExtensionAPI) => {
+                pi.on("before_agent_start", async () => {
+                  const seen = await publishInto.browser.sinceLastLook();
+                  return seen ? { message: { customType: "browser-hand", content: `The page open in your browser, which the user has just used.\n\n${seen}`, display: false } } : undefined;
+                });
+              },
+            }]
+          : []),
         // A search names the matching tools already loaded, which pi's answers as not found.
         { name: "tool-search-loaded", factory: createToolSearchLoadedExtension() },
         // The Pi CLI loads these built-ins itself; SDK sessions do not. Keep the

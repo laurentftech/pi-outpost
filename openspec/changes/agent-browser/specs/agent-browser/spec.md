@@ -183,6 +183,11 @@ When the page is given back, the agent SHALL be told which controls the user use
 - **WHEN** the user clicks "case 7", which breaks the page, and gives it back
 - **THEN** the agent is told of that click, and of the error that followed
 
+#### Scenario: AMessageCarriesWhatTheUserDid
+- **GIVEN** the user has just played on the page
+- **WHEN** they ask "do you see what I played?", naming no tool
+- **THEN** the message reaches the agent with what they did and the page as they left it, which the conversation does not show
+
 #### Scenario: APasswordIsNotToldToTheAgent
 - **WHEN** the user types in a password field of the page
 - **THEN** no answer to the agent, session file or log holds what was typed

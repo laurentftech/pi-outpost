@@ -29,6 +29,8 @@ the user had clicked. Code to throw away, but these are to keep:
 - **A model that is not told does not test, and says that it did.** The tools need a line in the prompt's list of tools, and a
   guideline: open the page before saying that it works. Even so, the same model claimed checks it had not made.
 - **Models name actions their own way** (`contextmenu`). Known names are accepted.
+- **What the user did must go with their next message.** Told only at the next use of a tool, the agent answered "do you see what I
+  played?" with "no, I cannot see your screen": it does not look unless it knows that there is something to see.
 - **Stop must also take back the session's approval**, or the agent may open the page again at once.
 - **Every wait must end with the browser**: a `wait` step went on for five seconds after Stop.
 - **The browser dies with the server, its profile does not** when the server is killed: old ones are to be removed at the next start.
