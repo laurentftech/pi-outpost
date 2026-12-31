@@ -5,6 +5,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { chooseModel } from "./fixtures/chooseModel";
 
 // openlore: scenario=NewSandboxGovernsTheReplacementSession spec=persistent-runtime-settings
 // openlore: scenario=ReadConfiguredResourceOutsideRoot spec=file
@@ -14,7 +15,7 @@ test("Settings keeps the agent's sandbox and external resource access in sync", 
 
   const root = process.env.PI_E2E_SETTINGS_SANDBOX_ROOT!;
   const moved = path.join(root, "moved");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Browse for sandbox root" }).click();
   await page.getByTestId("picker-path").fill(moved);
   await page.getByTestId("server-path-picker").getByRole("button", { name: "Go", exact: true }).click();
@@ -34,7 +35,7 @@ test("Settings keeps the agent's sandbox and external resource access in sync", 
 
   // The model calls the real `ls` tool. Its result is captured at the provider
   // boundary, after tool execution, rather than inferred from the snapshot.
-  await page.getByRole("combobox").selectOption({ label: "sandbox-settings-test/sandbox-settings-test" });
+  await chooseModel(page, "sandbox-settings-test/sandbox-settings-test");
   const composer = page.getByRole("textbox", { name: /message pi/i });
   await composer.fill("List the files in your sandbox.");
   await composer.press("Enter");
@@ -46,7 +47,7 @@ test("Settings keeps the agent's sandbox and external resource access in sync", 
   // rather than under, the sandbox root. Drive the real resource manager and
   // verify the next agent turn reads the skill body with the real `read` tool.
   const skillDir = process.env.PI_E2E_SETTINGS_SANDBOX_SKILL_DIR!;
-  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Manage agent resources" }).click();
   await page.getByRole("button", { name: "Add local folder…" }).click();
   await page.getByRole("button", { name: "Skill folder" }).click();
@@ -63,7 +64,7 @@ test("Settings keeps the agent's sandbox and external resource access in sync", 
   // Adding the resource replaces the session, which intentionally reapplies the
   // configured default model. Select the deterministic tool-calling provider for
   // the verification turn as well.
-  await page.getByRole("combobox").selectOption({ label: "sandbox-settings-test/sandbox-settings-test" });
+  await chooseModel(page, "sandbox-settings-test/sandbox-settings-test");
   await composer.fill("Read the matching skill before answering.");
   await composer.press("Enter");
   await expect.poll(async () => readFile(process.env.PI_E2E_SETTINGS_SANDBOX_LOG!, "utf8").catch(() => "")).toContain("E2E_OUTSIDE_SKILL_BODY");

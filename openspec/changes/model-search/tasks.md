@@ -1,0 +1,4 @@
+- [x] 1. The list with its search field and keyboard
+- [x] 2. Favorites
+- [x] 3. A test for each scenario; `scenario-coverage.md`; the running application, then rough handling
+- [x] 4. `docs/features.md`, `docs/how-to.md`

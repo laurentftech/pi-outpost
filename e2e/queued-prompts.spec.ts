@@ -8,6 +8,7 @@
  */
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { chooseModel } from "./fixtures/chooseModel";
 
 const gate = (n: number) => `${process.env.PI_E2E_QUEUED_GATES!}-${n}`;
 
@@ -22,7 +23,7 @@ async function holdTurn(page: Page, more = 0): Promise<number> {
   for (let n = first; n <= first + more; n++) await writeFile(gate(n), "");
   await page.goto(process.env.PI_E2E_QUEUED_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
-  await page.getByRole("combobox").selectOption({ label: "queue-test/queue-test" });
+  await chooseModel(page, "queue-test/queue-test");
   const composer = page.getByRole("textbox", { name: /message pi|steer the agent/i });
   await composer.fill(`start ${first}`);
   await composer.press("Enter");
@@ -240,7 +241,7 @@ test("send now: asks while a turn runs, cancel changes nothing, confirmed it sto
 test("send now while a command runs: the stopped turn ends, and the queued prompt is answered in a new one", async ({ page }) => {
   await page.goto(process.env.PI_E2E_QUEUED_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
-  await page.getByRole("combobox").selectOption({ label: "queue-test/queue-test" });
+  await chooseModel(page, "queue-test/queue-test");
   const before = (await sent()).length;
   await send(page, "run a long command");
   await expect(page.getByText("working…")).toBeVisible();
@@ -263,7 +264,7 @@ test("send now while a command runs: the stopped turn ends, and the queued promp
 test("monkey: repeated send-now interrupts deliver each queued batch once and in order", async ({ page }, testInfo) => {
   await page.goto(process.env.PI_E2E_QUEUED_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
-  await page.getByRole("combobox").selectOption({ label: "queue-test/queue-test" });
+  await chooseModel(page, "queue-test/queue-test");
 
   const composer = page.getByRole("textbox", { name: /message pi|steer the agent/i });
   const delivered: string[] = [];
@@ -317,7 +318,7 @@ test("monkey: repeated send-now interrupts deliver each queued batch once and in
 test("a queued prompt in a long conversation scrolls with it, and never makes the page itself scroll", async ({ page }) => {
   await page.goto(process.env.PI_E2E_QUEUED_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
-  await page.getByRole("combobox").selectOption({ label: "queue-test/queue-test" });
+  await chooseModel(page, "queue-test/queue-test");
   // Long enough that the transcript scrolls: the queued bubble lands far below the window.
   for (let i = 0; i < 6; i++) {
     const before = (await sent()).length;

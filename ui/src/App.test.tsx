@@ -1149,7 +1149,8 @@ describe("App — model bar and tree", () => {
 
   it("changes the model from the bar", () => {
     const api = mount({ models: [{ provider: "anthropic", id: "opus", name: "Opus", reasoning: true }] });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "anthropic/opus" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Model: / }));
+    fireEvent.click(screen.getByRole("gridcell", { name: "anthropic/opus" }));
     expect(api.setModel).toHaveBeenCalledWith("anthropic", "opus");
   });
 

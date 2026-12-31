@@ -11,6 +11,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
+import { chooseModel } from "./fixtures/chooseModel";
 
 async function sent(): Promise<{ n: number; users: { text: string; images: string[] }[] }[]> {
   const text = await readFile(process.env.PI_E2E_QUEUED_LOG!, "utf8").catch(() => "");
@@ -24,7 +25,7 @@ const bubbles = (page: Page) =>
 test("an edited prompt stays on screen from the moment it is sent, and the agent is asked the edited text", async ({ page }) => {
   await page.goto(process.env.PI_E2E_QUEUED_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
-  await page.getByRole("combobox").selectOption({ label: "queue-test/queue-test" });
+  await chooseModel(page, "queue-test/queue-test");
 
   const before = (await sent()).length;
   const original = `to be reworded ${before}`;

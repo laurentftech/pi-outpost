@@ -137,14 +137,14 @@ describe("ModelBar controls", () => {
 
   it("switches to the model the user picked, provider and id apart", () => {
     const props = renderFull();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "openai/gpt-5" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Model: / }));
+    fireEvent.click(screen.getByRole("gridcell", { name: "openai/gpt-5" }));
     expect(props.onSetModel).toHaveBeenCalledWith("openai", "gpt-5");
   });
 
   it("keeps a model the server reports but does not list", () => {
-    // Otherwise the select would silently show someone else's model.
     renderFull({ model: "local/qwen3" });
-    expect(screen.getByRole("option", { name: "local/qwen3" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Model: local/qwen3" })).toBeTruthy();
   });
 
   it("hides the thinking control for a model that cannot reason", () => {
@@ -205,7 +205,7 @@ describe("ModelBar controls", () => {
 
   it("locks the controls that would race a running turn", () => {
     renderFull({ isStreaming: true });
-    expect(screen.getByRole("combobox")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Model: / })).toBeDisabled();
     expect(screen.getByTitle("thinking level")).toBeDisabled();
   });
 

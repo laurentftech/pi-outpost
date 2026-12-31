@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { makeWorkspace, startServer } from "../server/test/harness.mjs";
+import { chooseModel } from "./fixtures/chooseModel";
 
 /**
  * The HTML export folds the agent's reasoning (conversation-html-export › ReasoningFoldsWithoutScript):
@@ -23,7 +24,7 @@ test("ReasoningFoldsWithoutScript: the exported reasoning is folded, names its l
     await page.goto(`${server.base}/?token=${server.token}`);
     const composer = page.getByRole("textbox", { name: /message pi/i });
     await expect(composer).toBeVisible({ timeout: 60_000 });
-    await page.getByRole("combobox", { name: "Model", exact: true }).selectOption({ label: `${MODEL.provider}/${MODEL.id}` });
+    await chooseModel(page, `${MODEL.provider}/${MODEL.id}`);
     await composer.fill("Which option should I take?");
     await composer.press("Enter");
     await expect(page.getByText("Take the first option.")).toBeVisible();
