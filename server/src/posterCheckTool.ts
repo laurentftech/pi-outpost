@@ -20,6 +20,7 @@ import { MAX_POSTER_BYTES, POSTER_SUFFIX } from "@pi-outpost/posters/format";
 import { DrawioReadError, readDrawio } from "./drawio.ts";
 import { DRAWIO_MAX_BYTES } from "./drawioTool.ts";
 import { isWithinAny, realResolve } from "./sandbox.ts";
+import { NetworkPathError } from "./pathConfinement.ts";
 import { readFileSafely } from "./readFileSafely.ts";
 
 export interface PosterCheckToolOptions {
@@ -47,8 +48,11 @@ const refused = (text: string) => ({ content: [{ type: "text" as const, text }],
 async function frameIssue(frame: PosterFrame, poster: string, options: PosterCheckToolOptions): Promise<string | undefined> {
   const named = frame.name === undefined ? `a frame naming "${frame.path}"` : `the frame "${frame.name}" (${frame.path})`;
   const target = frame.path.startsWith("/") ? path.join(options.cwd, frame.path) : path.resolve(path.dirname(poster), frame.path);
-  const resolved = await realResolve(target);
-  if (!isWithinAny(options.allowedRoots, resolved)) return `${named} names a file outside the workspace, which the editor cannot read.`;
+  const resolved = await realResolve(target).catch((error: unknown) => {
+    if (error instanceof NetworkPathError) return undefined;
+    throw error;
+  });
+  if (resolved === undefined || !isWithinAny(options.allowedRoots, resolved)) return `${named} names a file outside the workspace, which the editor cannot read.`;
   const from = frame.path.startsWith("/") ? "from the workspace root" : "from the poster's directory";
   const file = await readFileSafely(resolved, frame.kind === "picture" ? MAX_PICTURE_FILE_BYTES : DRAWIO_MAX_BYTES);
   if (file.kind === "missing" || file.kind === "not-file") return `${named}: no such file ${from}. Write the path ${from}, or from the root starting with /.`;

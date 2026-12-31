@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { filesOfCall } from "@pi-outpost/shared/tool-files";
 import { type CommandWatch, type FileVersions, realPathFrom } from "./fileVersions.ts";
-import { isWithin, realResolve } from "./pathConfinement.ts";
+import { isWithin, NetworkPathError, realResolve } from "./pathConfinement.ts";
 
 /** `rootOf`: the project's files as the viewer shows them, when that is not the session's directory. */
 export function createFileVersionHooks(versions: FileVersions, rootOf: () => string | undefined = () => undefined): (pi: ExtensionAPI) => void {
@@ -48,7 +48,8 @@ export function createFileVersionHooks(versions: FileVersions, rootOf: () => str
           ending.set(event.toolCallId, () => versions.settled(file, by));
         }
       } catch (error) {
-        failed(error);
+        // Outside the project, like any other path that is: nothing to keep.
+        if (!(error instanceof NetworkPathError)) failed(error);
       }
     });
     pi.on("tool_execution_end", async (event) => {

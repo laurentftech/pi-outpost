@@ -31,6 +31,7 @@ import { HeldExtensionDisplay } from "./extensionDisplay.ts";
 import { ExtensionRenderer } from "./extensionRender.ts";
 import { QueuedPrompts } from "./queuedPrompts.ts";
 import { createSandboxedTools, type OfficeTemplates } from "./sandbox.ts";
+import { realRoot } from "./pathConfinement.ts";
 import { SandboxGrantBroker } from "./sandboxGrantBroker.ts";
 import { makeRulesFromGrant, rulesStoreFor, type SandboxRulesStore } from "./sandboxRules.ts";
 import { createHash } from "node:crypto";
@@ -486,7 +487,7 @@ export class Workspace {
     // rooted somewhere else entirely, and keying on that would make a workspace
     // answer to a path its sessions are not stored under — SessionManager is keyed
     // by cwd — and let two different projects collide on one sandbox subtree.
-    const root = await fs.realpath(options.settings.cwd);
+    const root = await realRoot(options.settings.cwd);
     // Built before the toolset that asks it, and bound to the workspace once there is one.
     let self: Workspace | undefined;
     // The project's rules live beside its sessions, under the agent directory.

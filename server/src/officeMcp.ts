@@ -21,6 +21,7 @@ import { McpServer, fromJsonSchema, type CallToolResult, type JsonSchemaType, ty
 import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { SkillCatalog, memorySkillFiles } from "@modelcontextprotocol/server/ext/skills";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { realRoot } from "./pathConfinement.ts";
 import { DEFAULT_DOCX_MAX_BYTES, DEFAULT_PPTX_MAX_BYTES, DEFAULT_RENDER_TIMEOUT_MS, OFFICE_RENDERERS } from "./officeDefaults.ts";
 import { createDocxCompareToolDefinition } from "./docxCompare.ts";
 import { createDocxExtractToolDefinition } from "./docxTool.ts";
@@ -68,7 +69,7 @@ export interface OfficeMcpSettings {
 /** The office tools, built as pi-outpost builds them for a workspace confined to `root`. */
 export async function createOfficeTools(settings: Pick<OfficeMcpSettings, "root" | "render" | "docxTemplate" | "pptxTemplate" | "platform">): Promise<ToolDefinition[]> {
   // Resolved: the confinement checks compare real paths (on macOS /tmp is a symlink).
-  const root = await fs.realpath(settings.root);
+  const root = await realRoot(settings.root);
   const common = { cwd: root, allowedRoots: [root], writableRoot: root };
   const presentation = {
     ...common,

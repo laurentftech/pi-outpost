@@ -23,6 +23,20 @@ cannot be used to escape the sandbox even for paths that do not exist yet.
 - **WHEN** realResolve is called
 - **THEN** The symlink-free absolute path is returned
 
+On Windows, resolving a path of a network share or of a device contacts it. Such a path, whether
+given or met as the target of a link, SHALL be refused from its text, before anything opens it,
+unless its share holds the project or a folder the user or operator configured.
+
+#### Scenario: NetworkPathIsNotContacted
+- **GIVEN** Windows, and a path to a share or device that no configured folder is on
+- **WHEN** a confined tool, the file viewer or a sandbox grant request names it, directly or by a link of the project
+- **THEN** it is refused, and nothing connected to that share or device
+
+#### Scenario: ProjectOnAShareStillWorks
+- **GIVEN** Windows, and a project on a network share
+- **WHEN** a path of that share is resolved
+- **THEN** it is not refused as a network path
+
 ### Requirement: CheckPathWithinRoot
 
 > Implementation: `isWithin` in `server/src/sandbox.ts` · confidence: reviewed

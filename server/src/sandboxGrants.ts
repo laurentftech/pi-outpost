@@ -14,6 +14,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { isAllowedHostPattern } from "./egressProxy.ts";
 import { isWithin, realResolve } from "./sandbox.ts";
+import { NetworkPathError, trustShareOf } from "./pathConfinement.ts";
 import { heldInside, runnerKind } from "./terminalSandbox.ts";
 
 export type GrantAccess = "read" | "write";
@@ -189,6 +190,8 @@ export async function checkGrantRequest(
   context: GrantContext,
 ): Promise<GrantCheck> {
   const refusals: GrantRefusal[] = [];
+  // The user's and the operator's own folders, which may be on a share.
+  for (const own of [context.root, context.writableRoot, context.agentDir, context.configFile, context.home]) if (own !== undefined) trustShareOf(own);
   if (context.wslc && (request.directories ?? []).length > 0) {
     for (const asked of request.directories ?? []) {
       refusals.push({ target: asked.path, why: "bash runs in a WSLC container, whose mounts are fixed when it starts" });
@@ -204,7 +207,16 @@ export async function checkGrantRequest(
   const directories: GrantedDirectory[] = [];
   for (const asked of request.directories ?? []) {
     // A relative path means the root's, as the agent's shell starts there.
-    const resolved = await realResolve(path.resolve(root, asked.path));
+    const target = path.resolve(root, asked.path);
+    let resolved: string;
+    try {
+      resolved = await realResolve(target);
+    } catch (error) {
+      if (!(error instanceof NetworkPathError)) throw error;
+      // Only looking at it would contact a server the agent named, before the user has answered.
+      refusals.push({ target: asked.path, why: "a network or device path is not opened: ask for it through its drive letter, if it has one" });
+      continue;
+    }
     const given =
       asked.access === "write"
         ? writable !== undefined && isWithin(writable, resolved) && !held.some((dir) => isWithin(dir, resolved))

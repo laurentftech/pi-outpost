@@ -25,6 +25,7 @@
  */
 import fs from "node:fs/promises";
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { realRoot } from "./pathConfinement.ts";
 import { DEFERRED_TOOLS, deferOnDemandTools, TOOL_SEARCH_TOOL } from "./documentTools.ts";
 import { createToolSearchLoadedExtension } from "./toolSearchLoaded.ts";
 import { registerPendingWriteHooks } from "./pendingWrites.ts";
@@ -154,7 +155,7 @@ export function parseToolsSettings(raw: string | undefined): PiOutpostToolsSetti
  */
 export async function createPiOutpostTools(settings: PiOutpostToolsSettings): Promise<ToolDefinition[]> {
   const cwd = settings.cwd;
-  const root = await fs.realpath(cwd);
+  const root = await realRoot(cwd);
   const common = { cwd, allowedRoots: [root], writableRoot: root };
   const render: RenderSettings = settings.officeRender ?? { renderer: "auto", timeoutMs: DEFAULT_RENDER_TIMEOUT_MS };
   const presentation = {

@@ -21,6 +21,7 @@ import type { AppConfig } from "./config.ts";
 /** What root resolution actually reads out of a configuration. */
 type RootSettings = Pick<AppConfig, "cwd" | "sandbox">;
 import { isWithin, realResolve } from "./sandbox.ts";
+import { NetworkPathError, realRoot } from "./pathConfinement.ts";
 
 /** Hard cap for file previews — refused outright above this, never silently truncated. */
 export const MAX_PREVIEW_BYTES = 1_048_576; // 1 MiB
@@ -91,7 +92,7 @@ export class FileBrowserError extends Error {
  * satisfies it.
  */
 export async function resolveBrowserRoot(config: RootSettings): Promise<string> {
-  return fs.realpath(config.sandbox?.root ?? config.cwd);
+  return realRoot(config.sandbox?.root ?? config.cwd);
 }
 
 /**
@@ -102,15 +103,18 @@ export async function resolveBrowserRoot(config: RootSettings): Promise<string> 
 export async function resolveWritableRoot(config: RootSettings, browserRoot: string): Promise<string | null | undefined> {
   if (!config.sandbox) return undefined;
   if (!config.sandbox.allowWrite) return null;
-  const target = config.sandbox.writableRoot ? await fs.realpath(config.sandbox.writableRoot) : browserRoot;
+  const target = config.sandbox.writableRoot ? await realRoot(config.sandbox.writableRoot) : browserRoot;
   return path.relative(browserRoot, target).split(path.sep).join("/");
 }
 
 /** Resolve a client-supplied relative path against root, rejecting anything that escapes it. */
 export async function resolveConfined(root: string, relPath: string): Promise<string> {
   const target = path.resolve(root, relPath);
-  const resolved = await realResolve(target);
-  if (!isWithin(root, resolved)) {
+  const resolved = await realResolve(target).catch((error: unknown) => {
+    if (error instanceof NetworkPathError) return undefined;
+    throw error;
+  });
+  if (resolved === undefined || !isWithin(root, resolved)) {
     throw new FileBrowserError("outside-root", `"${relPath}" is outside the browser root`);
   }
   return resolved;
