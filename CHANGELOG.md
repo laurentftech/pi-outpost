@@ -7,6 +7,29 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.93.0] - 2026-12-31
+
+### Added
+
+- **Get back what a file held before the agent changed it**, with or without git, for any type of file. Click **↶ versions** in the viewer, or **Versions…** in the file tree's menu, to compare, download or restore. Your own saves in the viewer are kept too. A file that a command overwrites is kept only if the agent or you had opened it before. The copies are on your disk, in `outpost-versions` in the agent's directory: 500 MB in all and 30 days by default. The `versions` setting changes these limits or turns it off. See [the guide](https://github.com/laurentftech/pi-outpost/blob/main/docs/how-to.md#get-back-what-a-file-held-before). ([#836](https://github.com/laurentftech/pi-outpost/pull/836))
+- **System notifications when an agent needs you and you are not looking at it**: another project is shown, the page is in the background, or you are working in another window. Until now, only a project other than the one shown could notify, and only with the page hidden. A band offers to turn them on, once; **Settings → Notifications** does it too, and can send a test. A click opens the project. ([#834](https://github.com/laurentftech/pi-outpost/pull/834), [#838](https://github.com/laurentftech/pi-outpost/pull/838))
+- **A map of the conversation in its left margin**, one mark for each of your messages. Point at a mark to read the start of the message, click to go to it. It is hidden when the margin is too narrow. ([#839](https://github.com/laurentftech/pi-outpost/pull/839))
+- **The files written in each turn, under the agent's answer.** Unfold the row to open a file or its earlier versions. A file changed only by a command is not listed, and the list says when that may be the case. ([#841](https://github.com/laurentftech/pi-outpost/pull/841))
+- **The time the turn has lasted**, next to *working…*. ([#841](https://github.com/laurentftech/pi-outpost/pull/841))
+
+### Changed
+
+- **The model's reasoning is in sight while it is written**, formatted, then folds into one line with its duration and last sentence. Click the line to unfold it. ([#841](https://github.com/laurentftech/pi-outpost/pull/841))
+- **Code blocks in answers name their language and are coloured.** ([#841](https://github.com/laurentftech/pi-outpost/pull/841))
+- **The agent's consecutive steps now share one row**, such as *3 steps · read ×2, grep*, with their duration and failures. Click it to see them. Edits, pictures and long-running calls keep their own card. To see everything, turn on **Steps and reasoning unfolded** under **Choose what is shown**. ([#835](https://github.com/laurentftech/pi-outpost/pull/835), [#837](https://github.com/laurentftech/pi-outpost/pull/837))
+- **On Linux with glibc 2.28 or later, the terminal no longer needs a compiler to install.** On Alpine it must now be compiled on request: `pi-outpost doctor` gives the command. ([#832](https://github.com/laurentftech/pi-outpost/pull/832))
+
+### Fixed
+
+- **On Windows, closing a terminal no longer stops the server or keeps it from exiting.** ([#832](https://github.com/laurentftech/pi-outpost/pull/832))
+- **A page left open during an update no longer goes blank when you open a file.** It shows the text and offers to reload. ([#841](https://github.com/laurentftech/pi-outpost/pull/841))
+- **Reloading the page while the agent writes no longer hides the beginning of its message.** ([#841](https://github.com/laurentftech/pi-outpost/pull/841))
+
 ## [0.92.0] - 2026-12-30
 
 ### Added
