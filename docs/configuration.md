@@ -90,8 +90,8 @@ projects you are not looking at.
 - **See what is happening elsewhere**: every project reports whether it is stopped, starting,
   idle, working, waiting for you, or ready for review. Waiting means the agent needs an answer;
   ready for review means its authoritative Work Plan has no unfinished task and at least one
-  task awaiting review. Both raise the selector's attention badge. When the window is in the
-  background, a system notification names the project and the kind of attention without
+  task awaiting review. Both raise the selector's attention badge. When its
+  conversation is not in front of you, a system notification names the project and the kind of attention without
   exposing its plan or workspace content, once turned on in **Settings → Notifications**. Nothing ever interrupts the project you are looking
   at, and merely selecting it does not acknowledge either state
 - **Close one** to release its resources; the sessions on disk stay, so reopening the same

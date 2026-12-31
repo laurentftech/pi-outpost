@@ -6,7 +6,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { WorkspaceInfo } from "@pi-outpost/shared";
-import { useWorkspaceNotifications } from "./useWorkspaceNotifications";
+import { useWorkspaceNotifications as useNotifications } from "./useWorkspaceNotifications";
+
+const onOpen = vi.fn();
+const useWorkspaceNotifications = (list: WorkspaceInfo[], activeKey: string | null) => useNotifications(list, activeKey, onOpen);
 
 const raised: { title: string; options?: NotificationOptions }[] = [];
 
@@ -32,18 +35,50 @@ function setVisibility(state: DocumentVisibilityState) {
 
 beforeEach(() => {
   raised.length = 0;
+  onOpen.mockClear();
   FakeNotification.permission = "granted";
   vi.stubGlobal("Notification", FakeNotification);
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   setVisibility("hidden");
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   setVisibility("visible");
 });
 
 describe("raising attention from a workspace nobody is watching", () => {
-  it("stays silent while the document is in the foreground", () => {
+  // openlore: scenario=NotificationOnlyWhenUnattended spec=multi-project-workspaces
+  it("NotificationOnlyWhenUnattended: in the foreground, another project's question notifies once, the one in view never", () => {
+    setVisibility("visible");
+    const ask = (name: string) => workspace({ root: `/srv/${name}`, name, activity: "waiting", needsAttention: true });
+    const beta = workspace({ root: "/srv/beta", name: "beta", activity: "working" });
+    const { rerender } = renderHook(({ list, key }) => useWorkspaceNotifications(list, key), {
+      initialProps: { list: [workspace({ activity: "working" }), beta], key: "/srv/alpha" },
+    });
+    rerender({ list: [ask("alpha"), beta], key: "/srv/alpha" });
+    expect(raised).toHaveLength(0);
+    // Seen, then left unanswered for the other project: the user knows.
+    rerender({ list: [ask("alpha"), beta], key: "/srv/beta" });
+    expect(raised).toHaveLength(0);
+    rerender({ list: [ask("alpha"), beta], key: "/srv/alpha" });
+    rerender({ list: [ask("alpha"), ask("beta")], key: "/srv/alpha" });
+    rerender({ list: [ask("alpha"), ask("beta")], key: "/srv/alpha" });
+    expect(raised.map(({ title }) => title)).toEqual(["beta needs you"]);
+    FakeNotification.last?.onclick?.();
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("/srv/beta", undefined);
+  });
+
+  // openlore: scenario=AnotherWindowInUse spec=multi-project-workspaces
+  it("AnotherWindowInUse: notifies for a page left on screen beside the window in use", () => {
+    setVisibility("visible");
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    renderHook(() => useWorkspaceNotifications([workspace({ activity: "waiting", needsAttention: true })], "/srv/alpha"));
+    expect(raised.map(({ title }) => title)).toEqual(["alpha needs you"]);
+  });
+
+  it("stays silent for what already waited when the page was opened", () => {
     setVisibility("visible");
     renderHook(() =>
       useWorkspaceNotifications(
@@ -55,8 +90,7 @@ describe("raising attention from a workspace nobody is watching", () => {
       ),
     );
 
-    // The selector's badge is the whole of it: interrupting someone who is
-    // looking at the app is the level this design refuses.
+    // Nobody missed anything: the selector's badge says it.
     expect(raised).toHaveLength(0);
   });
 
@@ -140,6 +174,7 @@ describe("raising attention from a workspace nobody is watching", () => {
 
     FakeNotification.last?.onclick?.();
     expect(focus).toHaveBeenCalledOnce();
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("/srv/alpha", undefined);
     focus.mockRestore();
   });
 

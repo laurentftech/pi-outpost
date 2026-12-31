@@ -99,12 +99,15 @@ answer. Ready for review is derived from its persisted Work Plan: every task is 
 or awaiting review, and at least one awaits review. It is not inferred merely because
 a turn ended.
 
-Both actionable states raise the existing attention count. If the browser tab is in
-the background, a system notification names the project and whether it needs an answer or
-is ready for review, but never includes plan or workspace content. The project you have open
+Both actionable states raise the existing attention count. If its conversation
+is not in front of you — another project is shown, the page is in the background, or you are
+working in another window — a system notification names the project and whether it needs an answer or
+is ready for review, but never includes plan or workspace content; click it to open the project. The project you have open
 notifies too, even when it is the only one. Turn notifications on once in **Settings →
-Notifications**, which can also send a test; the address must be HTTPS or localhost, and a page
-must stay open in the browser. If the test does not appear, look at your system's notification
+Notifications**, which can also send a test, or accept the offer shown once
+above the conversation; the address must be HTTPS or localhost, and a page
+must stay open in the browser. The browser signs each one with the address of the page; [installed as an
+app](deployment.md#installing-it-as-an-app), the interface has its own name instead. If the test does not appear, look at your system's notification
 settings for the browser, and its do-not-disturb mode. Switching to the
 project does not clear the state; acknowledge the result in the conversation, or ask
 for meaningful follow-up work.
