@@ -425,6 +425,8 @@ export interface AgentState {
   /** Conversation tree (fork/branch navigation); null until list_tree is answered. */
   tree: TreeNode[] | null;
   isStreaming: boolean;
+  /** When the running turn started, by this page's clock; null between turns, or when not known. */
+  turnStartedAt: number | null;
   items: ChatItem[];
   /**
    * What is still readable above the transcript, when compaction cut it.
@@ -669,6 +671,7 @@ const initialState: AgentState = {
   sessionSearch: null,
   tree: null,
   isStreaming: false,
+  turnStartedAt: null,
   items: [],
   olderHistory: null,
   pendingPrompt: null,
@@ -835,6 +838,17 @@ function upsertLastAssistant(items: ChatItem[], update: (item: AssistantItem) =>
   return [...items, update({ kind: "assistant", blocks: [], streaming: true })];
 }
 
+/** The finished message replaces the streamed one, whose times only this page knows. */
+function withReceivedTimes(finished: ChatItem, streamed: AssistantItem): ChatItem {
+  if (finished.kind !== "assistant") return finished;
+  const blocks = finished.blocks.map((block) => {
+    const seen = streamed.blocks.find((each) => each.contentIndex === block.contentIndex && each.type === block.type);
+    if (seen?.receivedFrom === undefined) return block;
+    return { ...block, receivedFrom: seen.receivedFrom, receivedTo: seen.receivedTo };
+  });
+  return { ...finished, blocks };
+}
+
 /** Update a tool card by id; append a running card when none exists (upsert). */
 type BashItem = Extract<ChatItem, { kind: "bash" }>;
 
@@ -961,6 +975,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     extensionsBinding: message.extensionsBinding === true,
     userShell: message.userShell === true,
     isStreaming: message.isStreaming,
+    turnStartedAt: message.isStreaming && message.turnElapsedMs !== undefined ? Date.now() - message.turnElapsedMs : null,
     items: message.items,
     // The snapshot is the only authority on what the session file still holds. A
     // switch, a reconnect or a compaction resets the cursor with it: what a client
@@ -1768,11 +1783,12 @@ function reduce(state: AgentState, action: Action): AgentState {
       };
     }
     case "agent_start":
-      return { ...state, isStreaming: true, errors: [] };
+      return { ...state, isStreaming: true, turnStartedAt: state.turnStartedAt ?? Date.now(), errors: [] };
     case "agent_end":
       return {
         ...state,
         isStreaming: false,
+        turnStartedAt: null,
         // Not emptied here: an abort leaves the agent's queue as it was, and the server
         // says when it changes.
         items: state.items.map((item) => {
@@ -1790,16 +1806,17 @@ function reduce(state: AgentState, action: Action): AgentState {
           const blocks = [...item.blocks];
           // Route by contentIndex: same SDK content block → same UI block
           const index = blocks.findIndex((b) => b.contentIndex === message.contentIndex);
+          const now = Date.now();
           if (index >= 0) {
-            blocks[index] = { ...blocks[index], text: blocks[index].text + message.delta };
+            blocks[index] = { ...blocks[index], text: blocks[index].text + message.delta, ...(message.block === "thinking" ? { receivedTo: now } : {}) };
           } else {
-            blocks.push({ type: message.block, text: message.delta, contentIndex: message.contentIndex });
+            blocks.push({ type: message.block, text: message.delta, contentIndex: message.contentIndex, ...(message.block === "thinking" ? { receivedFrom: now, receivedTo: now } : {}) });
           }
           return { ...item, blocks, streaming: true };
         }),
       };
     case "assistant_end":
-      return { ...state, items: upsertLastAssistant(state.items, () => message.item) };
+      return { ...state, items: upsertLastAssistant(state.items, (streamed) => withReceivedTimes(message.item, streamed)) };
     case "custom_message":
       return { ...state, items: [...state.items, message.item] };
     case "user_bash_start":

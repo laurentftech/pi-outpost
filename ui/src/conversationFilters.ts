@@ -12,7 +12,7 @@
  */
 export type ConversationFilterKind = "tools" | "reasoning" | "steps";
 
-/** True means the kind is shown; for `steps`, that each has its own card rather than a shared row. */
+/** True means the kind is shown; for `steps`, that each has its own card rather than a shared row, and a reasoning its whole text. */
 export type ConversationFilters = Record<ConversationFilterKind, boolean>;
 
 const HIDE_KEYS: Record<Exclude<ConversationFilterKind, "steps">, string> = {
@@ -28,7 +28,7 @@ export const CONVERSATION_FILTER_KINDS: ConversationFilterKind[] = ["tools", "re
 export const CONVERSATION_FILTER_LABELS: Record<ConversationFilterKind, string> = {
   tools: "Tool calls",
   reasoning: "Reasoning",
-  steps: "Every step unfolded",
+  steps: "Steps and reasoning unfolded",
 };
 
 /**

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useThemeContext } from "../theme/ThemeContext";
 import { CopyButton } from "./CopyButton";
+import { FencedCode } from "./CodeHighlight";
 import { EnlargedView } from "./EnlargedView";
 import {
   orientationFor,
@@ -71,6 +72,17 @@ export function fencedCode(children: React.ReactNode, language?: string): string
   return null;
 }
 
+/** The fence's `language-…` class, on the `code` element inside its `pre`. */
+function fenceClass(children: React.ReactNode): string | undefined {
+  return children !== null && typeof children === "object" && "props" in children ? (children.props as { className?: string }).className : undefined;
+}
+
+/** What the fence names its code, unless that is only to say it is text. */
+function fenceLanguage(children: React.ReactNode): string | undefined {
+  const named = /\blanguage-(\S+)/.exec(fenceClass(children) ?? "")?.[1];
+  return named === undefined || /^(te?xt|plain(text)?)$/i.test(named) ? undefined : named;
+}
+
 function mermaidCode(children: React.ReactNode): string | null {
   const code = fencedCode(children, "mermaid");
   return code === null ? null : code.trim();
@@ -82,21 +94,32 @@ function mermaidCode(children: React.ReactNode): string | null {
  * messages, the file-viewer's `.md` preview) so a diagram fence renders the same
  * way wherever it appears, rather than each surface reimplementing the routing.
  */
-export function MarkdownPre(props: React.HTMLAttributes<HTMLPreElement>) {
-  const { children, ...rest } = props;
-  const code = mermaidCode(children);
+export function MarkdownPre({ highlight, ...props }: CodePreProps) {
+  const code = mermaidCode(props.children);
   if (code !== null) return <Mermaid code={code} />;
+  return <CodePre {...props} highlight={highlight} />;
+}
+
+export interface CodePreProps extends React.HTMLAttributes<HTMLPreElement> {
+  /** Name the language of the fence, and colour the code by it. Not for a surface that marks up its own text. */
+  highlight?: boolean;
+}
+
+/** A fence as code, whatever its language: never drawn. */
+export function CodePre({ children, highlight = false, ...rest }: CodePreProps) {
   const text = fencedCode(children);
   // The copy control sits in the block's corner, always shown: a hover-only one
   // cannot be found on a touch screen.
   if (text === null) return <pre {...rest}>{children}</pre>;
+  const language = highlight ? fenceLanguage(children) : undefined;
   return (
-    <div className="code-block relative" data-testid="code-block">
-      <pre {...rest}>{children}</pre>
+    <div className="code-block relative" data-testid="code-block" data-language={language}>
+      {language && <span className="pointer-events-none absolute inset-x-px top-px flex h-8 select-none items-center border-b border-zinc-200 px-3 font-mono text-[11px] dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">{language}</span>}
+      <pre {...rest}>{highlight ? <FencedCode className={fenceClass(children)} text={text} /> : children}</pre>
       <CopyButton
         iconOnly
         text={text.replace(/\n$/, "")}
-        className="absolute right-1.5 top-1.5 rounded border border-zinc-300 bg-white/80 px-1.5 py-0.5 text-xs text-zinc-500 hover:text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900/80 dark:text-zinc-400 dark:hover:text-zinc-100"
+        className="absolute right-1.5 top-1 rounded border border-zinc-300 bg-white/80 px-1.5 py-0.5 text-xs text-zinc-500 hover:text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900/80 dark:text-zinc-400 dark:hover:text-zinc-100"
       />
     </div>
   );

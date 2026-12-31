@@ -28,7 +28,7 @@ export function elapsed(ms: number): string {
 }
 
 /** The time, each second while something runs. */
-function useNow(running: boolean): number {
+export function useNow(running: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!running) return;

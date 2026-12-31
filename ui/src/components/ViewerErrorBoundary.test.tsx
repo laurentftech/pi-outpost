@@ -25,6 +25,24 @@ describe("ViewerErrorBoundary", () => {
     expect(screen.getByText("the document")).toBeInTheDocument();
   });
 
+  // openlore: scenario=AMissingPartKeepsThePage spec=conversation-turns
+  it.each(["Failed to fetch dynamically imported module: http://x/a.js", "error loading dynamically imported module: http://x/a.js", "Importing a module script failed."])(
+    "AMissingPartKeepsThePage: %s offers to reload, and shows the content plainly",
+    (message) => {
+      const Missing = (): never => {
+        throw new TypeError(message);
+      };
+      render(
+        <ViewerErrorBoundary unloaded={<pre>the text</pre>}>
+          <Missing />
+        </ViewerErrorBoundary>,
+      );
+      expect(screen.getByRole("alert")).toHaveTextContent(/was updated while this page was open/);
+      expect(screen.getByRole("button", { name: "Reload the page" })).toBeInTheDocument();
+      expect(screen.getByText("the text")).toBeInTheDocument();
+    },
+  );
+
   it("keeps a crash inside the pane instead of unmounting the app", () => {
     render(
       <div>

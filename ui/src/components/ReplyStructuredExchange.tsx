@@ -29,7 +29,7 @@ export const ReplyConformanceContext = createContext<Readonly<Record<string, Str
 /** A reply's `pre`: a structured-exchange ```json block is drawn, anything else is the shared `pre`. */
 export function ReplyMarkdownPre(props: React.HTMLAttributes<HTMLPreElement>) {
   const code = fencedCode(props.children, "json");
-  if (code === null) return <MarkdownPre {...props} />;
+  if (code === null) return <MarkdownPre {...props} highlight />;
   return <ReplyJsonBlock code={code} pre={props} />;
 }
 

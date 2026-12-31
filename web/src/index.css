@@ -106,9 +106,15 @@ html:has(.app-shell.phone-shell) body {
 .phone-shell [data-card-toggle] {
   margin-block: -8px;
 }
+/* Only its icon is drawn: a frame of that size would cross the rule under the language's name,
+   which is 32px high. Centred on it, so the target goes past it unseen. */
 .phone-shell .code-block button {
+  top: -5px;
+  right: 0;
   min-width: 44px;
   min-height: 44px;
+  border-color: transparent;
+  background-color: transparent;
 }
 .phone-shell .prose-chat .code-block > pre {
   padding-right: 48px;
@@ -241,6 +247,10 @@ body,
 /* Room on the right for the copy control, so a long line scrolled to its end is not under it. */
 .prose-chat .code-block > pre {
   @apply pr-10;
+}
+/* Room for the language's name and the rule under it (`CodePre`). */
+.prose-chat .code-block[data-language] > pre {
+  @apply pt-11;
 }
 .prose-chat pre code {
   @apply bg-transparent p-0 text-zinc-800 dark:text-zinc-200;

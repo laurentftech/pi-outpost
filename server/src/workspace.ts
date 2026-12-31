@@ -241,6 +241,8 @@ export class Workspace {
   documentToolsUsedThisTurn = new Set<string>();
   /** When the last finished model request started: the calls now ending are the ones it made. */
   requestStartedAt: number | undefined;
+  /** When the running turn started; undefined between turns. */
+  turnStartedAt: number | undefined;
   /**
    * The project's model files — its structured-exchange registry and the paths it lists —
    * as last read, relative to the project. Naming, reading or writing one of them is what

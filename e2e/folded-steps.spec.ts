@@ -115,7 +115,7 @@ test("an agent's steps fold into one row while it works, and survive rough handl
     // The preference, toggled back and forth, then kept across a reload.
     await page.getByRole("button", { name: /^More actions/ }).click();
     await page.getByRole("menuitem", { name: /^Choose what is shown/ }).click();
-    const every = page.getByRole("menuitemcheckbox", { name: "Every step unfolded" });
+    const every = page.getByRole("menuitemcheckbox", { name: "Steps and reasoning unfolded" });
     for (let i = 0; i < 5; i++) await every.click();
     await expect(every).toHaveAttribute("aria-checked", "true");
     await page.reload();

@@ -3570,6 +3570,7 @@ function snapshot(workspace: Workspace): SessionSnapshot {
       return levels ? { thinkingLevels: levels } : {};
     })(),
     isStreaming: state.isStreaming,
+    ...(state.isStreaming && workspace.turnStartedAt !== undefined ? { turnElapsedMs: Date.now() - workspace.turnStartedAt } : {}),
     items: [
       ...historyToItems(
         state.messages as never,
@@ -4001,6 +4002,7 @@ async function announceFileChange(workspace: Workspace, args: unknown): Promise<
 function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
   switch (event.type) {
     case "agent_start":
+      workspace.turnStartedAt ??= Date.now();
       broadcast(workspace, { type: "agent_start" });
       // The selector shows a project working while the client is looking elsewhere;
       // without this it would only learn at the next sweep, or never.
@@ -4012,6 +4014,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       // no badge at all.
       for (const id of workspace.pendingDialogs.keys()) settleDialog(workspace, id);
       ageDocumentTools(workspace);
+      workspace.turnStartedAt = undefined;
       broadcast(workspace, { type: "agent_end" });
       // Unconditional: the project just went from working to idle, which the
       // selector must show whether or not anything was blocked.

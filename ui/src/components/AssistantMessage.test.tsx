@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import type { ChatItem } from "@pi-outpost/shared";
 import { pageOf } from "@pi-outpost/posters/format";
 import { POSTER_EXAMPLE } from "@pi-outpost/posters/guide";
@@ -80,18 +80,44 @@ describe("AssistantMessage", () => {
     });
 
     it("keeps thinking folded away until asked for", () => {
-      setup({ item: item({ blocks: [{ type: "thinking", text: "weighing the options" }] }) });
+      setup({ item: item({ blocks: [{ type: "thinking", text: "weighing the options\n\nthe first one" }] }) });
       expect(screen.queryByText("weighing the options")).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: /thinking/ }));
       expect(screen.getByText("weighing the options")).toBeInTheDocument();
     });
 
     it("folds it back", () => {
-      setup({ item: item({ blocks: [{ type: "thinking", text: "weighing the options" }] }) });
+      setup({ item: item({ blocks: [{ type: "thinking", text: "weighing the options\n\nthe first one" }] }) });
       const toggle = screen.getByRole("button", { name: /thinking/ });
       fireEvent.click(toggle);
       fireEvent.click(toggle);
       expect(screen.queryByText("weighing the options")).not.toBeInTheDocument();
+    });
+
+    // openlore: scenario=ReasoningsStartUnfolded spec=conversation-turns
+    it("ReasoningsStartUnfolded: with the preference, whole and foldable; a change of it applies to all", () => {
+      const reasoning = item({ blocks: [{ type: "thinking", text: "weighing the options\n\nthe first one" }] });
+      const { rerender } = render(<AssistantMessage item={reasoning} />);
+      expect(screen.queryByText("weighing the options")).not.toBeInTheDocument();
+      rerender(<AssistantMessage item={reasoning} unfoldReasoning />);
+      expect(screen.getByText("weighing the options")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /thinking/ }));
+      expect(screen.queryByText("weighing the options")).not.toBeInTheDocument();
+      rerender(<AssistantMessage item={reasoning} />);
+      rerender(<AssistantMessage item={reasoning} unfoldReasoning />);
+      expect(screen.getByText("weighing the options")).toBeInTheDocument();
+    });
+
+    // openlore: scenario=ANamedLanguageIsColoured spec=conversation-turns
+    it("ANamedLanguageIsColoured: a named fence is, one without a language is not, and the text is unchanged", async () => {
+      setup({ item: item({ blocks: [{ type: "text", text: "```js\nconst a = \"<b>\";\n```\n\n```\nconst b = 2;\n```" }] }) });
+      const [named, plain] = screen.getAllByTestId("code-block");
+      await waitFor(() => expect(named.querySelector(".hljs-keyword")).toHaveTextContent("const"), { timeout: 5_000 });
+      expect(named.querySelector("code")!.textContent).toBe('const a = "<b>";\n');
+      expect(named.querySelector("b")).toBeNull();
+      expect(plain.querySelector("[class^=hljs]")).toBeNull();
+      expect([named, plain].map((block) => block.querySelector("span.select-none")?.textContent)).toEqual(["js", undefined]);
+      expect(plain.querySelector("code")!.textContent).toBe("const b = 2;\n");
     });
 
     it("mixes thinking and answer in the order they arrived", () => {

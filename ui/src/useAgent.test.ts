@@ -1110,6 +1110,34 @@ describe("streaming", () => {
   });
 });
 
+describe("the times of a turn", () => {
+  const thinking = (delta: string) => act(() => mockWs!.receive({ type: "block_delta", block: "thinking", contentIndex: 0, delta }));
+
+  // openlore: scenario=TheReasoningIsTimed spec=conversation-turns
+  it("TheReasoningIsTimed: from its first piece to its last, kept when the finished message replaces it", async () => {
+    const result = await connected();
+    const clock = vi.spyOn(Date, "now");
+    try {
+      clock.mockReturnValue(10_000);
+      act(() => mockWs!.receive({ type: "agent_start" }));
+      act(() => mockWs!.receive({ type: "assistant_start" }));
+      thinking("one ");
+      clock.mockReturnValue(15_000);
+      thinking("two");
+      // Writing a long call after it is not thinking.
+      clock.mockReturnValue(60_000);
+      act(() => mockWs!.receive({ type: "assistant_end", item: { kind: "assistant", blocks: [{ type: "thinking", text: "one two", contentIndex: 0 }] } }));
+      const last = result.current.state.items.at(-1);
+      expect(last).toEqual({ kind: "assistant", blocks: [{ type: "thinking", text: "one two", contentIndex: 0, receivedFrom: 10_000, receivedTo: 15_000 }] });
+      expect(result.current.state.turnStartedAt).toBe(10_000);
+      act(() => mockWs!.receive({ type: "agent_end" }));
+      expect(result.current.state.turnStartedAt).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // API methods
 // ---------------------------------------------------------------------------
