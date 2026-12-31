@@ -374,14 +374,14 @@ Pi Outpost provides an interactive pseudo-terminal (PTY) directly in the browser
 - **1-Click Workspace Repointing**: The terminal detects current working directory (`pwd`) in real time (supporting OSC 7). Clicking `📁 <dir> → open as project` repositions the AI agent, file browser, and git view to that subdirectory.
 
 The terminal runs on [`node-pty`](https://github.com/microsoft/node-pty), an optional
-native dependency. It comes prebuilt for macOS and Windows. **On Linux, WSL included, npm
-compiles it at install time**, and because it is optional a missing compiler fails
-silently: Pi Outpost installs and runs, and only the terminal is missing. Install a
-toolchain, then reinstall:
+native dependency. It comes prebuilt for macOS, Windows, and Linux x64 and arm64 with glibc 2.28
+or later, WSL included. **Elsewhere on Linux it is compiled at install time**: Alpine, an older
+system, another processor. Because it is optional, a failure is silent: Pi Outpost installs and
+runs, and only the terminal is missing. Install a toolchain, then ask for the compilation:
 
 ```bash
-sudo apt install -y build-essential python3   # Debian, Ubuntu, WSL
-npm install -g --allow-scripts=node-pty,koffi pi-outpost
+sudo apt install -y build-essential python3   # Debian, Ubuntu
+npm_config_build_from_source=true npm install -g --allow-scripts=node-pty,koffi pi-outpost
 ```
 
 With npm 12, the explicit script permissions build the terminal binding and native

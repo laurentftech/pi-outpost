@@ -235,7 +235,7 @@ function endSession(session: TerminalSession): void {
       // A subscription the pty has already torn down on its own side.
     }
   }
-  closeInputOnKill(session.ptyProcess);
+  if (process.platform === "win32") closeWhileShellLives(session.ptyProcess);
   try {
     session.ptyProcess.kill();
   } catch {
@@ -245,24 +245,84 @@ function endSession(session: TerminalSession): void {
   void session.dispose?.().catch(() => {});
 }
 
+/** What is used of node-pty's Windows agent, which its types do not show. */
+interface WindowsAgent {
+  kill(): void;
+  readonly innerPid: number;
+  readonly exitCode: number | undefined;
+  readonly inSocket?: { destroy(): void };
+  readonly outSocket?: { destroy(): void; readonly destroyed: boolean };
+  _getConsoleProcessList(): Promise<number[]>;
+}
+
 /**
- * On Windows, node-pty (1.1.0) never closes the pipe it writes a terminal's input to: each
- * terminal closed left a pipe and its handle in the server for as long as it ran.
+ * On Windows, node-pty (still so in 1.2.0-beta.19) closes a terminal in a way that can kill other programs,
+ * this server included, without a word. It closes the console, and meanwhile asks a helper which processes
+ * are in it, by the pid of the shell that is ending. Windows gives a freed pid to the next process that
+ * starts, often the helper itself, which shares the server's console: node-pty then kills all that is there.
  *
- * Closed right after node-pty's own teardown rather than here: `kill()` waits for a terminal
- * still starting, behind the keystrokes queued for it, which need the pipe.
+ * So the question is asked first, and its answer used only if the shell was still running when it came: its
+ * pid was then nobody else's. Once the shell has exited nothing is killed by pid, and closing the console
+ * ends what is left in it.
+ *
+ * node-pty also never closes the pipe it writes a terminal's input to: each terminal closed left a pipe and
+ * its handle in the server for as long as it ran. It is closed after node-pty's own teardown, and here, not
+ * by the caller: `kill()` waits for a terminal still starting, behind the keystrokes queued for it.
  */
-function closeInputOnKill(ptyProcess: pty.IPty | PtyLike): void {
-  const agent = (ptyProcess as { _agent?: { kill?: () => void; inSocket?: { destroy?: () => void } } })._agent;
-  if (process.platform !== "win32" || typeof agent?.kill !== "function") return;
-  const kill = agent.kill.bind(agent);
-  agent.kill = () => {
+export function closeWhileShellLives(ptyProcess: object, ownPid = process.pid, killPid: (pid: number) => void = (pid) => void process.kill(pid)): void {
+  const agent = (ptyProcess as { _agent?: WindowsAgent })._agent;
+  if (typeof agent?.kill !== "function" || typeof agent._getConsoleProcessList !== "function") return;
+  const close = agent.kill.bind(agent);
+  const list = agent._getConsoleProcessList.bind(agent);
+  let closing = false;
+  const finish = () => {
+    agent._getConsoleProcessList = async () => [];
     try {
-      kill();
+      close();
+    } catch {
+      // Already closed.
     } finally {
-      agent.inSocket?.destroy?.();
+      agent.inSocket?.destroy();
     }
   };
+  agent.kill = () => {
+    if (closing) return;
+    closing = true;
+    if (agent.exitCode !== undefined) return finish();
+    void list()
+      .catch(() => [])
+      .then((pids: number[]) => {
+        const ours = agent.exitCode === undefined && pids.includes(agent.innerPid) && !pids.includes(ownPid);
+        for (const pid of ours ? pids : []) {
+          try {
+            killPid(pid);
+          } catch {
+            // Gone meanwhile.
+          }
+        }
+        finish();
+      });
+  };
+}
+
+/** The agents of the Windows terminals whose output is still being read. */
+const windowsOutputs = new Set<WindowsAgent>();
+
+/**
+ * On Windows, node-pty reads a terminal's output in a worker thread, which passes it to the main one through a pipe.
+ * When the console closes, the worker waits for the last of it to be read. A process that exits just then waits for
+ * the worker, reads no more, and so never ends. Closing the reading end as the process exits lets the worker go.
+ */
+function releaseOutputAtExit(ptyProcess: object): void {
+  const added = (ptyProcess as { _agent?: WindowsAgent })._agent;
+  if (!added) return;
+  if (!process.listeners("exit").includes(releaseWindowsOutputs)) process.on("exit", releaseWindowsOutputs);
+  for (const agent of windowsOutputs) if (agent.outSocket?.destroyed) windowsOutputs.delete(agent);
+  windowsOutputs.add(added);
+}
+
+function releaseWindowsOutputs(): void {
+  for (const agent of windowsOutputs) agent.outSocket?.destroy();
 }
 
 /** How long a shell gets to act on SIGHUP before it is killed outright. */
@@ -526,6 +586,8 @@ export class TerminalManager {
         }
       }
       }
+
+      if (process.platform === "win32") releaseOutputAtExit(ptyProcess);
 
       const session: TerminalSession = {
         terminalId,
