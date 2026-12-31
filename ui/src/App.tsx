@@ -24,6 +24,7 @@ import { analyzeSession } from "./util/sessionAnalysis";
 import { sessionUsage } from "./util/sessionUsage";
 import { repoForPath } from "./util/gitRepos";
 import { SubAgentPanel, SubAgentStrip } from "./components/SubAgents";
+import { FileVersionsDialog } from "./components/FileVersionsDialog";
 import { StepsRow } from "./components/StepsRow";
 import { ToolCard } from "./components/ToolCard";
 import { groupSteps, type StepGroups } from "./util/stepGroups";
@@ -33,7 +34,7 @@ import { UserMessage } from "./components/UserMessage";
 import { SendQueueNow } from "./components/SendQueueNow";
 import { useTheme } from "./theme/useTheme";
 import { rawFileWorkspace } from "./util/workspacePath";
-import { downloadEntries } from "./util/download";
+import { downloadEntries, versionUrl } from "./util/download";
 import {
   addPathAttachment,
   type Attachment,
@@ -283,6 +284,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     watchSubAgent,
     stopSubAgent,
     fileIo,
+    fileVersions,
   } = useAgent(serverUrl, token, embedded, workspace);
   // Paths in the tree and in replies are relative to the project this connection is
   // bound to, so its raw bytes are asked of that project — not of whichever one the
@@ -586,6 +588,10 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   // re-render with them
   const drawioActions = useRef({ openInViewer, openNative });
   drawioActions.current = { openInViewer, openNative };
+  // Bound to the project it was opened in: the same path elsewhere is another file.
+  const [versionsOf, setVersionsOf] = useState<{ path: string; workspace: string | null } | null>(null);
+  const showVersions = useCallback((path: string) => setVersionsOf({ path, workspace: boundKey }), [boundKey]);
+  useEffect(() => setVersionsOf(null), [boundKey]);
   const drawioFiles = useMemo<DrawioFiles>(() => ({
     serverUrl,
     fileIo,
@@ -1603,6 +1609,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
             token={authToken}
             workspace={rawWorkspace}
             onOpenNative={openNative}
+            onShowVersions={showVersions}
             active={tab.path === activeTab}
             rawRevision={tab.path === activeTab ? state.previewRevision : (tabRevisions.current[tab.path] ?? state.previewRevision)}
           />
@@ -1618,6 +1625,15 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     <StructuredAppearanceContext.Provider value={state.structuredAppearance}>
     <DrawioFilesContext.Provider value={drawioFiles}>
     <PhoneLayersContext.Provider value={phoneLayers}>
+      {versionsOf && versionsOf.workspace === boundKey && (
+        <FileVersionsDialog
+          key={versionsOf.path}
+          path={versionsOf.path}
+          io={fileVersions}
+          downloadUrl={(id) => versionUrl({ serverUrl, token: authToken, workspace: rawWorkspace }, versionsOf.path, id)}
+          onClose={() => setVersionsOf(null)}
+        />
+      )}
       <div
         className={phone ? "app-shell phone-shell relative flex flex-col" : `relative flex h-full flex-col ${embedded ? "" : "app-shell"}`}
         // iOS lays the keyboard over the page: the shell takes the part that is left.
@@ -1692,6 +1708,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
             }}
             onCreateDirectory={createDirectory}
             onOpenNative={openNative}
+            onShowVersions={showVersions}
             onRevealNative={revealNative}
             onRenameFile={renameFile}
             onDeleteFile={deleteFile}

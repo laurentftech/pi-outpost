@@ -73,6 +73,7 @@ export type RowActionId =
   | "open"
   | "show-diff"
   | "open-native"
+  | "versions"
   | "reveal"
   | "new-file"
   | "new-folder"
@@ -94,6 +95,7 @@ export const ROW_ACTION_SYMBOL: Record<RowActionId, string> = {
   open: "↵",
   "show-diff": "±",
   "open-native": "↗",
+  versions: "↶",
   reveal: "⌂",
   "new-file": "+",
   "new-folder": "⊞",
@@ -134,6 +136,7 @@ export interface ActionHandlers {
   open: boolean;
   diff: boolean;
   openNative: boolean;
+  versions: boolean;
   reveal: boolean;
   createFile: boolean;
   createFolder: boolean;
@@ -174,6 +177,7 @@ export function rowActions(entries: readonly ActionEntry[], handlers: ActionHand
       if (handlers.open) show.push({ id: "open", label: "Open" });
       if (single.gitState && (handlers.diff || handlers.open)) show.push({ id: "show-diff", label: "Show diff" });
       if (handlers.openNative) show.push({ id: "open-native", label: "Open with associated app" });
+      if (handlers.versions) show.push({ id: "versions", label: "Versions…" });
     } else if (!single.readOnly && !single.link) {
       if (handlers.createFile) show.push({ id: "new-file", label: "New file…" });
       if (handlers.createFolder) show.push({ id: "new-folder", label: "New folder…" });

@@ -651,6 +651,20 @@ export type FileBrowserErrorReason =
   | "invalid";
 
 /** Mutating/opening operation acknowledged by file_operation_result. */
+/** An earlier content of a file, kept before a change replaced it. */
+export interface FileVersion {
+  id: string;
+  /** When it was kept, in milliseconds. */
+  keptAt: number;
+  size: number;
+  /** What changed the file next: a tool of the agent, a command it ran, the user's save, a restore, or something outside pi-outpost. */
+  cause: "agent" | "command" | "user" | "restore" | "other";
+  /** The agent's tool, for the first two. */
+  tool?: string;
+  /** Why only its existence is known: the content was over `versions.maxFileBytes`. */
+  missing?: "too-large";
+}
+
 export type FileOperation = "open_native" | "reveal_native" | "rename_file" | "delete_file" | "move_file" | "copy_file" | "restore_deleted";
 
 /**
@@ -1753,6 +1767,22 @@ export type ServerMessage =
       documentIssues?: { rule: string; path: string; message: string }[];
     }
   | { type: "file_written"; requestId: string; path: string; size: number; mtimeMs: number }
+  /** The answer to `list_file_versions`, `restore_file_version` and `erase_file_versions`: the list as it now is. */
+  | {
+      type: "file_versions";
+      requestId: string;
+      path: string;
+      /** Newest first, without the file's current content. */
+      versions: FileVersion[];
+      /** The file's own time, for `restore_file_version`; null when it no longer exists. */
+      mtimeMs: number | null;
+      /** Whether the user may write the file, and so restore a version. */
+      writable: boolean;
+      /** False: the configuration keeps no version. */
+      enabled: boolean;
+    }
+  /** The answer to `compare_file_version`: both texts; `current` is null when the file no longer exists. */
+  | { type: "file_version_text"; requestId: string; path: string; version: string; current: string | null }
   /** A graph's arrangement was kept, at `path`. */
   | { type: "arrangement_saved"; requestId: string; path: string }
   /**
@@ -2072,6 +2102,17 @@ export type ClientMessage =
       force?: boolean;
       requestId: string;
     }
+  /** The earlier contents kept of a file; answered by `file_versions` or a `file_browser_error`. */
+  | { type: "list_file_versions"; path: string; requestId: string }
+  /** The text of a version and of the file now; refused for a content that is not text. */
+  | { type: "compare_file_version"; path: string; id: string; requestId: string }
+  /**
+   * Put a version's bytes back, keeping the current content first. `expectedMtimeMs` is the file's
+   * time in the list shown (null: it did not exist); a file that moved since is a conflict unless `force`.
+   */
+  | { type: "restore_file_version"; path: string; id: string; expectedMtimeMs: number | null; force?: boolean; requestId: string }
+  /** Erase every version kept of a file, for good. */
+  | { type: "erase_file_versions"; path: string; requestId: string }
   /**
    * Create an empty file. Deliberately not a flag on `write_file`: that message
    * refuses a path that no longer exists, which is how a concurrent move is

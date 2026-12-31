@@ -1,4 +1,4 @@
-import type { FileBrowserErrorReason, FileSearchEntry } from "@pi-outpost/shared";
+import type { FileBrowserErrorReason, FileSearchEntry, ServerMessage } from "@pi-outpost/shared";
 
 /**
  * Reading and writing one workspace file for a caller that is not the file viewer.
@@ -25,6 +25,18 @@ export interface FileIo {
    * Absent where nothing can write to the project.
    */
   keepArrangement?(documentPath: string, content: string): Promise<string>;
+}
+
+export type FileVersionList = Omit<Extract<ServerMessage, { type: "file_versions" }>, "type" | "requestId">;
+
+/** The earlier contents the server keeps of a file. */
+export interface FileVersionsIo {
+  list(path: string): Promise<FileVersionList>;
+  /** Both texts; `current` is null when the file no longer exists. Rejects for a file that is not text. */
+  compare(path: string, id: string): Promise<{ version: string; current: string | null }>;
+  /** `expectedMtimeMs` is the list's: a file changed since rejects with `reason: "conflict"`, unless forced. */
+  restore(path: string, id: string, expectedMtimeMs: number | null, force: boolean): Promise<FileVersionList>;
+  erase(path: string): Promise<FileVersionList>;
 }
 
 /** A refused or failed read or write, carrying the server's machine-readable reason. */

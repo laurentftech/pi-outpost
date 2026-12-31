@@ -8,9 +8,10 @@
  * module never imports the entry point; what it needs from it arrives in the
  * context.
  */
+import fs from "node:fs/promises";
 import path from "node:path";
 import type { WebSocket } from "ws";
-import type { ClientMessage, ServerMessage } from "@pi-outpost/shared";
+import type { ClientMessage, FileVersion, ServerMessage } from "@pi-outpost/shared";
 import { arrangementPathFor, readArrangement } from "@pi-outpost/shared/structured-exchange/arrangement";
 import { readStructuredExchangeDocument } from "@pi-outpost/shared/structured-exchange/document";
 import { STRUCTURED_EXCHANGE_PROFILE_REGISTRY_PATH } from "@pi-outpost/shared/structured-exchange/profile";
@@ -24,10 +25,12 @@ import {
   FileBrowserError,
   listDirectory,
   looksBinary,
+  MAX_PREVIEW_BYTES,
   moveFileFromBrowser,
   openFileNative,
   readFileForPreview,
   renameFileFromBrowser,
+  replaceContentFromBrowser,
   restoreFromBrowser,
   resolveConfined,
   revealPathNative,
@@ -36,6 +39,8 @@ import {
   writeFileFromBrowser,
 } from "./fileBrowser.ts";
 import { opensAsAProgram, readHead } from "./nativeOpening.ts";
+import { isWithin } from "./pathConfinement.ts";
+import type { FileVersions, StoredVersion, VersionCause } from "./fileVersions.ts";
 import type { Trash } from "./trash.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -48,6 +53,8 @@ export interface FileBrowserMessageContext {
   reportError(error: unknown): void;
   /** Where deletions from the tree wait to be undone. */
   trash: Trash;
+  /** Where the content a save replaces is kept. */
+  versions: FileVersions;
   /** Re-read and announce the project's structured-exchange colours. */
   announceStructuredAppearance(workspace: Workspace): Promise<void>;
   /** The configured size limit of a structured-exchange document read for preview. */
@@ -68,6 +75,7 @@ export function createFileBrowserMessageHandlers({
   broadcast,
   reportError,
   trash,
+  versions,
   announceStructuredAppearance,
   structuredExchangeMaxBytes,
   onOwnScreen,
@@ -134,6 +142,7 @@ export function createFileBrowserMessageHandlers({
         expectedDigest,
       );
       const documentIssues = documentIssuesFor(content);
+      await opened(workspace, filePath);
       // A file being shown is displayed as surely as a listed directory: its directory is
       // watched too, so a change to it is announced even when nobody expanded the folder —
       // a diagram drawn in a reply, a file opened from a link. Before the reply, as for a
@@ -167,12 +176,93 @@ export function createFileBrowserMessageHandlers({
       if (opensAsAProgram(resolved, head)) {
         throw new FileBrowserError("binary", "This file is a program, or cannot be told from one: it is not started from here. Its menu in the file tree has “Open with associated app”.");
       }
+      await opened(workspace, filePath);
       if (!onOwnScreen(socket)) throw new FileBrowserError("binary", "Binary file: there is no preview. Download it from its menu in the file tree to open it on this device.");
       await openFileNative(workspace.browserRoot, filePath);
       send(socket, { type: "file_operation_result", requestId, operation: "open_native", path: filePath });
     } catch (error) {
       sendFileBrowserError(socket, requestId, filePath, error);
     }
+  }
+
+  const versionsFailed = (error: unknown) => console.warn(`[versions] an earlier content could not be kept: ${error instanceof Error ? error.message : String(error)}`);
+
+  /** Run a write of the user's, keeping first what it replaces. Failing to keep it never stops the write. */
+  async function keeping<T>(workspace: Workspace, filePath: string, cause: VersionCause, write: () => Promise<T>): Promise<T> {
+    const file = await resolveConfined(workspace.browserRoot, filePath);
+    await versions.keep(file, cause, cause).catch(versionsFailed);
+    const result = await write();
+    // Not after a restore: what it put back may since have left the list, so it is kept like any other.
+    if (cause === "user") await versions.settled(file, cause).catch(versionsFailed);
+    await versions.follow(workspace.browserRoot, file).catch(versionsFailed);
+    return result;
+  }
+
+  /**
+   * A file the user opened: a command of the agent that overwrites it must not lose it. Awaited
+   * before the reply: a prompt sent on seeing the file may run its command at once.
+   */
+  async function opened(workspace: Workspace, filePath: string): Promise<void> {
+    await resolveConfined(workspace.browserRoot, filePath).then((file) => versions.follow(workspace.browserRoot, file)).catch(versionsFailed);
+  }
+
+  const toWire = ({ id, keptAt, size, cause, tool, sha256 }: StoredVersion): FileVersion => ({
+    id,
+    keptAt,
+    size,
+    cause,
+    ...(tool === undefined ? {} : { tool }),
+    ...(sha256 === undefined ? { missing: "too-large" as const } : {}),
+  });
+
+  async function sendVersions(workspace: Workspace, socket: WebSocket, filePath: string, requestId: string): Promise<void> {
+    const file = await resolveConfined(workspace.browserRoot, filePath);
+    const kept = await versions.list(file);
+    const stat = await fs.stat(file).catch(() => null);
+    const writable = workspace.writableRoot === undefined || (workspace.writableRoot !== null && isWithin(path.resolve(workspace.browserRoot, workspace.writableRoot), file));
+    send(socket, { type: "file_versions", requestId, path: filePath, versions: kept.map(toWire), mtimeMs: stat?.mtimeMs ?? null, writable, enabled: versions.config.enabled });
+  }
+
+  /** The version asked for, or the refusal the list then explains. */
+  async function versionContent(workspace: Workspace, filePath: string, id: string) {
+    const file = await resolveConfined(workspace.browserRoot, filePath);
+    const found = await versions.content(file, id);
+    if (found === undefined) throw new FileBrowserError("not-found", "This version is no longer kept");
+    return { file, content: found.path };
+  }
+
+  async function handleCompareVersion(workspace: Workspace, socket: WebSocket, filePath: string, id: string, requestId: string): Promise<void> {
+    const { file, content } = await versionContent(workspace, filePath, id);
+    const read = async (source: string): Promise<string> => {
+      // One opened file: what is read is what was measured, though the agent may replace it meanwhile.
+      const handle = await fs.open(source, "r");
+      let bytes: Buffer;
+      try {
+        if ((await handle.stat()).size > MAX_PREVIEW_BYTES) throw new FileBrowserError("too-large", "Too large to compare here: download the version instead");
+        bytes = await handle.readFile();
+      } finally {
+        await handle.close();
+      }
+      if (looksBinary(bytes)) throw new FileBrowserError("binary", "Not a text file: download the version to look at it");
+      return bytes.toString("utf8");
+    };
+    const exists = await fs.stat(file).then(() => true, () => false);
+    send(socket, { type: "file_version_text", requestId, path: filePath, version: await read(content), current: exists ? await read(file) : null });
+  }
+
+  async function handleRestoreVersion(workspace: Workspace, socket: WebSocket, filePath: string, id: string, expectedMtimeMs: number | null, force: boolean, requestId: string): Promise<void> {
+    // Keeping the current content may put this version past the limits: not before it is copied.
+    await versions.withoutSweeping(async () => {
+      const { content } = await versionContent(workspace, filePath, id);
+      await keeping(workspace, filePath, "restore", () => replaceContentFromBrowser(workspace.browserRoot, workspace.writableRoot, filePath, content, expectedMtimeMs, force));
+    });
+    broadcast(workspace, { type: "file_changed", path: filePath });
+    await sendVersions(workspace, socket, filePath, requestId);
+  }
+
+  async function handleEraseVersions(workspace: Workspace, socket: WebSocket, filePath: string, requestId: string): Promise<void> {
+    await versions.erase(await resolveConfined(workspace.browserRoot, filePath));
+    await sendVersions(workspace, socket, filePath, requestId);
   }
 
   /** File viewer's editor: save a buffer back, confined to the writable zone. */
@@ -185,7 +275,8 @@ export function createFileBrowserMessageHandlers({
     requestId: string,
   ): Promise<void> {
     try {
-      const { size, mtimeMs } = await writeFileFromBrowser(workspace.browserRoot, workspace.writableRoot, filePath, content, expectedMtimeMs, force);
+      const { size, mtimeMs } = await keeping(workspace, filePath, "user", () =>
+        writeFileFromBrowser(workspace.browserRoot, workspace.writableRoot, filePath, content, expectedMtimeMs, force));
       send(socket, { type: "file_written", requestId, path: filePath, size, mtimeMs });
       broadcast(workspace, { type: "file_changed", path: filePath });
       // The project's registry, saved from the viewer: its colours apply now, not at the
@@ -240,7 +331,7 @@ export function createFileBrowserMessageHandlers({
         // Already there is the usual case; anything else is the write's to report
         if (!(error instanceof FileBrowserError && error.reason === "conflict")) throw error;
       }
-      await writeFileFromBrowser(workspace.browserRoot, workspace.writableRoot, target, content, 0, true);
+      await keeping(workspace, target, "user", () => writeFileFromBrowser(workspace.browserRoot, workspace.writableRoot, target, content, 0, true));
       send(socket, { type: "arrangement_saved", requestId, path: target });
       broadcast(workspace, { type: "file_changed", path: target });
     } catch (error) {
@@ -280,6 +371,7 @@ export function createFileBrowserMessageHandlers({
   async function handleOpenNative(workspace: Workspace, socket: WebSocket, filePath: string, requestId: string): Promise<void> {
     try {
       await openFileNative(workspace.browserRoot, filePath);
+      await opened(workspace, filePath);
       send(socket, { type: "file_operation_result", requestId, operation: "open_native", path: filePath });
     } catch (error) {
       sendFileBrowserError(socket, requestId, filePath, error);
@@ -514,6 +606,26 @@ export function createFileBrowserMessageHandlers({
           reportError,
         );
         break;
+      case "list_file_versions":
+      case "erase_file_versions": {
+        const { path: filePath, requestId } = message;
+        if (typeof filePath !== "string" || typeof requestId !== "string") return;
+        const answer = message.type === "list_file_versions" ? sendVersions : handleEraseVersions;
+        answer(workspace, socket, filePath, requestId).catch((error) => sendFileBrowserError(socket, requestId, filePath, error));
+        break;
+      }
+      case "compare_file_version": {
+        const { path: filePath, id, requestId } = message;
+        if (typeof filePath !== "string" || typeof id !== "string" || typeof requestId !== "string") return;
+        handleCompareVersion(workspace, socket, filePath, id, requestId).catch((error) => sendFileBrowserError(socket, requestId, filePath, error));
+        break;
+      }
+      case "restore_file_version": {
+        const { path: filePath, id, expectedMtimeMs, force, requestId } = message;
+        if (typeof filePath !== "string" || typeof id !== "string" || typeof requestId !== "string" || (expectedMtimeMs !== null && typeof expectedMtimeMs !== "number")) return;
+        handleRestoreVersion(workspace, socket, filePath, id, expectedMtimeMs, force === true, requestId).catch((error) => sendFileBrowserError(socket, requestId, filePath, error));
+        break;
+      }
       case "save_arrangement":
         if (typeof message.documentPath !== "string" || typeof message.content !== "string" || typeof message.requestId !== "string") return;
         handleSaveArrangement(workspace, socket, message.documentPath, message.content, message.requestId).catch(reportError);

@@ -28,6 +28,8 @@ import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-age
 import { DEFERRED_TOOLS, deferOnDemandTools, TOOL_SEARCH_TOOL } from "./documentTools.ts";
 import { createToolSearchLoadedExtension } from "./toolSearchLoaded.ts";
 import { registerPendingWriteHooks } from "./pendingWrites.ts";
+import { FileVersions, type VersionsConfig } from "./fileVersions.ts";
+import { createFileVersionHooks } from "./fileVersionHooks.ts";
 import { registerPosterPictureHooks } from "./posterPictureHooks.ts";
 import { createBtwExtension } from "./btwExtension.ts";
 import { createImageLimitExtension } from "./modelImageLimit.ts";
@@ -75,6 +77,8 @@ export interface PiOutpostToolsSettings {
   officeRender?: RenderSettings;
   /** `pdf.ocr`: OCR of textless PDF pages with the Windows engine. Defaults when absent. */
   ocr?: PdfOcrMode;
+  /** Where the server keeps earlier contents, and its limits. Absent: none are kept. */
+  versions?: VersionsConfig & { root: string };
   /** `docx.template`, absolute: what the Word tools use when no template is named. */
   docxTemplate?: string;
   /** `pptx.template`, absolute: what the presentation tools use when no template is named. */
@@ -120,6 +124,14 @@ export function parseToolsSettings(raw: string | undefined): PiOutpostToolsSetti
   if (ocr !== undefined && !(PDF_OCR_MODES as readonly string[]).includes(ocr)) {
     throw new Error(`${TOOLS_ENV_VAR} has an invalid "ocr" (must be one of ${PDF_OCR_MODES.join(", ")})`);
   }
+  const versions = settings.versions;
+  if (
+    versions !== undefined &&
+    (typeof versions !== "object" || versions === null || typeof versions.root !== "string" || typeof versions.enabled !== "boolean" ||
+      ![versions.maxAgeDays, versions.maxPerFile, versions.maxFileBytes, versions.maxTotalBytes].every((value) => Number.isFinite(value) && value > 0))
+  ) {
+    throw new Error(`${TOOLS_ENV_VAR} has an invalid "versions"`);
+  }
   for (const key of ["docxTemplate", "pptxTemplate"] as const) {
     const value = settings[key];
     if (value !== undefined && (typeof value !== "string" || value === "")) throw new Error(`${TOOLS_ENV_VAR} has an invalid "${key}"`);
@@ -129,6 +141,7 @@ export function parseToolsSettings(raw: string | undefined): PiOutpostToolsSetti
     maxBytes: sizes as PiOutpostToolsSettings["maxBytes"],
     ...(render !== undefined ? { officeRender: render } : {}),
     ...(ocr !== undefined ? { ocr } : {}),
+    ...(versions !== undefined ? { versions } : {}),
     ...(settings.docxTemplate !== undefined ? { docxTemplate: settings.docxTemplate } : {}),
     ...(settings.pptxTemplate !== undefined ? { pptxTemplate: settings.pptxTemplate } : {}),
   };
@@ -198,7 +211,8 @@ export async function createPiOutpostTools(settings: PiOutpostToolsSettings): Pr
 const CHILD_DEFERRED_TOOLS = DEFERRED_TOOLS.filter((name) => name !== WORK_PLAN_EXTENDED_TOOL);
 
 export default async function (pi: ExtensionAPI): Promise<void> {
-  const tools = await createPiOutpostTools(parseToolsSettings(process.env[TOOLS_ENV_VAR]));
+  const settings = parseToolsSettings(process.env[TOOLS_ENV_VAR]);
+  const tools = await createPiOutpostTools(settings);
   // Deferred, as the embedded runtime registers them. The parent cannot publish or
   // withdraw anything here, so they stay undeclared until the agent loads one with
   // tool_search — rather than every one of them declared on every request.
@@ -222,6 +236,7 @@ export default async function (pi: ExtensionAPI): Promise<void> {
   // As the embedded runtime does through its extension factories (index.ts).
   registerPosterPictureHooks(pi);
   registerPendingWriteHooks(pi);
+  if (settings.versions) createFileVersionHooks(new FileVersions(settings.versions.root, settings.versions))(pi);
   createBtwExtension()(pi);
   createImageLimitExtension()(pi);
   createToolSearchLoadedExtension()(pi);

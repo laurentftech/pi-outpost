@@ -45,6 +45,8 @@ describe("the agent's bash under MXC's real executor", { skip }, () => {
     await mkdir(agentDir, { recursive: true });
     await writeFile(path.join(base, "other", "secret.txt"), "other-secret");
     await writeFile(path.join(agentDir, "auth.json"), '{"key":"sk-agent-secret"}');
+    await mkdir(path.join(agentDir, "outpost-versions", "file"), { recursive: true });
+    await writeFile(path.join(agentDir, "outpost-versions", "file", "version.bin"), "earlier-content");
     execFileSync("git", ["init", "-q", root]);
     process.env.OPENAI_API_KEY = "sk-server-secret";
   });
@@ -88,6 +90,13 @@ describe("the agent's bash under MXC's real executor", { skip }, () => {
     const keys = await bash(`cat "${slash(path.join(agentDir, "auth.json"))}"`);
     assert.notEqual(keys.exitCode, 0);
     assert.doesNotMatch(keys.output, /sk-agent-secret/);
+  });
+
+  // openlore: scenario=TheAgentCannotReadVersions spec=file-versions
+  test("TheAgentCannotReadVersions: a command cannot read the earlier contents kept beside the keys", async () => {
+    const kept = await bash(`cat "${slash(path.join(agentDir, "outpost-versions", "file", "version.bin"))}"`);
+    assert.notEqual(kept.exitCode, 0);
+    assert.doesNotMatch(kept.output, /earlier-content/);
   });
 
   // openlore: scenario=ACommandWritesOnlyInTheWritableZone spec=sandbox-runner-bash
