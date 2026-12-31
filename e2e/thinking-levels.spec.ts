@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { connect, makeWorkspace, startServer } from "../server/test/harness.mjs";
+import { chooseModel } from "./fixtures/chooseModel";
 
 // openlore: scenario=SnapshotCarriesTheModelsAcceptedThinkingLevels spec=api
 // openlore: scenario=TheAcceptedLevelsFollowAModelChange spec=api
@@ -50,7 +51,7 @@ test("a real model requiring reasoning clamps an off preference to low and never
 test("the thinking slider offers only the levels the model accepts, in order, with no gap stop", async ({ page }) => {
   await page.goto(process.env.PI_E2E_THINKING_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
-  await page.getByRole("combobox", { name: "Model", exact: true }).selectOption("local/qwen3.8");
+  await chooseModel(page, "local/qwen3.8");
 
   // The scripted model accepts low, medium and xhigh — no `high`.
   const button = page.getByTitle("thinking level");
@@ -75,7 +76,7 @@ test("a model that accepts every level still shows all six stops", async ({ page
   const levels = ["off", "minimal", "low", "medium", "high", "xhigh"];
   await page.goto(process.env.PI_E2E_THINKING_URL!);
   await expect(page.getByTitle("connected")).toBeVisible();
-  await page.getByRole("combobox", { name: "Model", exact: true }).selectOption("local/six-levels");
+  await chooseModel(page, "local/six-levels");
   const button = page.getByTitle("thinking level");
   await button.click();
   const slider = page.getByLabel("Thinking level");

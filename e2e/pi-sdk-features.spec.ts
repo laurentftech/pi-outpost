@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { makeWorkspace, startServer } from "../server/test/harness.mjs";
+import { chooseModel } from "./fixtures/chooseModel";
 
 /**
  * What the Pi SDK reports and the interface now shows: a problem Pi found building the session, what
@@ -78,7 +79,7 @@ test("SideQuestionsAreCounted: /btw questions add to the session's usage, surviv
   const server = await startServer(root, { extensionPaths: [fixture("btw-provider.mjs")], allowedModels: [BTW] });
   try {
     const errors = await open(page, server);
-    await page.getByRole("combobox", { name: "Model", exact: true }).selectOption({ label: `${BTW.provider}/${BTW.id}` });
+    await chooseModel(page, `${BTW.provider}/${BTW.id}`);
     const usage = page.getByTitle(/\/btw question/);
     await expect(usage).toHaveCount(0);
 
