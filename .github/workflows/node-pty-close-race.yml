@@ -14,13 +14,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [without]
+        what: [main-stable, main-beta, no-guard, current]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -28,18 +29,19 @@ jobs:
       - name: Use the pinned npm
         uses: ./.github/actions/setup-npm
       - run: npm ci
-      - name: End terminals together
-        if: matrix.what != 'without'
+      - name: Exit with terminals open or closing
         shell: bash
         run: |
-          node --import tsx/esm scripts/probes/node-pty-close-race.mjs ${{ matrix.what }} | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "${PIPESTATUS[0]}"
-      - name: The exit test, with the guard then without it
-        if: matrix.what == 'without'
-        shell: bash
-        working-directory: server
-        run: |
-          t() { node --import tsx/esm --test --test-name-pattern "a process exits" test/terminalManager.test.ts 2>&1 | grep -E '(✔|✖) a process|ℹ (pass|fail) |never exited|Error' || true; }
-          echo "WITH guard"; t
-          sed -i 's/if (process.platform === "win32") endShellWithProcess(ptyProcess);//' src/terminalManager.ts
-          echo "WITHOUT guard"; t
+          T=server/src/trialManager.ts
+          case ${{ matrix.what }} in
+            main-*) git show origin/main:server/src/terminalManager.ts > $T ;;
+            no-guard) sed 's/if (process.platform === "win32") endShellWithProcess(ptyProcess);//' server/src/terminalManager.ts > $T ;;
+            current) cp server/src/terminalManager.ts $T ;;
+          esac
+          if [ ${{ matrix.what }} = main-stable ]; then
+            npm pack node-pty@1.1.0 --silent && rm -rf node_modules/node-pty && mkdir node_modules/node-pty && tar xzf node-pty-1.1.0.tgz -C node_modules/node-pty --strip-components=1
+          fi
+          grep '"version"' node_modules/node-pty/package.json; grep -c 'endShellWithProcess(ptyProcess);' $T || true
+          mkdir -p pdb && curl -sfL "https://nodejs.org/dist/$(node -v)/win-x64/node_pdb.zip" -o pdb/n.zip && (cd pdb && 7z x -y n.zip >/dev/null) || echo "no node symbols"
+          export _NT_SYMBOL_PATH="$(cygpath -w "$PWD/pdb");$(cygpath -w "$PWD/node_modules/node-pty/prebuilds/win32-x64");srv*C:\\sym*https://msdl.microsoft.com/download/symbols"
+          node --import tsx/esm scripts/probes/exit-trial.mjs $T 7
