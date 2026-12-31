@@ -252,6 +252,33 @@ describe("TerminalPanel", () => {
     expect(onSetWorkspaceRoot).toHaveBeenCalledWith("/custom/subproject");
   });
 
+  it("confirms an opened project for two seconds, and leaves no timer behind once gone", () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<TerminalPanel {...defaultProps} cwd="/custom/subproject" onSetWorkspaceRoot={vi.fn()} />);
+      const button = screen.getByTitle(/as the workspace project and reposition the LLM agent/i);
+      const before = button.textContent;
+      act(() => void vi.advanceTimersByTime(1_000)); // the panel's own opening timers
+      const idle = vi.getTimerCount();
+
+      fireEvent.click(button);
+      expect(button.textContent).not.toBe(before);
+      act(() => void vi.advanceTimersByTime(1_500));
+      fireEvent.click(button); // again: two seconds from this one
+      act(() => void vi.advanceTimersByTime(1_500));
+      expect(button.textContent).not.toBe(before);
+      act(() => void vi.advanceTimersByTime(500));
+      expect(button.textContent).toBe(before);
+      expect(vi.getTimerCount()).toBe(idle);
+
+      fireEvent.click(button);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("toggles maximize panel height", () => {
     render(<TerminalPanel {...defaultProps} />);
 

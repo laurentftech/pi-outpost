@@ -385,6 +385,8 @@ export function TerminalPanel({
   const [isMaximized, setIsMaximized] = useState(false);
   const heightResize = useResizablePanelWidth(TERMINAL_PANEL_HEIGHT, "y");
   const [syncedConfirm, setSyncedConfirm] = useState(false);
+  const syncedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(syncedTimer.current), []);
   const clearHandlersRef = useRef<Map<string, () => void>>(new Map());
 
   const keysRef = useRef<Map<string, (key: PhoneKey) => void>>(new Map());
@@ -489,7 +491,8 @@ export function TerminalPanel({
       }
       onSetWorkspaceRoot(activeCwd);
       setSyncedConfirm(true);
-      setTimeout(() => setSyncedConfirm(false), 2000);
+      clearTimeout(syncedTimer.current);
+      syncedTimer.current = setTimeout(() => setSyncedConfirm(false), 2000);
     }
   };
 
