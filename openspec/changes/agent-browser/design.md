@@ -50,8 +50,19 @@ Measured: 2 to 4 s to open a page the first time, 0.2 s from the user's click to
 under 0.1 s; Stop closes the panel in 0.1 s and leaves neither process nor profile. Edge is 8 to 12 processes there, and opened
 no window (every new visible window was watched, every 15 ms). Run through the interface, with a scripted model in place of an agent.
 
-Not covered: typing on a phone, whose keyboard the panel does not open; copy and paste; the configuration keys (`PI_OUTPOST_BROWSER`
-stands in for `browser.executable`); a session without a sandbox; `pi-outpost -p`; Linux; a real agent on Windows.
+## What writing it taught
+
+- **The first address, `project.invalid`, is no safe origin** for a page: `crypto.subtle`, workers' modules and the like are missing there.
+  A name under `.localhost` is one, and the browser resolves it to nothing but this machine; the proxy refuses it all the same.
+- **The page changes hands as an event arrives, not as it is done.** Keys still in the queue took the page again after the user's
+  message had given it back, and the agent waited five minutes.
+- **The panel must not move when the page is taken over.** A button and a longer sentence appeared, the page shrank, and the second
+  tap fell beside its target.
+- **The browser speaks to its maker** by name, all day. Only refused addresses of this machine, or by number, are told to the agent
+  from the proxy; the page's own requests by name are known from their interception.
+- **An endless loop in the page** stops every answer: after a time without one, the browser is closed and the agent told why.
+
+Not covered: a real agent on Windows (the model accounts at hand had no credit left); a company's managed Edge.
 
 ## Decisions
 
@@ -65,7 +76,7 @@ Brave. Firefox and Safari cannot be driven this way, so their users get one of t
 empty profile: "the same browser" is the same program, never the user's window. The choice looks at what is installed, not at what
 works: a browser that refuses is reported, as below.
 
-**A file is served, never opened.** The page's address is made up (`http://project.invalid/…`), and the server answers for it with
+**A file is served, never opened.** The page's address is made up (`http://project.localhost/…`), and the server answers for it with
 the project's files through the same confinement as the file viewer. So `file://` is never needed, a link out of the project
 fails, and a page's relative files work.
 
@@ -81,6 +92,16 @@ reports a refused script or stylesheet says so, or the model would try another C
 **Asked once per address, not per click.** A question per click would make the tool unusable and teach the user to accept without
 reading. The dialog names the file or the address. "This time" lasts until the browser closes, "for the session" until the
 session ends. The existing broker keeps its rules: no answer is a refusal, the first answer decides, only a client answers.
+
+**A refusal lasts until the user speaks again**, and so does a Stop: the agent that asks at once is refused without a question.
+
+**Only the session's own agent has a browser**, in the embedded runtime. A sub-agent's page would appear without the user having
+asked for anything; `pi-outpost -p` has nobody to watch.
+
+**`sandbox.grants` does not govern it.** That setting is about widening the sandbox; this one is `browser.enabled`.
+
+**The panel can be hidden**, leaving a line above the message box; a phone starts with the line, since the page would cover the
+conversation.
 
 **pi-outpost's own address is never accepted**, nor is any port it listens on: the page would hold the interface that grants
 rights to the agent.

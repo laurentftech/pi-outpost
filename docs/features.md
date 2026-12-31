@@ -87,6 +87,9 @@
   history — switch between them while work continues in the ones you are not watching, and
   get a system notification when a project, the open one included, needs an answer or is ready for
   review while you are not looking at it (turn it on in **Settings → Notifications**)
+- [The agent opens the pages it builds](how-to.md#let-the-agent-test-the-page-it-builds), an HTML file or a development
+  server on this machine, in an Edge or Chrome you already have. You accept each address, watch it click and type beside the
+  conversation, and can take the page over: it is told what you did. The page reaches nothing else, internet included
 - Double-click a file the viewer cannot show (Word, Excel, a CAD part, an archive) and it opens in the program your
   machine associates with it. Only when the browser runs on the server's own machine, and never for a file that is itself a
   program or a script: the file's menu has **Open with associated app** for that
@@ -361,6 +364,8 @@ Below 768 px wide, the standalone interface shows one thing at a time:
 - **⋯** holds the rest: new session, commits, conversation tree, what is shown, export, theme, settings
 - The shell's lock opens what its confinement check found, and the project's sandbox rules
 - On a touch screen, Enter starts a new line and the send button sends
+- The page of the agent's browser waits behind a line above the message box. On it a tap clicks, a drag scrolls,
+  a long press right-clicks, and **⌨** opens the keyboard
 - The terminal adds the keys a phone keyboard lacks: Escape, Tab, Control and the arrows
 
 The [embedded widget](integrations.md) and wider screens keep their layout. To open the interface

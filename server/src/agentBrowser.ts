@@ -306,7 +306,7 @@ export class AgentBrowser {
   }
 
   private release(): void {
-    for (const release of [...this.releases]) release();
+    for (const release of this.releases) release();
   }
 
   /** Waits for the user to give the page back, and no longer than five minutes. */
@@ -439,6 +439,8 @@ export class AgentBrowser {
         ...["Page.enable", "Runtime.enable", "DOM.enable", "Accessibility.enable", "Network.enable"].map((method) => this.cdp(method)),
         this.cdp("Fetch.enable", { patterns: [{ urlPattern: "*" }] }),
         browser.send("Browser.setDownloadBehavior", { behavior: "deny" }).catch(() => ({})),
+        // The user's clipboard is not the page's to read or replace.
+        ...["clipboard-read", "clipboard-write"].map((name) => browser.send("Browser.setPermission", { permission: { name }, setting: "denied" }).catch(() => ({}))),
       ]);
       // Every window or worker the page starts is held until its requests are intercepted too.
       await browser.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });

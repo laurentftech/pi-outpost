@@ -5,7 +5,6 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { createServer as createNetServer, type AddressInfo } from "node:net";
@@ -411,6 +410,33 @@ describe("the agent's browser", { skip: installed.length === 0 && !process.env.C
     await opening;
     await until("no profile remains", async () => (await profiles()).length === 0);
     assert.equal(browser.state(), undefined);
+  });
+
+  it("TheUsersBrowserIsUntouched: another process, a profile of its own, no window, no cookie", async () => {
+    const { browser } = session();
+    await browser.open("grid.html", SIZE, "x");
+    const { child } = (browser as unknown as { browser: { child: { spawnargs: string[] } } }).browser;
+    const [profile] = await profiles();
+    assert.ok(child.spawnargs.includes(`--user-data-dir=${path.join(tmpdir(), profile!)}`), child.spawnargs.join(" "));
+    assert.ok(child.spawnargs.includes("--headless=new"));
+    assert.ok(!child.spawnargs.some((argument) => argument.startsWith("--remote-debugging-port")), "no port another process could take over");
+    const { cookies } = await (browser as unknown as { cdp(method: string): Promise<{ cookies: unknown[] }> }).cdp("Storage.getCookies");
+    assert.deepEqual(cookies, []);
+    await browser.endSession();
+    assert.deepEqual(await profiles(), []);
+  });
+
+  // In CI only: it writes the clipboard, which on a developer's machine holds something of theirs.
+  it("a page neither reads nor replaces the machine's clipboard", { skip: !process.env.CI || process.platform === "linux" }, async () => {
+    const windows = process.platform === "win32";
+    const read = () => (windows ? execFileSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard"]) : execFileSync("pbpaste")).toString().trim();
+    if (windows) execFileSync("powershell", ["-NoProfile", "-Command", "Set-Clipboard 'the user copied this'"]);
+    else execFileSync("pbcopy", { input: "the user copied this" });
+    await writeFile(path.join(root, "copy.html"), `<title>x</title><input id=i value=stolen><p id=p></p><button onclick="i.select();document.execCommand('copy');navigator.clipboard?.writeText('stolen').catch(()=>{});navigator.clipboard?.readText().then(t=>p.textContent='read '+t,()=>p.textContent='refused')">Copy</button>`);
+    const { browser } = session();
+    const text = await browser.open("copy.html", SIZE, "x");
+    assert.doesNotMatch(await browser.act([{ action: "click", ref: ref(text, '"Copy"') }, { action: "wait", amount: 500 }]), /the user copied this/);
+    assert.equal(read(), "the user copied this");
   });
 
   it("NoBrowserIsLeftBehind: after its idle time, or with its session", async () => {
