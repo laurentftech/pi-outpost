@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Démineur 8x8</title>
+<style>
+  body {font-family: Arial, sans-serif; display: flex; flex-direction: column; align-items: center; margin-top: 20px;}
+  #board {display: grid; grid-template-columns: repeat(8, 30px); grid-template-rows: repeat(8, 30px); gap: 2px;}
+  .cell {width: 30px; height: 30px; background:#bbb; text-align:center; line-height:30px; cursor:pointer; user-select:none;}
+  .cell.revealed {background:#e0e0e0; cursor:default;}
+  .cell.mine {background:red;}
+  .cell.flag {background:#ffd700;}
+</style>
+</head>
+<body>
+<h1>Démineur 8x8</h1>
+<div id="board"></div>
+<p id="status"></p>
+<script>
+const size = 8;
+const minesCount = 10;
+let board = [];
+let gameOver = false;
+let cellsRevealed = 0;
+
+function initBoard() {
+  board = [];
+  for(let r=0;r<size;r++){
+    board[r]=[];
+    for(let c=0;c<size;c++){
+      board[r][c]={mine:false, revealed:false, flagged:false, adjacent:0};
+    }
+  }
+  // place mines
+  let placed=0;
+  while(placed<minesCount){
+    const r=Math.floor(Math.random()*size);
+    const c=Math.floor(Math.random()*size);
+    if(!board[r][c].mine){board[r][c].mine=true;placed++;}
+  }
+  // compute adjacent counts
+  for(let r=0;r<size;r++){
+    for(let c=0;c<size;c++){
+      if(board[r][c].mine) continue;
+      let count=0;
+      for(let dr=-1;dr<=1;dr++){
+        for(let dc=-1;dc<=1;dc++){
+          if(dr===0&&dc===0) continue;
+          const nr=r+dr,nc=c+dc;
+          if(nr>=0&&nr<size&&nc>=0&&nc<size&&board[nr][nc].mine) count++;
+        }
+      }
+      board[r][c].adjacent=count;
+    }
+  }
+}
+
+function createUI(){
+  const boardDiv=document.getElementById('board');
+  boardDiv.innerHTML='';
+  for(let r=0;r<size;r++){
+    for(let c=0;c<size;c++){
+      const cell=document.createElement('div');
+      cell.className='cell';
+      cell.dataset.r=r;cell.dataset.c=c;
+      cell.addEventListener('click', onLeftClick);
+      cell.addEventListener('contextmenu', onRightClick);
+      boardDiv.appendChild(cell);
+    }
+  }
+}
+
+function onLeftClick(e){
+  if(gameOver) return;
+  const r=+e.target.dataset.r; const c=+e.target.dataset.c;
+  const cell=board[r][c];
+  if(cell.flagged||cell.revealed) return;
+  revealCell(r,c);
+  checkWin();
+}
+
+function onRightClick(e){
+  e.preventDefault();
+  if(gameOver) return;
+  const r=+e.target.dataset.r; const c=+e.target.dataset.c;
+  const cell=board[r][c];
+  if(cell.revealed) return;
+  cell.flagged=!cell.flagged;
+  e.target.classList.toggle('flag',cell.flagged);
+}
+
+function revealCell(r,c){
+  const cell=board[r][c];
+  if(cell.revealed||cell.flagged) return;
+  const el=document.querySelector(`.cell[data-r='${r}'][data-c='${c}']`);
+  cell.revealed=true;
+  el.classList.add('revealed');
+  cellsRevealed++;
+  if(cell.mine){
+    el.classList.add('mine');
+    el.textContent='💣';
+    endGame(false);
+    return;
+  }
+  if(cell.adjacent>0){
+    el.textContent=cell.adjacent;
+  } else {
+    // empty, recursively reveal neighbours
+    for(let dr=-1;dr<=1;dr++){
+      for(let dc=-1;dc<=1;dc++){
+        if(dr===0&&dc===0) continue;
+        const nr=r+dr,nc=c+dc;
+        if(nr>=0&&nr<size&&nc>=0&&nc<size){
+          revealCell(nr,nc);
+        }
+      }
+    }
+  }
+}
+
+function endGame(won){
+  gameOver=true;
+  document.getElementById('status').textContent=won?'Gagné!':'Perdu!';
+  // reveal all mines
+  for(let r=0;r<size;r++){
+    for(let c=0;c<size;c++){
+      const cell=board[r][c];
+      if(cell.mine){
+        const el=document.querySelector(`.cell[data-r='${r}'][data-c='${c}']`);
+        el.classList.add('mine');
+        el.textContent='💣';
+      }
+    }
+  }
+}
+
+function checkWin(){
+  if(cellsRevealed===size*size-minesCount){
+    endGame(true);
+  }
+}
+
+initBoard();
+createUI();
+</script>
+</body>
+</html>

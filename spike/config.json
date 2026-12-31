@@ -1,0 +1,1 @@
+{ "cwd": "./projet", "sandbox": { "root": "./projet", "allowWrite": true, "allowBash": false } }
