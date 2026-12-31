@@ -3,6 +3,7 @@
  * answered on its own, named in the tab, and closed back to the project.
  */
 import { expect, test } from "@playwright/test";
+import { chooseModel } from "./fixtures/chooseModel";
 
 // openlore: scenario=TheProjectRowStartsASideSession spec=side-sessions
 test("a side session starts from the project's row, runs apart, and closes back to the project", async ({ page }) => {
@@ -12,7 +13,7 @@ test("a side session starts from the project's row, runs apart, and closes back 
   const projectName = ((await project.getAttribute("title")) ?? "").replace(/^Project: (.*) \(.*\)$/, "$1");
   await expect(page).toHaveTitle(`${projectName} — pi`);
 
-  await page.getByRole("combobox").selectOption({ label: "side-sessions-test/side-sessions-test" });
+  await chooseModel(page, "side-sessions-test/side-sessions-test");
   const composer = page.getByRole("textbox", { name: /message pi/i });
   await composer.fill("main question");
   await composer.press("Enter");
@@ -23,7 +24,7 @@ test("a side session starts from the project's row, runs apart, and closes back 
   await expect(page).toHaveTitle(`${projectName} · side session 1 — pi`);
   await expect(page.getByText("ok: main question")).toHaveCount(0);
 
-  await page.getByRole("combobox").selectOption({ label: "side-sessions-test/side-sessions-test" });
+  await chooseModel(page, "side-sessions-test/side-sessions-test");
   await composer.fill("side question");
   await composer.press("Enter");
   await expect(page.getByText("ok: side question")).toBeVisible();

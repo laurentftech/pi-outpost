@@ -14,6 +14,7 @@ caution that goes with it. The [configuration reference](configuration.md) cover
 - [Keep several setups side by side](#keep-several-setups-side-by-side)
 - [Hand it to someone who has no Node](#hand-it-to-someone-who-has-no-node)
 - [Teach the agent something](#teach-the-agent-something)
+- [Find a model in a long list](#find-a-model-in-a-long-list)
 - [Restrict which models can be picked](#restrict-which-models-can-be-picked)
 - [Let the agent read a big PDF, Word, Excel or PowerPoint file](#let-the-agent-read-a-big-pdf-word-excel-or-powerpoint-file)
 - [Make a PowerPoint deck from a template](#make-a-powerpoint-deck-from-a-template)
@@ -476,6 +477,15 @@ updated until the child runtime supplies filesystem provenance.
 For real isolation, remember that skills also load from `~/.agents/skills` and from
 `.agents/skills` walked up from `cwd`, neither of which `agentDir` scopes: that is
 what `noSkills` is for.
+
+## Find a model in a long list
+
+Click the model's name under the message box and type part of what you look for: `free` lists the models with *free* in their
+name, `openrouter free` those of OpenRouter only. Every word must match, in any order. The arrows move in the list, `Enter`
+chooses, `Escape` closes.
+
+The star at the end of a line, or `Alt+Enter`, makes the model a favorite: it moves to the top of the list,
+with the other favorites. They are kept in the browser, so another browser or your phone has its own.
 
 ## Restrict which models can be picked
 

@@ -2,6 +2,7 @@ import { usePhoneLayer } from "../phoneLayers";
 import { useEffect, useRef, useState } from "react";
 import type { ConfinementVerdict, ContextUsage, ModelChoice, SandboxGrantSet, SandboxRulesState, ThinkingLevel } from "@pi-outpost/shared";
 import { ConfinementLock } from "./ConfinementLock";
+import { ModelPicker } from "./ModelPicker";
 import { SandboxRulesPanel } from "./SandboxRulesPanel";
 import { THINKING_LEVELS } from "@pi-outpost/shared";
 import { formatCost, formatTokens, recordedCount, type SessionUsage } from "../util/sessionUsage";
@@ -341,37 +342,8 @@ export function ModelBar(props: ModelBarProps) {
 
   return (
     // Wraps rather than overflows: beside a file, the conversation column is narrow.
-    <div className={compact ? "flex items-center gap-0.5 [&_button]:border-transparent" : "mt-2 flex flex-wrap items-center gap-2"}>
-      <select
-        value={model}
-        aria-label="Model"
-        onChange={(e) => {
-          const choice = models.find((m) => `${m.provider}/${m.id}` === e.target.value);
-          if (choice) props.onSetModel(choice.provider, choice.id);
-        }}
-        disabled={isStreaming}
-        className={`min-w-0 rounded-md border ${compact ? "flex-1 border-transparent bg-transparent" : "max-w-64 border-zinc-300 bg-white dark:border-zinc-800 dark:bg-zinc-900"} px-2 py-1 ${compact ? "truncate font-sans" : "font-mono text-xs"} text-zinc-700 outline-none hover:border-zinc-400 disabled:opacity-50 dark:text-zinc-300 dark:hover:border-zinc-600`}
-      >
-        {!models.some((m) => `${m.provider}/${m.id}` === model) && <option value={model}>{model}</option>}
-        {compact
-          ? // The provider as a heading: before the name, it takes the width the name needs.
-            [...new Set(models.map((m) => m.provider))].map((provider) => (
-              <optgroup key={provider} label={provider}>
-                {models
-                  .filter((m) => m.provider === provider)
-                  .map((m) => (
-                    <option key={m.id} value={`${provider}/${m.id}`}>
-                      {m.id}
-                    </option>
-                  ))}
-              </optgroup>
-            ))
-          : models.map((m) => (
-              <option key={`${m.provider}/${m.id}`} value={`${m.provider}/${m.id}`}>
-                {m.provider}/{m.id}
-              </option>
-            ))}
-      </select>
+    <div className={compact ? "relative flex items-center gap-0.5 [&_button]:border-transparent" : "relative mt-2 flex flex-wrap items-center gap-2"}>
+      <ModelPicker model={model} models={models} disabled={isStreaming} compact={compact} onSetModel={props.onSetModel} />
 
       {modelSupportsReasoning && (
         <ThinkingControl

@@ -50,6 +50,8 @@
   and forgets the side questions
 - See what an extension's sub-agents are doing, and read their conversation as it goes
   ([Sub-agents](#sub-agents))
+- A model list with a search field, for providers that offer hundreds of models, and favorites at the top. See
+  [the guide](how-to.md#find-a-model-in-a-long-list)
 - Model and thinking-level selectors; tokens and price per turn, plus a session-analysis
   panel — cost across turns, tool calls ranked by output size or failure, every row jumping
   back to the message that produced it

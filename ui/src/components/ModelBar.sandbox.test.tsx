@@ -106,9 +106,10 @@ describe("the model bar's figures", () => {
     expect(screen.getByRole("button", { name: /1k tok/ })).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("an unlisted model picked from the list does nothing", () => {
+  it("an unlisted model is named by the bar and is not offered in its list", () => {
     const b = bar({ model: "local/llama" });
-    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "local/llama" } });
+    fireEvent.click(screen.getByRole("button", { name: "Model: local/llama" }));
+    expect(screen.queryByRole("gridcell", { name: "local/llama" })).toBeNull();
     expect(b.props.onSetModel).not.toHaveBeenCalled();
   });
 });
