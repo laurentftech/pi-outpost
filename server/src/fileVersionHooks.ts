@@ -7,26 +7,9 @@
  */
 import { randomBytes } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { filesOfCall } from "@pi-outpost/shared/tool-files";
 import { type CommandWatch, type FileVersions, realPathFrom } from "./fileVersions.ts";
 import { isWithin, realResolve } from "./pathConfinement.ts";
-
-/** Tools whose `path` is the file they write. */
-const WRITES_PATH = new Set(["write", "edit", "diagram_arrange"]);
-/** Tools that only read, unless they are given an `output_path`. */
-const READS = /^(read|ls|grep|find|tool_search|attached_pictures|work_plan|work_plan_extended|present_structure|present_project_model|compare_timelines|docx_compare|pptx_layouts|docx_styles|poster_pictures|\w+_(extract|check|render))$/;
-
-const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
-
-/** What a call says of the files it touches. Neither: it may change any file, as a command does. */
-export function filesOfCall(tool: string, input: unknown): { writes?: string; reads?: string } | undefined {
-  const { path, output_path, overwrite } = (input ?? {}) as Record<string, unknown>;
-  const named = text(path);
-  const output = text(output_path);
-  if (output !== undefined) return { writes: output, ...(named === undefined ? {} : { reads: named }) };
-  if (named !== undefined && (WRITES_PATH.has(tool) || overwrite === true)) return { writes: named };
-  if (READS.test(tool)) return named === undefined ? {} : { reads: named };
-  return undefined;
-}
 
 /** `rootOf`: the project's files as the viewer shows them, when that is not the session's directory. */
 export function createFileVersionHooks(versions: FileVersions, rootOf: () => string | undefined = () => undefined): (pi: ExtensionAPI) => void {

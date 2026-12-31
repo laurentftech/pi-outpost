@@ -794,7 +794,8 @@ Enter. The search runs on the server, over the project the file tree shows.
 
 ## Get back what a file held before
 
-Open the file and click **↶ versions**, or choose **Versions…** in its menu in the file tree. The
+Open the file and click **↶ versions**, choose **Versions…** in its menu in the file tree, or unfold the
+**files written** row under the agent's answer and click **versions**. The
 list shows, newest first, what the file held before each change, and what changed it next: the
 agent, a command it ran, your own save, a restore, or something outside pi-outpost.
 

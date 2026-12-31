@@ -11,12 +11,19 @@
 
 ### The conversation
 
-- Streaming answers in markdown, with collapsible thinking blocks, mermaid diagrams, math,
+- Streaming answers in markdown, with coloured code that names its language, mermaid diagrams, math,
   inline images and clickable workspace file links. A diagram too wide to read in the column
   is drawn down the page instead, whichever direction its source asked for, and says so — one
   click puts it back. Mermaid controls stay visible below the picture, including an SVG
   download for documents. In the full-size view, export actions stay at the bottom left
   while the diagram scrolls
+- The model's reasoning is in sight, formatted, while it is written, then folds into one line: how
+  long it lasted and its last sentence, in the model's words. A click unfolds or folds it. The
+  duration is shown only by a page that saw the reasoning being written, not after a reload
+- While the agent works, the time the turn has lasted. Once it is done, one row counts the files its
+  tools wrote — with the lines added and removed when all were edited in place — and unfolds into
+  links to each file and to [its earlier versions](how-to.md#get-back-what-a-file-held-before). A file
+  that only a command changed is not listed; the row says when that may be so
 - Sections an extension appends to an answer render as real markup — a `<details>` block of
   sources folds away, and its classes reach a host page's CSS. Reply text is untrusted whoever
   wrote it, so all of it is filtered first: scripts, event handlers, `javascript:` links, styles,
@@ -25,7 +32,7 @@
   steps in a row share one line — how many, how long, which tools, how many failed — and a click
   unfolds them. An edit, a picture or a figure keeps its own card; so does a call that
   runs for more than two seconds, while it runs. **Choose what is
-  shown**, in the header's menu, shows every step unfolded instead, or hides tool calls altogether,
+  shown**, in the header's menu, shows every step and reasoning unfolded instead, or hides tool calls altogether,
   and the preference sticks
 - A map of the conversation in its left margin, when the window is wide enough: one mark per message
   of yours, those on screen highlighted. Point at one to read it, click to go to it

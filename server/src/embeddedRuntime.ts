@@ -327,7 +327,9 @@ export class EmbeddedRuntime implements AgentRuntime {
       ...(thinkingLevels ? { thinkingLevels } : {}),
       isStreaming: session.isStreaming,
       ...(this.bindingDone ? {} : { extensionsBinding: true }),
-      messages: session.messages as unknown[],
+      // With the message being written, as the RPC runtime has it: the session holds it only once it
+      // is finished, and a page that joins meanwhile would miss its beginning.
+      messages: [...session.messages, ...(session.agent.state.streamingMessage ? [session.agent.state.streamingMessage] : [])] as unknown[],
       models: this.models(),
       commands: this.commands(),
       resources: this.resources(),

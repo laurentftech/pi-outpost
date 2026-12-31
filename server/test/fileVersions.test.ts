@@ -6,7 +6,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { loadConfig } from "../src/config.ts";
 import { createFileBrowserMessageHandlers } from "../src/fileBrowserMessageHandlers.ts";
-import { createFileVersionHooks, filesOfCall } from "../src/fileVersionHooks.ts";
+import { filesOfCall } from "@pi-outpost/shared/tool-files";
+import { createFileVersionHooks } from "../src/fileVersionHooks.ts";
 import { DEFAULT_VERSIONS, FileVersions, MAX_FOLLOWED, mayKeep, USER_BURST_MS, type VersionsConfig } from "../src/fileVersions.ts";
 
 const DAY = 24 * 60 * 60 * 1000;

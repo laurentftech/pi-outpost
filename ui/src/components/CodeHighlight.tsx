@@ -97,6 +97,36 @@ function languageHint(path: string): string | undefined {
   return EXTENSION_HINTS[base.slice(dot + 1).toLowerCase()];
 }
 
+/** While a reply is written its code changes with every token: coloured once it rests. */
+const RESTS_MS = 250;
+
+/** The `code` of a Markdown fence, coloured when its language is known; plain text until then. */
+export function FencedCode({ className, text }: { className?: string; text: string }) {
+  const named = /\blanguage-([\w+#-]+)/.exec(className ?? "")?.[1]?.toLowerCase();
+  const language = named === undefined ? undefined : named in LANGUAGE_LOADERS ? named : EXTENSION_HINTS[named];
+  const [coloured, setColoured] = useState<{ of: string; html: string } | null>(null);
+  useEffect(() => {
+    if (language === undefined) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      loadHljs().then(
+        (hljs) => {
+          if (!cancelled) setColoured({ of: text, html: hljs.highlight(text, { language }).value });
+        },
+        // Its chunk could not be loaded: the code stays readable, without its colours.
+        () => {},
+      );
+    }, RESTS_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [text, language]);
+  if (language === undefined || coloured?.of !== text) return <code className={className}>{text}</code>;
+  // eslint-disable-next-line react/no-danger -- HTML produced by highlight.js, which escapes the code it is given
+  return <code className={`hljs ${className ?? ""}`} dangerouslySetInnerHTML={{ __html: coloured.html }} />;
+}
+
 /**
  * Syntax-highlighted code, falling back to plain text until highlight.js has loaded.
  *

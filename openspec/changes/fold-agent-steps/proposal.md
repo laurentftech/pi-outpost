@@ -7,7 +7,7 @@ between them. Hiding every tool card, the only remedy today, also hides that wor
 
 - Consecutive finished steps are folded into one row: how many, how long they took, which tools, how many failed. A click unfolds it.
 - A call that shows a result by itself — an edit, a picture, a figure, an extension's page — keeps its own card, as does a running call.
-- "Every step unfolded", with the other choices of what the conversation shows, keeps today's display.
+- "Steps and reasoning unfolded", with the other choices of what the conversation shows, keeps today's display.
 
 - The server passes on two times Pi already records: when a request started, when a tool ended.
 

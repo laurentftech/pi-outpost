@@ -197,6 +197,12 @@ export interface AssistantBlock {
   text: string;
   /** Index of this block in the SDK message content array (delta routing key). */
   contentIndex?: number;
+  /**
+   * When the page received the block's first and latest pieces, by its own clock. Set by the page
+   * that saw it stream and never sent: a session file does not say how long a model thought.
+   */
+  receivedFrom?: number;
+  receivedTo?: number;
 }
 
 export interface ModelChoice {
@@ -1042,6 +1048,8 @@ export interface SessionSnapshot {
    */
   thinkingLevels?: ThinkingLevel[];
   isStreaming: boolean;
+  /** How long the running turn has lasted. An elapsed time: the clocks of host and page may differ. */
+  turnElapsedMs?: number;
   items: ChatItem[];
   /**
    * How many items precede `items` — what compaction removed from the model's

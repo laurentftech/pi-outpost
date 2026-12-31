@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/protocol.ts",
     "./mentions": "./src/mentions.ts",
+    "./tool-files": "./src/toolFiles.ts",
     "./provider-error": "./src/providerError.ts",
     "./work-plan": "./src/workPlan.ts",
     "./outcome": "./src/outcome.ts",

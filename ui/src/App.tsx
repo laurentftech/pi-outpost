@@ -23,11 +23,13 @@ import {
 import { analyzeSession } from "./util/sessionAnalysis";
 import { sessionUsage } from "./util/sessionUsage";
 import { repoForPath } from "./util/gitRepos";
-import { SubAgentPanel, SubAgentStrip } from "./components/SubAgents";
+import { elapsed, SubAgentPanel, SubAgentStrip, useNow } from "./components/SubAgents";
 import { FileVersionsDialog } from "./components/FileVersionsDialog";
 import { StepsRow } from "./components/StepsRow";
 import { ToolCard } from "./components/ToolCard";
 import { groupSteps, type StepGroups } from "./util/stepGroups";
+import { turnFiles } from "./util/turnFiles";
+import { TurnFilesRow } from "./components/TurnFilesRow";
 import { useSlowSteps } from "./useSlowSteps";
 import { ExtensionAppContext } from "./components/ExtensionAppContext";
 import { createActionDispatch } from "./presentations/actions";
@@ -155,12 +157,23 @@ const TabPane = memo(
   (previous, next) => !previous.active && !next.active && previous.file === next.file && previous.path === next.path,
 );
 
-function WorkingIndicator({ label }: { label: string }) {
+/** The time since `since`, each second. Not announced: a reader would hear nothing else. */
+function RunningTime({ since }: { since: number }) {
+  const lasted = useNow(true) - since;
+  return lasted < 1000 ? null : (
+    <span aria-hidden data-testid="turn-time" className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+      {elapsed(lasted)}
+    </span>
+  );
+}
+
+function WorkingIndicator({ label, since }: { label: string; since?: number | null }) {
   return (
     <div className="flex justify-end px-4" role="status" aria-live="polite">
       <div className="flex items-center gap-2 py-1">
         <span className="inline-block h-4 w-4 animate-spin rounded-full border-[3px] border-zinc-300 border-t-blue-500 dark:border-zinc-600 dark:border-t-blue-400 motion-reduce:animate-pulse" />
         <span className="text-xs text-zinc-500 dark:text-zinc-400">{label}</span>
+        {since != null && <RunningTime since={since} />}
       </div>
     </div>
   );
@@ -1230,6 +1243,22 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     setOpenSteps(new Set());
     setKeptSteps(new Set());
   }, [state.sessionId]);
+  // Told apart by the turn it closes: a list left open stays with its own files.
+  const filesOfTurns = useMemo(
+    () => turnFiles(state.items, state.isStreaming, state.workspace?.root, state.browserRoot),
+    [state.items, state.isStreaming, state.workspace?.root, state.browserRoot],
+  );
+  const filesWrittenBefore = (index: number) => {
+    const written = filesOfTurns.get(index);
+    return written && (
+      <TurnFilesRow
+        key={`${state.sessionId}:files:${index}`}
+        {...written}
+        onOpenFile={(path) => toolActions({ kind: "openFile", path })}
+        onShowVersions={showVersions}
+      />
+    );
+  };
   const revealStep = useCallback(
     (index: number) => {
       const group = stepGroups.get(index);
@@ -2018,7 +2047,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                   </Fragment>
                 );
                 if (item.kind === "user") {
-                  return anchor(
+                  const prompt = anchor(
                     <UserMessage
                       item={item}
                       // A prompt recovered from before the compaction point has no entry
@@ -2030,6 +2059,12 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                       phone={phone}
                       enterSends={enterSends}
                     />,
+                  );
+                  return (
+                    <Fragment key={key}>
+                      {filesWrittenBefore(i)}
+                      {prompt}
+                    </Fragment>
                   );
                 }
                 if (item.kind === "compaction") {
@@ -2073,6 +2108,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                   <AssistantMessage
                     item={item}
                     hideReasoning={!filters.reasoning}
+                    unfoldReasoning={filters.steps}
                     serverUrl={serverUrl}
                     token={authToken}
                     workspace={rawWorkspace}
@@ -2083,6 +2119,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                   />,
                 );
               })}
+              {filesWrittenBefore(state.items.length)}
 
               {/*
                 The prompt this client just sent, until the server echoes it back.
@@ -2122,7 +2159,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
                 so a model that thinks before it writes left a stop button above an
                 empty conversation, for as long as the thinking took.
               */}
-              {state.isStreaming && !state.pendingPrompt && <WorkingIndicator label="working…" />}
+              {state.isStreaming && !state.pendingPrompt && <WorkingIndicator label="working…" since={state.turnStartedAt} />}
 
               {/*
                 Prompts waiting in the agent's queue. Not in the conversation yet — the

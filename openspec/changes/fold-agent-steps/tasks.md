@@ -2,7 +2,7 @@
 
 - [x] 1.1 Group consecutive finished steps, and draw their row
 - [x] 1.2 Unfold for a jump, and keep a call opened while it ran
-- [x] 1.3 The "Every step unfolded" preference
+- [x] 1.3 The "Steps and reasoning unfolded" preference
 - [x] 1.4 The duration, by the host's times
 - [x] 1.5 Short calls join the row at once, without a card of their own
 

@@ -709,7 +709,8 @@ export function FileViewer({
     edit === null ? null : (
       // Keyed apart from the read-only source view, which can sit in the same place
       // (the split's left pane): the editor's mode is fixed when it is created.
-      <Suspense key="editor" fallback={<div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">loading editor…</div>}>
+      <ViewerErrorBoundary key="editor" label="The editor" unloaded={<pre className="whitespace-pre-wrap p-4 font-mono text-xs">{edit.draft}</pre>}>
+      <Suspense fallback={<div className="p-4 text-sm text-zinc-500 dark:text-zinc-400">loading editor…</div>}>
         <LazyCodeEditor
           handle={editorRef}
           onReady={editorReady}
@@ -722,6 +723,7 @@ export function FileViewer({
           }}
         />
       </Suspense>
+      </ViewerErrorBoundary>
     );
 
   /**
@@ -732,6 +734,7 @@ export function FileViewer({
   function sourceView(findable: boolean) {
     if (loaded === null) return null;
     return (
+      <ViewerErrorBoundary unloaded={<pre className="whitespace-pre-wrap p-4 font-mono text-xs">{loaded.content}</pre>}>
       <Suspense
         key="source"
         fallback={
@@ -742,6 +745,7 @@ export function FileViewer({
       >
         <LazyCodeEditor readOnly handle={findable ? editorRef : undefined} onReady={findable ? editorReady : undefined} path={file.path} value={loaded.content} baseline={gitBaseline} />
       </Suspense>
+      </ViewerErrorBoundary>
     );
   }
 

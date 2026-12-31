@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ComponentProps } from "react";
+import { useMemo, useRef, type ComponentProps } from "react";
 import { ReplyMarkdownPre } from "./ReplyStructuredExchange";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
 import rehypeKatex from "rehype-katex";
@@ -17,6 +17,7 @@ import { containsDiagram, isWorkspaceBpmn, isWorkspaceDrawio, workspaceBpmnPath,
 import { containsPoster, isWorkspacePoster, workspacePosterPath } from "./markdownPoster";
 import { PosterBlock } from "./PosterBlock";
 import { CopyButton } from "./CopyButton";
+import { ThinkingBlock } from "./ThinkingBlock";
 
 type AttributeSchema = NonNullable<Schema["attributes"]>;
 type PropertyDefinition = AttributeSchema[string][number];
@@ -105,30 +106,11 @@ interface AssistantMessageProps {
    * blocks are still here, so clearing the filter shows the message in full.
    */
   hideReasoning?: boolean;
+  /** Show each reasoning whole from the start; its line still folds it. */
+  unfoldReasoning?: boolean;
 }
 
-function ThinkingBlock({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="my-1 rounded-lg border border-zinc-200 bg-zinc-50 text-sm dark:border-zinc-800/80 dark:bg-zinc-900/40">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-zinc-500 dark:text-zinc-400"
-      >
-        <span className="italic">thinking</span>
-        <span className="ml-auto">{open ? "▾" : "▸"}</span>
-      </button>
-      {open && (
-        <div className="whitespace-pre-wrap border-t border-zinc-200 px-3 py-2 text-xs italic text-zinc-500 dark:text-zinc-400 dark:border-zinc-800/80">
-          {text}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function AssistantMessage({ item, serverUrl = "", token = null, workspace, onOpenFile, hideReasoning = false }: AssistantMessageProps) {
+export function AssistantMessage({ item, serverUrl = "", token = null, workspace, onOpenFile, hideReasoning = false, unfoldReasoning = false }: AssistantMessageProps) {
   const blocks = hideReasoning ? item.blocks.filter((block) => block.type !== "thinking") : item.blocks;
   const fullText = item.blocks
     .filter((b) => b.type === "text")
@@ -213,7 +195,13 @@ export function AssistantMessage({ item, serverUrl = "", token = null, workspace
       )}
       {blocks.map((block, i) =>
         block.type === "thinking" ? (
-          <ThinkingBlock key={block.contentIndex ?? i} text={block.text} />
+          <ThinkingBlock
+            // A change of the preference applies to every reasoning, whatever was folded by hand.
+            key={`${block.contentIndex ?? i}:${unfoldReasoning}`}
+            block={block}
+            writing={item.streaming === true && i === blocks.length - 1}
+            unfolded={unfoldReasoning}
+          />
         ) : (
           <div key={block.contentIndex ?? i} className="prose-chat">
             <ReactMarkdown

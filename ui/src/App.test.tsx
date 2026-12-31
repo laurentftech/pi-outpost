@@ -3208,6 +3208,57 @@ describe("App — phone layout", () => {
 // ---------------------------------------------------------------------------
 // Consecutive steps folded into one row (conversation-steps).
 // ---------------------------------------------------------------------------
+describe("App — a turn", () => {
+  const show = (items: ChatItem[], overrides: Record<string, unknown> = {}) => {
+    mockUseAgent.mockReturnValue(agentApi(agentState({ items, ...overrides })));
+    return <App />;
+  };
+  const wrote = (id: string, toolName: string, args: unknown): ChatItem => ({ kind: "tool", toolCallId: id, toolName, args, output: "" });
+
+  beforeEach(() => {
+    localStorage.clear();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  // openlore: scenario=TheTimeRuns spec=conversation-turns
+  it("TheTimeRuns: each second, unannounced, and nothing under a second", () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    try {
+      const { rerender } = render(show([{ kind: "user", text: "go" }], { isStreaming: true, turnStartedAt: 999_500 }));
+      expect(screen.queryByTestId("turn-time")).not.toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(1_000));
+      expect(screen.getByTestId("turn-time")).toHaveTextContent(/^1s$/);
+      act(() => void vi.advanceTimersByTime(65_000));
+      expect(screen.getByTestId("turn-time")).toHaveTextContent(/^1m 06s$/);
+      expect(screen.getByTestId("turn-time")).toHaveAttribute("aria-hidden", "true");
+      rerender(show([{ kind: "user", text: "go" }], { isStreaming: false, turnStartedAt: null }));
+      expect(screen.queryByTestId("turn-time")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // openlore: scenario=ReasoningsStartUnfolded spec=conversation-turns
+  it("ReasoningsStartUnfolded: chosen in the menu", () => {
+    localStorage.setItem("pi-outpost:each-step", "1");
+    render(show([{ kind: "assistant", blocks: [{ type: "thinking", text: "first idea\n\nsecond idea" }] }]));
+    expect(screen.getByText("first idea")).toBeInTheDocument();
+  });
+
+  // openlore: scenario=CommandsAreMentioned spec=conversation-turns
+  // openlore: scenario=AFileOutsideTheProject spec=conversation-turns
+  it("CommandsAreMentioned, AFileOutsideTheProject: said in the list", () => {
+    render(show([wrote("a", "write", { path: "a.md", content: "" }), wrote("b", "write", { path: "../b.md", content: "" }), wrote("c", "bash", { command: "x" })]));
+    const files = within(screen.getByTestId("turn-files"));
+    expect(files.queryByText(/Other files may have changed/)).not.toBeInTheDocument();
+    fireEvent.click(files.getByRole("button", { name: /2 files written/ }));
+    expect(files.getByText(/Other files may have changed/)).toBeInTheDocument();
+    expect(files.getByRole("button", { name: "a.md" })).toBeInTheDocument();
+    expect(files.getByText("../b.md")).toBeInTheDocument();
+    expect(files.queryByRole("button", { name: /b\.md$/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("App — folded steps", () => {
   const PNG = { data: "iVBORw0KGgo=", mimeType: "image/png" };
   const call = (id: string, toolName: string, extra: Record<string, unknown> = {}): ChatItem =>
@@ -3366,8 +3417,8 @@ describe("App — folded steps", () => {
     const first = render(show([...work, say("the answer")]));
     fireEvent.click(screen.getByRole("button", { name: /^More actions/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: /^Choose what is shown/ }));
-    expect(screen.getByRole("menuitemcheckbox", { name: "Every step unfolded" })).toHaveAttribute("aria-checked", "false");
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Every step unfolded" }));
+    expect(screen.getByRole("menuitemcheckbox", { name: "Steps and reasoning unfolded" })).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Steps and reasoning unfolded" }));
     expect(screen.queryByTestId("steps-row")).toBeNull();
     first.unmount();
 
