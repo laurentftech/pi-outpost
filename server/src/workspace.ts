@@ -38,7 +38,8 @@ import { createHash } from "node:crypto";
 import type { ExtensionCandidate } from "./extensionApproval.ts";
 import type { ProjectExtensionQuestion } from "@pi-outpost/shared";
 import { ruleFromRefusal, rulesState } from "./sandboxRulesView.ts";
-import type { Grant, GrantContext } from "./sandboxGrants.ts";
+import { EMPTY_GRANT, type Grant, type GrantContext } from "./sandboxGrants.ts";
+import { AgentBrowser } from "./agentBrowser.ts";
 import type { SandboxRulesState, ServerMessage } from "@pi-outpost/shared";
 import type { RenderSettings } from "./presentationRender.ts";
 import type { ExtensionUIRequest, GitUnavailable, WorkPlan } from "@pi-outpost/shared";
@@ -158,6 +159,10 @@ export interface WorkspaceOptions {
     hasClients(workspace: Workspace): boolean;
     onPendingChanged?(workspace: Workspace): void;
   };
+  /** The browser the agent may open pages in (`agentBrowser.ts`), and where its pictures go. */
+  agentBrowser?: { executable?: string; frame(workspace: Workspace, data: string): void };
+  /** Set by `Workspace.create`: the session's browser. It starts nothing until the user accepts a page. */
+  browser?: AgentBrowser;
   /** Set by `Workspace.create`: one broker shared by every rebuild of this workspace. */
   grants?: SandboxGrantBroker;
   /** Set by `Workspace.create`: the project's durable rules, under the agent directory. Absent without one. */
@@ -334,6 +339,11 @@ export class Workspace {
     return entry.candidate;
   }
 
+  /** The page the agent has open, in a browser of this session alone (`agentBrowser.ts`). */
+  get browser(): AgentBrowser {
+    return this.options.browser!;
+  }
+
   /** The agent's grant requests and the session's grants (`sandboxGrantBroker.ts`). */
   get grants(): SandboxGrantBroker {
     return this.options.grants!;
@@ -506,7 +516,16 @@ export class Workspace {
             }
           : {}),
       });
-    const withSkillRoots = { ...options, skillReadRoots: options.skillReadRoots ?? { dirs: [] }, grants, ...(rulesStore ? { rulesStore } : {}) };
+    const browser = new AgentBrowser({
+      // Read when a page is opened: a sandbox change moves it.
+      root: () => self!.browserRoot,
+      ...(options.agentBrowser?.executable ? { executable: options.agentBrowser.executable } : {}),
+      show: (view) => self && options.grantEvents?.announce(self, { type: "browser_view", view }),
+      frame: (data) => self && options.agentBrowser?.frame(self, data),
+      ask: (address, reason, signal, answeredFrom) =>
+        grants.ask({ kind: "browser", command: address, grant: EMPTY_GRANT, reason, overridesReadOnly: false, answeredFrom, ...(signal ? { signal } : {}) }),
+    });
+    const withSkillRoots = { ...options, browser, skillReadRoots: options.skillReadRoots ?? { dirs: [] }, grants, ...(rulesStore ? { rulesStore } : {}) };
     const resources = await buildResources(withSkillRoots);
     self = new Workspace(root, undefined, resources, withSkillRoots, sideIndex);
     if (rulesStore && options.grantEvents) self.watchRules(rulesStore, options.grantEvents);
@@ -581,7 +600,10 @@ export class Workspace {
     // already applies, so that nothing ever reports a boundary it did not apply.
     const resources = await buildResources({ ...this.options, settings });
     // A grant was the user's answer under the sandbox that just changed: none survives it.
-    if (JSON.stringify(settings.sandbox) !== JSON.stringify(this.settings.sandbox)) this.grants.endSession();
+    if (JSON.stringify(settings.sandbox) !== JSON.stringify(this.settings.sandbox)) {
+      this.grants.endSession();
+      void this.browser.endSession();
+    }
     this.settings = settings;
     this.retired = false;
     this.fileWatcher?.close();
@@ -660,6 +682,7 @@ export class Workspace {
     if (this.stopped) return;
     this.stopped = true;
     this.grants.endSession();
+    const browserGone = this.browser.endSession();
     this.unwatchRules?.();
     if (this.rulesAnnounce !== undefined) clearTimeout(this.rulesAnnounce);
     if (this.repoRescan !== undefined) clearTimeout(this.repoRescan);
@@ -669,7 +692,7 @@ export class Workspace {
     this.gitWatcher?.close();
     this.gitWatcher = undefined;
     this.renderer.configure(undefined);
-    await this._runtime?.dispose();
+    await Promise.allSettled([this._runtime?.dispose(), browserGone]);
     this._runtime = undefined;
   }
 
@@ -684,6 +707,7 @@ export class Workspace {
     this.retired = true;
     // The session goes, and its grants with it: the one rebuilt on next use starts without any.
     this.grants.endSession();
+    void this.browser.endSession();
     this.extensionDisplay.clear();
     this.fileWatcher?.close();
     this.fileWatcher = undefined;

@@ -291,11 +291,14 @@ import { EMBEDDED_WEB } from "./embedded-web.ts";
 import { listSessions as readSessionList } from "./sessionList.ts";
 import { cacheControlFor } from "./webAssetCache.ts";
 import { recordRunningVersion } from "./changelog.ts";
+import { neverBrowse } from "./agentBrowser.ts";
+import { installedBrowsers, removeAbandonedProfiles } from "./agentBrowserProcess.ts";
+import { createBrowserHandExtension, createBrowserToolDefinitions } from "./agentBrowserTools.ts";
 import { openChildChannel } from "./childChannel.ts";
 import { withoutChildGuard } from "./childGuard.mjs";
 import { governChildSessions, ownToolset } from "./childSessions.ts";
 import type { ChildSession } from "./subAgents.ts";
-import type { SubAgentInfo } from "@pi-outpost/shared";
+import type { BrowserInput, SubAgentInfo } from "@pi-outpost/shared";
 import { createRequire } from "node:module";
 import { besideDir } from "@pi-outpost/office/beside.ts";
 import { isStandaloneExecutable, ownExecutable, presentNodeToExtensions } from "./standalone.ts";
@@ -1074,6 +1077,10 @@ function workspaceOptions(settings: WorkspaceSettings): Omit<WorkspaceOptions, "
     // watching THAT project and no others.
     onDirectoryChanged: () => {},
     // A grant request goes to the clients of its own project, and is only asked of them.
+    agentBrowser: {
+      ...(config.browser.executable ? { executable: config.browser.executable } : {}),
+      frame: (target, data) => sendBrowserFrame(target, data),
+    },
     grantEvents: {
       announce: (target, message) => broadcast(target, message),
       hasClients: (target) => [...clients.values()].includes(target),
@@ -1380,6 +1387,7 @@ app.get("/ws", { websocket: true }, (socket, req) => {
   }
   // The standalone interface may restart the server; a page embedding the widget may not.
   if (fromOwnInterface(req)) mayRestart.add(socket);
+  userAgents.set(socket, req.headers["user-agent"]);
   if (credential.kind === "shared" && onServersOwnScreen(req.raw)) onOwnScreen.add(socket);
   phoneAccess.track(socket, credential, origin);
   // Which project this connection watches. An unknown or absent name lands on the
@@ -1907,6 +1915,10 @@ try {
  */
 {
   const bound = app.server.address();
+  // The page of the agent's browser would hold the interface that grants the agent its rights.
+  if (typeof bound === "object" && bound !== null) neverBrowse(bound.port);
+  if (process.env.PI_OUTPOST_DEV_UI && URL.canParse(process.env.PI_OUTPOST_DEV_UI)) neverBrowse(Number(new URL(process.env.PI_OUTPOST_DEV_UI).port || 80));
+  void removeAbandonedProfiles({ starting: true });
   // Printed from what was bound, not from what was asked for: with `port: 0` the
   // configured value is a number nobody is listening on, and this line was saying
   // `http://127.0.0.1:0/` — which is the whole of what an operator gets when no
@@ -2015,6 +2027,11 @@ function noteBuiltInFailures(cwd: string, errors: ReadonlyArray<{ path: string; 
  * outside its own sandbox. The toolset arrives as an argument so that cannot be
  * spelled.
  */
+/** Whether the project's agent has a browser: not turned off, and one is named or installed. */
+function agentBrowserOf(workspace: Workspace | undefined): boolean {
+  return workspace !== undefined && config.browser.enabled && (config.browser.executable !== undefined || installedBrowsers().length > 0);
+}
+
 const makeCreateRuntime =
   (
     sandboxedTools: ToolDefinition[] | undefined,
@@ -2103,6 +2120,7 @@ const makeCreateRuntime =
         { name: "image-limit", factory: createImageLimitExtension() },
         // A search names the matching tools already loaded, which pi's answers as not found.
         { name: "tool-search-loaded", factory: createToolSearchLoadedExtension() },
+        ...(agentBrowserOf(publishInto) ? [{ name: "browser-hand", factory: createBrowserHandExtension(publishInto!.browser) }] : []),
         // The Pi CLI loads these built-ins itself; SDK sessions do not. Keep the
         // embedded runtime's extension set in step with the CLI, including MCP's
         // codemode/tool_search activation when configured servers need them.
@@ -2149,6 +2167,8 @@ const makeCreateRuntime =
     },
     AGENT_DIR,
   );
+  // The session's own, last like every tool published late, and never a sub-agent's: two hands on one page.
+  const browserTools = agentBrowserOf(publishInto) ? createBrowserToolDefinitions(publishInto!.browser) : [];
   const created = await createAgentSessionFromServices({
       services,
       sessionManager,
@@ -2159,7 +2179,7 @@ const makeCreateRuntime =
       ...(sandboxedTools
         ? {
             noTools: "builtin" as const,
-            customTools: ownToolset(deferOnDemandTools(sandboxedTools)),
+            customTools: ownToolset(deferOnDemandTools([...sandboxedTools, ...browserTools])),
             excludeTools: unsuppliedBuiltIns(sandboxedTools, delegatedBuiltIns(projectSandbox)),
           }
         : {}),
@@ -2331,6 +2351,7 @@ const makeCreateRuntime =
                 : []),
               // Published on demand too, when the conversation touches the project's model.
               createStructuredExchangeProjectModelToolDefinition({ projectRoot: cwd }),
+              ...browserTools,
             ])),
           }),
     });
@@ -3512,8 +3533,12 @@ function projectFields(workspace: Workspace) {
       return confinement ? { confinement } : {};
     })(),
     // What a client connecting or reloading has to show: the requests still waiting, and the
-    // session's grants. Only where the agent's shell can ask for one.
-    ...(grantsEnabled(workspace.settings.sandbox) ? { sandboxGrants: workspace.grants.state() } : {}),
+    // session's grants. Only where the agent's shell can ask for one, or a page waits for its answer.
+    ...(grantsEnabled(workspace.settings.sandbox) || workspace.grants.hasPending || workspace.grants.hasUnseenNotice ? { sandboxGrants: workspace.grants.state() } : {}),
+    ...(() => {
+      const browser = workspace.browser.state();
+      return browser ? { browser } : {};
+    })(),
     ...(workspace.extensionQuestions().length > 0 ? { extensionQuestions: workspace.extensionQuestions() } : {}),
   };
 }
@@ -3820,6 +3845,39 @@ function sendToSockets(sockets: Iterable<WebSocket>, message: ServerMessage): vo
   }
   for (const socket of sockets) {
     if (socket.readyState === socket.OPEN) socket.send(data);
+  }
+}
+
+/** What each client's browser calls itself: the agent's is of the kind that accepted the page. */
+const userAgents = new WeakMap<WebSocket, string | undefined>();
+/** Past this much still to be sent, a client is given no further picture: the next one will be newer. */
+const FRAME_BACKLOG = 1024 * 1024;
+
+/** The picture of the agent's browser, to the clients watching this workspace that keep up. */
+function sendBrowserFrame(workspace: Workspace, data: string): void {
+  let message: string | undefined;
+  for (const [socket, bound] of clients) {
+    if (bound !== workspace || socket.readyState !== socket.OPEN || socket.bufferedAmount > FRAME_BACKLOG) continue;
+    socket.send((message ??= JSON.stringify({ type: "browser_frame", data } satisfies ServerMessage)));
+  }
+}
+
+/** An event of the browser's panel, or undefined for one that is not. */
+function browserInput(raw: unknown): BrowserInput | undefined {
+  const event = raw as BrowserInput | null | undefined;
+  if (typeof event !== "object" || event === null) return undefined;
+  const numbers = (...values: unknown[]) => values.every((value) => typeof value === "number" && Number.isFinite(value));
+  switch (event.kind) {
+    case "mouse":
+      return numbers(event.x, event.y) && ["mousePressed", "mouseReleased", "mouseMoved"].includes(event.type) && ["left", "right"].includes(event.button) ? event : undefined;
+    case "wheel":
+      return numbers(event.x, event.y, event.dx, event.dy) ? event : undefined;
+    case "key":
+      return typeof event.key === "string" && event.key.length > 0 && event.key.length <= 32 && numbers(event.modifiers) ? event : undefined;
+    case "text":
+      return typeof event.text === "string" && event.text.length <= 100_000 ? event : undefined;
+    default:
+      return undefined;
   }
 }
 
@@ -4262,6 +4320,7 @@ function onRuntimeEvent(workspace: Workspace, event: RuntimeEvent): void {
       workspace.extensionDisplay.clear();
       // Its grants were the user's answer to that session: the new one starts without any.
       workspace.grants.endSession();
+      void workspace.browser.endSession();
       announceWorkspaceActivity();
       break;
     case "usage_recorded":
@@ -7477,6 +7536,8 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
         send(socket, { type: "error", message: COMMAND_NOT_AVAILABLE });
         return;
       }
+      // "Look, when I click there…" is an invitation to go on: the page is the agent's again.
+      workspace.browser.userSpoke();
       handlePrompt(workspace, text || "(see attached images)", images).catch(reportError);
       break;
     }
@@ -7592,12 +7653,23 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
       // Failures surface via the compaction_end event (errorMessage) — avoid double-reporting.
       workspace.agent.compact().catch(() => {});
       break;
+    case "browser_input": {
+      const event = browserInput(message.event);
+      if (event) workspace.browser.input(event);
+      break;
+    }
+    case "browser_give_back":
+      workspace.browser.giveBack();
+      break;
+    case "browser_stop":
+      workspace.browser.stop().catch(reportError);
+      break;
     case "sandbox_grant_response": {
       // Only this message answers a grant, and only with one of three decisions: anything
       // else — an extension's answer, a malformed frame — leaves the request waiting.
       if (typeof message.id !== "string" || !["once", "session", "refuse", "always-allow", "always-refuse"].includes(message.decision)) return;
       // An "always" answer makes a rule: the workspace announces it to every client once kept.
-      workspace.grants.answer(message.id, message.decision, { unattended: message.unattended === true });
+      workspace.grants.answer(message.id, message.decision, { unattended: message.unattended === true, userAgent: userAgents.get(socket) });
       break;
     }
     case "sandbox_grant_notice_dismiss": {

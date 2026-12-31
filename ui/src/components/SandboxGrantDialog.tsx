@@ -49,6 +49,7 @@ export function SandboxGrantDialog({ request, onRespond, connected = true }: San
   const locked = answered !== null || !connected;
   const { hosts, directories } = request.grant;
   const connection = request.kind === "connection";
+  if (request.kind === "browser") return <BrowserDialog request={request} headingId={headingId} locked={locked} connected={connected} answer={answer} />;
   if (request.kind === "outside") return <OutsideDialog request={request} headingId={headingId} locked={locked} connected={connected} answer={answer} />;
   // The project automation a write grant reaches (`.vscode`, `.claude`, …), named in the warning.
   const automation = directories.map((directory) => (directory.access === "write" ? projectAutomationIn(directory.path) : undefined)).find(Boolean);
@@ -226,6 +227,50 @@ function OutsideDialog({
         )}
         <button type="button" className={`${requestPrimaryButton} ${request.offersRules && request.prefix ? REQUEST_WHOLE_LINE : ""}`} disabled={locked} onClick={() => answer("once")}>
           Run once
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** The agent asks to open a page: a file of the project, or a server of this machine. */
+function BrowserDialog({ request, headingId, locked, connected, answer }: { request: SandboxGrantRequest; headingId: string; locked: boolean; connected: boolean; answer: (decision: SandboxGrantDecision) => void }) {
+  const server = /^http:/.test(request.command);
+  return (
+    <section
+      role="region"
+      aria-labelledby={headingId}
+      data-testid="sandbox-grant-dialog"
+      data-kind="browser"
+      data-request-id={request.id}
+      className={`flex ${REQUEST_HEIGHT} flex-col overflow-hidden rounded-xl border ${REQUEST_SURFACE}`}
+    >
+      <div data-testid="sandbox-grant-details" className="min-h-0 overflow-y-auto overscroll-contain break-words p-4">
+        <h2 id={headingId} className="mb-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          The agent asks to open a page in a browser it controls
+        </h2>
+        <pre data-testid="sandbox-grant-command" className="mb-3 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md bg-white p-2 font-mono text-xs text-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
+          {request.command}
+        </pre>
+        <p className="mb-3 text-sm text-zinc-700 dark:text-zinc-300">
+          {server ? "The page will be able to use this server, and whatever the server itself reaches. " : "The page will be able to read the project's files. "}
+          It reaches nothing else, and has none of your cookies or passwords. You will see it here, and can take it over or stop it.
+        </p>
+        <div className="mb-1 text-xs font-medium text-zinc-600 dark:text-zinc-400">The agent says</div>
+        <blockquote data-testid="sandbox-grant-reason" className="border-l-2 border-zinc-300 pl-2 text-sm italic text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+          {request.reason}
+        </blockquote>
+      </div>
+      <div className={REQUEST_ANSWERS}>
+        <Deadline request={request} connected={connected} />
+        <button type="button" className={requestButton} disabled={locked} onClick={() => answer("refuse")}>
+          Refuse
+        </button>
+        <button type="button" className={requestButton} disabled={locked} onClick={() => answer("session")}>
+          Allow for this session
+        </button>
+        <button type="button" className={`${requestPrimaryButton} ${REQUEST_WHOLE_LINE}`} disabled={locked} onClick={() => answer("once")}>
+          Allow once
         </button>
       </div>
     </section>

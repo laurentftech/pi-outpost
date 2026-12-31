@@ -1209,6 +1209,8 @@ export interface SessionSnapshot {
    * connecting or reloading shows them, and what this session holds. Absent with no confined shell.
    */
   sandboxGrants?: SandboxGrantState;
+  /** The page the agent has open in its browser, and its last picture (base64 JPEG). */
+  browser?: { view: BrowserView; frame?: string };
   /**
    * The project's extensions waiting for the user's say before they load
    * (`project-extension-approval`), so a client connecting or reloading asks them.
@@ -1276,6 +1278,33 @@ export interface SandboxGrantSet {
   directories: Array<{ path: string; access: "read" | "write" }>;
 }
 
+/** The page the agent has open in the browser it controls, as the panel shows it. */
+export interface BrowserView {
+  /** The file, from the project's root, or the address. */
+  address: string;
+  title: string;
+  /** The page's window, in its own pixels. */
+  width: number;
+  height: number;
+  /** Who acts on it: the other waits. */
+  holder: "agent" | "user";
+  /** What the agent is doing. */
+  action?: string;
+  /** Where the agent last clicked, in the page's pixels. */
+  pointer?: { x: number; y: number };
+  /** The last message box of the page, closed for the user. */
+  said?: string;
+}
+
+/** What the user does on that page through the panel, in the page's pixels. */
+export type BrowserInput =
+  | { kind: "mouse"; type: "mousePressed" | "mouseReleased" | "mouseMoved"; x: number; y: number; button: "left" | "right" }
+  | { kind: "wheel"; x: number; y: number; dx: number; dy: number }
+  /** `modifiers`: 1 Alt, 2 Ctrl, 4 Meta, 8 Shift, added up. */
+  | { kind: "key"; key: string; modifiers: number }
+  /** Pasted, or written by a phone's keyboard, which names no key. */
+  | { kind: "text"; text: string };
+
 /**
  * The agent asks to run one command with a grant. Sent by the server alone: no extension can
  * raise it, and only a `sandbox_grant_response` answers it.
@@ -1289,7 +1318,7 @@ export interface SandboxGrantRequest {
    * asks to run a command outside the sandbox altogether, with the user's own rights; the grant is
    * empty, and nothing runs before the answer.
    */
-  kind: "command" | "connection" | "outside";
+  kind: "command" | "connection" | "outside" | "browser";
   /**
    * `outside` only: the command prefix an "always" answer makes a rule on (`git push`), when the
    * command is one a rule can cover and the prefix qualifies. Absent: no "always" is offered.
@@ -1717,6 +1746,10 @@ export type ServerMessage =
   | { type: "confinement"; confinement: NonNullable<SessionSnapshot["confinement"]> }
   /** The agent asks the user to approve a grant: show it until it is resolved. */
   | { type: "sandbox_grant_request"; request: SandboxGrantRequest }
+  /** The page open in the agent's browser changed; null: it is closed. */
+  | { type: "browser_view"; view: BrowserView | null }
+  /** Its picture, base64 JPEG: sent when the page changes, and skipped for a client that lags. */
+  | { type: "browser_frame"; data: string }
   /** A grant request was answered, expired or aborted, from whichever client: close its dialog. */
   | { type: "sandbox_grant_resolved"; id: string; outcome: SandboxGrantOutcome }
   /** The session's grants changed: a session grant approved, or every grant ended with the session. */
@@ -2280,6 +2313,12 @@ export type ClientMessage =
   | { type: "terminal_resize"; terminalId: string; cols: number; rows: number }
   | { type: "terminal_get_cwd"; terminalId: string }
   | { type: "terminal_close"; terminalId: string }
+  /** The user acts on the page of the agent's browser: the first click or key takes it from the agent. */
+  | { type: "browser_input"; event: BrowserInput }
+  /** The page is the agent's again. */
+  | { type: "browser_give_back" }
+  /** Close the agent's browser now, whatever the agent is doing. */
+  | { type: "browser_stop" }
   /** The user's answer to a `sandbox_grant_request`. The first answer decides. */
   // `unattended`: a client answering for nobody (`pi-outpost -p`'s --grants refuse) — told as such, not as the user's refusal.
   | { type: "sandbox_grant_response"; id: string; decision: SandboxGrantDecision; unattended?: boolean }

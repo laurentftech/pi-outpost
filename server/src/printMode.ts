@@ -142,6 +142,12 @@ export function runPrintTurn(turn: PrintTurn): Promise<number> {
             send({ type: "sandbox_grant_response", id: request.id, decision: "refuse", unattended: true });
             return;
           }
+          // Nor does it open a page: nobody would be watching it.
+          if (request.kind === "browser") {
+            turn.err(`[browser] ${request.command}: not opened, nobody to approve it (--grants does not answer this)\n`);
+            send({ type: "sandbox_grant_response", id: request.id, decision: "refuse", unattended: true });
+            return;
+          }
           const targets = [...request.grant.hosts.map((host) => `host ${host}`), ...request.grant.directories.map((d) => `${d.access} ${d.path}`)].join(", ");
           turn.err(`[grant] ${targets} for ${JSON.stringify(request.command)}: ${turn.grants === "refuse" ? "refused" : `allowed (${turn.grants})`} by --grants ${turn.grants}\n`);
           // Nobody was asked: a refusal from --grants is not the user's, and the agent is told so.

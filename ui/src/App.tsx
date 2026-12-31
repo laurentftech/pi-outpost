@@ -49,6 +49,7 @@ import { uploadLimit } from "./uploads";
 import { Composer } from "./components/Composer";
 import { ConversationMap, mapMarks } from "./components/ConversationMap";
 import { ExtensionDialog } from "./components/ExtensionDialog";
+import { BrowserPanel, BrowserStrip } from "./components/BrowserPanel";
 import { SandboxGrantDialog } from "./components/SandboxGrantDialog";
 import { SandboxGrantNotices } from "./components/SandboxGrantNotices";
 import { ExtensionApprovalDialog } from "./components/ExtensionApprovalDialog";
@@ -214,6 +215,10 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     fetchOlderItems,
     respondToDialog,
     respondToGrant,
+    browserFrames,
+    browserInput,
+    browserGiveBack,
+    browserStop,
     answerExtensionQuestion,
     dismissExtensionAllowed,
     getExtensionDecisions,
@@ -1381,6 +1386,15 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
   // A project extension waiting for the user's say: after any question or grant, which hold a turn.
   const extensionQuestion = question || grant ? undefined : state.extensionQuestions?.[0];
 
+  // The page of the agent's browser is shown as it opens, except on a phone, where it covers the
+  // conversation: there it waits behind a line, and makes way for a question.
+  const browserOpen = state.browser !== null;
+  const [browserWanted, setBrowserWanted] = useState(!phone);
+  useEffect(() => {
+    if (browserOpen) setBrowserWanted(!phone);
+  }, [browserOpen, phone, boundKey]);
+  const browserShown = browserWanted && !(phone && (question !== undefined || grant !== undefined || surface !== "chat"));
+
   const viewerAgentStatus = agentStatus(state.items, state.isStreaming, question ? "question" : grant ? "grant" : null);
   /** Look at the conversation from the overlay: the latest of it, with the file kept as it was. */
   function revealConversation() {
@@ -2328,6 +2342,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
               </div>
             )}
             {unavailableShell && shellNoticeOpen && <ShellUnavailableDialog verdict={unavailableShell} onClose={() => setShellNoticeOpen(false)} />}
+            {state.browser && !browserShown && <BrowserStrip view={state.browser} onShow={() => setBrowserWanted(true)} onStop={browserStop} />}
             <SubAgentStrip agents={state.subAgents} openId={watchedSubAgentId} onOpen={readSubAgent} onStop={stopSubAgent} />
             {/* Keep the composer mounted so an unanswered question cannot erase a draft. */}
             <div className="mx-auto max-w-3xl" hidden={!!(question || grant)}>
@@ -2398,6 +2413,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
             </div>
           </footer>
         </div>
+        {state.browser && browserShown && (
+          <BrowserPanel view={state.browser} frames={browserFrames} phone={phone} onInput={browserInput} onGiveBack={browserGiveBack} onStop={browserStop} onHide={() => setBrowserWanted(false)} />
+        )}
         </div>
         {phone && !keyboard && (
           <PhoneNav
