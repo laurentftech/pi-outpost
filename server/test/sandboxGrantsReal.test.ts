@@ -115,7 +115,10 @@ for (const { name, runner, skip } of RUNNERS.filter((entry) => ["MXC on Linux", 
       assert.match(output, /first=[1-5]\d\d/, output);
       assert.match(output, /second=[1-5]\d\d/, output);
       assert.deepEqual(questions, ["example.com"], "one question for the command, however many connections");
-      assert.match(output, /\[pi-outpost\] network: the user allowed example\.com for this command\.\s*$/, output);
+      // Not that it is the last line: another test file waiting for its server on a port this proxy was
+      // given since is refused here too, and reported after it.
+      assert.match(output, /^\[pi-outpost\] network: the user allowed example\.com for this command\.\r?$/m, output);
+      assert.doesNotMatch(output, /network refused: [^\n]*example\.com/, output);
     });
 
     // openlore: scenario=APosixRunnerAppliesARefusal spec=sandbox-approved-grants
