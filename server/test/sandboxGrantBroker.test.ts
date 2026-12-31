@@ -13,7 +13,7 @@ const grant = { hosts: ["example.com"], directories: [{ path: "/work/beside", ac
 const connection = { kind: "connection" as const, command: "uv sync", grant: { hosts: ["pypi.org"], directories: [] }, reason: "connecting", overridesReadOnly: false };
 const tick = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function broker(options: { clients?: boolean } & Pick<GrantBrokerOptions, "timeoutMs" | "graceMs" | "quietMs" | "unansweredMs"> = {}) {
+function broker(options: { clients?: boolean } & Pick<GrantBrokerOptions, "timeoutMs" | "graceMs" | "quietMs" | "unansweredMs" | "makeRule"> = {}) {
   const announced: ServerMessage[] = [];
   const logged: string[] = [];
   let pendingChanges = 0;
@@ -26,6 +26,7 @@ function broker(options: { clients?: boolean } & Pick<GrantBrokerOptions, "timeo
     ...(options.graceMs === undefined ? {} : { graceMs: options.graceMs }),
     ...(options.quietMs === undefined ? {} : { quietMs: options.quietMs }),
     ...(options.unansweredMs === undefined ? {} : { unansweredMs: options.unansweredMs }),
+    ...(options.makeRule === undefined ? {} : { makeRule: options.makeRule }),
   });
   const requested = () => announced.filter((m): m is Extract<ServerMessage, { type: "sandbox_grant_request" }> => m.type === "sandbox_grant_request").map((m) => m.request);
   const resolved = () => announced.filter((m) => m.type === "sandbox_grant_resolved");
@@ -48,6 +49,21 @@ describe("SandboxGrantBroker", () => {
     assert.equal(await outcome, "approved-once");
     assert.deepEqual(b.instance.sessionGrants(), { hosts: [], directories: [] }, "once is not for the session");
     assert.equal(b.instance.state().pending.length, 0);
+  });
+
+  // openlore: scenario=TheInterfaceInUseDecides spec=agent-browser
+  test("a page is accepted for the session at most, grants the sandbox nothing, and says which client accepted", async () => {
+    const b = broker({ makeRule: () => assert.fail("a page makes no rule") });
+    const agents: Array<string | undefined> = [];
+    const page = { ...ask, kind: "browser" as const, command: "game.html", grant: { hosts: [], directories: [] }, answeredFrom: (userAgent: string | undefined) => agents.push(userAgent) };
+    const outcome = b.instance.ask(page);
+    const { id } = b.requested()[0];
+    assert.equal(b.instance.answer(id, "always-allow"), false);
+    assert.equal(b.instance.state().pending.length, 1, "an answer that cannot be is none");
+    assert.equal(b.instance.answer(id, "session", { userAgent: "Edge" }), true);
+    assert.equal(await outcome, "approved-session");
+    assert.deepEqual(agents, ["Edge"]);
+    assert.deepEqual(b.instance.sessionGrants(), { hosts: [], directories: [] });
   });
 
   // openlore: scenario=ARefusedRequestRunsNothing spec=sandbox-approved-grants

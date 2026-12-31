@@ -157,6 +157,7 @@ export class AgentBrowser {
         const { errorText } = await this.cdp("Page.navigate", { url });
         if (errorText) throw new Error(`${label} could not be opened: ${errorText}${origin === PROJECT ? "" : ". Is that server running?"}`);
       });
+      this.show({ action: undefined });
       return this.read();
     });
   }
@@ -214,8 +215,17 @@ export class AgentBrowser {
 
   // ---- the user's side
 
-  /** One event from the panel, in order. The first click, scroll or key takes the page. */
+  /**
+   * One event from the panel, in order. The first click, scroll or key takes the page, as it arrives and
+   * not as it is done: one still waiting must not take it again from a user who has since given it back.
+   */
   input(event: BrowserInput): void {
+    if (!this.browser || !this.view) return;
+    if (this.view.holder !== "user") {
+      if (event.kind === "mouse" && event.type !== "mousePressed") return;
+      this.taken++;
+      this.show({ holder: "user", action: undefined, pointer: undefined });
+    }
     this.inputs = this.inputs.then(() => this.userInput(event)).catch(() => {});
   }
 
@@ -246,14 +256,8 @@ export class AgentBrowser {
   }
 
   private async userInput(event: BrowserInput): Promise<void> {
-    if (!this.browser || !this.view) return;
+    if (!this.browser) return;
     this.touch();
-    const mine = this.view.holder === "user";
-    if (event.kind === "mouse" && event.type !== "mousePressed" && !mine) return;
-    if (!mine) {
-      this.taken++;
-      this.show({ holder: "user", action: undefined, pointer: undefined });
-    }
     switch (event.kind) {
       case "mouse": {
         const moving = event.type === "mouseMoved";
@@ -307,7 +311,8 @@ export class AgentBrowser {
 
   /** Waits for the user to give the page back, and no longer than five minutes. */
   private async untilMine(signal?: AbortSignal): Promise<void> {
-    if (this.view?.holder !== "user") return;
+    // What the user did last is done before the agent goes on.
+    if (this.view?.holder !== "user") return this.inputs;
     await new Promise<void>((resolve, reject) => {
       const settle = (error?: string) => {
         clearTimeout(timer);
@@ -322,6 +327,7 @@ export class AgentBrowser {
       signal?.addEventListener("abort", onAbort, { once: true });
       this.releases.add(release);
     });
+    await this.inputs;
     if (!this.browser) throw new Error(this.whyGone());
   }
 

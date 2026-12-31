@@ -2018,6 +2018,11 @@ function noteBuiltInFailures(cwd: string, errors: ReadonlyArray<{ path: string; 
   );
 }
 
+/** Whether the project's agent has a browser: not turned off, and one is named or installed. */
+function agentBrowserOf(workspace: Workspace | undefined): boolean {
+  return workspace !== undefined && config.browser.enabled && (config.browser.executable !== undefined || installedBrowsers().length > 0);
+}
+
 /**
  * The SDK's session factory, bound to ONE project's toolset.
  *
@@ -2027,11 +2032,6 @@ function noteBuiltInFailures(cwd: string, errors: ReadonlyArray<{ path: string; 
  * outside its own sandbox. The toolset arrives as an argument so that cannot be
  * spelled.
  */
-/** Whether the project's agent has a browser: not turned off, and one is named or installed. */
-function agentBrowserOf(workspace: Workspace | undefined): boolean {
-  return workspace !== undefined && config.browser.enabled && (config.browser.executable !== undefined || installedBrowsers().length > 0);
-}
-
 const makeCreateRuntime =
   (
     sandboxedTools: ToolDefinition[] | undefined,
@@ -2047,7 +2047,7 @@ const makeCreateRuntime =
     reloadResources = false,
   ): CreateAgentSessionRuntimeFactory =>
   async ({ cwd, sessionManager, sessionStartEvent }) => {
-  const appendSystemPrompt = composeAppendSystemPrompt(config);
+  const appendSystemPrompt = composeAppendSystemPrompt({ ...config, agentBrowser: agentBrowserOf(publishInto) });
   // What the toolset hands to an extension (bashFrom). Server-wide, like allowBash:
   // a project's own sandbox differs only in its roots (see sandboxFor), and the server's
   // project is still being created when its first session is.

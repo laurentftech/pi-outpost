@@ -464,6 +464,17 @@ describe("the agent's browser", { skip: installed.length === 0 && !process.env.C
     assert.match(await later, /"-9;2;"/);
   });
 
+  it("keys still on their way do not take the page again from a user who gave it back", async () => {
+    const { browser, holder } = session();
+    const text = await browser.open("grid.html", SIZE, "x");
+    press(browser, await placeOf(browser, ref(text, 'textbox "Name"')));
+    for (const key of "abcdefghij") browser.input({ kind: "key", key, modifiers: 0 });
+    assert.equal(holder(), "user", "taken as the click arrives");
+    browser.userSpoke();
+    assert.match(await browser.look(), /textbox "Name" value="abcdefghij"/);
+    assert.equal(holder(), "agent");
+  });
+
   it("AForgottenPageDoesNotHoldTheAgent", async () => {
     const { browser } = session("approved-once", { heldMs: 300 });
     await browser.open("grid.html", SIZE, "x");

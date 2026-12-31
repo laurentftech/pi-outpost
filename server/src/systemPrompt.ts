@@ -27,6 +27,10 @@ export const WORK_PLAN_SYSTEM_GUIDANCE = [
 export const DEFERRED_TOOLS_GUIDANCE =
   "Tools for Word, Excel, PowerPoint, PDF and email files (.msg, .eml), the project model, draw.io diagrams, BPMN diagrams, posters and structured-exchange documents are not listed until needed. When you need one, load it with tool_search, e.g. tool_search \"read an Excel spreadsheet\".";
 
+/** The same for the agent's browser, where it has one. */
+export const AGENT_BROWSER_GUIDANCE =
+  "You also have a browser for the web pages you make here: browser_open shows a page of the project, or of a development server on this machine, to you and the user; you can click, type, read it, see its errors and take a screenshot. Load it with tool_search \"open a web page in the browser\", and check your pages with it rather than ask the user to.";
+
 /**
  * What the agent is told of `!`: that the user can run a command themselves, where it runs, and when to
  * hand one over that way. Without it a model writes a bare command for the user to retype in a terminal
@@ -68,6 +72,8 @@ export interface SystemPromptConfig {
   /** Where a command the user types with `!` runs follows the terminal's settings. */
   terminal?: { enabled: boolean; sandbox?: string; shell?: string };
   agentRuntime?: { mode: string };
+  /** The project's agent has a browser: see `agentBrowserTools.ts`. */
+  agentBrowser?: boolean;
 }
 
 export function workPlanIsAvailable(config: Pick<SystemPromptConfig, "tools" | "sandbox">): boolean {
@@ -90,7 +96,7 @@ export function composeAppendSystemPrompt(config: SystemPromptConfig, platform: 
     ...(config.webContext ? [WEB_UI_CONTEXT] : []),
     ...(userShell ? [userShellGuidance(userShell.where, userShell.outsideYourShell)] : []),
     ...(workPlanIsAvailable(config) ? [WORK_PLAN_SYSTEM_GUIDANCE] : []),
-    ...(toolSearchIsAvailable(config) ? [DEFERRED_TOOLS_GUIDANCE] : []),
+    ...(toolSearchIsAvailable(config) ? [DEFERRED_TOOLS_GUIDANCE, ...(config.agentBrowser ? [AGENT_BROWSER_GUIDANCE] : [])] : []),
     ...config.appendSystemPrompt,
   ];
 }

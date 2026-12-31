@@ -131,11 +131,11 @@ export function BrowserPanel({ view, frames, phone, onInput, onGiveBack, onStop,
             {view.address}
           </p>
         </div>
-        {yours && (
-          <button type="button" className={requestPrimaryButton} onClick={onGiveBack}>
-            Give back to the agent
-          </button>
-        )}
+        {/* Kept in place while the agent has the page, as the foot is: a page that moved when taken over
+            would put the second click beside its target. */}
+        <button type="button" className={`${requestPrimaryButton} ${yours ? "" : "invisible"}`} disabled={!yours} onClick={onGiveBack}>
+          Give back to the agent
+        </button>
         {phone && (
           <button type="button" className={requestButton} aria-label="Type on the page" onClick={() => keyboard.current?.focus()}>
             <span aria-hidden>⌨</span>
@@ -233,9 +233,11 @@ export function BrowserPanel({ view, frames, phone, onInput, onGiveBack, onStop,
           }}
         />
       )}
-      <footer role="status" data-testid="browser-status" className="border-t border-zinc-200 px-3 py-2 text-xs text-zinc-700 dark:border-zinc-800 dark:text-zinc-300">
-        {yours ? "You have the page, and the agent waits. It will be told what you clicked, not what you typed; it can read what stays on the page, except passwords." : (view.action ?? "The agent has the page. Click on it to take it over.")}
+      <footer className="h-[3.25rem] shrink-0 border-t border-zinc-200 px-3 py-2 text-xs text-zinc-700 dark:border-zinc-800 dark:text-zinc-300">
+        <p role="status" data-testid="browser-status" className="line-clamp-2">
+        {yours ? "You have the page; the agent waits. It is told what you click, not what you type, and can read the page, except passwords." : (view.action ?? "The agent has the page. Click on it to take it over.")}
         {view.said && <span className="ml-2 italic">The page said: “{view.said}”</span>}
+        </p>
       </footer>
     </aside>
   );
