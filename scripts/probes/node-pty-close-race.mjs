@@ -1,6 +1,7 @@
 // Does closing several terminals at once bring the process down?
 //
 //   node scripts/probes/node-pty-close-race.mjs <folder of a node-pty> [minutes]
+//   node --import tsx/esm scripts/probes/node-pty-close-race.mjs app [minutes]     through pi-outpost's TerminalManager
 //
 // node-pty 1.1.0 keeps its Windows terminals in one list that each terminal's own thread edits when
 // the shell ends, with no lock (microsoft/node-pty#1007). This opens terminals in a child process and
@@ -23,6 +24,7 @@ else await parent(first, Number(second ?? 5));
 
 /** Terminals ended together, either closed by us or by their shell's own `exit`; then closed as the server does. */
 async function child(folder, ending) {
+  if (folder === "app") return await appChild(ending);
   const pty = createRequire(import.meta.url)(folder);
   const windows = process.platform === "win32";
   for (let round = 0; round < ROUNDS; round++) {
@@ -48,6 +50,33 @@ async function child(folder, ending) {
   process.exit(0);
 }
 
+/** The same, as the server does it: opened and closed by its own manager. */
+async function appChild(ending) {
+  const { TerminalManager } = await import("../../server/src/terminalManager.ts");
+  const shell = process.platform === "win32" ? { shell: "cmd.exe", shellArgs: [] } : { shell: "/bin/sh", shellArgs: [] };
+  for (let round = 0; round < ROUNDS; round++) {
+    const manager = new TerminalManager();
+    const socket = {};
+    const spoke = [];
+    const exits = [];
+    for (let i = 0; i < AT_ONCE; i++) {
+      let said, ended;
+      spoke.push(new Promise((resolve) => (said = resolve)));
+      exits.push(new Promise((resolve) => (ended = resolve)));
+      await manager.open(socket, `t${i}`, process.cwd(), 80, 24, said, ended, shell);
+    }
+    await Promise.all(spoke);
+    if (ending === "exited") {
+      for (let i = 0; i < AT_ONCE; i++) manager.write(socket, `t${i}`, "exit\r");
+      await Promise.all(exits);
+    }
+    manager.closeAll();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    process.stdout.write(`round ${round + 1}\n`);
+  }
+  process.exit(0);
+}
+
 /** The helper node-pty starts to list a console's processes fails on its own, and says so on the same stream. */
 function withoutHelper(errors) {
   return errors.replaceAll("\r\n", "\n").replace(/^.*conpty_console_list_agent\.\w+:\d+\n[\s\S]*?^Node\.js v.*\n?/gm, "").trim();
@@ -55,7 +84,7 @@ function withoutHelper(errors) {
 
 function runChild(folder, ending) {
   return new Promise((resolve) => {
-    const run = spawn(process.execPath, [fileURLToPath(import.meta.url), "--child", folder, ending], { stdio: ["ignore", "pipe", "pipe"] });
+    const run = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), "--child", folder, ending], { stdio: ["ignore", "pipe", "pipe"] });
     let rounds = 0;
     let errors = "";
     let timedOut = false;
@@ -65,7 +94,8 @@ function runChild(folder, ending) {
       timedOut = true;
       run.kill();
     }, CHILD_TIMEOUT_MS);
-    run.on("exit", (code, signal) => {
+    // Not `exit`: what the process wrote last may still be on its way then.
+    run.on("close", (code, signal) => {
       clearTimeout(timer);
       resolve({ ending, rounds, code, signal, timedOut, errors });
     });
@@ -73,8 +103,9 @@ function runChild(folder, ending) {
 }
 
 async function parent(given, minutes) {
-  const folder = path.resolve(given);
-  const { version } = createRequire(import.meta.url)(path.join(folder, "package.json"));
+  const app = given === "app";
+  const folder = app ? given : path.resolve(given);
+  const { version } = createRequire(import.meta.url)(app ? "node-pty/package.json" : path.join(folder, "package.json"));
   const until = Date.now() + minutes * 60_000;
   const totals = Object.fromEntries(ENDINGS.map((ending) => [ending, { runs: 0, rounds: 0, died: 0, stuck: 0 }]));
   const causes = new Map();
@@ -98,7 +129,7 @@ async function parent(given, minutes) {
     }
   };
   await Promise.all(Array.from({ length: CHILDREN }, worker));
-  console.log(`node-pty ${version}, ${process.platform}-${process.arch}, Node ${process.version}, ${AT_ONCE} terminals ended at once`);
+  console.log(`${app ? "pi-outpost with " : ""}node-pty ${version}, ${process.platform}-${process.arch}, Node ${process.version}, ${AT_ONCE} terminals ended at once`);
   for (const [ending, { runs, rounds, died, stuck }] of Object.entries(totals)) {
     console.log(`  ${ending}: ${died} of ${runs} processes died, ${stuck} stuck, ${rounds} rounds`);
   }
