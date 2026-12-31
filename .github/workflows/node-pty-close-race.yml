@@ -14,8 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # node-pty alone, to see what kills it; then the server's manager, twice.
-        what: [app 8, app 8.0]
+        what: [app 5, app 5.0, without]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -30,7 +29,17 @@ jobs:
         uses: ./.github/actions/setup-npm
       - run: npm ci
       - name: End terminals together
+        if: matrix.what != 'without'
         shell: bash
         run: |
           node --import tsx/esm scripts/probes/node-pty-close-race.mjs ${{ matrix.what }} | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
+      - name: The exit test, with the guard then without it
+        if: matrix.what == 'without'
+        shell: bash
+        working-directory: server
+        run: |
+          t() { node --import tsx/esm --test --test-name-pattern "a process exits" test/terminalManager.test.ts 2>&1 | grep -E '(✔|✖) a process|ℹ (pass|fail) ' || true; }
+          echo "WITH guard"; t
+          sed -i 's/if (process.platform === "win32") endShellWithProcess(ptyProcess);//' src/terminalManager.ts
+          echo "WITHOUT guard"; t

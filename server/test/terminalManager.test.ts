@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -245,6 +247,22 @@ describe("TerminalManager", () => {
     assert.ok("exitCode" in agent && agent.exitCode === undefined);
     assert.equal(typeof (agent.inSocket as { destroy?: unknown }).destroy, "function");
   });
+
+  for (const ending of ["left open", "just closed"]) {
+    test(`a process exits with terminals ${ending}`, { timeout: 60_000 }, async () => {
+      const script = `
+        const { TerminalManager } = await import(${JSON.stringify(new URL("../src/terminalManager.ts", import.meta.url).href)});
+        const manager = new TerminalManager();
+        await Promise.all(["a", "b", "c"].map((id) => new Promise((said) => manager.open({}, id, process.cwd(), 80, 24, said, () => {}))));
+        ${ending === "just closed" ? "manager.closeAll();" : ""}
+        process.exit(7);`;
+      const run = spawn(process.execPath, ["--import", "tsx/esm", "--input-type=module", "-e", script], { cwd: path.join(import.meta.dirname, ".."), stdio: "ignore" });
+      const stuck = setTimeout(() => run.kill("SIGKILL"), 30_000);
+      const [code] = await once(run, "exit");
+      clearTimeout(stuck);
+      assert.equal(code, 7, "it never exited, or died");
+    });
+  }
 
   test("isolates terminals strictly per socket", async () => {
     const manager = new TerminalManager();

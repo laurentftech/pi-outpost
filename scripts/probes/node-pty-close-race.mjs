@@ -18,7 +18,7 @@ const AT_ONCE = 4;
 const ROUNDS = 6;
 const CHILDREN = 3;
 const CHILD_TIMEOUT_MS = 90_000;
-const ENDINGS = ["closed", "exited"];
+const ENDINGS = process.argv.includes("app") ? ["closed", "exited", "left open"] : ["closed", "exited"];
 
 const [first, second, third] = process.argv.slice(2);
 if (first === "--child") await child(second, third);
@@ -78,9 +78,11 @@ async function appChild(ending) {
       for (let i = 0; i < AT_ONCE; i++) manager.write(socket, `t${i}`, "exit\r");
       await Promise.all(exits);
     }
-    manager.closeAll();
-    await new Promise((resolve) => setTimeout(resolve, 200));
     process.stdout.write(`round ${round + 1}\n`);
+    // The last ones are still open, or only just closed, when the process exits: it must not wait for them.
+    if (round === ROUNDS - 1 && ending === "left open") break;
+    manager.closeAll();
+    if (round < ROUNDS - 1) await new Promise((resolve) => setTimeout(resolve, 200));
   }
   process.exit(0);
 }
