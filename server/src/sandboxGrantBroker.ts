@@ -37,6 +37,8 @@ export const GRANT_UNANSWERED_MS = 60_000;
 const MAX_NOTICES = 20;
 
 export interface GrantBrokerOptions {
+  /** SPIKE: the session ended, and whatever else lasts as long as it. */
+  onSessionEnd?(): void;
   /** To every client of the project. */
   announce(message: ServerMessage): void;
   /** Whether any client is connected to the project, to ask. */
@@ -159,7 +161,7 @@ export class SandboxGrantBroker {
 
   /** Asks the user, and resolves with what happened. Never throws. */
   ask(input: GrantAsk): Promise<SandboxGrantOutcome> {
-    const targets = input.kind === "outside" ? "outside the sandbox" : describeGrant(input.grant);
+    const targets = input.kind === "browser" ? "a page in the agent's browser" : input.kind === "outside" ? "outside the sandbox" : describeGrant(input.grant);
     const record = (outcome: SandboxGrantOutcome) => this.log(grantLogLine(outcome, targets, input.command, input.reason));
     if (input.signal?.aborted) {
       record("aborted");
@@ -187,7 +189,7 @@ export class SandboxGrantBroker {
         ? input.prefix !== undefined && this.options.makeCommandRule
           ? { prefix: input.prefix, offersRules: true }
           : {}
-        : this.options.makeRule
+        : this.options.makeRule && input.kind !== "browser"
           ? { offersRules: true }
           : {}),
     };
@@ -236,6 +238,7 @@ export class SandboxGrantBroker {
     if (always && (outside ? !entry.request.offersRules || !this.options.makeCommandRule : !this.options.makeRule)) return false;
     // Outside the sandbox nothing lasts for the session: such an answer is no answer either.
     if (outside && decision === "session") return false;
+    if (always && entry.request.kind === "browser") return false;
     // The answer decides now, so a second client's answer finds nothing; the rule follows, and the
     // store reads behind its own writes, so the next command already sees it.
     entry.settle(
@@ -257,6 +260,7 @@ export class SandboxGrantBroker {
    * and so do its quiet hosts with their notices. A question nobody saw is still to be told.
    */
   endSession(): void {
+    this.options.onSessionEnd?.();
     // Each settle removes its own entry, which a Map's iteration allows.
     for (const entry of this.pending.values()) entry.settle("aborted");
     this.quiet.clear();

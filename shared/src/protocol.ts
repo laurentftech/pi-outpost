@@ -1209,6 +1209,7 @@ export interface SessionSnapshot {
    * connecting or reloading shows them, and what this session holds. Absent with no confined shell.
    */
   sandboxGrants?: SandboxGrantState;
+  browser?: { view: BrowserView; frame?: string };
   /**
    * The project's extensions waiting for the user's say before they load
    * (`project-extension-approval`), so a client connecting or reloading asks them.
@@ -1280,6 +1281,27 @@ export interface SandboxGrantSet {
  * The agent asks to run one command with a grant. Sent by the server alone: no extension can
  * raise it, and only a `sandbox_grant_response` answers it.
  */
+/** SPIKE: the page the agent has open, as the panel shows it. */
+export interface BrowserView {
+  address: string;
+  title: string;
+  width: number;
+  height: number;
+  holder: "agent" | "user";
+  /** What the agent is doing. */
+  action?: string;
+  /** Where the agent last clicked, in the page's pixels. */
+  pointer?: { x: number; y: number };
+  /** The last `alert` of the page. */
+  said?: string;
+}
+
+/** SPIKE: what the user does in the panel, in the page's pixels. */
+export type BrowserInput =
+  | { kind: "mouse"; type: "mousePressed" | "mouseReleased" | "mouseMoved"; x: number; y: number; button: "left" | "right" }
+  | { kind: "wheel"; x: number; y: number; dx: number; dy: number }
+  | { kind: "key"; key: string; modifiers: number };
+
 export interface SandboxGrantRequest {
   id: string;
   /**
@@ -1289,7 +1311,7 @@ export interface SandboxGrantRequest {
    * asks to run a command outside the sandbox altogether, with the user's own rights; the grant is
    * empty, and nothing runs before the answer.
    */
-  kind: "command" | "connection" | "outside";
+  kind: "command" | "connection" | "outside" | "browser";
   /**
    * `outside` only: the command prefix an "always" answer makes a rule on (`git push`), when the
    * command is one a rule can cover and the prefix qualifies. Absent: no "always" is offered.
@@ -1717,6 +1739,8 @@ export type ServerMessage =
   | { type: "confinement"; confinement: NonNullable<SessionSnapshot["confinement"]> }
   /** The agent asks the user to approve a grant: show it until it is resolved. */
   | { type: "sandbox_grant_request"; request: SandboxGrantRequest }
+  | { type: "browser_view"; view: BrowserView | null }
+  | { type: "browser_frame"; data: string }
   /** A grant request was answered, expired or aborted, from whichever client: close its dialog. */
   | { type: "sandbox_grant_resolved"; id: string; outcome: SandboxGrantOutcome }
   /** The session's grants changed: a session grant approved, or every grant ended with the session. */
@@ -2282,6 +2306,9 @@ export type ClientMessage =
   | { type: "terminal_close"; terminalId: string }
   /** The user's answer to a `sandbox_grant_request`. The first answer decides. */
   // `unattended`: a client answering for nobody (`pi-outpost -p`'s --grants refuse) — told as such, not as the user's refusal.
+  | { type: "browser_input"; event: BrowserInput }
+  | { type: "browser_give_back" }
+  | { type: "browser_stop" }
   | { type: "sandbox_grant_response"; id: string; decision: SandboxGrantDecision; unattended?: boolean }
   /** The user has read a notice: it goes, and the host it is about is asked about again. */
   | { type: "sandbox_grant_notice_dismiss"; id: string }

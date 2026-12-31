@@ -1,3 +1,5 @@
+import type { BrowserInput, BrowserView } from "@pi-outpost/shared";
+import { setBrowserFrame } from "./browserFrame";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { randomId } from "./util/randomId";
 import type { BuiltInExtensionInfo, ExtensionDisplay, LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, RecordedUsage, SessionSnapshot, VoiceStatus } from "@pi-outpost/shared";
@@ -579,6 +581,7 @@ export interface AgentState {
    * leaves only when the server says it is resolved: the first answer may come from another tab.
    */
   sandboxGrants: SandboxGrantState | null;
+  browser: BrowserView | null;
   /**
    * The project's durable sandbox rules and recorded refusals, once asked for. Null again with
    * every new snapshot — another project or session — so a panel left open never shows the
@@ -697,6 +700,7 @@ const initialState: AgentState = {
   isCompacting: false,
   dialogQueue: [],
   sandboxGrants: null,
+  browser: null,
   sandboxRules: null,
   sandboxRuleError: null,
   extensionQuestions: [],
@@ -1031,6 +1035,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     confinement: message.confinement ?? null,
     // The server's word on what is still waiting: a request answered while this client was away is gone.
     sandboxGrants: message.sandboxGrants ?? null,
+    browser: message.browser?.view ?? null,
     sandboxRules: null,
     sandboxRuleError: null,
     extensionQuestions: message.extensionQuestions ?? [],
@@ -1946,6 +1951,8 @@ function reduce(state: AgentState, action: Action): AgentState {
       return { ...state, contextUsage: message.usage };
     case "confinement":
       return { ...state, confinement: message.confinement };
+    case "browser_view":
+      return { ...state, browser: message.view };
     case "sandbox_grant_request": {
       const grants = state.sandboxGrants ?? { pending: [], active: { hosts: [], directories: [] } };
       if (grants.pending.some((request) => request.id === message.request.id)) return state;
@@ -2841,6 +2848,9 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
             socket.send(JSON.stringify(request.message));
           }
         }
+        if (message.type === "browser_frame") return setBrowserFrame(message.data);
+        if ("browser" in message && message.browser) setBrowserFrame((message.browser as { frame?: string }).frame ?? null);
+        if (message.type === "browser_view" && message.view === null) setBrowserFrame(null);
         if (message.type === "terminal_data") {
           const listeners = terminalListenersRef.current.get(message.terminalId);
           if (listeners) {
@@ -3513,6 +3523,9 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     },
     /** Answer a grant request. Its dialog stays until the server resolves it, whoever answered first. */
     dismissGrantNotice: (id: string) => sendMessage({ type: "sandbox_grant_notice_dismiss", id }),
+    browserInput: (event: BrowserInput) => sendMessage({ type: "browser_input", event }),
+    browserGiveBack: () => sendMessage({ type: "browser_give_back" }),
+    browserStop: () => sendMessage({ type: "browser_stop" }),
     respondToGrant: (id: string, decision: SandboxGrantDecision) => sendMessage({ type: "sandbox_grant_response", id, decision }),
     /** Ask for the project's rules and recorded refusals: `sandboxRules` holds them once answered. */
     getSandboxRules: () => sendMessage({ type: "sandbox_rules_get" }),

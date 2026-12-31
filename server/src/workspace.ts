@@ -38,6 +38,8 @@ import type { ExtensionCandidate } from "./extensionApproval.ts";
 import type { ProjectExtensionQuestion } from "@pi-outpost/shared";
 import { ruleFromRefusal, rulesState } from "./sandboxRulesView.ts";
 import type { Grant, GrantContext } from "./sandboxGrants.ts";
+import { EMPTY_GRANT } from "./sandboxGrants.ts";
+import { AgentBrowser, browserToDrive, createBrowserToolDefinitions } from "./agentBrowser.ts";
 import type { SandboxRulesState, ServerMessage } from "@pi-outpost/shared";
 import type { RenderSettings } from "./presentationRender.ts";
 import type { ExtensionUIRequest, GitUnavailable, WorkPlan } from "@pi-outpost/shared";
@@ -159,6 +161,7 @@ export interface WorkspaceOptions {
   };
   /** Set by `Workspace.create`: one broker shared by every rebuild of this workspace. */
   grants?: SandboxGrantBroker;
+  browser?: AgentBrowser;
   /** Set by `Workspace.create`: the project's durable rules, under the agent directory. Absent without one. */
   rulesStore?: SandboxRulesStore;
 }
@@ -334,6 +337,10 @@ export class Workspace {
   }
 
   /** The agent's grant requests and the session's grants (`sandboxGrantBroker.ts`). */
+  get browser(): AgentBrowser {
+    return this.options.browser!;
+  }
+
   get grants(): SandboxGrantBroker {
     return this.options.grants!;
   }
@@ -498,6 +505,7 @@ export class Workspace {
         announce: (message) => self && options.grantEvents?.announce(self, message),
         hasClients: () => (self ? (options.grantEvents?.hasClients(self) ?? false) : false),
         onPendingChanged: () => self && options.grantEvents?.onPendingChanged?.(self),
+        onSessionEnd: () => self?.browser.endSession(),
         ...(rulesStore
           ? {
               makeRule: (grant: Grant, decision: "allow" | "refuse") => makeRulesFromGrant(rulesStore, grant, decision),
@@ -505,7 +513,12 @@ export class Workspace {
             }
           : {}),
       });
-    const withSkillRoots = { ...options, skillReadRoots: options.skillReadRoots ?? { dirs: [] }, grants, ...(rulesStore ? { rulesStore } : {}) };
+    const browser = new AgentBrowser({
+      root: await fs.realpath(options.settings.sandbox?.root ?? root),
+      announce: (message) => self && options.grantEvents?.announce(self, message),
+      ask: (address, reason, signal) => grants.ask({ kind: "browser", command: address, grant: EMPTY_GRANT, reason, overridesReadOnly: false, ...(signal ? { signal } : {}) }),
+    });
+    const withSkillRoots = { ...options, browser, skillReadRoots: options.skillReadRoots ?? { dirs: [] }, grants, ...(rulesStore ? { rulesStore } : {}) };
     const resources = await buildResources(withSkillRoots);
     self = new Workspace(root, undefined, resources, withSkillRoots, sideIndex);
     if (rulesStore && options.grantEvents) self.watchRules(rulesStore, options.grantEvents);
@@ -765,6 +778,7 @@ async function buildResources(options: WorkspaceOptions): Promise<WorkspaceResou
           limits.pdfOcr,
           limits.officeTemplates,
         )),
+        ...(options.browser && browserToDrive() ? createBrowserToolDefinitions(options.browser) : []),
         ...options.unconfinedTools,
       ])
     : undefined;

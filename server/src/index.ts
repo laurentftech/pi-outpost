@@ -7,6 +7,7 @@
  * The agent has bash/edit/write tools: never weaken either check.
  */
 // First: it must run before anything uses the thread pool it sizes.
+import { neverBrowse, noteInterface } from "./agentBrowser.ts";
 import "./threadPool.mjs";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
@@ -1379,6 +1380,7 @@ app.get("/ws", { websocket: true }, (socket, req) => {
   }
   // The standalone interface may restart the server; a page embedding the widget may not.
   if (fromOwnInterface(req)) mayRestart.add(socket);
+  noteInterface(req.headers["user-agent"]);
   if (credential.kind === "shared" && onServersOwnScreen(req.raw)) onOwnScreen.add(socket);
   phoneAccess.track(socket, credential, origin);
   // Which project this connection watches. An unknown or absent name lands on the
@@ -1905,6 +1907,7 @@ try {
  */
 {
   const bound = app.server.address();
+  if (typeof bound === "object" && bound !== null) neverBrowse(bound.port);
   // Printed from what was bound, not from what was asked for: with `port: 0` the
   // configured value is a number nobody is listening on, and this line was saying
   // `http://127.0.0.1:0/` — which is the whole of what an operator gets when no
@@ -3511,7 +3514,8 @@ function projectFields(workspace: Workspace) {
     })(),
     // What a client connecting or reloading has to show: the requests still waiting, and the
     // session's grants. Only where the agent's shell can ask for one.
-    ...(grantsEnabled(workspace.settings.sandbox) ? { sandboxGrants: workspace.grants.state() } : {}),
+    ...(grantsEnabled(workspace.settings.sandbox) || workspace.grants.hasPending ? { sandboxGrants: workspace.grants.state() } : {}),
+    ...(workspace.browser.state() ? { browser: workspace.browser.state()! } : {}),
     ...(workspace.extensionQuestions().length > 0 ? { extensionQuestions: workspace.extensionQuestions() } : {}),
   };
 }
@@ -7464,6 +7468,7 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
         return;
       }
       const text = message.text.trim();
+      workspace.browser.giveBack();
       const images = validImages(message.images);
       if (message.images !== undefined && images === undefined) {
         // Never drop a message silently: the client already cleared its composer
@@ -7589,6 +7594,15 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
     case "compact":
       // Failures surface via the compaction_end event (errorMessage) — avoid double-reporting.
       workspace.agent.compact().catch(() => {});
+      break;
+    case "browser_input":
+      if (message.event) workspace.browser.input(message.event);
+      break;
+    case "browser_give_back":
+      workspace.browser.giveBack();
+      break;
+    case "browser_stop":
+      workspace.browser.stop();
       break;
     case "sandbox_grant_response": {
       // Only this message answers a grant, and only with one of three decisions: anything

@@ -49,6 +49,7 @@ import { uploadLimit } from "./uploads";
 import { Composer } from "./components/Composer";
 import { ConversationMap, mapMarks } from "./components/ConversationMap";
 import { ExtensionDialog } from "./components/ExtensionDialog";
+import { BrowserPanel } from "./components/BrowserPanel";
 import { SandboxGrantDialog } from "./components/SandboxGrantDialog";
 import { SandboxGrantNotices } from "./components/SandboxGrantNotices";
 import { ExtensionApprovalDialog } from "./components/ExtensionApprovalDialog";
@@ -214,6 +215,9 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
     fetchOlderItems,
     respondToDialog,
     respondToGrant,
+    browserInput,
+    browserGiveBack,
+    browserStop,
     answerExtensionQuestion,
     dismissExtensionAllowed,
     getExtensionDecisions,
@@ -2398,6 +2402,7 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
             </div>
           </footer>
         </div>
+        {state.browser && <BrowserPanel view={state.browser} phone={phone} onInput={browserInput} onGiveBack={browserGiveBack} onStop={browserStop} />}
         </div>
         {phone && !keyboard && (
           <PhoneNav

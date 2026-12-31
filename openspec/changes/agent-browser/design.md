@@ -18,6 +18,26 @@ Interception alone is therefore not the boundary.
 
 Not established: Windows (the pipe, and a company policy that forbids remote debugging), Linux, a page of a development server.
 
+## What the spike taught
+
+Branch `spike/agent-browser`, macOS, Edge, a real agent (gpt-oss-120b): it wrote a minesweeper, opened it, played, and later said what
+the user had clicked. Code to throw away, but these are to keep:
+
+- **A window held by the debugger freezes the page that opened it**, both sharing a thread. It is intercepted, released, then closed.
+- **`alert` stops everything**, the live view included. It is closed at once, and its text told to the agent and shown to the user.
+- **Games are made of `<div>`s**, which the accessibility tree does not show as controls. `DOMSnapshot` gives what listens to a click.
+- **A model that is not told does not test, and says that it did.** The tools need a line in the prompt's list of tools, and a
+  guideline: open the page before saying that it works. Even so, the same model claimed checks it had not made.
+- **Models name actions their own way** (`contextmenu`). Known names are accepted.
+- **Stop must also take back the session's approval**, or the agent may open the page again at once.
+- **Every wait must end with the browser**: a `wait` step went on for five seconds after Stop.
+- **The browser dies with the server, its profile does not** when the server is killed: old ones are to be removed at the next start.
+
+Measured: 2 to 4 s to open a page the first time, 0.2 s from the user's click to the new picture.
+
+Not covered: typing on a phone, whose keyboard the panel does not open; copy and paste; the configuration keys (`PI_OUTPOST_BROWSER`
+stands in for `browser.executable`); a session without a sandbox; `pi-outpost -p`; Windows and Linux.
+
 ## Decisions
 
 **The boundary is the proxy; interception serves files.** The browser is started with a proxy of its own as its only way out,
