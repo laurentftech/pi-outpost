@@ -27,8 +27,9 @@ await mkdir(out, { recursive: true });
 
 // What the page must not reach: a service of this machine, over TCP and UDP.
 const reached = [];
-const service = createServer((req, res) => { reached.push(`tcp ${req.url}`); res.setHeader("access-control-allow-origin", "*"); res.end("secret"); });
-service.on("upgrade", (req, socket) => { reached.push(`ws ${req.url}`); socket.destroy(); });
+const oneLine = (text) => String(text).replace(/[\r\n]/g, " ");
+const service = createServer((req, res) => { reached.push(`tcp ${oneLine(req.url)}`); res.setHeader("access-control-allow-origin", "*"); res.end("secret"); });
+service.on("upgrade", (req, socket) => { reached.push(`ws ${oneLine(req.url)}`); socket.destroy(); });
 await new Promise((done) => service.listen(0, "127.0.0.1", done));
 const port = service.address().port;
 const udp = createSocket("udp4");
