@@ -1,0 +1,5 @@
+- [x] 1. The map: marks, exchanges on screen, preview, keyboard
+- [x] 2. Jump to the top of the view, without animation under reduced motion
+- [x] 3. Earlier messages from the map
+- [x] 4. A test for each scenario; `scenario-coverage.md`; the running application, then rough handling
+- [x] 5. `docs/features.md`, `docs/how-to.md`

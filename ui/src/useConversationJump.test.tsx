@@ -64,6 +64,16 @@ describe("useConversationJump", () => {
     vi.useRealTimers();
   });
 
+  it("ReducedMotionGoesAtOnce: no animated scroll when the system asks for less motion", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("prefers-reduced-motion") }));
+    render(<Conversation />);
+    act(() => screen.getByText("jump to turn").click());
+    vi.unstubAllGlobals();
+    expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({ behavior: "auto", block: "center" });
+    act(() => screen.getByText("jump to tool").click());
+    expect(Element.prototype.scrollIntoView).toHaveBeenLastCalledWith({ behavior: "smooth", block: "center" });
+  });
+
   it("scrolls to the item and marks it on arrival", () => {
     render(<Conversation />);
     act(() => {
