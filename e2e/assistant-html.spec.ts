@@ -59,6 +59,10 @@ test("nothing in the same reply executes", async ({ page }) => {
   // The message carries a <script>, an onerror on an image whose src really does
   // 404, and a javascript: href. Give the image time to fail before reading back.
   const probe = shadow(page).locator('img[alt="probe"]');
+  await expect(probe).toBeAttached();
+  // Pictures load lazily, and WebKit on macOS may leave one in view unloaded, and without a size,
+  // until the page is next painted. Whether a handler ran means nothing before the load has failed.
+  await probe.evaluate((image: HTMLImageElement) => void (image.loading = "eager"));
   await expect(probe).toBeVisible();
   await expect
     .poll(async () => probe.evaluate((image: HTMLImageElement) => image.complete))
