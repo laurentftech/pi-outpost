@@ -52,7 +52,7 @@ import { transcribe } from "./dictation";
 import { UPLOADS_DIRECTORY, UploadError, UploadContextChangedError, describeBytes, readBlobAsBase64, uploadLimit } from "./uploads";
 import { rawFileWorkspace } from "./util/workspacePath";
 import type { FileBrowserErrorReason } from "@pi-outpost/shared";
-import { FileIoError, type FileIo } from "./fileIo";
+import { FileIoError, type FileIo, type FileVersionsIo } from "./fileIo";
 import { isImageFile, isPdfFile } from "./util/workspacePath";
 
 type AssistantItem = Extract<ChatItem, { kind: "assistant" }>;
@@ -2439,7 +2439,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
   // correlation every other file-browser request uses.
   const uploadWaitersRef = useRef(new Map<string, { resolve: (path: string) => void; reject: (error: UploadError) => void }>());
   /** `fileIo` reads and writes awaiting their answer — see `fileIo.ts` for why not the reducer. */
-  const fileIoWaitersRef = useRef(new Map<string, { resolve: (answer: { content?: string; mtimeMs?: number; path?: string; results?: FileSearchEntry[] }) => void; reject: (error: FileIoError) => void }>());
+  const fileIoWaitersRef = useRef(new Map<string, { resolve: (answer: unknown) => void; reject: (error: FileIoError) => void }>());
   /** What extension apps' pages asked for and are waiting on, and those listening for pushed data. */
   const appWaitersRef = useRef(new Map<string, { resolve: (answer: unknown) => void; reject: (error: Error) => void }>());
   const appListenersRef = useRef(new Set<{ id: string; toolCallId: string; listener: (data: Record<string, unknown>) => void }>());
@@ -2893,6 +2893,12 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
           else waiter.resolve({ mtimeMs: message.mtimeMs });
           return;
         }
+        if (message.type === "file_versions" || message.type === "file_version_text") {
+          const waiter = fileIoWaitersRef.current.get(message.requestId);
+          fileIoWaitersRef.current.delete(message.requestId);
+          waiter?.resolve(message);
+          return;
+        }
         if (message.type === "file_search_results" && fileIoWaitersRef.current.has(message.requestId)) {
           const waiter = fileIoWaitersRef.current.get(message.requestId)!;
           fileIoWaitersRef.current.delete(message.requestId);
@@ -3205,7 +3211,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
   }, [fetchOlderItems]);
 
   // Stable: a diagram in a reply subscribes with it, and must not resubscribe per render
-  const fileIo = useMemo<FileIo>(() => {
+  const { fileIo, fileVersions } = useMemo<{ fileIo: FileIo; fileVersions: FileVersionsIo }>(() => {
     function ask<T>(prefix: string, message: (requestId: string) => ClientMessage): Promise<T> {
       const socket = socketRef.current;
       if (!socket || socket.readyState !== WebSocket.OPEN) return Promise.reject(new FileIoError("not connected to the server"));
@@ -3222,7 +3228,14 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
         sendMessage(message(requestId));
       });
     }
-    return {
+    const versions: FileVersionsIo = {
+      list: (path) => ask("versions-list", (requestId) => ({ type: "list_file_versions", path, requestId })),
+      compare: (path, id) => ask("versions-compare", (requestId) => ({ type: "compare_file_version", path, id, requestId })),
+      restore: (path, id, expectedMtimeMs, force) =>
+        ask("versions-restore", (requestId) => ({ type: "restore_file_version", path, id, expectedMtimeMs, ...(force ? { force } : {}), requestId })),
+      erase: (path) => ask("versions-erase", (requestId) => ({ type: "erase_file_versions", path, requestId })),
+    };
+    const io: FileIo = {
       read: (path) => ask("fileio-read", (requestId) => ({ type: "read_file", path, requestId })),
       write: (path, content, expectedMtimeMs) => ask("fileio-write", (requestId) => ({ type: "write_file", path, content, expectedMtimeMs, requestId })),
       find: async (query) => (await ask<{ results: FileSearchEntry[] }>("fileio-find", (requestId) => ({ type: "search_files", query, requestId }))).results,
@@ -3238,6 +3251,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
         };
       },
     };
+    return { fileIo: io, fileVersions: versions };
   }, [sendMessage]);
 
   /**
@@ -3308,6 +3322,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     state,
     /** Read, write and watch one file for a caller that is not the file viewer (a diagram in a reply). */
     fileIo,
+    fileVersions,
     /** Keep the server-derived Outcome fresh only while its drawer is visible. */
     setOutcomeActive,
     refreshOutcome: requestOutcome,

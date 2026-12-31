@@ -142,6 +142,8 @@ interface TreeProps {
   /** Create one directory at this path. */
   onCreateDirectory?: (path: string) => void;
   onOpenNative?: (path: string) => void;
+  /** Shows the earlier contents kept of a file. */
+  onShowVersions?: (path: string) => void;
   /** Show the path, selected, in the file manager of the machine the server runs on. */
   onRevealNative?: (path: string) => void;
   /** Rename a file or folder. */
@@ -944,6 +946,7 @@ export function FileTree(props: TreeProps) {
     open: true,
     diff: props.onSelectDiff !== undefined,
     openNative: props.onOpenNative !== undefined,
+    versions: props.onShowVersions !== undefined,
     reveal: props.onRevealNative !== undefined,
     createFile: creation !== undefined && props.onCreateFile !== undefined,
     createFolder: creation !== undefined && props.onCreateDirectory !== undefined,
@@ -1002,6 +1005,9 @@ export function FileTree(props: TreeProps) {
         break;
       case "open-native":
         props.onOpenNative?.(first);
+        break;
+      case "versions":
+        props.onShowVersions?.(first);
         break;
       case "reveal":
         props.onRevealNative?.(first);

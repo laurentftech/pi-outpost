@@ -9,7 +9,7 @@
 // First: it must run before anything uses the thread pool it sizes.
 import "./threadPool.mjs";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { existsSync } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
@@ -234,6 +234,8 @@ import { createDrawioCheckToolDefinition } from "./drawioTool.ts";
 import { createBpmnCheckToolDefinition } from "./bpmnTool.ts";
 import { createDiagramArrangeToolDefinition } from "./diagramArrangeTool.ts";
 import { registerPendingWriteHooks } from "./pendingWrites.ts";
+import { FileVersions } from "./fileVersions.ts";
+import { createFileVersionHooks } from "./fileVersionHooks.ts";
 import { createPosterCheckToolDefinition } from "./posterCheckTool.ts";
 import { createPosterPicturesToolDefinition } from "./posterPicturesTool.ts";
 import { createAttachedPicturesToolDefinition } from "./attachedPicturesTool.ts";
@@ -847,6 +849,11 @@ if (cli.command === "pair") {
 const TRASH = new Trash(path.join(AGENT_DIR, "outpost-trash"));
 await TRASH.reset().catch((error: unknown) => console.warn(`[server] could not empty the trash: ${error instanceof Error ? error.message : String(error)}`));
 setInterval(() => void TRASH.sweep().catch(() => {}), 60 * 60 * 1000).unref();
+/** Unlike the trash, kept from one start to the next, within the configured limits. */
+const VERSIONS = new FileVersions(path.join(AGENT_DIR, "outpost-versions"), config.versions);
+const sweepVersions = () => void VERSIONS.sweep().catch((error: unknown) => console.warn(`[versions] could not be swept: ${error instanceof Error ? error.message : String(error)}`));
+sweepVersions();
+setInterval(sweepVersions, 60 * 60 * 1000).unref();
 /**
  * What the server was started with, for the terminal panel: the user's shell keeps it.
  *
@@ -1515,6 +1522,8 @@ app.get("/files/raw", async (req, reply) => {
   try {
     // PDFs and images are measured against the PDF ceiling; everything else keeps 1 MB.
     const bytes = await readFileRaw(target.browserRoot, relPath, config.pdf.maxBytes);
+    // Shown to the user: kept before a command of the agent, as a text opened in the viewer is.
+    void resolveConfined(target.browserRoot, relPath).then((file) => VERSIONS.follow(target.browserRoot, file)).catch(() => {});
     reply.header("X-Content-Type-Options", "nosniff");
     // Workspace content may be stale seconds later (agent regenerates a plot)
     reply.header("Cache-Control", "no-store");
@@ -1593,6 +1602,39 @@ app.get("/files/download", async (req, reply) => {
     },
   );
   return reply.header("Content-Type", "application/zip").header("X-Pi-Outpost-Skipped", String(download.skipped)).send(body);
+});
+
+// An earlier content of a file, to save on the browser's machine: the way to look at one that is not text.
+app.get("/files/version", async (req, reply) => {
+  const query = req.query as Record<string, unknown>;
+  if (!hostAllowed(req.headers.host)) {
+    console.warn("[server] rejected /files/version request with foreign host");
+    return reply.code(403).send({ error: "forbidden" });
+  }
+  if (!authenticate(bearerOf(req)) && !authenticate(query.token)) {
+    console.warn("[server] rejected /files/version request with bad or missing token");
+    return reply.code(401).send({ error: "unauthorized" });
+  }
+  if (typeof query.path !== "string" || typeof query.id !== "string") return reply.code(400).send({ error: "missing path or id" });
+  const target = rawFileWorkspace(typeof query.workspace === "string" ? query.workspace : undefined);
+  if (!target) return reply.code(404).send({ error: "not-found" });
+  let found;
+  try {
+    found = await VERSIONS.content(await resolveConfined(target.browserRoot, query.path), query.id);
+  } catch (error) {
+    if (error instanceof FileBrowserError) return reply.code(error.reason === "outside-root" ? 403 : 404).send({ error: error.reason, message: error.message });
+    throw error;
+  }
+  if (!found) return reply.code(404).send({ error: "not-found", message: "This version is no longer kept" });
+  const { ext, name } = path.parse(query.path);
+  const when = new Date(found.version.keptAt).toISOString().slice(0, 16).replace("T", " ").replace(":", "h");
+  return reply
+    .header("X-Content-Type-Options", "nosniff")
+    .header("Cache-Control", "no-store")
+    .header("Content-Disposition", attachmentDisposition(`${name} (${when} UTC)${ext}`))
+    .header("Content-Type", "application/octet-stream")
+    .header("Content-Length", String(found.version.size))
+    .send(createReadStream(found.path));
 });
 
 // A file copied into the project from the browser — dropped in the composer or onto the
@@ -1993,8 +2035,8 @@ const makeCreateRuntime =
   const projectSandbox = config.sandbox;
 
   // Pictures in a poster stay out of what the agent reads and survive what it writes.
-  // Both also load in an RPC child, through piOutpostTools.ts
-  const extraFactories = [registerPosterPictureHooks, registerPendingWriteHooks];
+  // What the agent replaces is kept first. All also load in an RPC child, through piOutpostTools.ts
+  const extraFactories = [registerPosterPictureHooks, registerPendingWriteHooks, createFileVersionHooks(VERSIONS, () => publishInto?.browserRoot)];
   // extensionScripts are loaded via the SDK's jiti-based loader (same as
   // extensionPaths), which uses createRequire under the hood — this works
   // inside SEA blobs where native import() can only resolve built-in modules.
@@ -2422,6 +2464,7 @@ async function buildRuntimeFor(target: Workspace): Promise<AgentRuntime> {
             structuredExchange: config.structuredExchange.maxBytes,
             mail: config.mail.maxBytes,
           },
+          versions: { root: VERSIONS.root, ...config.versions },
           officeRender: officeRenderSettings(),
           ocr: config.pdf.ocr,
           ...(config.docx.template !== undefined ? { docxTemplate: config.docx.template } : {}),
@@ -6462,6 +6505,7 @@ const fileMessages = createFileBrowserMessageHandlers({
   broadcast,
   reportError,
   trash: TRASH,
+  versions: VERSIONS,
   announceStructuredAppearance,
   structuredExchangeMaxBytes: () => config.structuredExchange.maxBytes,
   onOwnScreen: (socket) => onOwnScreen.has(socket),
@@ -7199,6 +7243,10 @@ const SERVED_WHILE_STARTING = new Set<ClientMessage["type"]>([
   "list_directory",
   "read_file",
   "write_file",
+  "list_file_versions",
+  "compare_file_version",
+  "restore_file_version",
+  "erase_file_versions",
   "create_file",
   "create_directory",
   "delete_file",
@@ -7619,6 +7667,10 @@ function handleClientMessage(socket: WebSocket, raw: string): void {
     case "list_directory":
     case "read_file":
     case "write_file":
+    case "list_file_versions":
+    case "compare_file_version":
+    case "restore_file_version":
+    case "erase_file_versions":
     case "save_arrangement":
     case "create_file":
     case "create_directory":

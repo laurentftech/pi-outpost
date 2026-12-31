@@ -17,6 +17,7 @@ const all: ActionHandlers = {
   open: true,
   diff: true,
   openNative: true,
+  versions: true,
   reveal: true,
   createFile: true,
   createFolder: true,
@@ -78,7 +79,7 @@ describe("outermost", () => {
 describe("rowActions", () => {
   it("AFileRowsMenuInItsOrder: open/show · reference/download · rename/move · delete", () => {
     expect(labels(rowActions([entry({ gitState: "modified" })], all))).toEqual([
-      ["Open", "Show diff", "Open with associated app", "Show in file manager"],
+      ["Open", "Show diff", "Open with associated app", "Versions…", "Show in file manager"],
       ["Reference in prompt", "Copy relative path", "Copy absolute path", "Download"],
       ["Rename…", "Move to…"],
       ["Delete…"],
@@ -96,7 +97,7 @@ describe("rowActions", () => {
 
   it("AReadOnlyFileOffersOnlyWhatItCanTake: no change, no creation, but download and reference", () => {
     expect(labels(rowActions([entry({ readOnly: true })], all))).toEqual([
-      ["Open", "Open with associated app", "Show in file manager"],
+      ["Open", "Open with associated app", "Versions…", "Show in file manager"],
       ["Reference in prompt", "Copy relative path", "Copy absolute path", "Download"],
     ]);
     expect(labels(rowActions([entry({ path: "ref", kind: "directory", readOnly: true })], all))).toEqual([
@@ -115,7 +116,7 @@ describe("rowActions", () => {
   });
 
   it("an action no callback answers is absent, not disabled", () => {
-    const groups = rowActions([entry()], { ...all, openNative: false, download: false, delete: false, copyPath: false, copyAbsolutePath: false });
+    const groups = rowActions([entry()], { ...all, openNative: false, versions: false, download: false, delete: false, copyPath: false, copyAbsolutePath: false });
     expect(labels(groups).flat()).toEqual(["Open", "Show in file manager", "Reference in prompt", "Rename…", "Move to…"]);
   });
 

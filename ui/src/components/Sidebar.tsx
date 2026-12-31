@@ -33,6 +33,7 @@ interface SidebarProps {
   onCreateFile?: (path: string) => void;
   onCreateDirectory?: (path: string) => void;
   onOpenNative?: (path: string) => void;
+  onShowVersions?: (path: string) => void;
   onRevealNative?: (path: string) => void;
   onRenameFile?: (path: string, name: string) => void;
   onDeleteFile?: (path: string) => void;
@@ -80,6 +81,7 @@ export function Sidebar({
   onCreateFile,
   onCreateDirectory,
   onOpenNative,
+  onShowVersions,
   onRevealNative,
   onRenameFile,
   onDeleteFile,
@@ -195,6 +197,7 @@ export function Sidebar({
           onCreateFile={onCreateFile}
           onCreateDirectory={onCreateDirectory}
           onOpenNative={onOpenNative}
+          onShowVersions={onShowVersions}
           onRevealNative={onRevealNative}
           onRenameFile={onRenameFile}
           onDeleteFile={onDeleteFile}

@@ -37,6 +37,11 @@ export function downloadUrl(connection: DownloadConnection, paths: readonly stri
   return `${connection.serverUrl}/files/download?${params.join("&")}`;
 }
 
+/** URL of `/files/version`: an earlier content of a file, saved under its name and date. */
+export function versionUrl(connection: DownloadConnection, path: string, id: string): string {
+  return `${downloadUrl(connection, [path]).replace("/files/download?", "/files/version?")}&id=${encodeURIComponent(id)}`;
+}
+
 /** The server said no (too large, gone, refused); `message` is what to show. */
 export class DownloadRefusedError extends Error {}
 

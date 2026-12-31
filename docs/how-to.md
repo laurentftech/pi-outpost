@@ -18,6 +18,7 @@ caution that goes with it. The [configuration reference](configuration.md) cover
 - [Let the agent read a big PDF, Word, Excel or PowerPoint file](#let-the-agent-read-a-big-pdf-word-excel-or-powerpoint-file)
 - [Make a PowerPoint deck from a template](#make-a-powerpoint-deck-from-a-template)
 - [Search the project's files](#search-the-projects-files)
+- [Get back what a file held before](#get-back-what-a-file-held-before)
 - [Complete a command's arguments](#complete-a-commands-arguments)
 - [Run a shell command yourself](#run-a-shell-command-yourself)
 - [Ask a side question while the agent works](#ask-a-side-question-while-the-agent-works)
@@ -783,6 +784,40 @@ Enter. The search runs on the server, over the project the file tree shows.
   the results say they are partial. Narrow the query to see everything.
 - Escape or **×** goes back to the tree. The query and the results are kept until you switch to
   another project, which drops them.
+
+## Get back what a file held before
+
+Open the file and click **↶ versions**, or choose **Versions…** in its menu in the file tree. The
+list shows, newest first, what the file held before each change, and what changed it next: the
+agent, a command it ran, your own save, a restore, or something outside pi-outpost.
+
+- **Compare** shows a text beside the file as it is now. For any other type (Word, PowerPoint,
+  a picture), **Download** the version and open it.
+- **Restore** puts its exact bytes back. What the file holds is kept first, so a restore can be
+  undone too. If the file changed since the list was shown, you are asked before it is replaced.
+- **Erase all…** deletes the versions of this file from the disk, for good.
+
+One version is kept per file for each of the agent's turns: the content before the turn's first
+change. Your saves within five minutes make one version too.
+
+Not everything is kept:
+
+- A command does not say which files it will write. Before each one, pi-outpost keeps the files of
+  the project that the agent has read or written and those you have opened (the last 500). A file
+  that a script overwrites and nobody opened before is not kept.
+- Files that hold secrets by their name (`.env`, private keys, `.npmrc`…) and what is in `.git`,
+  `.pi` and `node_modules` are never copied.
+- A renamed or moved file starts a new list.
+
+The copies are in `<agentDir>/outpost-versions`, outside your projects; the confined agent cannot
+read them. They take at most 500 MB in all, and are kept 30 days. On a small disk, or with large files, change that
+in the [configuration](configuration.md):
+
+```json
+{ "versions": { "maxTotalBytes": 104857600, "maxAgeDays": 7 } }
+```
+
+`"versions": { "enabled": false }` turns them off.
 
 ## Complete a command's arguments
 

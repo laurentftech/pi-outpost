@@ -100,6 +100,8 @@ interface FileViewerProps {
   rawRevision?: number;
   /** Opens the file with the application associated with it — for a `.drawio`, draw.io desktop. */
   onOpenNative?: (path: string) => void;
+  /** Shows the earlier contents kept of this file. */
+  onShowVersions?: (path: string) => void;
 }
 
 /**
@@ -219,6 +221,7 @@ export function FileViewer({
   onClearGitDiff,
   inRepository,
   onOpenGitHistory,
+  onShowVersions,
   onClose,
   onReload,
   onSave,
@@ -1036,6 +1039,16 @@ export function FileViewer({
         className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
       >
         ⎇ history
+      </button>
+    )}
+    {onShowVersions && edit === null && (
+      <button
+        type="button"
+        onClick={() => onShowVersions(file.path)}
+        title="Show the earlier contents kept of this file"
+        className="shrink-0 rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+      >
+        ↶ versions
       </button>
     )}
     </>

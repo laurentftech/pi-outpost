@@ -109,6 +109,10 @@
   follows it, or Ctrl+Z (Cmd+Z), until the next change. A deletion is kept in pi-outpost's own
   trash, outside the project and out of the agent's reach, so it can be restored; the trash is
   emptied when the server restarts and of anything older than a day.
+- **Versions**: what a file held before the agent, a command or you replaced it is kept, with or without
+  git and for any type of file. **↶ versions** in the viewer, or **Versions…** in the tree's menu, lists
+  them: compare a text with the file as it is now, download, or restore. See
+  [Get back what a file held before](how-to.md#get-back-what-a-file-held-before)
 - **Search in files** (the magnifying glass in the Files header) finds text across the project:
   case-insensitive, literal, in text files and in the text layer of PDFs. Each hit shows its line
   or PDF page with an excerpt; clicking it opens the file there with the match highlighted. See

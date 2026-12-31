@@ -26,6 +26,7 @@ import { ownExecutable } from "./standalone.ts";
 import { normalizeThinkingLevels, THEMES, type Theme, type ThinkingLevel } from "@pi-outpost/shared";
 import { STRUCTURED_EXCHANGE_BYTES_CEILING_ANY } from "@pi-outpost/shared/structured-exchange/bounds";
 import { normalizeCommandPattern } from "./commandPolicy.ts";
+import { DEFAULT_VERSIONS, type VersionsConfig } from "./fileVersions.ts";
 import { isAllowedHostPattern } from "./egressProxy.ts";
 import { AUTO_RUNNER, NO_RUNNER, platformRunner } from "./autoRunner.ts";
 import { BUNDLED_MXC, isMxcExecutorPath, mxcInstalled, mxcNotInstalledReason, mxcRunsInProcess } from "./mxcExecutor.ts";
@@ -795,6 +796,8 @@ export interface AppConfig {
   mail: MailConfig;
   /** Files copied into the project from the browser. */
   uploads: UploadsConfig;
+  /** Earlier contents of the project's files, kept before they are replaced. */
+  versions: VersionsConfig;
   voice: VoiceConfig;
   /** The office applications documents and decks are rendered with. */
   office: OfficeConfig;
@@ -1167,6 +1170,7 @@ export function loadConfig(
     pptx: { maxBytes: DEFAULT_PPTX_MAX_BYTES },
     mail: { maxBytes: DEFAULT_MAIL_MAX_BYTES },
     uploads: { maxBytes: DEFAULT_UPLOADS_MAX_BYTES },
+    versions: { ...DEFAULT_VERSIONS },
     voice: { enabled: false, maxSeconds: DEFAULT_VOICE_MAX_SECONDS },
     office: { renderer: "auto", renderTimeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
     structuredExchange: { maxBytes: DEFAULT_STRUCTURED_EXCHANGE_MAX_BYTES },
@@ -1644,6 +1648,23 @@ export function loadConfig(
         fail(`"uploads.maxBytes" must be a positive integer (bytes)`);
       }
       config.uploads.maxBytes = uploads.maxBytes;
+    }
+  }
+
+  if (raw.versions !== undefined) {
+    const versions = asObject(raw.versions, "versions");
+    for (const key of Object.keys(versions)) {
+      if (!(key in DEFAULT_VERSIONS)) fail(`"versions.${key}" is not a setting: it takes ${Object.keys(DEFAULT_VERSIONS).join(", ")}`);
+    }
+    if (versions.enabled !== undefined) {
+      if (typeof versions.enabled !== "boolean") fail(`"versions.enabled" must be true or false`);
+      config.versions.enabled = versions.enabled;
+    }
+    for (const key of ["maxAgeDays", "maxPerFile", "maxFileBytes", "maxTotalBytes"] as const) {
+      const value = versions[key];
+      if (value === undefined) continue;
+      if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) fail(`"versions.${key}" must be a positive integer${key.endsWith("Bytes") ? " (bytes)" : ""}`);
+      config.versions[key] = value;
     }
   }
 

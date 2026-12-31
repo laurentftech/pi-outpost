@@ -1317,6 +1317,45 @@ export async function writeFileFromBrowser(
   return { size: written.size, mtimeMs: written.mtimeMs };
 }
 
+/**
+ * Put back the bytes of `source`, a copy the server kept, at `relPath`. The rules are a save's:
+ * inside the writable zone, whole or not at all, and refused when the file is no longer the one
+ * the user saw (`expectedMtimeMs`, null for a file that did not exist) unless `force`.
+ */
+export async function replaceContentFromBrowser(
+  root: string,
+  writableRel: string | null | undefined,
+  relPath: string,
+  source: string,
+  expectedMtimeMs: number | null,
+  force = false,
+): Promise<void> {
+  if (writableRel === null) throw new FileBrowserError("denied", "The sandbox is read-only");
+  const resolved = await resolveConfined(root, relPath);
+  if (!isWithin(writableRel === undefined ? root : path.resolve(root, writableRel), resolved)) {
+    throw new FileBrowserError("denied", `"${relPath}" is outside the writable zone`);
+  }
+  const check = async () => {
+    const stat = await fs.stat(resolved).catch(() => null);
+    if (stat !== null && !stat.isFile()) throw new FileBrowserError("not-found", `"${relPath}" is not a file`);
+    if (!force && (stat?.mtimeMs ?? null) !== expectedMtimeMs) throw new FileBrowserError("conflict", `"${relPath}" changed on disk since its versions were listed`);
+    return stat;
+  };
+  const stat = await check();
+  // Beside the file and renamed over it, under a name the agent cannot foresee: see writeFileFromBrowser.
+  const tmp = `${resolved}.pi-outpost-${randomBytes(12).toString("hex")}.tmp`;
+  try {
+    await fs.copyFile(source, tmp, constants.COPYFILE_EXCL);
+    // The copy was private to the server: the file gets its own mode back, or an ordinary one.
+    await fs.chmod(tmp, stat?.mode ?? 0o666 & ~process.umask());
+    await replaceFile(tmp, resolved, async () => void (await check()));
+  } catch (error) {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new FileBrowserError("not-found", `The folder of "${relPath}" no longer exists`);
+    throw error;
+  }
+}
+
 const SEARCH_IGNORED_NAMES = new Set(["node_modules", "dist", "build", ".git", ".next", ".turbo", "__pycache__"]);
 /** Guard against pathologically large trees — this is a UI convenience, not a full index. */
 export const SEARCH_MAX_VISITED = 20_000;
