@@ -21,8 +21,11 @@
   sources folds away, and its classes reach a host page's CSS. Reply text is untrusted whoever
   wrote it, so all of it is filtered first: scripts, event handlers, `javascript:` links, styles,
   frames and forms never reach the page
-- Tool cards with live output and, for tools that report it, a progress bar. One toggle
-  hides them all when they drown the conversation, and the preference sticks
+- Tool cards with live output and, for tools that report it, a progress bar. Two or more finished
+  steps in a row share one line — how many, how long, which tools, how many failed — and a click
+  unfolds them. A running call, an edit, a picture or a figure keeps its own card. **Choose what is
+  shown**, in the header's menu, shows every step unfolded instead, or hides tool calls altogether,
+  and the preference sticks
 - Results rendered by what they are, not by which tool produced them: a `git diff` becomes
   per-file diffs with `open` and `history` beside each path, a search becomes hits grouped
   by file, an edit becomes the diff it applied — the raw output always one keystroke away

@@ -19,6 +19,7 @@ function Conversation({ startHidden = false, onStick }: { startHidden?: boolean;
     items,
     scrollerRef,
     hideTools,
+    onReveal: () => {},
     onShowTools: () => setHideTools(false),
     onJump: () => {
       stickToBottom.current = false;

@@ -3204,3 +3204,163 @@ describe("App — phone layout", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Consecutive steps folded into one row (conversation-steps).
+// ---------------------------------------------------------------------------
+describe("App — folded steps", () => {
+  const PNG = { data: "iVBORw0KGgo=", mimeType: "image/png" };
+  const call = (id: string, toolName: string, extra: Record<string, unknown> = {}): ChatItem =>
+    ({ kind: "tool", toolCallId: id, toolName, args: { path: `${id}.ts` }, output: `output of ${id}`, ...extra }) as ChatItem;
+  const say = (text: string): ChatItem => ({ kind: "assistant", blocks: [{ type: "text", text }] });
+  const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2 };
+
+  const show = (items: ChatItem[], overrides: Record<string, unknown> = {}) => {
+    mockUseAgent.mockReturnValue(agentApi(agentState({ items, ...overrides })));
+    return <App />;
+  };
+  const row = () => screen.getByTestId("steps-row");
+  const card = (id: string) => screen.getByText(`${id}.ts`);
+  const work = [call("one", "read"), call("two", "read"), call("three", "grep", { isError: true })];
+
+  beforeEach(() => {
+    localStorage.clear();
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  // openlore: scenario=StepsShareOneRow spec=conversation-steps
+  // openlore: scenario=AFailureIsCounted spec=conversation-steps
+  it("StepsShareOneRow, AFailureIsCounted: one row says how many, which and what failed", () => {
+    render(show([...work, say("the answer")]));
+    expect(row()).toHaveTextContent(/3 steps.*read ×2, grep.*1 failed/);
+    for (const id of ["one", "two", "three"]) expect(card(id)).not.toBeVisible();
+    expect(screen.getByText("the answer")).toBeVisible();
+  });
+
+  // openlore: scenario=TheRowSaysHowLong spec=conversation-steps
+  it("TheRowSaysHowLong: from the first request to the last result, by the host's times", () => {
+    const at = (startedAt: number, endedAt: number) => ({ startedAt: 1_800_000_000_000 + startedAt, endedAt: 1_800_000_000_000 + endedAt });
+    // The second and third calls ran together: their times overlap and are not added up.
+    const timed = [call("one", "read", at(0, 2_000)), call("two", "read", at(40_000, 107_900)), call("three", "grep", at(40_000, 50_000))];
+    const { rerender } = render(show(timed));
+    expect(row()).toHaveTextContent(/^3 steps1m 47sread ×2, grep/);
+
+    rerender(show([...timed, call("four", "read")]));
+    expect(row()).toHaveTextContent(/^4 stepsread/);
+    rerender(show([call("one", "read", at(0, 200)), call("two", "read", at(300, 900))]));
+    expect(row()).toHaveTextContent(/^2 stepsread/);
+  });
+
+  // openlore: scenario=UnfoldAndFold spec=conversation-steps
+  it("UnfoldAndFold: the row shows the cards in place, keeps their state, and hides them again", () => {
+    render(show([...work, say("the answer")]));
+    expect(row()).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(row());
+    expect(row()).toHaveAttribute("aria-expanded", "true");
+    for (const id of ["one", "two", "three"]) expect(card(id)).toBeVisible();
+    fireEvent.click(card("one"));
+    expect(screen.getByText("output of one")).toBeVisible();
+
+    fireEvent.click(row());
+    expect(row()).toHaveAttribute("aria-expanded", "false");
+    expect(card("one")).not.toBeVisible();
+    fireEvent.click(row());
+    expect(screen.getByText("output of one")).toBeVisible();
+  });
+
+  // openlore: scenario=AResultIsNotFolded spec=conversation-steps
+  it("AResultIsNotFolded: a picture and an edit stay in sight", () => {
+    render(
+      show([
+        ...work,
+        call("shot", "browser", { images: [PNG] }),
+        call("change", "edit", { args: { path: "change.ts", edits: [{ oldText: "before", newText: "after" }] } }),
+        say("the answer"),
+      ]),
+    );
+    expect(row()).toHaveTextContent(/^3 steps/);
+    expect(card("one")).not.toBeVisible();
+    expect(screen.getByRole("img", { name: "browser image 1" })).toBeVisible();
+    expect(screen.getByText(/after/)).toBeVisible();
+  });
+
+  // openlore: scenario=ARunningCallIsShown spec=conversation-steps
+  it("ARunningCallIsShown: it has its card, then joins the row", () => {
+    const { rerender } = render(show([...work, call("live", "bash", { running: true, output: "" })], { isStreaming: true }));
+    expect(row()).toHaveTextContent(/^3 steps/);
+    expect(card("live")).toBeVisible();
+
+    rerender(show([...work, call("live", "bash")], { isStreaming: true }));
+    expect(row()).toHaveTextContent(/^4 steps/);
+    expect(card("live")).not.toBeVisible();
+  });
+
+  // openlore: scenario=AnOpenedCallIsKept spec=conversation-steps
+  it("AnOpenedCallIsKept: a card opened while it ran does not fold under its reader", () => {
+    const { rerender } = render(show([...work, call("live", "bash", { running: true })], { isStreaming: true }));
+    fireEvent.click(card("live"));
+    expect(screen.getByText("output of live")).toBeVisible();
+
+    rerender(show([...work, call("live", "bash")], { isStreaming: true }));
+    expect(screen.getByText("output of live")).toBeVisible();
+    expect(row()).toHaveTextContent(/^3 steps/);
+  });
+
+  it("AnOpenedCallIsKept: nor does one opened when it was the only step", () => {
+    const { rerender } = render(show([call("first", "read")], { isStreaming: true }));
+    fireEvent.click(card("first"));
+    rerender(show([call("first", "read"), ...work], { isStreaming: true }));
+    expect(screen.getByText("output of first")).toBeVisible();
+    expect(row()).toHaveTextContent(/^3 steps/);
+  });
+
+  it("keeps a row open when older messages give it another first call", () => {
+    const { rerender } = render(show(work));
+    fireEvent.click(row());
+    rerender(show([call("older", "read"), ...work]));
+    expect(row()).toHaveTextContent(/^4 steps/);
+    expect(row()).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(row());
+    expect(card("one")).not.toBeVisible();
+  });
+
+  // openlore: scenario=AJumpUnfoldsTheRow spec=conversation-steps
+  it("AJumpUnfoldsTheRow: the analysis panel lands on a folded call", () => {
+    render(show([{ kind: "user", text: "go" }, { kind: "assistant", blocks: [], usage }, ...work, { ...say("the answer"), usage } as ChatItem]));
+    expect(card("three")).not.toBeVisible();
+    fireEvent.click(screen.getByTitle(/turns? ·/));
+    const panel = screen.getByRole("complementary", { name: "Session analysis" });
+    fireEvent.click(within(panel).getAllByRole("button", { name: /grep/ })[0]!);
+    expect(row()).toHaveAttribute("aria-expanded", "true");
+    const target = document.querySelector('[data-item-index="4"]')!;
+    expect(target).toBeVisible();
+    expect(target.className).toMatch(/ring-2/);
+  });
+
+  it("AJumpUnfoldsTheRow: also when the jump is what shows the tool calls again", () => {
+    localStorage.setItem("pi-outpost:hide-tools", "1");
+    render(show([{ kind: "user", text: "go" }, { kind: "assistant", blocks: [], usage }, ...work, { ...say("the answer"), usage } as ChatItem]));
+    expect(screen.queryByTestId("steps-row")).toBeNull();
+    fireEvent.click(screen.getByTitle(/turns? ·/));
+    const panel = screen.getByRole("complementary", { name: "Session analysis" });
+    fireEvent.click(within(panel).getAllByRole("button", { name: /grep/ })[0]!);
+    expect(row()).toHaveAttribute("aria-expanded", "true");
+    expect(document.querySelector('[data-item-index="4"]')).toBeVisible();
+  });
+
+  // openlore: scenario=EveryStepUnfolded spec=conversation-steps
+  it("EveryStepUnfolded: chosen in the menu, kept across a reload, and not counted as hidden", () => {
+    const first = render(show([...work, say("the answer")]));
+    fireEvent.click(screen.getByRole("button", { name: /^More actions/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Choose what is shown/ }));
+    expect(screen.getByRole("menuitemcheckbox", { name: "Every step unfolded" })).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Every step unfolded" }));
+    expect(screen.queryByTestId("steps-row")).toBeNull();
+    first.unmount();
+
+    render(show([...work, say("the answer")]));
+    expect(screen.queryByTestId("steps-row")).toBeNull();
+    expect(card("one")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^More actions/ })).not.toHaveTextContent(/hidden/);
+  });
+});
