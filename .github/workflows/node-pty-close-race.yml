@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [app 5, app 5.0, without]
+        what: [without]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -39,7 +39,7 @@ jobs:
         shell: bash
         working-directory: server
         run: |
-          t() { node --import tsx/esm --test --test-name-pattern "a process exits" test/terminalManager.test.ts 2>&1 | grep -E '(✔|✖) a process|ℹ (pass|fail) ' || true; }
+          t() { node --import tsx/esm --test --test-name-pattern "a process exits" test/terminalManager.test.ts 2>&1 | grep -E '(✔|✖) a process|ℹ (pass|fail) |never exited|Error' || true; }
           echo "WITH guard"; t
           sed -i 's/if (process.platform === "win32") endShellWithProcess(ptyProcess);//' src/terminalManager.ts
           echo "WITHOUT guard"; t

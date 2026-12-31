@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, test } from "node:test";
@@ -256,11 +256,21 @@ describe("TerminalManager", () => {
         await Promise.all(["a", "b", "c"].map((id) => new Promise((said) => manager.open({}, id, process.cwd(), 80, 24, said, () => {}))));
         ${ending === "just closed" ? "manager.closeAll();" : ""}
         process.exit(7);`;
-      const run = spawn(process.execPath, ["--import", "tsx/esm", "--input-type=module", "-e", script], { cwd: path.join(import.meta.dirname, ".."), stdio: "ignore" });
-      const stuck = setTimeout(() => run.kill("SIGKILL"), 30_000);
-      const [code] = await once(run, "exit");
-      clearTimeout(stuck);
-      assert.equal(code, 7, "it never exited, or died");
+      // A file, not `-e`: node-pty's own worker and helper inherit Node's options, and refuse those of an inline script.
+      const dir = mkdtempSync(path.join(tmpdir(), "terminals-exit-"));
+      const file = path.join(dir, "child.mjs");
+      writeFileSync(file, script);
+      try {
+        const run = spawn(process.execPath, ["--import", "tsx/esm", file], { cwd: path.join(import.meta.dirname, ".."), stdio: ["ignore", "ignore", "pipe"] });
+        let said = "";
+        run.stderr.on("data", (data) => (said += data));
+        const stuck = setTimeout(() => run.kill("SIGKILL"), 30_000);
+        const [code, signal] = await once(run, "exit");
+        clearTimeout(stuck);
+        assert.equal(code, 7, `it never exited, or died: ${code ?? signal} ${said}`);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
   }
 
