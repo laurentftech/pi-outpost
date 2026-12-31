@@ -1,0 +1,11 @@
+- [ ] 1. Run the probe where it has not run: the office's managed Edge on Windows 11; Linux; add a development server to it. Done: Windows 11, not administrator, Edge 159 and Chrome 159
+- [ ] 2. Record the decisions in OpenLore: the installed browser over a pipe, the proxy as the boundary
+- [ ] 3. The browser's process: start, attach every target, close, throw the profile away, and at the start those of servers that are gone
+- [ ] 4. The way out: project files, accepted addresses, everything else refused and reported
+- [ ] 5. The question, in the existing dialog
+- [ ] 6. The three tools, loaded on demand
+- [ ] 7. The panel: live view, what the agent does, Stop
+- [ ] 8. Taking the page over in the panel, and giving it back; with a finger on a phone
+- [ ] 9. A real agent writes a minesweeper, plays it and corrects a bug put in it; the same with a model that reads no pictures
+- [ ] 10. A test for each scenario; `scenario-coverage.md`; the running application, then rough handling
+- [ ] 11. `docs/features.md`, `docs/how-to.md`, `docs/configuration.md`, `docs/sandboxing.md`
