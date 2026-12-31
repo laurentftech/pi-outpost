@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import type { WebSocket } from "ws";
-import { setPtyModuleForTesting, spareOwnConsole, TerminalManager } from "../src/terminalManager.ts";
+import { closeWhileShellLives, setPtyModuleForTesting, TerminalManager } from "../src/terminalManager.ts";
 
 /** A pty that keeps producing after `kill()`, exactly as ConPTY does. */
 function fakePty() {
@@ -100,24 +100,55 @@ describe("closing a terminal", () => {
   });
 });
 
-describe("what node-pty kills in a closed terminal's console", () => {
-  const listed = async (pids: number[]) => {
-    const pty = { _agent: { _getConsoleProcessList: async () => pids } };
-    spareOwnConsole(pty, 100);
-    return pty._agent._getConsoleProcessList();
-  };
+describe("closing a Windows console", () => {
+  /** node-pty's agent as it is: its own `kill()` closes the console, and kills by pid whatever is listed. */
+  async function closed({ pids, exitCode, exitsMeanwhile = false }: { pids: number[] | Error; exitCode?: number; exitsMeanwhile?: boolean }) {
+    const did: string[] = [];
+    const agent = {
+      innerPid: 4000,
+      exitCode,
+      inSocket: { destroy: () => void did.push("input closed") },
+      async _getConsoleProcessList(): Promise<number[]> {
+        did.push("listed");
+        await new Promise((resolve) => setImmediate(resolve));
+        if (exitsMeanwhile) agent.exitCode = 0;
+        if (pids instanceof Error) throw pids;
+        return pids;
+      },
+      kill() {
+        did.push("console closed");
+        void this._getConsoleProcessList().then((listed) => did.push(...listed.map((pid) => `node-pty killed ${pid}`)));
+      },
+    };
+    closeWhileShellLives({ _agent: agent }, 100, (pid) => void did.push(`killed ${pid}`));
+    agent.kill();
+    agent.kill();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return did;
+  }
+  const quietly = ["listed", "console closed", "input closed"];
 
-  it("nothing, when the console listed is the server's own", async () => {
-    assert.deepEqual(await listed([4000, 100, 4004]), []);
+  it("ends what runs in the terminal while its shell lives, before the console is closed, once", async () => {
+    assert.deepEqual(await closed({ pids: [4000, 4004] }), ["listed", "killed 4000", "killed 4004", "console closed", "input closed"]);
   });
 
-  it("everything listed, when it is the terminal's", async () => {
-    assert.deepEqual(await listed([4000, 4004]), [4000, 4004]);
+  it("kills nothing by pid once the shell has exited", async () => {
+    assert.deepEqual(await closed({ pids: [4000, 4004], exitCode: 0 }), ["console closed", "input closed"]);
+    assert.deepEqual(await closed({ pids: [4000, 4004], exitsMeanwhile: true }), quietly);
   });
 
-  it("a terminal that is not node-pty's is left alone", () => {
+  it("kills nothing when the console listed is the server's own, or not the shell's", async () => {
+    assert.deepEqual(await closed({ pids: [4000, 100] }), quietly);
+    assert.deepEqual(await closed({ pids: [5000, 5004] }), quietly);
+  });
+
+  it("still closes the console when it cannot be listed", async () => {
+    assert.deepEqual(await closed({ pids: new Error("AttachConsole failed") }), quietly);
+  });
+
+  it("leaves alone a terminal that is not node-pty's", () => {
     const pty = {};
-    spareOwnConsole(pty);
+    closeWhileShellLives(pty);
     assert.deepEqual(pty, {});
   });
 });

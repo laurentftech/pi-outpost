@@ -4,7 +4,8 @@
 //   node --import tsx/esm scripts/probes/node-pty-close-race.mjs app [minutes]     through pi-outpost's TerminalManager
 //
 // node-pty 1.1.0 keeps its Windows terminals in one list that each terminal's own thread edits when
-// the shell ends, with no lock (microsoft/node-pty#1007). This opens terminals in a child process and
+// the shell ends, with no lock (fixed by microsoft/node-pty#922). Any version can also kill the process itself,
+// or its neighbours, by a pid Windows has given to another program. This opens terminals in a child process and
 // ends them together, again and again, and counts the children that died. Exit code: 0 when none did,
 // 1 when some did, 2 when nothing was measured.
 import { spawn } from "node:child_process";

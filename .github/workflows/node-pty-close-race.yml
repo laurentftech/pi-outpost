@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         # node-pty alone, to see what kills it; then the server's manager, twice.
-        what: [node_modules/node-pty 4, app 8, app 8.0]
+        what: [app 8, app 8.0]
     runs-on: windows-latest
     timeout-minutes: 25
     steps:

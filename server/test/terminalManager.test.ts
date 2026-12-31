@@ -232,11 +232,18 @@ describe("TerminalManager", () => {
     assert.equal(wroteAfterClose, false);
   });
 
-  test("node-pty still lists a console's processes where closing a terminal filters them", { skip: process.platform !== "win32" && "Windows consoles" }, async () => {
+  test("node-pty still has what closing a terminal safely relies on", { skip: process.platform !== "win32" && "Windows consoles" }, async () => {
     const manager = new TerminalManager();
-    const { ptyProcess } = await manager.open({} as WebSocket, "listed", process.cwd(), 80, 24, () => {}, () => {});
-    const agent = (ptyProcess as unknown as { _agent?: { _getConsoleProcessList?: unknown } })._agent;
-    assert.equal(typeof agent?._getConsoleProcessList, "function", "spareOwnConsole would do nothing");
+    let said = () => {};
+    const ready = new Promise<void>((resolve) => (said = resolve));
+    const { ptyProcess } = await manager.open({} as WebSocket, "agent", process.cwd(), 80, 24, () => said(), () => {});
+    await ready;
+    const agent = (ptyProcess as unknown as { _agent: Record<string, unknown> })._agent;
+    assert.equal(typeof agent.kill, "function");
+    assert.equal(typeof agent._getConsoleProcessList, "function");
+    assert.ok((agent.innerPid as number) > 0);
+    assert.ok("exitCode" in agent && agent.exitCode === undefined);
+    assert.equal(typeof (agent.inSocket as { destroy?: unknown }).destroy, "function");
   });
 
   test("isolates terminals strictly per socket", async () => {
