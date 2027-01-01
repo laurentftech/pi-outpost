@@ -261,3 +261,77 @@ The HTML report SHALL hold ASCII characters alone, every other one written as a 
 - **GIVEN** results whose configuration and model have accents
 - **WHEN** the HTML report is written to the standard output, and redirected by a shell that re-encodes it
 - **THEN** the page shows the same text as one written with `--out`
+
+### Requirement: TheReportsShowTheTurns
+
+The reports, and a comparison of two configurations, SHALL show for each task the median number of replies of the model over the trials it passed, with how many it passed when not all. A task no trial passed SHALL be shown without a number, and one not run as such. A comparison SHALL show the tasks both were given.
+
+#### Scenario: TurnsAreCountedOnPassedTrials
+- **GIVEN** results where a configuration passed a task twice of three trials, and another failed it each time after one or two replies
+- **WHEN** the Markdown report, the HTML report and the comparison are built
+- **THEN** each shows the first one's median over its two passed trials and "2/3", and no number for the second
+
+#### Scenario: TurnsAreDrawnOnOneScale
+- **GIVEN** results where one task took a configuration 30 replies and others took 3 to 6
+- **WHEN** the HTML report is built
+- **THEN** each task has a panel with a bar per configuration, all panels on the same scale, and a task never passed has no bar and says so
+
+#### Scenario: AFailureCostsTurnsToo
+- **GIVEN** a configuration that passed two trials of four, with 12 replies over the four
+- **WHEN** the reports are built
+- **THEN** beside its overall pass rate, each shows 6 turns per passed trial, not the fewer its successes alone took
+
+#### Scenario: WhatAModelWritesIsShownBesideItsTurns
+- **GIVEN** a configuration that passes in few replies and writes much, and one that takes many and writes little
+- **WHEN** the reports are built
+- **THEN** each shows the tokens written per passed trial, failed trials included, beside the turns
+
+### Requirement: TheReportSaysWhichRunsAreUnfinished
+
+The HTML report SHALL name the configurations that did not run every current task, with how many they ran.
+
+#### Scenario: AnUnfinishedRunIsSaid
+- **GIVEN** a configuration with results for two tasks of three
+- **WHEN** the HTML report is built
+- **THEN** it is named with "2 of 3"; with every task run, nothing is said
+
+### Requirement: BenchTrialsHaveSearchTools
+
+A trial's agent SHALL have the programs its `find` and `grep` tools need, fd and ripgrep, as it has them in real use
+on this machine, without downloading anything.
+
+#### Scenario: FindWorksInATrial
+- **GIVEN** a machine whose pi agent directory holds fd and ripgrep
+- **WHEN** a trial runs
+- **THEN** its fresh agent directory holds them too; and where one is neither there nor on the `PATH`, the run says which program is missing, which tool will fail, and where to put it
+
+### Requirement: BenchStopsWhenRefused
+
+A refusal by the server — the key, the credit, the rights, a model it does not have, or no server at all — SHALL NOT
+count as a result of the model. A server that answers busy or failing SHALL still count, as part of the deployment.
+
+#### Scenario: ARefusalIsNotAFailure
+- **GIVEN** a run whose server starts refusing, with 402, in the middle of a trial
+- **WHEN** that trial ends
+- **THEN** nothing is recorded for it, no other trial starts, the command says which trial was refused and why, and exits 1; run again once the server serves, it resumes at that trial
+
+### Requirement: BenchHardTasks
+
+Tasks tagged `hard` SHALL be a suite apart, for models the others no longer separate. They SHALL be selected only
+when `--tasks` names them, by id or by tag, and never change a ranking made without them. Every one SHALL have a
+reference answer that its checks accept.
+
+#### Scenario: HardTasksComeOnlyWhenNamed
+- **GIVEN** tasks tagged `hard` among the shipped ones
+- **WHEN** tasks are loaded without a filter, or by criterion
+- **THEN** no hard task is among them; `hard`, or a task's own id, selects them, and `all` selects every task
+
+#### Scenario: HardResultsAreRankedApart
+- **GIVEN** a results folder with results for usual and hard tasks
+- **WHEN** `report` or `compare` runs
+- **THEN** only the usual tasks count, and `report` says the others are apart; with `--tasks hard` only the hard ones count
+
+#### Scenario: EveryHardTaskHasAReferenceAnswer
+- **GIVEN** each hard task whose toolchain is installed
+- **WHEN** its checks run on the files given, then on its reference answer
+- **THEN** its hidden tests fail first, and every check passes second
