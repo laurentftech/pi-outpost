@@ -453,7 +453,7 @@ export class AgentBrowser {
       }
       if (this.browser) await this.close("closed");
       else await ready?.close();
-      throw new Error(`${file} could not be started and driven: ${messageOf(error)}. A company's policy can forbid it. The setting browser.executable can name another browser: tell the user, no other was tried.`);
+      throw new Error(`${file} could not be started and driven: ${messageOf(error)}. A company's policy can forbid it, and a Linux system can refuse it the sandbox it makes. The setting browser.executable can name another browser: tell the user, no other was tried.`);
     }
   }
 

@@ -16,6 +16,7 @@ import type { BrowserView, SandboxGrantOutcome } from "@pi-outpost/shared";
 import { AgentBrowser, neverBrowse, type AgentBrowserOptions } from "../src/agentBrowser.ts";
 import { browserToDrive, installedBrowsers, kindOf, removeAbandonedProfiles } from "../src/agentBrowserProcess.ts";
 import { createBrowserToolDefinitions } from "../src/agentBrowserTools.ts";
+import { envWithoutCoverageSink } from "./childEnv.mjs";
 
 const SIZE = { width: 800, height: 600 };
 const installed = installedBrowsers();
@@ -554,7 +555,7 @@ describe("the agent's browser", { skip: installed.length === 0 && !process.env.C
     const script = `import { BrowserProcess, browserToDrive } from ${JSON.stringify(new URL("../src/agentBrowserProcess.ts", import.meta.url).href)};
       const b = await BrowserProcess.launch({ file: browserToDrive({}), onEvent(){}, onEnd(){}, onRefused(){} });
       await b.send("Browser.getVersion"); console.log("ready"); setInterval(()=>{},1000);`;
-    const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { cwd: path.join(import.meta.dirname, ".."), stdio: ["ignore", "pipe", "inherit"] });
+    const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { cwd: path.join(import.meta.dirname, ".."), env: envWithoutCoverageSink(), stdio: ["ignore", "pipe", "inherit"] });
     await new Promise<void>((resolve, reject) => {
       child.stdout.on("data", (data) => String(data).includes("ready") && resolve());
       child.once("exit", () => reject(new Error("the other server ended")));

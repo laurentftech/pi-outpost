@@ -188,6 +188,8 @@ export class BrowserProcess {
   private buffer = "";
   private readonly waiting = new Map<number, { resolve(value: Json): void; reject(error: Error): void }>();
   private ended: string | undefined;
+  /** The last of what it wrote for a person: why it would not start. */
+  private complaint = "";
   private closing: Promise<void> | undefined;
   readonly exited: Promise<void>;
   private readonly child: ChildProcess;
@@ -196,13 +198,26 @@ export class BrowserProcess {
   private readonly options: LaunchOptions;
   /** The server ending on its own feet takes the browser and its profile with it. */
   private readonly onExit = () => {
-    this.child.kill("SIGKILL");
+    this.kill();
     try {
       rmSync(this.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     } catch {
       // Still held by a process on its way out: the next start removes it.
     }
   };
+
+  /** All of it: on Linux and macOS, its other processes outlive the first one for a moment and go on writing. */
+  private kill(): void {
+    if (process.platform !== "win32" && this.child.pid !== undefined) {
+      try {
+        process.kill(-this.child.pid, "SIGKILL");
+        return;
+      } catch {
+        // No such group: it is gone, or never was.
+      }
+    }
+    this.child.kill("SIGKILL");
+  }
 
   static async launch(options: LaunchOptions): Promise<BrowserProcess> {
     await removeAbandonedProfiles();
@@ -231,7 +246,7 @@ export class BrowserProcess {
         "about:blank",
       ],
       // Not the server's own environment: it holds the providers' keys.
-      { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"], env: mcpServerEnvironment(), windowsHide: true },
+      { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"], env: mcpServerEnvironment(), windowsHide: true, detached: process.platform !== "win32" },
     );
     process.once("exit", this.onExit);
     this.exited = new Promise((resolve) => {
@@ -239,10 +254,15 @@ export class BrowserProcess {
         this.end(error.message);
         resolve();
       });
-      this.child.once("exit", (code) => {
-        this.end(`it ended by itself (${code ?? "killed"})`);
+      this.child.once("exit", (code, signal) => {
+        // Its last words may still be on their way.
+        setTimeout(() => this.end(`it ended by itself (${code ?? signal})${this.complaint ? `, saying: ${this.complaint}` : ""}`), 50);
         resolve();
       });
+    });
+    this.child.stderr?.setEncoding("utf8").on("data", (data: string) => {
+      const fatal = /^.*(?:FATAL|No usable sandbox).*$/m.exec(data)?.[0];
+      if (fatal) this.complaint = fatal.replace(/^\[[^\]]*\]\s*/, "").slice(0, 400);
     });
     const [, , , input, output] = this.child.stdio as unknown as [null, null, null, NodeJS.WritableStream, NodeJS.ReadableStream];
     input.on("error", () => {});
@@ -296,12 +316,16 @@ export class BrowserProcess {
   close(): Promise<void> {
     this.closing ??= (async () => {
       this.end("the browser was closed", false);
-      this.child.kill("SIGKILL");
+      this.kill();
       this.wayOut.close();
       this.wayOut.closeAllConnections();
       await this.exited;
       // Its child processes let go of their files a moment after it.
-      await rm(this.profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
+      for (let i = 0; i < 10 && existsSync(this.profile); i++) {
+        await rm(this.profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
+        // One more of them could have written it again.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
       process.removeListener("exit", this.onExit);
     })();
     return this.closing;

@@ -865,7 +865,7 @@ internet, no other service of the machine. A library must come from the project:
 A model that reads no pictures works from the text of the page: it cannot judge a drawing or a `<canvas>`.
 
 To use another browser, or none, see the [configuration](configuration.md#the-agents-browser). When a
-company's policy forbids driving Edge, the agent says which browser refused; name another one there if your company
+company's policy forbids driving Edge, or a Linux system keeps it from making its own sandbox, the agent says which browser refused, and why when the browser says it; name another one there if your company
 allows it.
 
 ## Complete a command's arguments

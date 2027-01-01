@@ -269,6 +269,7 @@ for (const kind of ["edge", "chrome"] as const) {
       await dialogOf(accepts).getByRole("button", { name: "Allow once" }).click();
       await expect(accepts.getByText(/done:/)).toBeVisible({ timeout: 30_000 });
       const said = app.model().texts.at(-1)!.text;
+      expect(said, said).not.toContain("could not be started");
       expect(said).toContain("AppleWebKit");
       expect(/ Edg\//.test(said)).toBe(kind === "edge");
       await expect(dialogOf(other), "answered in one, closed in the other").toHaveCount(0);
