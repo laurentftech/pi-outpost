@@ -16,6 +16,7 @@ const PROVIDER = fileURLToPath(new URL("./fixtures/every-path-provider.mjs", imp
 const MODEL = { provider: "every-path", id: "every-path" };
 const EXTENSIONS = ["", ".md", ".pdf", ".docx", ".xlsx", ".pptx", ".eml", ".json", ".drawio", ".bpmn", ".poster.html", ".png"];
 
+// openlore: scenario=NothingAroundACallContactsIt spec=file
 it("no tool of a session contacts a network or device path, nor what surrounds its call", { skip: process.platform === "win32" ? false : "a path of Windows", timeout: 240_000 }, async (t) => {
   const root = await makeWorkspace({ "dir/a.txt": "text" });
   const log = path.join(root, ".every.jsonl");

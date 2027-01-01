@@ -1,6 +1,6 @@
 {
   "name": "@pi-outpost/mcp",
-  "version": "0.93.1",
+  "version": "0.93.2",
   "type": "module",
   "description": "pi-outpost's MCP servers, standalone: the Word and PowerPoint tools for any MCP client (opencode, Claude Code), without installing all of pi-outpost.",
   "license": "MIT",

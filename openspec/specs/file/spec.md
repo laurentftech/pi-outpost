@@ -32,6 +32,11 @@ unless its share holds the project or a folder the user or operator configured.
 - **WHEN** a confined tool, the file viewer or a sandbox grant request names it, directly or by a link of the project
 - **THEN** it is refused, and nothing connected to that share or device
 
+#### Scenario: NothingAroundACallContactsIt
+- **GIVEN** Windows, and a confined session whose agent calls any of its tools with such a path
+- **WHEN** the server prepares the call, shows it, or shows the conversation again
+- **THEN** nothing connected to that share or device
+
 #### Scenario: ProjectOnAShareStillWorks
 - **GIVEN** Windows, and a project on a network share
 - **WHEN** a path of that share is resolved
