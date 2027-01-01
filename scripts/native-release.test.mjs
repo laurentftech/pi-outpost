@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parse } from "yaml";
-import { SYSTEMS } from "../native/manifest.mjs";
+import { archiveFile, SYSTEMS } from "../native/manifest.mjs";
 import { plan, versionsFrom } from "../native/release-plan.mjs";
 
 const names = Object.values(SYSTEMS).filter(({ apart }) => !apart).map(({ name }) => name);
@@ -73,4 +73,31 @@ test("TheOthersNeverWaitForIt: only the Intel Mac's own publication waits for it
     for (const name of uploaded) assert.ok(!name.startsWith(pattern.slice(0, -1)), `${pattern} takes ${name}`);
   }
   assert.deepEqual(downloads("publish-intel").map(({ name }) => name).sort(), uploaded.sort());
+});
+
+// openlore: scenario=AnUnconfinedBuildStopsTheRelease spec=native-package
+// openlore: scenario=EveryReleaseCarriesThem spec=standalone-executable
+test("AnUnconfinedBuildStopsTheRelease, EveryReleaseCarriesThem: nothing is published or attached before every system's build is proven", () => {
+  const { jobs } = parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8"));
+  for (const job of ["native", "native-confined"]) assert.ok(jobs.publish.needs.includes(job), `publish does not wait for ${job}`);
+  for (const job of ["native", "publish"]) assert.ok(jobs.attach.needs.includes(job), `attach does not wait for ${job}`);
+  for (const job of ["publish", "attach"]) assert.equal(jobs[job].if, "startsWith(github.ref, 'refs/tags/v')", "a failed build skips it: no always()");
+
+  const systems = jobs.native.strategy.matrix.include;
+  assert.deepEqual(systems.map(({ system }) => system).sort(), names.map((name) => name.replace("@pi-outpost/native-", "")).sort());
+  // Only Windows may be built where nothing confines, as `native-confined` then checks those very files.
+  assert.deepEqual(systems.filter(({ check }) => check).map(({ system, check }) => [system, check]), [["windows-x64", "--cannot-confine"]]);
+  assert.equal(jobs["native-confined"].needs, "native");
+  const proof = jobs["native-confined"].steps.find(({ run }) => run?.includes("check:native")).run;
+  assert.ok(proof.includes("--tarball") && proof.includes("--archive") && !proof.includes("--cannot-confine"), proof);
+});
+
+// openlore: scenario=ThePlatformIsLegibleFromTheName spec=standalone-executable
+test("ThePlatformIsLegibleFromTheName: an archive's name ends with its system and processor", () => {
+  assert.deepEqual(Object.keys(SYSTEMS).map((system) => archiveFile("1.2.0", system)).sort(), [
+    "pi-outpost-1.2.0-linux-x64.tar.gz",
+    "pi-outpost-1.2.0-macos-arm64.tar.gz",
+    "pi-outpost-1.2.0-macos-x64.tar.gz",
+    "pi-outpost-1.2.0-windows-x64.zip",
+  ]);
 });

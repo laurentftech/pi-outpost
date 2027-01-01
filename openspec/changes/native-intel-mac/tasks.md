@@ -8,7 +8,7 @@
 ## 2. The release
 
 - [x] 2.1 Build and publish it apart from the others; verify with `scripts/native-release.test.mjs`
-- [ ] 2.2 Run `release.yml` by hand on the branch, which publishes nothing; verify `native-intel` passes on GitHub's machine
+- [x] 2.2 Run `release.yml`; verify `native-intel` passes on GitHub's machine: it did in the release of 0.94.0, on `macos-26-intel`
 
 ## Workflow follow-up
 

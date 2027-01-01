@@ -78,6 +78,8 @@ to approve:
 
 The Intel Mac's exists since 0.91.0. In each release, it is published a little after the others.
 
+The Linux program needs glibc 2.28 or later: each release starts it on Rocky Linux 8 and Debian 11.
+
 **On Linux**, also install what the sandbox uses, or the agent's shell refuses every command (the `pi-outpost` package needs
 it too): `sudo apt install bubblewrap slirp4netns iptables iproute2` on Debian and Ubuntu ([details](sandboxing.md#the-default)).
 
