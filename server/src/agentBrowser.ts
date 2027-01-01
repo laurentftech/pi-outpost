@@ -645,6 +645,14 @@ export class AgentBrowser {
       }
       case "type": {
         const text = step.text ?? "";
+        const chosen = step.ref && (await this.onNode(step.ref, CHOOSE_TYPED, text));
+        if (chosen) {
+          if (chosen === "disabled") throw new Error(`the list ${step.ref}, or that option of it, is disabled`);
+          if (chosen === "missing") throw new Error(`the list ${step.ref} has no option with that text or value`);
+          if (chosen === "several") throw new Error(`several options of the list ${step.ref} begin with that text: give the whole text of one`);
+          this.show({ action: "Choosing in a list" });
+          return;
+        }
         if (step.ref && (await this.onNode(step.ref, SET_VALUE, text))) {
           this.show({ action: "Typing" });
           return;
@@ -746,13 +754,34 @@ function decoded(text: string): string {
   }
 }
 
+/** A list a click left open would take its old option back at the next Enter: losing the focus closes it. */
+const CLOSE_LIST = "const closed=(list)=>{if(list.ownerDocument.activeElement===list){list.blur();list.focus({preventScroll:true})}};";
+
 const CHOOSE_OPTION = `function(){
+  ${CLOSE_LIST}
   if(this.tagName!=='OPTION')return false;
   const list=this.closest('select');
   if(!list||this.disabled)return false;
+  closed(list);
   this.selected=true;
   for(const type of ['input','change'])list.dispatchEvent(new Event(type,{bubbles:true}));
   return true}`;
+
+/** What is typed into a <select> names one of its options: by its text, its value, its text in another case, or the beginning of it. */
+const CHOOSE_TYPED = `function(text){
+  if(this.tagName!=='SELECT')return false;
+  ${CLOSE_LIST}
+  const plain=(said)=>said.trim().replace(/\\s+/g,' ');
+  const asked=plain(text),options=[...this.options];
+  const begins=asked?options.filter((one)=>plain(one.label).toLowerCase().startsWith(asked.toLowerCase())):[];
+  const option=asked&&(options.find((one)=>plain(one.label)===asked)??options.find((one)=>one.value===asked)??options.find((one)=>plain(one.label).toLowerCase()===asked.toLowerCase())??(begins.length===1?begins[0]:undefined));
+  if(!option)return begins.length>1?'several':'missing';
+  if(this.matches(':disabled')||option.matches(':disabled'))return 'disabled';
+  closed(this);
+  if(this.selectedOptions.length===1&&option.selected)return 'chosen';
+  this.selectedIndex=option.index;
+  for(const type of ['input','change'])this.dispatchEvent(new Event(type,{bubbles:true}));
+  return 'chosen'}`;
 
 /** The fields text cannot be typed into: their value is set, as their own control would. */
 const SET_VALUE = `function(text){

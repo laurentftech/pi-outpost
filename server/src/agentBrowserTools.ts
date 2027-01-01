@@ -46,7 +46,7 @@ export function createBrowserToolDefinitions(browser: AgentBrowser): ToolDefinit
       label: "Use the page",
       promptSnippet: "Click, type and press keys on the open page",
       description:
-        "Do things on the open page, in order, stopping at the first that fails: click, right_click (ref, or x and y), type (text into ref, replacing what it held), key (key: Enter, Escape, ArrowDown, a, Ctrl+z…), scroll (amount in pixels), wait (amount in ms), resize (x by y), reload (after you changed the files). Group steps in one call. Returns the page after them.",
+        "Do things on the open page, in order, stopping at the first that fails: click, right_click (ref, or x and y), type (text into ref, replacing what it held; in a list, the option to choose), key (key: Enter, Escape, ArrowDown, a, Ctrl+z…), scroll (amount in pixels), wait (amount in ms), resize (x by y), reload (after you changed the files). Group steps in one call. Returns the page after them.",
       parameters: Type.Object({
         steps: Type.Array(
           Type.Object({

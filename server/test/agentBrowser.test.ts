@@ -335,6 +335,64 @@ describe("the agent's browser", { skip: installed.length === 0 && !process.env.C
     assert.match(after, /alert: sent/);
   });
 
+  it("chooses in a list the option that is typed, by its text or its value", async () => {
+    await writeFile(path.join(root, "list.html"), `<title>none</title><label>Level <select onchange="document.title+=' '+value"><option value=easy>Easy (9x9)<option value=medium selected>Medium (16x16)<option value=hard>Hard (30x16)</select></label>`);
+    const { browser } = session();
+    const text = await browser.open("list.html", SIZE, "x");
+    const level = ref(text, 'combobox "Level"');
+    const byText = await browser.act([{ action: "type", ref: level, text: "Easy (9x9)" }]);
+    assert.match(byText, /combobox "Level" value="Easy \(9x9\)"/);
+    assert.match(byText, /title="none easy"/, "the page is told");
+    assert.match(await browser.act([{ action: "type", ref: level, text: "hard" }]), /title="none easy hard"/);
+    assert.match(await browser.act([{ action: "type", ref: level, text: " medium (16X16) " }]), /title="none easy hard medium"/);
+  });
+
+  it("keeps what it chose in a list that a click had opened, when Enter follows", async () => {
+    await writeFile(path.join(root, "opened.html"), `<title>none</title><label>Level <select onchange="document.title+=' '+value"><option value=easy>Easy (9x9)<option value=medium selected>Medium (16x16)<option value=hard>Hard (30x16)</select></label>`);
+    const { browser } = session();
+    const text = await browser.open("opened.html", SIZE, "x");
+    const level = ref(text, 'combobox "Level"');
+    const opened = await browser.act([{ action: "click", ref: level }]);
+    assert.match(opened, /combobox "Level" value="Medium \(16x16\)" \(focused, expanded\)/, "the click opened it");
+    const typed = await browser.act([{ action: "type", ref: level, text: "Hard (30x16)" }, { action: "key", key: "Enter" }]);
+    assert.match(typed, /combobox "Level" value="Hard \(30x16\)"/);
+    assert.match(typed, /title="none hard"/, "told once");
+    const clicked = await browser.act([{ action: "click", ref: level }, { action: "click", ref: ref(text, 'option "Easy') }, { action: "key", key: "Enter" }]);
+    assert.match(clicked, /combobox "Level" value="Easy \(9x9\)"/);
+    assert.match(clicked, /title="none hard easy"/, "told once");
+  });
+
+  it("chooses in a list by the beginning of an option, when only one begins so", async () => {
+    await writeFile(path.join(root, "begins.html"), `<title>x</title><label>Level <select><option>Easy (9x9)<option selected>Medium (16x16)<option>Hard (30x16)<option>Hard (40x40)</select></label>`);
+    const { browser } = session();
+    const text = await browser.open("begins.html", SIZE, "x");
+    const level = ref(text, 'combobox "Level"');
+    assert.match(await browser.act([{ action: "type", ref: level, text: "easy" }]), /combobox "Level" value="Easy \(9x9\)"/);
+    const several = await browser.act([{ action: "type", ref: level, text: "Hard" }]);
+    assert.match(several, /^Step 1 \(type e\d+\) did not happen: .*several options/);
+    assert.match(several, /combobox "Level" value="Easy \(9x9\)"/);
+  });
+
+  it("says that a list has no such option, or cannot be used, and leaves it as it was", async () => {
+    await writeFile(path.join(root, "lists.html"), `<title>none</title><script>const told=(list)=>document.title+=' '+list.value</script><label>Level <select onchange="told(this)"><option>Easy<option selected>Medium<option disabled>Hard</select></label><label>Off <select disabled onchange="told(this)"><option>One<option>Two</select></label><button onclick="document.title='clicked'">Next</button>`);
+    const { browser } = session();
+    const text = await browser.open("lists.html", SIZE, "x");
+    const next = { action: "click" as const, ref: ref(text, '"Next"') };
+    for (const [list, typed, why] of [
+      ['combobox "Level"', "Impossible", /has no option/],
+      ['combobox "Level"', "", /has no option/],
+      ['combobox "Level"', "Hard", /disabled/],
+      ['combobox "Off"', "Two", /disabled/],
+    ] as const) {
+      const after = await browser.act([{ action: "type", ref: ref(text, list), text: typed }, next]);
+      assert.match(after, /^Step 1 \(type e\d+\) did not happen: .*0 of 2 steps were done/);
+      assert.match(after, why);
+      assert.match(after, /combobox "Level" value="Medium"/);
+      assert.match(after, /combobox "Off" value="One"/);
+      assert.match(after, /title="none"/, "neither list changed, nor the next step run");
+    }
+  });
+
   it("gives a reference to what answers a click without being a control", async () => {
     await writeFile(path.join(root, "divs.html"), `<title>x</title><style>.cell{width:30px;height:30px}</style><div class=cell id=c onclick="document.title='hit'"></div>`);
     const { browser } = session();
