@@ -7,17 +7,25 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
-## [0.93.2] - 2027-01-01
+## [0.94.0] - 2027-01-01
 
 ### Security
 
 - **On Windows, a network path given to the agent's file tools could still be contacted in 0.93.1.** The tools refused it, but pi-outpost opened it around the call: for `write`, `edit`, `drawio_check` and `bpmn_check`, in an edit's preview, and for the pictures of a poster or a diagram. Every version up to 0.93.1 is affected, on Windows only, as is `@pi-outpost/mcp`: update. ([GHSA-m42x-cqg2-x524](https://github.com/laurentftech/pi-outpost/security/advisories/GHSA-m42x-cqg2-x524), [#851](https://github.com/laurentftech/pi-outpost/pull/851))
 
+### Added
+
+- **The agent can open the pages it builds, and use them while you watch.** It opens an HTML file of the project, or a server running on this machine such as `http://localhost:5173`, in an Edge, Chrome, Chromium or Brave you already have. It clicks, types, scrolls and reads the page's errors. You accept each address first. The page appears beside the conversation: click on it to take it over, and the agent is told which controls you used. It gets a separate browser with an empty profile, and the page reaches nothing but the project or the address you accepted, internet included. `browser.executable` names another browser, and `browser.enabled: false` turns it off. See [the guide](https://github.com/laurentftech/pi-outpost/blob/main/docs/how-to.md#let-the-agent-test-the-page-it-builds). ([#846](https://github.com/laurentftech/pi-outpost/pull/846))
+
+### Fixed
+
+- **The model's reasoning stayed folded when it arrived in one piece**, as it can with Gemini, however long the model then took. It now opens after a second, and folds when the answer begins. ([#852](https://github.com/laurentftech/pi-outpost/pull/852))
+
 ## [0.93.1] - 2027-01-01
 
 ### Security
 
-- **On Windows, a network path given to the agent's file tools was contacted before it was refused.** An agent misled by a file it reads could make your Windows account contact a server of someone's choice, which normally discloses its NTLM challenge response. Nothing outside the project was read or written. Every version up to 0.93.0 is affected, on Windows only. This release closed only part of it: update to 0.93.2. Your projects on a network share or a mapped drive keep working. ([GHSA-m42x-cqg2-x524](https://github.com/laurentftech/pi-outpost/security/advisories/GHSA-m42x-cqg2-x524), [#848](https://github.com/laurentftech/pi-outpost/pull/848))
+- **On Windows, a network path given to the agent's file tools was contacted before it was refused.** An agent misled by a file it reads could make your Windows account contact a server of someone's choice, which normally discloses its NTLM challenge response. Nothing outside the project was read or written. Every version up to 0.93.0 is affected, on Windows only. This release closed only part of it: update to 0.94.0. Your projects on a network share or a mapped drive keep working. ([GHSA-m42x-cqg2-x524](https://github.com/laurentftech/pi-outpost/security/advisories/GHSA-m42x-cqg2-x524), [#848](https://github.com/laurentftech/pi-outpost/pull/848))
 
 ### Added
 
