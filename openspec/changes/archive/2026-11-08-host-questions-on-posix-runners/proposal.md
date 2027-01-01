@@ -2,7 +2,7 @@
 
 ## Why
 
-At the office, pi-outpost runs in a Rocky Linux container with Bubblewrap (MXC on Linux) and
+In one deployment, pi-outpost runs in a Rocky Linux container with Bubblewrap (MXC on Linux) and
 `sandbox.allowedHosts`. The user wanted the agent to read an internal page; the connection was refused
 with `[pi-outpost] network refused: … not in sandbox.allowedHosts` and no dialog appeared — the host
 question only exists under MXC on Windows.

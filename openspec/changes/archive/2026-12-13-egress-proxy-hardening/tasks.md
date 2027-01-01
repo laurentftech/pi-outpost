@@ -34,4 +34,4 @@
 ## Workflow follow-up
 
 - Archive the change from `main` after merge, never from the feature branch.
-- If the office machine sets its proxy only in WinINET, open a follow-up for the system proxy / `sandbox.parentProxy`.
+- If a managed machine sets its proxy only in WinINET, open a follow-up for the system proxy / `sandbox.parentProxy`.

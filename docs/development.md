@@ -537,7 +537,7 @@ choice of tools are written in advance, in `scripts/demo/agent.mjs`. It needs a 
 runner works, ffmpeg, network access (one scene asks a public sea forecast) and a current build:
 `npm run build --workspace web`.
 
-`npm run demo:engineering` records another demo, without the phone, to share at work: a draw.io
+`npm run demo:engineering` records another demo, without the phone, to share: a draw.io
 diagram drawn from requirements, touched up by hand, and what the sandbox asks or refuses. It writes
 `demo-engineering-light.gif` and `.mp4` into `docs/demo/`; `-- <directory> [light|dark]` names another
 directory and the theme. On Windows both films run with PowerShell and MXC.

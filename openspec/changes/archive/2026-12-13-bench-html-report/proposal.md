@@ -2,7 +2,7 @@
 
 `pi-outpost bench report` gives Markdown tables. Comparing several configurations across six
 criteria and five languages, with their uncertainty, is far quicker on charts, and the ranking is
-shared at the office as a file people open, often offline.
+shared as a file people open, often offline.
 
 ## What Changes
 

@@ -6,7 +6,7 @@ The composer's `/` palette completes a command's name and stops at the first spa
 extension command complete its arguments too (`getArgumentCompletions`), and pi's terminal shows
 them; pi-outpost never asks. What that leaves out is most of what extension commands do:
 
-- **pi-mcp-adapter** (7.0.1), which the maintainer runs at the office because pi's built-in MCP
+- **pi-mcp-adapter** (7.0.1), which some run because pi's built-in MCP
   loses servers on Windows, completes `/mcp` with `reconnect`, `enable`, `disable`, `logout`,
   `token`, `tools`, `status`, `tasks stop <key>`, and each server's name after them. In
   pi-outpost none of it is offered, so reconnecting a dropped server means knowing the

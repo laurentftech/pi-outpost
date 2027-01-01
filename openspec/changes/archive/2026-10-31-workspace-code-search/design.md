@@ -42,8 +42,8 @@
 `searchContent(root, query, { signal })` in a new `server/src/contentSearch.ts` walks the tree
 the same way `searchFiles` does, with the same filter, so the two searches agree on what the
 workspace contains.
-- *Alternative:* spawn `rg` when it is on the PATH. It's faster on large trees, but the office
-  Windows box cannot spawn binaries from its PATH, the SEA executable would need a vendored
+- *Alternative:* spawn `rg` when it is on the PATH. It's faster on large trees, but some
+  Windows machines cannot spawn binaries from their PATH, the SEA executable would need a vendored
   binary, and running two engines means two sets of results to keep consistent.
 
 ### Confinement

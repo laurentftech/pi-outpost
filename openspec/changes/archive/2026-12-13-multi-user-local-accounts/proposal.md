@@ -4,7 +4,7 @@
 
 ## Why
 
-pi-outpost is meant to run as one shared container used by several people at the office (issue #4),
+pi-outpost is meant to run as one shared container used by several people (issue #4),
 but every authenticated connection is the same person: any client can bind to any open project, sees
 every project's activity, browses the whole host filesystem, sets the provider keys everyone uses and
 can restart the server under the others. Multi-project workspaces already gave each project its own

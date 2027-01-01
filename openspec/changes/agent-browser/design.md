@@ -135,6 +135,6 @@ show what others wrote.
 - **A company may forbid remote debugging** in the Edge it manages (`RemoteDebuggingAllowed`). `browser.executable` then names
   another browser, such as a Chromium in the user's folder: it need not be the default one, and the interface stays in Edge. The
   server never moves to another browser by itself when one refuses, since that would step around a rule of the company's: it says
-  which one refused and names the setting. A company may also forbid running such a program at all. To check on the office's
-  Windows 11 before anything else is built.
+  which one refused and names the setting. A company may also forbid running such a program at all. Not tried on
+  such a machine.
 - **Memory**: a browser is some 300 MB. One per session, closed after ten minutes without use.

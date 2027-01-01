@@ -412,7 +412,7 @@ const progress = await startServer(
 
 // A server whose model accepts only a subset of the thinking levels — no `high` —
 // so the model-aware thinking slider can be watched by hand. Its second model is the
-// office case: a deployment declaring that it accepts no thinking at all, reached from
+// reported case: a deployment declaring that it accepts no thinking at all, reached from
 // a session sitting on a level that model has never heard of.
 const thinkingRoot = await makeWorkspace({ "readme.md": "# thinking\n" });
 const thinkingConfig = path.join(thinkingRoot, "fake-rpc.json");

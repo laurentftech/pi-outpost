@@ -2,7 +2,7 @@
  * "The agent has no shell on this machine" — said once, as a dialog, when the shell the server chose
  * (`"auto"`) turns out unable to be confined here.
  *
- * The padlock alone said `⛔ shell unavailable`, its reason in a tooltip: a colleague on a Windows 11
+ * The padlock alone said `⛔ shell unavailable`, its reason in a tooltip: a user on a Windows 11
  * that lacked the August 2026 update met a shell that refused everything without being told why or
  * what to do. A machine that cannot confine is not a detail to hover over — but it is also not news
  * to repeat at every start: dismissing it is remembered in this browser for that cause, and the

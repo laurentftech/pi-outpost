@@ -2,7 +2,7 @@
 
 ## Why
 
-Colleagues found pi-outpost slow to start; `npm run dev` here took ~20 s. Measured: ~11 s of it was the
+Users found pi-outpost slow to start; `npm run dev` here took ~20 s. Measured: ~11 s of it was the
 Agent resources inventory, which startup awaited before answering. It asked git where the repository
 was once per loaded skill or extension — repository or not — one process at a time (~0.1 s each on a
 Mac, more on Windows), and ran twice at boot.

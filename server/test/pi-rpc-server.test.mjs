@@ -249,7 +249,7 @@ test("a declared set answers for the model, whatever the runtime reports", async
 });
 
 test("a model change settles the thinking level on the new model's scale, and says so", async () => {
-  // The office report: default model on `high`, switch to the model that takes no
+  // As reported: default model on `high`, switch to the model that takes no
   // thinking, and the control keeps showing `high` on a slider with one stop. The
   // declared set is the case the child cannot clamp for us — it has never been told
   // about the declaration.

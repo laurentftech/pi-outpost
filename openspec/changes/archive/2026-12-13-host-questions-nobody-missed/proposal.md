@@ -3,8 +3,8 @@
 ## Why
 
 Issue #628: a question about a host was refused without being shown, and commands waiting on
-questions nobody answered blocked for minutes, then failed without naming the host. At the office,
-on a network with no Internet, uv was taken for the cause. Reproduced on `main` (2026-12-01):
+questions nobody answered blocked for minutes, then failed without naming the host. On
+a network with no Internet, uv was taken for the cause. Reproduced on `main` (2026-12-01):
 
 1. **A dropped tab comes back on another project.** It reconnects to the same address, which names no
    project: the server binds it to the default one. Its project then has no client, and each of its

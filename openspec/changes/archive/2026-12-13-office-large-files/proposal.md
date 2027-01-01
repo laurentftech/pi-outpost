@@ -1,6 +1,6 @@
 ## Why
 
-A colleague's 300 MB Word document, heavy with pictures, was refused. Two ceilings stood in the way: the default 25 MB size ceiling, and a fixed 512-part ceiling (2048 for presentations) — every picture is its own part. Neither protected anything: the extractor read the whole file into memory to then inflate only the text and look at each picture once.
+A 300 MB Word document, heavy with pictures, was refused. Two ceilings stood in the way: the default 25 MB size ceiling, and a fixed 512-part ceiling (2048 for presentations) — every picture is its own part. Neither protected anything: the extractor read the whole file into memory to then inflate only the text and look at each picture once.
 
 ## What Changes
 
