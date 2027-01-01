@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { FileBrowserError, resolveConfined } from "../src/fileBrowser.ts";
-import { NetworkPathError, networkOrDevice, realResolve, refuseForeignShare, trustShareOf } from "../src/pathConfinement.ts";
+import { NetworkPathError, networkOrDevice, realResolve, refuseContact, refuseForeignShare, trustShareOf } from "../src/pathConfinement.ts";
+import { writeEnded, writeStarted, writesSettled } from "../src/pendingWrites.ts";
 import { createSandboxedTools } from "../src/sandbox.ts";
 import { checkGrantRequest } from "../src/sandboxGrants.ts";
 
@@ -119,7 +120,21 @@ describe("a path that contacts something", { skip: windowsOnly }, () => {
       if ((error as NodeJS.ErrnoException).code === "EPERM") return t.skip("this account may not create symbolic links");
       throw error;
     }
-    for (const link of ["link.md", "link-to-link.md", path.join("share", "a.txt")]) await assert.rejects(realResolve(path.join(root, link)), NetworkPathError);
+    for (const link of ["link.md", "link-to-link.md", path.join("share", "a.txt")]) {
+      await assert.rejects(realResolve(path.join(root, link)), NetworkPathError);
+      assert.throws(() => refuseContact(path.join(root, link)), NetworkPathError);
+      writeStarted("write", path.join(root, link));
+      writeEnded("write");
+      await writesSettled(path.join(root, link));
+    }
+    assert.deepEqual(await contacted(), []);
+  });
+
+  it("a write to it, or a check of it, is waited for without looking at it", async () => {
+    writeStarted("write", named(".drawio"));
+    const settled = writesSettled(named(".drawio"));
+    writeEnded("write");
+    await settled;
     assert.deepEqual(await contacted(), []);
   });
 

@@ -124,7 +124,7 @@ function withCwd<Context extends ExtensionContext>(ctx: Context, cwd: string): C
  * macOS names), any of which may be a link. pi-outpost's own tools take the path literally.
  * Both readings are checked, so the guard never judges one file while the tool opens another.
  */
-function placesOf(cwd: string, target: string): string[] {
+export function placesOf(cwd: string, target: string): string[] {
   return [...new Set([path.resolve(cwd, target), ...readCandidates(target, cwd).map((candidate) => candidate.absolutePath)])];
 }
 
