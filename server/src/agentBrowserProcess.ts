@@ -170,6 +170,8 @@ export async function startWayOut(origin: string | undefined, refused: (address:
 
 /** How long the browser has to answer one command. */
 const ANSWER_MS = 20_000;
+/** And its first one, once started: on a machine where it never ran, it can take more than twenty seconds. */
+const START_MS = 60_000;
 
 export class BrowserSilentError extends Error {}
 
@@ -295,7 +297,7 @@ export class BrowserProcess {
       const late = setTimeout(() => {
         this.waiting.delete(id);
         reject(new BrowserSilentError(`it did not answer (${method})`));
-      }, this.options.answerMs ?? ANSWER_MS);
+      }, id === 1 ? START_MS : (this.options.answerMs ?? ANSWER_MS));
       const settled = <T>(then: (value: T) => void) => (value: T) => {
         clearTimeout(late);
         then(value);

@@ -254,6 +254,7 @@ test("a burst of clicks, keys and reloads leaves the page usable", async ({ page
 for (const kind of ["edge", "chrome"] as const) {
   test(`the browser is the one in which the user accepts: ${kind}`, async ({ browser }) => {
     test.skip(!["edge", "chrome"].every((name) => installedBrowsers().some((found) => found.kind === name)), "both Edge and Chrome are needed");
+    test.setTimeout(120_000);
     const app = await start();
     try {
       const chrome = devices["Desktop Chrome"].userAgent.replace(/HeadlessChrome/, "Chrome");
@@ -267,7 +268,8 @@ for (const kind of ["edge", "chrome"] as const) {
       await expect(composerOf(other)).toBeEnabled();
       await run(accepts, [["browser_open", { target: "agent.html", reason: "x" }]]);
       await dialogOf(accepts).getByRole("button", { name: "Allow once" }).click();
-      await expect(accepts.getByText(/done:/)).toBeVisible({ timeout: 30_000 });
+      // The first start of a browser on a machine is slow.
+      await expect(accepts.getByText(/done:/)).toBeVisible({ timeout: 70_000 });
       const said = app.model().texts.at(-1)!.text;
       expect(said, said).not.toContain("could not be started");
       expect(said).toContain("AppleWebKit");
