@@ -11,12 +11,13 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir } from "node:fs/promises";
 import { createServer, request as httpRequest, type Server } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 import { homedir, hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { mcpServerEnvironment } from "./mcpServerEnvironment.ts";
+import { removeTree } from "./removeTree.ts";
 import { contained, refuseProtocolSwitch, writeRelayedHead } from "./relayedAnswer.ts";
 
 /** A message of the browser's protocol, which has no types here. */
@@ -109,7 +110,7 @@ export async function removeAbandonedProfiles({ starting = false, directory = tm
   for (const name of await readdir(directory).catch(() => [] as string[])) {
     const pid = name.startsWith(own) ? Number(/^(\d+)-/.exec(name.slice(own.length))?.[1]) : Number.NaN;
     if (!Number.isInteger(pid) || (running(pid) && !(starting && pid === process.pid))) continue;
-    await rm(path.join(directory, name), { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+    await removeTree(path.join(directory, name), { maxRetries: 3, retryDelay: 200 }).catch(() => {});
   }
 }
 
@@ -200,7 +201,7 @@ export class BrowserProcess {
   private readonly onExit = () => {
     this.kill();
     try {
-      rmSync(this.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      rmSync(this.profile, { recursive: true, force: true });
     } catch {
       // Still held by a process on its way out: the next start removes it.
     }
@@ -322,7 +323,7 @@ export class BrowserProcess {
       await this.exited;
       // Its child processes let go of their files a moment after it.
       for (let i = 0; i < 10 && existsSync(this.profile); i++) {
-        await rm(this.profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
+        await removeTree(this.profile, { maxRetries: 10, retryDelay: 200 }).catch(() => {});
         // One more of them could have written it again.
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
