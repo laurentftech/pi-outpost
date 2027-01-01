@@ -434,6 +434,21 @@ describe("loadConfig — resource path resolution", () => {
     });
   });
 
+  // openlore: scenario=TheNamedBrowserIsUsed spec=agent-browser
+  test("the agent's browser is on, and takes an absolute path and nothing else", async () => {
+    await withTempDir(async (dir) => {
+      const configPath = path.join(dir, "config.json");
+      const load = (raw: object) => writeFile(configPath, JSON.stringify(raw)).then(() => loadConfig(dir, { config: configPath }).browser);
+      const executable = path.join(dir, "browser");
+      assert.deepEqual(await load({}), { enabled: true });
+      assert.deepEqual(await load({ browser: { executable } }), { enabled: true, executable });
+      assert.deepEqual(await load({ browser: { enabled: false } }), { enabled: false });
+      await assert.rejects(load({ browser: { executable: "msedge" } }), /absolute path/);
+      await assert.rejects(load({ browser: { enabled: "no" } }), /true or false/);
+      await assert.rejects(load({ browser: { path: executable } }), /browser\.path/);
+    });
+  });
+
   // openlore: scenario=DefaultConfigurationEnablesTerminal spec=config
   test("the terminal is on unless the file, a flag or the variable turns it off", async () => {
     await withTempDir(async (dir) => {

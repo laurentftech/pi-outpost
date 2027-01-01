@@ -16,7 +16,7 @@ const request = (overrides: Partial<SandboxGrantRequest> = {}): SandboxGrantRequ
 
 describe("the grant dialog", () => {
   // openlore: scenario=AnAnswerIsNotLostWithTheConnection spec=sandbox-approved-grants
-  it.each(["command", "connection", "outside"] as const)("takes no answer while disconnected, and one again once back: %s", (kind) => {
+  it.each(["command", "connection", "outside", "browser"] as const)("takes no answer while disconnected, and one again once back: %s", (kind) => {
     const onRespond = vi.fn();
     const shown = request({ kind });
     const { rerender } = render(<SandboxGrantDialog request={shown} onRespond={onRespond} />);
@@ -32,6 +32,20 @@ describe("the grant dialog", () => {
     expect(screen.getByTestId("sandbox-grant-deadline").textContent).toContain("Refused if unanswered by");
     fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
     expect(onRespond).toHaveBeenCalledTimes(2);
+  });
+
+  // openlore: scenario=NothingLoadsBeforeTheAnswer spec=agent-browser
+  it("asks for a page: its address, what it can reach, and no answer that lasts", () => {
+    const onRespond = vi.fn();
+    const { rerender } = render(<SandboxGrantDialog request={request({ kind: "browser", command: "docs/game.html", grant: { hosts: [], directories: [] } })} onRespond={onRespond} />);
+    const text = () => screen.getByTestId("sandbox-grant-dialog").textContent;
+    expect(screen.getByTestId("sandbox-grant-command").textContent).toBe("docs/game.html");
+    expect(text()).toContain("read the project's files");
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["Refuse", "Allow for this session", "Allow once"]);
+    fireEvent.click(screen.getByRole("button", { name: "Allow for this session" }));
+    expect(onRespond).toHaveBeenCalledWith("g1", "session");
+    rerender(<SandboxGrantDialog request={request({ id: "g2", kind: "browser", command: "http://localhost:5173/" })} onRespond={onRespond} />);
+    expect(text()).toContain("use this server, and whatever the server itself reaches");
   });
 
   it("shows the command verbatim, every target with its access, and the reason as the agent's words", () => {

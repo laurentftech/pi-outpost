@@ -321,6 +321,14 @@ export interface UploadsConfig {
 /** Default upload ceiling — 512 MiB: a document heavy with pictures must get in. */
 export const DEFAULT_UPLOADS_MAX_BYTES = 536_870_912;
 
+/** The browser the agent opens the project's pages in (`agentBrowser.ts`). */
+export interface AgentBrowserConfig {
+  /** Default: true. The tools are there only where a browser is installed, or named. */
+  enabled: boolean;
+  /** The browser to use, instead of the one that shows the interface or the first one installed. */
+  executable?: string;
+}
+
 export interface VoiceConfig {
   /** Dictation in the composer. Default: false. The engine and model come from `pi-outpost voice install`. */
   enabled: boolean;
@@ -798,6 +806,8 @@ export interface AppConfig {
   uploads: UploadsConfig;
   /** Earlier contents of the project's files, kept before they are replaced. */
   versions: VersionsConfig;
+  /** The browser the agent opens pages in. */
+  browser: AgentBrowserConfig;
   voice: VoiceConfig;
   /** The office applications documents and decks are rendered with. */
   office: OfficeConfig;
@@ -1171,6 +1181,7 @@ export function loadConfig(
     mail: { maxBytes: DEFAULT_MAIL_MAX_BYTES },
     uploads: { maxBytes: DEFAULT_UPLOADS_MAX_BYTES },
     versions: { ...DEFAULT_VERSIONS },
+    browser: { enabled: true },
     voice: { enabled: false, maxSeconds: DEFAULT_VOICE_MAX_SECONDS },
     office: { renderer: "auto", renderTimeoutMs: DEFAULT_RENDER_TIMEOUT_MS },
     structuredExchange: { maxBytes: DEFAULT_STRUCTURED_EXCHANGE_MAX_BYTES },
@@ -1665,6 +1676,19 @@ export function loadConfig(
       if (value === undefined) continue;
       if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) fail(`"versions.${key}" must be a positive integer${key.endsWith("Bytes") ? " (bytes)" : ""}`);
       config.versions[key] = value;
+    }
+  }
+
+  if (raw.browser !== undefined) {
+    const browser = asObject(raw.browser, "browser");
+    for (const key of Object.keys(browser)) if (key !== "enabled" && key !== "executable") fail(`"browser.${key}" is not a setting: it takes enabled, executable`);
+    if (browser.enabled !== undefined) {
+      if (typeof browser.enabled !== "boolean") fail(`"browser.enabled" must be true or false`);
+      config.browser.enabled = browser.enabled;
+    }
+    if (browser.executable !== undefined) {
+      if (typeof browser.executable !== "string" || !path.isAbsolute(browser.executable)) fail(`"browser.executable" must be the absolute path of a Chromium-based browser`);
+      config.browser.executable = browser.executable;
     }
   }
 

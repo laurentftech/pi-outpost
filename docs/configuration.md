@@ -466,6 +466,25 @@ Drag the terminal’s top border up or down to adjust its height; the browser re
 
 Choose an installed shell beside the terminal’s `+` button before opening a new tab. Existing tabs keep their shell. On Windows, PowerShell 7 is the default where it is installed (Windows PowerShell otherwise, and under `terminal.sandbox`) unless `terminal.shell` is configured; Git Bash is offered only without terminal confinement, and WSL's `bash.exe` (in `System32` or `WindowsApps`) is never taken for it. `Ctrl+C` copies selected output, or interrupts the command when nothing is selected. `Ctrl+V` and `Ctrl+Shift+V` paste into the terminal (`Cmd+C/V` on macOS). After a connection loss, open terminals start a new shell session and say so in their buffer; previous running processes are not resumed.
 
+### The agent's browser
+
+The agent [opens the pages it builds](how-to.md#let-the-agent-test-the-page-it-builds) in a browser
+installed on the server's machine.
+
+| Key | Default | |
+| --- | --- | --- |
+| `browser.enabled` | `true` | `false` takes the browser's tools from the agent |
+| `browser.executable` | — | The absolute path of the browser to use: Edge, Chrome, or another built on Chromium |
+
+Without `browser.executable`, it is the same kind as the one in which you accept the page, Edge or Chrome; with
+Firefox or Safari, which cannot be driven this way, the first installed of Edge, Chrome, Chromium and Brave. When none is
+installed, as in the Docker image, the agent does not have these tools. Only the embedded runtime offers them, not
+[`rpc`](#agent-runtimes).
+
+```json
+{ "browser": { "executable": "C:\\Tools\\Chromium\\chrome.exe" } }
+```
+
 ### Dictation
 
 A microphone button in the composer turns speech into text. The browser records, and the server transcribes on its own

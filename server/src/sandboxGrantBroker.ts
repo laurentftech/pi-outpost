@@ -71,6 +71,8 @@ export interface GrantAsk {
   /** `outside` only: the prefix an "always" answer makes a rule on, already checked (`rulePrefix`). */
   prefix?: string;
   signal?: AbortSignal;
+  /** Told, before the outcome, the `User-Agent` of the client whose answer decides. */
+  answeredFrom?(userAgent: string | undefined): void;
 }
 
 interface Pending {
@@ -78,6 +80,7 @@ interface Pending {
   grant: Grant;
   /** Asked with no client there: nobody has seen it yet. */
   unseen: boolean;
+  answeredFrom?: GrantAsk["answeredFrom"];
   settle(outcome: SandboxGrantOutcome): void;
 }
 
@@ -159,7 +162,7 @@ export class SandboxGrantBroker {
 
   /** Asks the user, and resolves with what happened. Never throws. */
   ask(input: GrantAsk): Promise<SandboxGrantOutcome> {
-    const targets = input.kind === "outside" ? "outside the sandbox" : describeGrant(input.grant);
+    const targets = input.kind === "outside" ? "outside the sandbox" : input.kind === "browser" ? "a page in the agent's browser" : describeGrant(input.grant);
     const record = (outcome: SandboxGrantOutcome) => this.log(grantLogLine(outcome, targets, input.command, input.reason));
     if (input.signal?.aborted) {
       record("aborted");
@@ -187,7 +190,7 @@ export class SandboxGrantBroker {
         ? input.prefix !== undefined && this.options.makeCommandRule
           ? { prefix: input.prefix, offersRules: true }
           : {}
-        : this.options.makeRule
+        : this.options.makeRule && input.kind !== "browser"
           ? { offersRules: true }
           : {}),
     };
@@ -207,14 +210,14 @@ export class SandboxGrantBroker {
           this.addNotice("unanswered", input);
         }
         input.signal?.removeEventListener("abort", onAbort);
-        if (outcome === "approved-session" && input.kind !== "outside") this.addSessionGrant(input.grant);
+        if (outcome === "approved-session" && input.kind !== "outside" && input.kind !== "browser") this.addSessionGrant(input.grant);
         record(outcome);
         this.options.announce({ type: "sandbox_grant_resolved", id: request.id, outcome });
         this.options.onPendingChanged?.();
         resolve(outcome);
       };
       input.signal?.addEventListener("abort", onAbort, { once: true });
-      this.pending.set(request.id, { request, grant: input.grant, unseen, settle });
+      this.pending.set(request.id, { request, grant: input.grant, unseen, settle, ...(input.answeredFrom ? { answeredFrom: input.answeredFrom } : {}) });
       // Shown to nobody yet: a client arriving finds it in its snapshot.
       if (unseen) this.startGrace();
       else this.options.announce({ type: "sandbox_grant_request", request });
@@ -226,7 +229,7 @@ export class SandboxGrantBroker {
    * A client's answer. The first one for a request decides; any later one, or an unknown id, is ignored.
    * `unattended`: the client answers for nobody (`pi-outpost -p`): its refusal is no one's, and is told so.
    */
-  answer(id: string, decision: SandboxGrantDecision, options: { unattended?: boolean } = {}): boolean {
+  answer(id: string, decision: SandboxGrantDecision, options: { unattended?: boolean; userAgent?: string } = {}): boolean {
     const entry = this.pending.get(id);
     if (!entry) return false;
     const always = decision === "always-allow" || decision === "always-refuse";
@@ -236,6 +239,9 @@ export class SandboxGrantBroker {
     if (always && (outside ? !entry.request.offersRules || !this.options.makeCommandRule : !this.options.makeRule)) return false;
     // Outside the sandbox nothing lasts for the session: such an answer is no answer either.
     if (outside && decision === "session") return false;
+    // A page is accepted for the session at most: no rule is kept about it.
+    if (always && entry.request.kind === "browser") return false;
+    entry.answeredFrom?.(options.userAgent);
     // The answer decides now, so a second client's answer finds nothing; the rule follows, and the
     // store reads behind its own writes, so the next command already sees it.
     entry.settle(

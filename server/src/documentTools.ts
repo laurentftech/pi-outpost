@@ -14,7 +14,7 @@
  * which is exactly where every session starts today.
  */
 
-import { PROJECT_MODEL_TOOL, WORK_PLAN_EXTENDED_TOOL } from "./documentToolNames.ts";
+import { BROWSER_ACT_TOOL, BROWSER_LOOK_TOOL, BROWSER_OPEN_TOOL, PROJECT_MODEL_TOOL, WORK_PLAN_EXTENDED_TOOL } from "./documentToolNames.ts";
 
 /**
  * The tools that make, update and check a PowerPoint deck. Published together: each is
@@ -41,6 +41,9 @@ export const WORD_SKILL = "docx-from-template";
  * not paid for in a conversation that could never use it.
  */
 export const WORD_COMPARE_TOOL = "docx_compare";
+
+/** The agent's browser (`agentBrowserTools.ts`): published when a web page enters the conversation. */
+export const BROWSER_TOOLS = [BROWSER_OPEN_TOOL, BROWSER_ACT_TOOL, BROWSER_LOOK_TOOL];
 
 /** Extension → the tools a document of that kind calls for, on any platform. */
 const EXTRACTORS: Record<string, string[]> = {
@@ -96,6 +99,7 @@ export const DEFERRED_TOOLS = [
   "write_structure_figure",
   "write_structure_table",
   WORK_PLAN_EXTENDED_TOOL,
+  ...BROWSER_TOOLS,
 ];
 
 /**
@@ -141,6 +145,9 @@ function extractorsFor(extension: string, platform: NodeJS.Platform): string[] {
  */
 const MENTION = /(?:^|[\s"'`<])(?:[^\s"'`<>]*[/\\])?[^\s"'`<>/\\]+\.(pdf|docx|dotx|xlsx|pptx|potx|msg|eml|emlx)(?=$|[\s"'`>)\],;:!?.])/gi;
 
+/** A page named in a prompt: an HTML file, or an address of a development server on this machine. */
+const PAGE_MENTION = /(?:^|[\s"'`<(])(?:[^\s"'`<>/\\]+\.html?(?=$|[\s"'`>)\],;:!?.])|[^\s"'`<>]*[/\\][^\s"'`<>/\\]+\.html?(?=$|[\s"'`>)\],;:!?.])|http:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=$|[:/\s]))/i;
+
 /**
  * The tools the text calls for, in the order they are registered.
  *
@@ -159,7 +166,7 @@ export function documentToolsFor(text: string, platform: NodeJS.Platform = proce
   if (new RegExp(`(?:^|\\s)/skill:${WORD_SKILL}(?=$|\\s)`).test(text)) {
     for (const tool of WORD_TOOLS) found.add(tool);
   }
-  return DOCUMENT_TOOLS.filter((tool) => found.has(tool));
+  return [...DOCUMENT_TOOLS.filter((tool) => found.has(tool)), ...(PAGE_MENTION.test(text) ? BROWSER_TOOLS : [])];
 }
 
 /**
@@ -207,5 +214,7 @@ export function documentToolsForToolCall(toolName: string, args: unknown): strin
   if (toolName === "read" && normalized.endsWith(`/${PRESENTATION_SKILL}/SKILL.md`)) return PRESENTATION_TOOLS;
   if (toolName === "read" && normalized.endsWith(`/${WORD_SKILL}/SKILL.md`)) return WORD_TOOLS;
   if (/\.(docx|dotx)$/i.test(normalized)) return WORD_TOOLS;
+  // A page being written is one to test; one merely read is not.
+  if ((toolName === "write" || toolName === "edit") && /\.html?$/i.test(normalized)) return BROWSER_TOOLS;
   return /\.(pptx|potx)$/i.test(normalized) ? PRESENTATION_TOOLS : [];
 }

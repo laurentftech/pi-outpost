@@ -20,6 +20,7 @@ caution that goes with it. The [configuration reference](configuration.md) cover
 - [Make a PowerPoint deck from a template](#make-a-powerpoint-deck-from-a-template)
 - [Search the project's files](#search-the-projects-files)
 - [Get back what a file held before](#get-back-what-a-file-held-before)
+- [Let the agent test the page it builds](#let-the-agent-test-the-page-it-builds)
 - [Complete a command's arguments](#complete-a-commands-arguments)
 - [Run a shell command yourself](#run-a-shell-command-yourself)
 - [Ask a side question while the agent works](#ask-a-side-question-while-the-agent-works)
@@ -836,6 +837,36 @@ in the [configuration](configuration.md):
 ```
 
 `"versions": { "enabled": false }` turns them off.
+
+## Let the agent test the page it builds
+
+Ask for a web page, or for a fix in one: "make a minesweeper in `game.html`, and check that it works". The
+agent asks to open the page, and nothing loads before you answer. **Allow once** lasts until the page
+closes, **Allow for this session** until the session does.
+
+There is nothing to set up where Edge, Chrome, Chromium or Brave is installed on the server's machine. The agent
+gets a separate one, without a window and with an empty profile: your own browser, its cookies and its
+passwords are never used.
+
+The page appears beside the conversation as the agent uses it, with a dot where it clicks.
+
+- **Click, scroll or type on it** and it is yours: the agent waits. **Give back to the agent**, or simply
+  send a message such as "when I click there, nothing happens". The agent is told which
+  controls you used, and sees the page as you left it. What you type is not reported, but the agent can read
+  what stays in an ordinary field, as you can. The value of a password field is always hidden from it.
+- **Stop** closes the page at once, and takes back your permission.
+- **Hide** leaves it open, behind a line above the message box.
+
+What it can open: an HTML file of the project, or a server that runs on the same machine as pi-outpost
+(`http://localhost:5173`). The page then reaches the project's files, or that server, and **nothing else**: no
+internet, no other service of the machine. A library must come from the project: `npm install` it and load it from
+`node_modules`, or through your development server. The agent is told so when a CDN is refused.
+
+A model that reads no pictures works from the text of the page: it cannot judge a drawing or a `<canvas>`.
+
+To use another browser, or none, see the [configuration](configuration.md#the-agents-browser). When a
+company's policy forbids driving Edge, or a Linux system keeps it from making its own sandbox, the agent says which browser refused, and why when the browser says it; name another one there if your company
+allows it.
 
 ## Complete a command's arguments
 

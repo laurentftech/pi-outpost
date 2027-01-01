@@ -99,6 +99,7 @@ that filters it.
 | `edit`, `write`, document tools | To `sandbox.writableRoot`, with `allowWrite` only. Never inside a `.pi` directory, where an extension's policy may live, and never pi-outpost's configuration file, which sets the sandbox. |
 | `bash` (`allowBash`) | **Only with `bashRunner`** — `"auto"` by default — or `bashFrom`. With `"none"`, or `allowBash` and no runner in a section of your own, it can do anything the server's user can. With a PowerShell `bashShell`, the agent's shell tool is `powershell` instead, confined the same way. |
 | The terminal panel (on by default), and commands typed with `!` while it is on | **Only with `terminal.sandbox`.** With the terminal off (`"terminal": { "enabled": false }`), `!` runs in the agent's `bash`, confined as it is. |
+| The agent's [browser](how-to.md#let-the-agent-test-the-page-it-builds) | By pi-outpost and by the browser's own sandbox, not by the runner ([below](#the-agents-browser)). |
 | Sub-agents an extension runs in the server | Like the agent itself: the same tools, the same shell ([below](#sub-agents)). |
 | Sub-agents in a process of their own | The same: pi-outpost runs their tool calls. Not a `pi` that is a standalone executable ([below](#sub-agents)). |
 | Extensions, MCP servers | **No.** They run with the server's rights, or their own process's. The project's own load only once you allow them ([below](#the-projects-extensions-allowed-one-by-one)). |
@@ -110,6 +111,23 @@ boundary; the runner is one.
 On Windows, network paths (`\\server\share\…`) and device paths (`\\.\…`) are refused without being opened,
 since opening one contacts the server it names. Only the shares that hold your project, or a folder you
 configured, are read. To grant the agent another share, use its drive letter.
+
+### The agent's browser
+
+The browser runs outside the runner, with your account's rights, since Chrome and Edge cannot start in it. What holds the
+page is this:
+
+- You accept each address before anything is loaded. A page is never opened without a person to answer: `pi-outpost -p`
+  refuses, and no rule can accept in advance.
+- The browser's only way out is a proxy inside pi-outpost, which knows one address: the server you accepted. For a file of the
+  project it knows none, and pi-outpost serves the page its files itself, confined as `read` is.
+- pi-outpost's own address is always refused: that page would hold the buttons that give the agent its rights.
+- The agent cannot give the browser a command line, nor run a script of its choice in it.
+- The profile is empty and deleted afterwards. Downloads and other windows are refused.
+
+**A development server you accept is a way out**: the page can ask it all that it does, a proxy to the internet included.
+
+Sub-agents have no browser. `"browser": { "enabled": false }` takes it from the agent.
 
 ### Sub-agents
 

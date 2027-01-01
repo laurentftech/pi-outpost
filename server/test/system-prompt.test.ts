@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { composeAppendSystemPrompt, DEFERRED_TOOLS_GUIDANCE, userShellGuidance, WEB_UI_CONTEXT, WORK_PLAN_SYSTEM_GUIDANCE } from "../src/systemPrompt.ts";
+import { AGENT_BROWSER_GUIDANCE, composeAppendSystemPrompt, DEFERRED_TOOLS_GUIDANCE, userShellGuidance, WEB_UI_CONTEXT, WORK_PLAN_SYSTEM_GUIDANCE } from "../src/systemPrompt.ts";
 
 describe("product system-prompt composition", () => {
   it("places default web context before capability guidance and operator entries", () => {
@@ -79,6 +79,13 @@ describe("product system-prompt composition", () => {
       sandbox: { root: "/workspace" },
     });
     assert.deepEqual(composed, [WORK_PLAN_SYSTEM_GUIDANCE, DEFERRED_TOOLS_GUIDANCE]);
+  });
+
+  // openlore: scenario=NoBrowserNoTools spec=agent-browser
+  it("speaks of the browser only to an agent that has one and can load it", () => {
+    const composed = (config: object) => composeAppendSystemPrompt({ webContext: false, appendSystemPrompt: [], ...config });
+    assert.ok(composed({ agentBrowser: true }).includes(AGENT_BROWSER_GUIDANCE));
+    for (const config of [{}, { agentBrowser: false }, { agentBrowser: true, noExtensions: true }]) assert.ok(!composed(config).includes(AGENT_BROWSER_GUIDANCE));
   });
 
   it("says where the deferred tools are only where tool_search can load them", () => {

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { BrowserInput, BrowserView } from "@pi-outpost/shared";
+import { BrowserFrames } from "./browserFrames";
 import { randomId } from "./util/randomId";
 import type { BuiltInExtensionInfo, ExtensionDisplay, LoginEvent, LoginPrompt, OutpostChanges, OutpostUpdateNotice, PiPackageInfo, ProjectExtensionDecision, ProjectExtensionQuestion, SandboxGrantDecision, SandboxGrantState, SandboxRulesState, RecordedUsage, SessionSnapshot, VoiceStatus } from "@pi-outpost/shared";
 type PiPackageScope = PiPackageInfo["scope"];
@@ -579,6 +581,8 @@ export interface AgentState {
    * leaves only when the server says it is resolved: the first answer may come from another tab.
    */
   sandboxGrants: SandboxGrantState | null;
+  /** The page open in the agent's browser. Its picture is apart (`browserFrames`). */
+  browser: BrowserView | null;
   /**
    * The project's durable sandbox rules and recorded refusals, once asked for. Null again with
    * every new snapshot — another project or session — so a panel left open never shows the
@@ -697,6 +701,7 @@ const initialState: AgentState = {
   isCompacting: false,
   dialogQueue: [],
   sandboxGrants: null,
+  browser: null,
   sandboxRules: null,
   sandboxRuleError: null,
   extensionQuestions: [],
@@ -916,6 +921,9 @@ function extensionDisplayState(display: ExtensionDisplay | undefined): Pick<Agen
   };
 }
 
+/** The messages that say all that a session shows. */
+const SNAPSHOTS = new Set<ServerMessage["type"]>(["hello", "session_replaced", "update_config_ack", "workspace_switched", "workspace_starting"]);
+
 function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: string }): AgentState {
   if (
     message.type !== "hello" &&
@@ -1031,6 +1039,7 @@ function applySnapshot(state: AgentState, message: ServerMessage & { sessionId: 
     confinement: message.confinement ?? null,
     // The server's word on what is still waiting: a request answered while this client was away is gone.
     sandboxGrants: message.sandboxGrants ?? null,
+    browser: message.browser?.view ?? null,
     sandboxRules: null,
     sandboxRuleError: null,
     extensionQuestions: message.extensionQuestions ?? [],
@@ -1946,6 +1955,8 @@ function reduce(state: AgentState, action: Action): AgentState {
       return { ...state, contextUsage: message.usage };
     case "confinement":
       return { ...state, confinement: message.confinement };
+    case "browser_view":
+      return { ...state, browser: message.view };
     case "sandbox_grant_request": {
       const grants = state.sandboxGrants ?? { pending: [], active: { hosts: [], directories: [] } };
       if (grants.pending.some((request) => request.id === message.request.id)) return state;
@@ -2499,6 +2510,7 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
   // keeps the root listed across reconnects and snapshots — see its comment.
   const rootListingRequestedRef = useRef(false);
   const terminalListenersRef = useRef(new Map<string, TerminalListeners>());
+  const browserFramesRef = useRef(new BrowserFrames());
   const terminalRequestsRef = useRef(new Map<string, {
     message: Extract<ClientMessage, { type: "terminal_open" }>;
     socket: WebSocket | null;
@@ -2841,6 +2853,14 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
             socket.send(JSON.stringify(request.message));
           }
         }
+        // Beside the state: a picture must not draw the conversation again.
+        if (message.type === "browser_frame") {
+          browserFramesRef.current.set(message.data);
+          return;
+        }
+        if (message.type === "browser_view" && message.view === null) browserFramesRef.current.set(null);
+        // A snapshot says what is open in the session it shows: nothing, when it names no page.
+        if (SNAPSHOTS.has(message.type)) browserFramesRef.current.set((message as SessionSnapshot).browser?.frame ?? null);
         if (message.type === "terminal_data") {
           const listeners = terminalListenersRef.current.get(message.terminalId);
           if (listeners) {
@@ -3513,6 +3533,10 @@ export function useAgent(serverUrl = "", explicitToken?: string, embedded = fals
     },
     /** Answer a grant request. Its dialog stays until the server resolves it, whoever answered first. */
     dismissGrantNotice: (id: string) => sendMessage({ type: "sandbox_grant_notice_dismiss", id }),
+    browserFrames: browserFramesRef.current,
+    browserInput: (event: BrowserInput) => sendMessage({ type: "browser_input", event }),
+    browserGiveBack: () => sendMessage({ type: "browser_give_back" }),
+    browserStop: () => sendMessage({ type: "browser_stop" }),
     respondToGrant: (id: string, decision: SandboxGrantDecision) => sendMessage({ type: "sandbox_grant_response", id, decision }),
     /** Ask for the project's rules and recorded refusals: `sandboxRules` holds them once answered. */
     getSandboxRules: () => sendMessage({ type: "sandbox_rules_get" }),

@@ -8,8 +8,9 @@ interface SandboxGrantNoticesProps {
 }
 
 /** What the question was about: the hosts, the directories, or leaving the sandbox. */
-function subject({ kind, grant }: SandboxGrantNotice): string {
+function subject({ kind, grant, command }: SandboxGrantNotice): string {
   if (kind === "outside") return "running a command outside the sandbox";
+  if (kind === "browser") return `opening ${command}`;
   return [...grant.hosts, ...grant.directories.map((directory) => directory.path)].join(", ");
 }
 

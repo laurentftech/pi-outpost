@@ -55,6 +55,15 @@ describe("PrintModeAnswersQuestionsByPolicy", () => {
     }
   });
 
+  test("a page of the browser is refused whatever --grants says: nobody would be watching it", async () => {
+    const page = { type: "sandbox_grant_request", request: { ...grantRequest.request, id: "b1", kind: "browser", command: "game.html", grant: { hosts: [], directories: [] } } };
+    for (const grants of ["once", "session", "refuse"] as const) {
+      const { sent, err } = await play([page], grants);
+      assert.deepEqual(sent.filter((message) => (message as { type: string }).type === "sandbox_grant_response"), [{ type: "sandbox_grant_response", id: "b1", decision: "refuse", unattended: true }]);
+      assert.match(err, /\[browser\] game\.html: not opened, nobody to approve it/);
+    }
+  });
+
   test("a command outside the sandbox is refused whatever --grants says: nobody is there to approve it", async () => {
     const outside = { type: "sandbox_grant_request", request: { ...grantRequest.request, id: "o1", kind: "outside", command: "git push", grant: { hosts: [], directories: [] } } };
     for (const grants of ["once", "session", "refuse"] as const) {
