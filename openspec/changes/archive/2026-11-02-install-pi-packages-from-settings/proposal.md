@@ -4,7 +4,7 @@
 
 Settings lists the npm pi packages the agent loads and updates them, but adding or dropping one still
 needs a terminal (`pi install npm:…` / `pi remove npm:…`). The people this matters most for — a
-Windows office box without a usable terminal, a widget user who never sees the server — cannot change
+Windows machine without a usable terminal, a widget user who never sees the server — cannot change
 their agent's extensions at all. The update path already solved the hard parts (registry from
 `.npmrc`, npm spawnable on Windows, refusal while a turn runs, "takes effect on a restart"); install
 and removal are the two operations missing next to it.

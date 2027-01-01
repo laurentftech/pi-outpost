@@ -28,5 +28,5 @@
 
 ## Workflow follow-up
 
-- Exercise the feature on a Windows build below 9278 (the office machine): the shell is refused with the reason, then `"none"` unlocks it.
+- Exercise the feature on a Windows build below 9278: the shell is refused with the reason, then `"none"` unlocks it.
 - Archive the change after review.

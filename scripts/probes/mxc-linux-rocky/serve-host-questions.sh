@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The office's shape: pi-outpost in a Rocky Linux 9 container, the agent's shell under Bubblewrap
+# pi-outpost in a Rocky Linux 9 container, the agent's shell under Bubblewrap
 # (MXC on Linux), `sandbox.allowedHosts` set, and a scripted agent fetching an unlisted host.
 # Run `npm run bench` first (host page on 4321), then open
 #   http://127.0.0.1:4321/?server=http%3A%2F%2F127.0.0.1%3A4333&token=probe-token-0123456789abcdef0123456789abcdef&theme=light

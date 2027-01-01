@@ -2,7 +2,7 @@
  * One trial: one task, once, against one configuration.
  *
  * The agent is pi-outpost itself, started as `pi-outpost -p` — the same server, runtime,
- * sandbox, skills and tools as at the office, in a process of its own — with a fresh
+ * sandbox, skills and tools as in production, in a process of its own — with a fresh
  * workspace, a fresh agent directory that declares only the configuration under test, and a
  * pi-outpost configuration written for the trial. `--json` streams every message the server
  * sends its interface, which is where the tool calls and the answer are read from.

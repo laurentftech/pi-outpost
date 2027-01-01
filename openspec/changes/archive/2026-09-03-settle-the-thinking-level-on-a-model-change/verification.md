@@ -4,7 +4,7 @@
 (host page on its own origin, RPC child behind the server). The bench's thinking server
 now carries two models: `local/qwen3.8-27b`, whose child reports `off, low, medium, high,
 xhigh` (a real reasoning model keeps `off`, and it has no `minimal`), and
-`local/plain-mini`, declared `["off"]` in server configuration — the office case, where
+`local/plain-mini`, declared `["off"]` in server configuration — the reported case, where
 the child has never heard of the narrowing. The session starts on `high`.
 
 Everything below was read back from the widget's shadow DOM, not from a screenshot.

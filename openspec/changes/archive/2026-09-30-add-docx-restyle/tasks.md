@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Before writing
-- [ ] 1.1 Get one of the colleague's real documents (anonymised is fine) and the new template; read where the hand formatting sits. _Built from a hand-written drifted document (`fixtures/make-docx-template.mjs`); to confirm on a real one._
+- [ ] 1.1 Get one of the user's real documents (anonymised is fine) and the new template; read where the hand formatting sits. _Built from a hand-written drifted document (`fixtures/make-docx-template.mjs`); to confirm on a real one._
 
 ## 2. Restyle
 - [x] 2.1 `docxRestyle.ts`: template styles and theme, ids rewritten by name, missing styles carried, heading numbering carried, document lists kept.

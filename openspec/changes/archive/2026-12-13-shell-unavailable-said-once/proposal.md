@@ -1,6 +1,6 @@
 ## Why
 
-A colleague installed pi-outpost on a Windows 11 that lacked the August 2026 cumulative update. The default sandbox (`bashRunner: "auto"`) found MXC unable to confine there and refused every command, as it must — but nothing said so plainly:
+A user installed pi-outpost on a Windows 11 that lacked the August 2026 cumulative update. The default sandbox (`bashRunner: "auto"`) found MXC unable to confine there and refused every command, as it must — but nothing said so plainly:
 
 - The startup line claimed `powershell (confined by mxc, …)`.
 - The next line read `could not check mxc's confinement: MXC would confine terminals with tier …` — a hiccup, about terminals, with the consequence (no shell for the agent) unsaid and the fix at the end of a sentence. When the check failed fast, during startup, that line was not printed at all.

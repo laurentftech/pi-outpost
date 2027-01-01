@@ -62,7 +62,7 @@ export interface TaskSpec {
   criterion: Criterion;
   /** 1: small models pass; 2: separates the middle; 3: separates the large ones. */
   level: 1 | 2 | 3;
-  /** The instruction, as someone at the office would type it. */
+  /** The instruction, as a user would type it. */
   prompt: string;
   /** Wall-clock limit for the agent's turn. */
   timeoutSeconds: number;

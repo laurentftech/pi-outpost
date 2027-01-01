@@ -28,7 +28,7 @@
 **Non-Goals:**
 - landstrip: `sandbox.allowedHosts` is refused by the configuration for it, so there is nothing to ask.
 - Chaining the egress proxy to a corporate proxy, or passing `HTTPS_PROXY` into confined commands: the
-  office need is internal pages, which are reached directly. Kept as a separate follow-up.
+  reported need is internal pages, which are reached directly. Kept as a separate follow-up.
 - Changing what can never be granted (IP literals, loopback names).
 
 ## Decisions
@@ -59,7 +59,7 @@ answering the `connection` grant request) with `bashRunner` set to the runner th
 (`SEATBELT_EXEC`, `MXC_MAC_EXEC`, `MXC_LXC_EXEC`), so `asksAboutHosts` itself is exercised, not only the
 bash operations under it. It is added to both CI scripts and skips where no runner is named.
 
-### 4. Live check: the office's shape
+### 4. Live check: a container on Rocky Linux
 
 The running app is checked twice: on this Mac under Seatbelt with the bench host page, and in the Rocky 9
 image under Bubblewrap with the server's port published — the scripted provider makes the agent run

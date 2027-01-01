@@ -793,7 +793,7 @@ describe("bench trial against an endpoint", () => {
     const results = await tempDir();
     const agentDir = await tempDir();
     try {
-      // Production's agent directory: the model as the office declares it, key from the environment.
+      // Production's agent directory: the model as a deployment declares it, key from the environment.
       await fs.writeFile(
         path.join(agentDir, "models.json"),
         JSON.stringify({ providers: { office: { baseUrl: endpoint.baseUrl, api: "openai-completions", apiKey: "$BENCH_TEST_KEY", compat: { supportsDeveloperRole: false, supportsReasoningEffort: false }, models: [{ id: "fake/model", contextWindow: 32768, maxTokens: 4096 }] } } }),

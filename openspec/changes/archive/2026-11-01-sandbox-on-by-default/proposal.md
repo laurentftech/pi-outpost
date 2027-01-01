@@ -27,7 +27,7 @@ default must degrade safely there, and the user must keep a deliberate way to ge
 - An unconfined shell gets an open lock instead of no lock. The lock is the nudge to migrate: when this
   machine's runner passes its self-check, the lock is highlighted and its description names that runner
   and the line to add (`"bashRunner": "auto"`). The startup log and `pi-outpost doctor` say the same. When
-  the runner fails its self-check (the office case, an older Windows build), the lock is neutral and only
+  the runner fails its self-check (an older Windows build), the lock is neutral and only
   says why nothing can confine. There is no separate notice and nothing to dismiss.
 - New `pi-outpost config --confine`: it checks the runner on this machine (self-check and canary) and, only
   if both pass, writes `"bashRunner": "auto"` into the configuration file. Otherwise it leaves the file

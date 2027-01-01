@@ -1,6 +1,6 @@
 ## Why
 
-People at the office are asked which local models can do agentic work with pi-outpost:
+Users ask which local models can do agentic work with pi-outpost:
 Gemma 4 31B, Qwen 3.8 27B and Inkling mini 2 now, and more later, up to Mistral Large 4.
 Public benchmarks do not measure what matters here: reading Word, PowerPoint and mail, writing
 them, comparing plannings and offers, driving pi-outpost's own tools, and coding in Python,

@@ -1,4 +1,4 @@
-- [ ] 1. Run the probe where it has not run: the office's managed Edge on Windows 11. Done: Windows 11, not administrator, Edge 159 and Chrome 159; Linux and macOS by the tests in CI, a development server included
+- [ ] 1. Run the probe where it has not run: an Edge managed by an organisation, on Windows 11. Done: Windows 11, not administrator, Edge 159 and Chrome 159; Linux and macOS by the tests in CI, a development server included
 - [x] 2. Record the decisions in OpenLore: the installed browser over a pipe, the proxy as the boundary
 - [x] 3. The browser's process: start, attach every target, close, throw the profile away, and at the start those of servers that are gone
 - [x] 4. The way out: project files, accepted addresses, everything else refused and reported

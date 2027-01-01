@@ -51,7 +51,7 @@ describe("clampThinkingLevel", () => {
   });
 
   test("steps down rather than up: a model that tops out below the current level", () => {
-    // The office case: a session on `high` moving to a model that takes nothing.
+    // The reported case: a session on `high` moving to a model that takes nothing.
     assert.equal(clampThinkingLevel("high", ["off"]), "off");
     assert.equal(clampThinkingLevel("high", ["off", "low"]), "low");
   });
