@@ -1392,6 +1392,66 @@ SHALL remain allowed; the file browser is not held.
 - **WHEN** the agent reads `.vscode/settings.json`
 - **THEN** it gets its content
 
+### Requirement: FindNeedsNoProgram
+
+The agent's `find` tool SHALL answer, with or without a sandbox and in the embedded and RPC runtimes, on a machine that has no fd and cannot download it, with what fd would have
+found: names at any depth for a pattern without `/`, paths from the searched folder otherwise, hidden files included,
+what git ignores left out. It SHALL stay within the sandbox where there is one, and not follow links. fd SHALL stay
+the first choice, and an extension's own `find` SHALL keep its place.
+
+#### Scenario: FindWorksWithoutFd
+- **GIVEN** a machine with no fd, and no network to fetch it
+- **WHEN** the agent calls `find`
+- **THEN** it gets the answers fd gives for the same pattern, folder and limit; a folder outside the sandbox is refused; and fd is not looked for again on later calls
+
+#### Scenario: FindWorksWithoutASandbox
+- **GIVEN** a machine with no fd and no network, and a configuration without `sandbox`, or the RPC runtime
+- **WHEN** the agent, or a sub-agent created in the server, calls `find`
+- **THEN** it answers; the tool is active only where pi's own would be, and an extension's own `find` is not replaced
+
+### Requirement: SavingAFileAnotherProgramHolds
+
+When the operating system refuses to replace a file because another program has it open, a save SHALL be tried again for a short time before it fails. Before each new attempt the system SHALL check again that the file exists and has not changed.
+
+#### Scenario: SaveWhileAnotherProgramHoldsTheFile
+- **WHEN** replacing the file is refused for a moment
+- **THEN** the save succeeds once it is released
+- **AND** it is refused as a conflict if the file was written or removed meanwhile
+
+### Requirement: BinaryFilesOpenInTheirApplication
+
+When the user opens a file from the file tree and its content is binary, the system SHALL open it in its associated
+application, under the confinement of native opening. It SHALL NOT do so for a file that opening would run, nor for a
+browser on another machine than the server's: the viewer then says why. Pictures and PDFs SHALL stay in the viewer.
+
+#### Scenario: ABinaryFileOpensInItsApplication
+- **GIVEN** a browser on the server's own machine, and a binary file in the project, within or above the preview limit
+- **WHEN** the user double-clicks it in the file tree
+- **THEN** the host platform is asked once to open that file with its associated application
+
+#### Scenario: ThePreviousFileIsShownAgain
+- **GIVEN** a file shown in the viewer
+- **WHEN** the user opens a binary file from the tree and it opens in its application
+- **THEN** the viewer shows the first file, and the binary one has no tab
+
+#### Scenario: AProgramIsNotStarted
+- **GIVEN** a program, installer, script or shortcut, or a file whose content is a program under a document's name
+- **WHEN** the user double-clicks it in the file tree
+- **THEN** nothing is started, and the viewer says so
+
+#### Scenario: FromAnotherDeviceNothingOpensHere
+- **GIVEN** a browser that reaches the server through a tailnet, a proxy or the network
+- **WHEN** the user opens a binary file from the tree
+- **THEN** nothing opens on the server's machine, and the viewer says to download the file
+
+#### Scenario: OnlyTheTreesGestureOpens
+- **WHEN** a binary file is read otherwise: a link in a reply, a refresh, an artifact bound to its digest
+- **THEN** no application is started
+
+#### Scenario: TextStaysInTheViewer
+- **WHEN** the user opens a text file from the tree
+- **THEN** the viewer shows it, or says it is above the preview limit, and no application is started
+
 ## Technical Notes
 
 - **Dependencies**: fs, pi SDK `ToolDefinition`, `AppConfig`
