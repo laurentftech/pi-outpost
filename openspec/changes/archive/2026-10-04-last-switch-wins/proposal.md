@@ -2,7 +2,7 @@
 
 ## Why
 
-Colleagues on Windows saw the Files tree not follow a project switch, or follow it very late. A switch
+Users on Windows saw the Files tree not follow a project switch, or follow it very late. A switch
 waits for its target to start, and a cold project starts far slower than a warm one. A cold project is
 one opened but never watched, or retired after its idle period. On Windows, each process its start
 spawns costs more.

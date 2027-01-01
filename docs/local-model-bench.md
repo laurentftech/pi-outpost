@@ -5,7 +5,7 @@
 `pi-outpost bench` ranks self-hosted models, as they are deployed, on the work pi-outpost is used for:
 reading office documents, writing them, structuring and comparing, driving tools, writing code
 in several languages, and not making things up. Each task is a real agent turn — the model
-runs inside pi-outpost, with its tools and its sandbox, exactly as at the office — checked
+runs inside pi-outpost, with its tools and its sandbox, exactly as in production — checked
 automatically afterwards.
 
 It is built to grow over time: models arrive one at a time, on whatever machine can serve
@@ -47,11 +47,11 @@ measures deployments as they are: it needs nothing changed on the server, and it
 ### A model production already uses
 
 When the model is declared to pi in production — in the `models.json` of the agent directory
-the office's pi-outpost uses — name it by that declaration:
+the pi-outpost in service uses — name it by that declaration:
 
 ```json
 {
-  "id": "gemma-4-31b-office",
+  "id": "gemma-4-31b-production",
   "model": "Gemma 4 31B",
   "quantization": "as deployed",
   "production": { "model": "office-vllm/google/gemma-4-31b-it" }
@@ -238,7 +238,7 @@ The benchmark runs where you launch it; only the model is remote.
   changed. Where that JDK has no `java` either, the task is skipped, naming both versions.
 - A `CLASSPATH` set on the machine is left out of the hidden tests: with it, `java` would not find
   the classes compiled in the workspace.
-- Pass the pi-outpost configuration the office uses with `--pi-config`: the agent's sandbox is
+- Pass the pi-outpost configuration used in production with `--pi-config`: the agent's sandbox is
   then the one it has in real use, and a `production` configuration finds the models it declares.
   Where this machine cannot confine the agent's shell, that configuration says so as it would
   for `pi-outpost` itself.
@@ -301,5 +301,5 @@ pi-outpost.
 
 A code task comes with a reference solution in `bench/references/<id>/`, which the
 repository's tests use to prove that the hidden tests fail on the files given and pass on a
-correct answer. Write prompts as someone at the office would type them, and prefer checks a
+correct answer. Write prompts as a user would type them, and prefer checks a
 correct answer cannot miss to checks a wrong one cannot pass.

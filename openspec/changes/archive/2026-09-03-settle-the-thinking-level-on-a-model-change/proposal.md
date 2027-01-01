@@ -1,6 +1,6 @@
 ## Why
 
-Reported from an office deployment: two models, one that reasons and one that does
+Reported from a deployment: two models, one that reasons and one that does
 not, the default being the reasoning one on `high`. Selecting the other leaves the
 control reading `high`, and the slider cannot be moved.
 

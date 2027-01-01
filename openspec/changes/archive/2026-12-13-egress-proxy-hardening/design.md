@@ -37,7 +37,7 @@ IP literal exactly; ports ignored). Read at proxy creation and passed in as an o
 (`parent?: ParentProxy`), so tests inject one without touching `process.env`. A parent URL that is not
 `http://`, or does not parse, is ignored and named once at startup — chaining to it would fail every
 connection with a misleading reason. *Alternative:* a config key. Rejected for now: env is what the server's
-own npm and git already use, and the user's office reproduction had it set.
+own npm and git already use, and the reported reproduction had it set.
 
 **D2. Chaining.** `CONNECT`: open TCP to the parent, send `CONNECT host:port` with `Host` and, when the URL
 has userinfo, `Proxy-Authorization: Basic base64(decodeURIComponent(user):decodeURIComponent(pass))`; read
@@ -120,5 +120,5 @@ resolving to refused addresses). Rollback: revert the change.
 
 ## Open Questions
 
-- Does the office Windows machine set `HTTPS_PROXY` in the server's environment, or only in WinINET? If
+- Does a managed Windows machine set `HTTPS_PROXY` in the server's environment, or only in WinINET? If
   only WinINET, a follow-up reads the system proxy (or adds `sandbox.parentProxy`).

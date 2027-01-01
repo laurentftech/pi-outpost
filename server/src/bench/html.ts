@@ -1,6 +1,6 @@
 /**
  * The ranking as one self-contained HTML page: no network, no script or font from elsewhere,
- * so it opens from a share or an attachment at the office.
+ * so it opens from a share or an attachment.
  *
  * Small multiples — one panel per criterion, then one per language — each a set of horizontal
  * bars, one per configuration, with the 95 % interval drawn across the bar's end. One colour:

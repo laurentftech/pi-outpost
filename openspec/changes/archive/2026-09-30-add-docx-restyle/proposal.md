@@ -8,7 +8,7 @@ organisation moves to a new template, every existing document has to be brought 
 
 Word can attach a new template and update the document's styles, but formatting set by hand
 still wins over them, so the document looks the same afterwards. The Word tools write new content
-in the house style; none of them touches what is already written. A colleague of the project
+in the house style; none of them touches what is already written. A user of the project
 owner asked to use the tool "to correct style inconsistencies and bring documents onto the new
 template (font, size)".
 

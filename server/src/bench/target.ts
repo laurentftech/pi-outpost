@@ -9,7 +9,7 @@
  *
  * Two ways to name the model:
  *  - `production`: a model already declared in a pi agent directory's models.json — the one the
- *    office's pi-outpost uses. The trial gets a copy of that models.json (and auth.json), so it
+ *    pi-outpost in service uses. The trial gets a copy of that models.json (and auth.json), so it
  *    runs with exactly the declaration users have: compat switches, headers, limits, keys.
  *  - `endpoint`: an OpenAI-compatible URL and model id, for a model nobody has declared yet.
  */

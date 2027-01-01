@@ -1,5 +1,5 @@
 /**
- * Records the engineering demo, to share at work: `npm run demo:engineering [-- <directory> [light|dark]]`,
+ * Records the engineering demo, to share: `npm run demo:engineering [-- <directory> [light|dark]]`,
  * into docs/demo unless told otherwise.
  *
  * With no phone: a draw.io diagram drawn from requirements, touched up by hand, and what the

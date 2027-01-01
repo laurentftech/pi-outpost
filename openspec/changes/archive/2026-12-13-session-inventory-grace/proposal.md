@@ -1,6 +1,6 @@
 ## Why
 
-On a work machine, **+ new** logged "new session took 3.6s", and then the page stayed blank for minutes, a different time on each attempt. A switch to a 37-message conversation did the same, in about three minutes.
+On one machine, **+ new** logged "new session took 3.6s", and then the page stayed blank for minutes, a different time on each attempt. A switch to a 37-message conversation did the same, in about three minutes.
 
 The session's snapshot is sent only after the project's resource inventory has been rebuilt. That inventory asks git about every repository a skill or extension comes from. Where each git start is slow, an antivirus inspecting `git.exe` for instance, it takes as long as all those questions together. A project start already bounds this wait to one second (`AResourceInventoryDoesNotHoldStartup`); a session replacement did not.
 

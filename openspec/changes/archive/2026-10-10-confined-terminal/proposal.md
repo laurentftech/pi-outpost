@@ -6,7 +6,7 @@ The web terminal is the one part of pi-outpost that ignores the sandbox: once en
 with every right of the server's operating-system user. It can read outside `sandbox.root`, write outside
 the writable zone, and read the agent directory where provider keys live, as well as the keys in its own
 environment. That is acceptable on one's own laptop, but not for a widget embedded in someone else's page,
-a locked-down office deployment, or the multi-user server planned in `multi-user-local-accounts`.
+a locked-down deployment, or the multi-user server planned in `multi-user-local-accounts`.
 landstrip, already the agent's `bash` sandbox through `pi-landstrip`, confines processes with
 Landlock + seccomp. A container test showed that it runs under Docker's default security profile, keeps
 an interactive shell working, and refuses reads outside an allowed tree, `/proc/<pid>/root` escapes and

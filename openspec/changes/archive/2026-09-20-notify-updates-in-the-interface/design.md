@@ -10,7 +10,7 @@ See proposal.md for the motivation. What is already there:
 - The SDK's `DefaultPackageManager` lists configured pi packages (`listConfiguredPackages`: source,
   scope, installed path) and updates one (`update(source)`), spawning npm through `cross-spawn`.
   Its own `checkForAvailableUpdates` swallows every error and answers "no update" — on a machine
-  where npm cannot be spawned (a Windows box whose server PATH lacks it, seen at the office) it
+  where npm cannot be spawned (a Windows box whose server PATH lacks it) it
   would say everything is current.
 - Updating an enrolled extension repository already has rules this change reuses: executable-code
   confirmation, `extensionLock`, refusal while an affected runtime is busy, reload of idle
@@ -30,7 +30,7 @@ path pi itself uses; nothing new about how a running agent is protected during a
 
 `fetchLatestVersion` takes the package name (default `pi-outpost`), and so does its HTTP fallback.
 Package checks go through it, not through the SDK's `checkForAvailableUpdates`: the lookup that
-already knows the office registry and the Windows spawn rules is the one to trust, and it is the
+already knows the configured registry and the Windows spawn rules is the one to trust, and it is the
 one that says when it could not check.
 
 ### The SDK's package manager lists and installs
