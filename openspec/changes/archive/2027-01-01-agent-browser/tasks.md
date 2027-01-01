@@ -6,6 +6,6 @@
 - [x] 6. The three tools, loaded on demand
 - [x] 7. The panel: live view, what the agent does, Stop
 - [x] 8. Taking the page over in the panel, and giving it back; with a finger on a phone
-- [ ] 9. A real agent writes a minesweeper, plays it and corrects a bug put in it. Done on Windows 11 with Edge 159 and two models that read pictures (Gemini 2.5 Flash and 3 Flash, one run each). Left: a model that reads no pictures, which has only played, on the prototype, on macOS (gpt-oss-120b)
+- [ ] 9. A real agent writes a minesweeper, plays it and corrects a bug put in it. Done on Windows 11 with Edge 159 and two models that read pictures (Gemini 2.5 Flash and 3 Flash, one run each). With a model that reads none (gpt-oss-120b, macOS): it wrote the game, opened it and played three cells. Left: such a model correcting a bug, for which no run reached the end
 - [x] 10. A test for each scenario; `scenario-coverage.md`; the running application, then rough handling
 - [x] 11. `docs/features.md`, `docs/how-to.md`, `docs/configuration.md`, `docs/sandboxing.md`
