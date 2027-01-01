@@ -76,3 +76,62 @@ cannot all carry.
 - **GIVEN** a machine without the repository the program was built from
 - **WHEN** the agent renders a PDF page, a Word document and a slide
 - **THEN** each picture is produced
+
+### Requirement: AnIntelMacHasItsOwnPackage
+
+A native package SHALL exist for macOS on Intel. It SHALL confine the agent with Seatbelt, and SHALL do what the packages of
+the other systems do.
+
+#### Scenario: InstalledOnAnIntelMac
+- **GIVEN** the package for an Intel Mac
+- **WHEN** the user installs it with install scripts blocked, or unpacks its archive with no Node installed
+- **THEN** `pi-outpost --version` prints the version, and `sandbox doctor` reports the confinement as verified
+
+#### Scenario: UpdatedOnAnIntelMac
+- **GIVEN** the package installed globally on an Intel Mac
+- **WHEN** the user runs its `update`
+- **THEN** npm installs the newer version of that package, not of `pi-outpost`
+
+### Requirement: TheIntelMacNeverHoldsARelease
+
+A release SHALL publish the other systems without waiting for the Intel Mac's build, whether that build is late, fails, or
+finds no machine.
+
+#### Scenario: TheOthersNeverWaitForIt
+- **WHEN** the Intel Mac's build is queued or has failed
+- **THEN** the other packages and archives are published, and the release notes link no Intel Mac archive
+
+#### Scenario: ItJoinsTheReleaseOnceProven
+- **GIVEN** a published release
+- **WHEN** the Intel Mac's build passes the same checks as the others
+- **THEN** its package is published, its archive is attached with its provenance, and the release notes link it
+
+### Requirement: EachSystemIsPublishedOnItsOwnProof
+
+A native package for Linux x64 or macOS on Apple silicon SHALL be built on that system by the release, and SHALL be
+published only when its confinement is verified there.
+
+#### Scenario: ASystemNotYetProvenIsNotPublished
+- **GIVEN** a system whose native build does not have its confinement verified
+- **WHEN** a release is published
+- **THEN** no native package for that system is published, and those already supported are held to their own checks
+
+#### Scenario: InstalledOnAnotherSupportedSystem
+- **GIVEN** a published native package for the machine's system
+- **WHEN** the user installs it with install scripts blocked
+- **THEN** `pi-outpost --version` prints the version, and `sandbox doctor` reports the confinement as verified
+
+### Requirement: ANativePackageIsProvenBeforeItIsPublished
+
+A release SHALL publish the native package at the version of `pi-outpost`, from a build made on Windows for that
+release. A build whose confinement is not verified, or whose version differs, SHALL stop the release before anything is
+published.
+
+#### Scenario: AnUnconfinedBuildStopsTheRelease
+- **GIVEN** a native build for which `sandbox doctor` does not report the confinement as verified
+- **WHEN** the release runs
+- **THEN** it fails, and no package is published
+
+#### Scenario: TheVersionsMatch
+- **WHEN** a release is published
+- **THEN** the native package and `pi-outpost` carry the same version
