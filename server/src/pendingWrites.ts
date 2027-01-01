@@ -11,6 +11,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { refuseContact } from "./pathConfinement.ts";
 
 const WRITING_TOOLS = new Set(["write", "edit", "diagram_arrange"]);
 /** A write that never reports its end does not hold a check forever. */
@@ -25,6 +26,12 @@ export const PENDING_WRITE_TIMEOUT_MS = 30_000;
  */
 function canonical(file: string): string {
   const absolute = path.resolve(file);
+  try {
+    refuseContact(absolute);
+  } catch {
+    // The tool refuses it too, and looking whether it exists would contact it.
+    return absolute;
+  }
   const rest: string[] = [];
   let at = absolute;
   while (!existsSync(at)) {

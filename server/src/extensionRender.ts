@@ -13,6 +13,8 @@ import { createToolHtmlRenderer } from "../../node_modules/@earendil-works/pi-co
 import { getThemeByName } from "../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import type { KeybindingHints, MessageRenderer, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
+import { refuseContact } from "./pathConfinement.ts";
+import { placesOf } from "./sandbox.ts";
 
 const RENDER_WIDTH = 100;
 
@@ -187,6 +189,10 @@ export class ExtensionRenderer {
     this.callArgs.set(toolCallId, args);
     if (!this.toolRenderer) return undefined;
     try {
+      // pi's `edit` reads the file to preview its differences, when called and whenever the conversation
+      // is shown again: not one on another machine, which the tool itself refuses.
+      const named = (args as { path?: unknown } | undefined)?.path;
+      if (typeof named === "string") for (const place of placesOf(this.deps!.cwd, named)) refuseContact(place);
       const html = this.forTheWidget(this.toolRenderer.renderCall(toolCallId, toolName, args));
       return html === undefined ? undefined : withoutBlankEdges(html).trim() || undefined;
     } catch {

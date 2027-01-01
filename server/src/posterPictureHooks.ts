@@ -25,6 +25,7 @@ import { DEFAULT_MAX_BYTES, formatSize, truncateHead, type ExtensionAPI } from "
 import { POSTER_SUFFIX, PosterRefusal } from "@pi-outpost/posters/format";
 import { hideDiagramPictures, hidePictures, restoreDiagramPictures, restorePictures } from "@pi-outpost/posters/markers";
 import { isDrawioPath } from "./drawio.ts";
+import { realResolve } from "./pathConfinement.ts";
 
 /** How the pictures of one kind of file are hidden and put back. */
 interface PicturedFormat {
@@ -60,9 +61,18 @@ function resolved(cwd: string, given: string): string {
   return path.resolve(cwd, home);
 }
 
+/** The file's text, or undefined when it cannot be read: a network or device path outside the project is not even looked at. */
+async function textOf(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(await realResolve(file), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
 /** The pictures in the file, in marker order; none when it has none or cannot be read. */
 async function picturesOf(file: string, format: PicturedFormat): Promise<string[]> {
-  const text = await readFile(file, "utf8").catch(() => undefined);
+  const text = await textOf(file);
   return text === undefined ? [] : format.hide(text).pictures;
 }
 
@@ -91,7 +101,7 @@ export function registerPosterPictureHooks(pi: ExtensionAPI): void {
     const format = formatOf(event.input.path);
     if (event.toolName !== "read" || event.isError || format === undefined) return undefined;
     const given = event.input.path as string;
-    const text = await readFile(resolved(ctx.cwd, given), "utf8").catch(() => undefined);
+    const text = await textOf(resolved(ctx.cwd, given));
     if (text === undefined) return undefined;
     const hidden = format.hide(text);
     if (hidden.pictures.length === 0) return undefined;

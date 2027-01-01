@@ -7,7 +7,7 @@
  * imports do not change.
  */
 import fs from "node:fs/promises";
-import { realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { PROJECT_AUTOMATION_PATHS } from "@pi-outpost/shared";
@@ -67,36 +67,60 @@ export function refuseForeignShare(target: string): void {
   if (share !== undefined && !trustedShares.has(share)) throw new NetworkPathError(target);
 }
 
+/** What a path is: where its link leads, `undefined` when it is no link, or `null` when it is not there. */
+type Led = string | undefined | null;
+
 /**
  * Throws when a link on the way to `target` leads to a share or device no trusted folder is on: following
- * it would be the contact. Read one link at a time, which opens nothing of where it leads.
+ * it would be the contact. Read one link at a time, which opens nothing of where it leads. Gives each path
+ * to be looked at, and takes what `Led` says of it.
  */
-async function refuseLinksToForeignShares(target: string): Promise<void> {
+function* linksToForeignShares(target: string): Generator<string, void, Led> {
   let current = path.parse(path.resolve(target)).root;
   let rest = path.resolve(target).slice(current.length).split(path.sep).filter(Boolean);
   // Past this many links it is a loop, which realpath refuses by itself.
   for (let links = 0; rest.length > 0 && links < 64; ) {
     const [name = "", ...after] = rest;
     const next = path.join(current, name);
-    let link: string | undefined;
-    try {
-      if ((await fs.lstat(next)).isSymbolicLink()) {
-        // A link holds the system's own form of such a path: `\??\pipe\x`, `\??\UNC\server\share`.
-        link = (await fs.readlink(next)).replace(/^\\\?\?\\/, "\\\\?\\").replace(/^\\\\\?\\UNC\\/i, "\\\\");
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-    }
+    const link = yield next;
+    if (link === null) return;
     if (link === undefined) {
       current = next;
       rest = after;
       continue;
     }
     links++;
-    const led = path.resolve(current, link);
+    // A link holds the system's own form of such a path: `\??\pipe\x`, `\??\UNC\server\share`.
+    const led = path.resolve(current, link.replace(/^\\\?\?\\/, "\\\\?\\").replace(/^\\\\\?\\UNC\\/i, "\\\\"));
     refuseForeignShare(led);
     current = path.parse(led).root;
     rest = [...led.slice(current.length).split(path.sep).filter(Boolean), ...after];
+  }
+}
+
+const unread = (error: unknown): Led => ((error as NodeJS.ErrnoException).code === "ENOENT" ? null : undefined);
+
+async function refuseLinksToForeignShares(target: string): Promise<void> {
+  const links = linksToForeignShares(target);
+  for (let step = links.next(); !step.done; ) {
+    const at = step.value;
+    step = links.next(await fs.lstat(at).then((stat) => (stat.isSymbolicLink() ? fs.readlink(at) : undefined)).catch(unread));
+  }
+}
+
+/** Throws for a path that cannot be resolved without contacting a share or device, as `realResolve` does. */
+export function refuseContact(target: string): void {
+  refuseForeignShare(target);
+  if (process.platform !== "win32") return;
+  const links = linksToForeignShares(target);
+  for (let step = links.next(); !step.done; ) {
+    let led: Led;
+    try {
+      led = lstatSync(step.value).isSymbolicLink() ? readlinkSync(step.value) : undefined;
+    } catch (error) {
+      led = unread(error);
+    }
+    step = links.next(led);
   }
 }
 
