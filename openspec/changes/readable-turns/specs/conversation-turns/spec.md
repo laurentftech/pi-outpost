@@ -16,6 +16,12 @@ The conversation SHALL show a reasoning being written as formatted text, in a fr
 - **THEN** it folds into its line, unless the user chose to have it open
 - **AND** one that lasted less than a second was never unfolded
 
+#### Scenario: AReasoningReceivedAtOnceIsInSight
+- **GIVEN** a model whose reasoning arrives in one piece, and nothing after it for more than a second
+- **WHEN** the user has not folded it
+- **THEN** it is in sight until the model goes on to its answer or to a call, then folds
+- **AND** the silence is not stated as time spent thinking
+
 #### Scenario: TheReasoningIsTimed
 - **GIVEN** a reasoning the page received from its beginning
 - **WHEN** the model goes on to its answer or to a call

@@ -15,8 +15,8 @@ const CALLS = [
   { name: "write", arguments: { path: "notes/new.md", content: "# New\n" } },
 ];
 
-/** First request: thinks in three pieces, held before the last. Then the two calls, then the answer. */
-async function scriptedModel() {
+/** First request: thinks in three pieces, held before the last — or in one, then held. Then the two calls, then the answer. */
+async function scriptedModel({ atOnce = false } = {}) {
   let release = () => {};
   const server = createServer(async (req, res) => {
     let body = "";
@@ -29,7 +29,10 @@ async function scriptedModel() {
     res.writeHead(200, { "content-type": "text/event-stream" });
     const send = (delta: unknown, finish: string | null = null) =>
       res.write(`data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 0, model: "scripted", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
-    if (done === 0 && turns === 1) {
+    if (done === 0 && turns === 1 && atOnce) {
+      send({ role: "assistant", reasoning_content: "The grid comes first. Its width is wrong. " });
+      await new Promise<void>((resolve) => { release = resolve; });
+    } else if (done === 0 && turns === 1) {
       send({ role: "assistant", reasoning_content: "The grid comes first. " });
       await new Promise((resolve) => setTimeout(resolve, 1_300));
       send({ reasoning_content: "Its width is wrong. " });
@@ -87,6 +90,30 @@ test("a page left open across an update still shows a source file, and offers to
 const composer = (page: Page) => page.getByRole("textbox", { name: /message pi/i });
 const closeViewer = (page: Page) => page.getByRole("button", { name: /^close/i }).last().click();
 const seconds = async (page: Page) => Number.parseInt(await page.getByTestId("turn-time").innerText(), 10);
+
+// openlore: scenario=AReasoningReceivedAtOnceIsInSight spec=conversation-turns
+test("a reasoning received in one piece is in sight while the model goes on, then folds", async ({ page }) => {
+  const model = await scriptedModel({ atOnce: true });
+  const root = await workspace({ "a.md": "alpha\n" }, model.baseUrl);
+  const server = await startServer(root, { terminal: { enabled: false } });
+  const thinking = page.getByTestId("thinking").first();
+  try {
+    await page.goto(`${server.base}/?token=${server.token}`);
+    await expect(composer(page)).toBeEditable({ timeout: 60_000 });
+    await composer(page).fill("go");
+    await composer(page).press("Enter");
+    await expect(thinking).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("thinking-text")).toHaveText(/The grid comes first\. Its width is wrong\./, { timeout: 5_000 });
+    model.release();
+    await expect(page.getByText("ANSWER 1")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("thinking-text")).toHaveCount(0);
+  } finally {
+    model.release();
+    await server.stop();
+    model.close();
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
 
 // openlore: scenario=TheReasoningIsFollowed spec=conversation-turns
 // openlore: scenario=ItFoldsOnceWritten spec=conversation-turns
