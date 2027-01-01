@@ -106,6 +106,53 @@ describe("the browser's panel", () => {
     expect(sent).toEqual([]);
   });
 
+  it("turns the wheel on the page and not on the panel, in the page's pixels", () => {
+    const { sent, page } = show();
+    // False when the panel kept the event from scrolling it.
+    expect(fireEvent.wheel(page, { clientX: 350, clientY: 225, deltaX: 0, deltaY: 30 })).toBe(false);
+    fireEvent.wheel(page, { clientX: 350, clientY: 225, deltaX: 1, deltaY: 3, deltaMode: 1 });
+    expect(sent).toEqual([
+      { kind: "wheel", x: 500, y: 350, dx: 0, dy: 30 },
+      { kind: "wheel", x: 500, y: 350, dx: 16, dy: 48 },
+    ]);
+  });
+
+  it("a finger the system takes away clicks nothing, then or later, and the next one does", () => {
+    const { sent, page } = show({}, true);
+    fireEvent.pointerDown(page, finger(200, 100));
+    fireEvent.pointerCancel(page, finger(200, 100));
+    act(() => void vi.advanceTimersByTime(600));
+    expect(sent).toEqual([]);
+    fireEvent.pointerDown(page, finger(200, 100));
+    fireEvent.pointerUp(page, finger(200, 100));
+    expect(sent).toHaveLength(2);
+  });
+
+  it("keeps the user's own browser's menu off the page", () => {
+    const { page } = show();
+    expect(fireEvent.contextMenu(page)).toBe(false);
+  });
+
+  it("types with a phone's keyboard: each text once, a composed word when it ends, Enter and Backspace as keys", () => {
+    const { sent } = show({ holder: "user" }, true);
+    const keyboard = screen.getByTestId<HTMLTextAreaElement>("browser-keyboard");
+    fireEvent.click(screen.getByLabelText("Type on the page"));
+    expect(document.activeElement).toBe(keyboard);
+    fireEvent.input(keyboard, { target: { value: "a" } });
+    expect(keyboard.value, "what was sent is not sent again").toBe("");
+    fireEvent.input(keyboard, { target: { value: "é" }, isComposing: true });
+    expect(sent).toEqual([{ kind: "text", text: "a" }]);
+    fireEvent.compositionEnd(keyboard);
+    fireEvent.keyDown(keyboard, { key: "x" });
+    fireEvent.keyDown(keyboard, { key: "Backspace" });
+    fireEvent.keyDown(keyboard, { key: "Enter" });
+    expect(sent.slice(1)).toEqual([
+      { kind: "text", text: "é" },
+      { kind: "key", key: "Backspace", modifiers: 0 },
+      { kind: "key", key: "Enter", modifiers: 0 },
+    ]);
+  });
+
   it("stands as a line while hidden, saying who has the page", () => {
     const [onShow, onStop] = [vi.fn(), vi.fn()];
     render(<BrowserStrip view={view({ holder: "user" })} onShow={onShow} onStop={onStop} />);
