@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { ThinkingBlock } from "./ThinkingBlock";
 
 const FENCE = "```";
@@ -38,6 +38,43 @@ describe("ThinkingBlock", () => {
     fireEvent.click(line());
     rerender(at(6_000, false, "b"));
     expect(text()).toBeInTheDocument();
+  });
+
+  // openlore: scenario=AReasoningReceivedAtOnceIsInSight spec=conversation-turns
+  it("AReasoningReceivedAtOnceIsInSight: after a second without another piece, until it is written, unless folded", () => {
+    vi.useFakeTimers({ now: 50_000 });
+    try {
+      const at = (writing: boolean, key = "a", receivedFrom = 50_000) => <ThinkingBlock key={key} block={{ type: "thinking", text: "One. Two.", receivedFrom, receivedTo: receivedFrom }} writing={writing} />;
+      const text = () => screen.queryByTestId("thinking-text");
+      const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+      const { rerender } = render(at(true));
+      wait(900);
+      expect(text()).toBeNull();
+      wait(200);
+      expect(text()).toHaveTextContent("One. Two.");
+      // Silence may be a long call being written: no time is claimed for it.
+      wait(8_000);
+      expect(line()).toHaveTextContent(/^thinking\s*▾$/);
+      rerender(at(false));
+      expect(text()).toBeNull();
+
+      // Written within the second: never opened, then or later.
+      rerender(at(true, "b", Date.now()));
+      wait(500);
+      rerender(at(false, "b", Date.now() - 500));
+      wait(5_000);
+      expect(text()).toBeNull();
+
+      // Its reader's choice, made before the second is over, holds.
+      const from = Date.now();
+      rerender(at(true, "c", from));
+      fireEvent.click(line());
+      fireEvent.click(line());
+      wait(5_000);
+      expect(text()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // openlore: scenario=TheReasoningIsTimed spec=conversation-turns

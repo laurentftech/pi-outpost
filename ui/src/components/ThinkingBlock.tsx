@@ -3,7 +3,7 @@
  * that follows its end, then folded into one line — for how long, and its last sentence. It is a draft, not an answer: a diagram or a
  * picture it only considers is not drawn or fetched, and stays the text it is.
  */
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import type { AssistantBlock } from "@pi-outpost/shared";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
@@ -32,12 +32,25 @@ function duration({ receivedFrom, receivedTo }: AssistantBlock): string | undefi
   return elapsed(receivedTo - receivedFrom);
 }
 
+/** Whether a second has passed since the first piece. Some providers send a whole reasoning at once, then nothing until the answer. */
+function useSecondPassed(since: number | undefined): boolean {
+  const [passed, setPassed] = useState<number>();
+  useEffect(() => {
+    if (since === undefined) return;
+    const timer = setTimeout(() => setPassed(since), Math.max(0, since + 1000 - Date.now()));
+    return () => clearTimeout(timer);
+  }, [since]);
+  return since !== undefined && passed === since;
+}
+
 export const ThinkingBlock = memo(function ThinkingBlock({ block, writing, unfolded = false }: { block: AssistantBlock; writing: boolean; unfolded?: boolean }) {
   /** The reader's own choice, once made; it then holds, whatever the model does. */
   const [chosen, setChosen] = useState<boolean | null>(null);
   const lasted = duration(block);
   // One that ends within a second is never opened: opened and folded at once, it would only flash.
-  const followed = writing && (lasted !== undefined || block.receivedFrom === undefined);
+  // The silence after its last piece opens it, and is not counted as thinking: a long call may be what is being written.
+  const secondPassed = useSecondPassed(writing ? block.receivedFrom : undefined);
+  const followed = writing && (lasted !== undefined || secondPassed || block.receivedFrom === undefined);
   const open = chosen ?? (unfolded || followed);
   const framed = open && chosen === null && !unfolded;
   return (
