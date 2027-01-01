@@ -110,6 +110,25 @@ test("ShardsCoverTheSuite", async () => {
   for (const part of parts) assert.ok(part.length > 0, "every shard has tests");
 });
 
+// A release runs the same suites on the tagged commit, and v0.94.0 stopped there: ci.yml let the
+// agent's browser make its sandbox, release.yml did not.
+test("every Ubuntu job that runs the server or e2e suites lets the agent's browser make its sandbox first, in CI and in a release", () => {
+  const release = readFileSync(path.join(REPO, ".github/workflows/release.yml"), "utf8").replace(/\r\n/g, "\n");
+  const suite = /npm test --workspace (server|\$\{\{ matrix\.suite \}\})|npm run test:e2e/;
+  const ran = { ci: [], release: [] };
+  for (const [file, all] of Object.entries({ ci: ALL, release: jobs(release) })) {
+    for (const [name, job] of all) {
+      const list = steps(job);
+      const runs = list.findIndex((step) => suite.test(step));
+      if (runs < 0 || !/ubuntu-/.test(job)) continue;
+      ran[file].push(name);
+      const allows = list.findIndex((step) => /^[^#\n]*sudo sysctl -w kernel\.apparmor_restrict_unprivileged_userns=0$/m.test(step));
+      assert.ok(allows >= 0 && allows < runs, `${file}.yml, job ${name}: user namespaces are allowed before the suite`);
+    }
+  }
+  assert.deepEqual(ran, { ci: ["check", "node-24", "e2e"], release: ["tests", "e2e"] });
+});
+
 test("every job runs Node 26, and node-24 the oldest Node the packages accept", () => {
   const engines = ["package.json", "server/package.json", "cli/package.json"].map((file) => JSON.parse(readFileSync(path.join(REPO, file), "utf8")).engines.node);
   const floor = /^\^(24\.\d+\.\d+) /.exec(engines[0])?.[1];
