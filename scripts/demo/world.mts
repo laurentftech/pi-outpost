@@ -12,6 +12,11 @@ interface World {
   /** The scripted model's extension, beside this file. */
   agent: string;
   commit: string;
+  /** More of pi's extensions, by absolute path, and its MCP servers, as `mcp.json` has them. */
+  extensions?: string[];
+  mcpServers?: Record<string, object>;
+  /** More of the server's environment. */
+  env?: Record<string, string>;
 }
 
 const FERRY: World = {
@@ -30,7 +35,7 @@ const FERRY: World = {
 };
 
 /** A server on a small project (by default a ferry line's ticket shop), and a home directory that is nobody's. */
-export async function startDemoWorld({ name, files, outside, agent, commit }: World = FERRY) {
+export async function startDemoWorld({ name, files, outside, agent, commit, extensions = [], mcpServers, env: more }: World = FERRY) {
   // A short, fixed path: it is read on screen. Created, never reused: something else may live there.
   const windows = process.platform === "win32";
   const home = windows ? "C:\\sam" : path.join(await realpath("/tmp"), "sam");
@@ -44,12 +49,13 @@ export async function startDemoWorld({ name, files, outside, agent, commit }: Wo
   };
   await write(root, { ".gitignore": ".pi-agent\npi-outpost.test.json\n", ...files });
   await write(home, outside);
+  if (mcpServers) await write(root, { ".pi-agent/mcp.json": JSON.stringify({ mcpServers }, null, 2) });
   if (name === FERRY.name) await cp(path.join(import.meta.dirname, "project"), root, { recursive: true });
   await mkdir(path.join(home, ".ssh"), { recursive: true });
   await writeFile(path.join(home, ".ssh/id_ed25519"), "not a key\n");
   await writeFile(path.join(home, ".gitconfig"), "[user]\n\tname = Demo\n\temail = demo@example.com\n");
   // Not USERPROFILE: the sandbox keeps the real home out by it, where the PATH may lead.
-  const env = { HOME: home, ANTHROPIC_API_KEY: "sk-ant-not-a-real-key" };
+  const env = { HOME: home, ANTHROPIC_API_KEY: "sk-ant-not-a-real-key", ...more };
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, env: { ...process.env, ...env } });
   git("init", "-q", "-b", "main");
   git("add", ".");
@@ -57,7 +63,7 @@ export async function startDemoWorld({ name, files, outside, agent, commit }: Wo
   const server = await startServer(
     root,
     {
-      extensionPaths: [path.resolve(import.meta.dirname, agent)],
+      extensionPaths: [path.resolve(import.meta.dirname, agent), ...extensions],
       noExtensions: false,
       allowedModels: [{ provider: "demo", id: "scripted-model" }],
       // The shell is confined by default; naming the hosts it may reach is what makes the network ask too.

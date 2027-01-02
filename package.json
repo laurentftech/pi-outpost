@@ -48,6 +48,7 @@
     "test:e2e:live": "node scripts/ensure-embedded-web.mjs --reset && playwright test --config e2e/live-agent.config.ts",
     "demo:engineering": "tsx scripts/demo/engineering.mts",
     "demo:requirements": "tsx scripts/demo/requirements.mts",
+    "demo:forum": "tsx scripts/demo/forum/record.mts",
     "demo:pictures": "tsx scripts/demo/pictures.mts",
     "demo:record": "tsx scripts/demo/record.mts",
     "bench": "tsx scripts/embed-bench.mts",

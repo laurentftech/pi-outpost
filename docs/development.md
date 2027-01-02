@@ -546,6 +546,37 @@ directory and the theme. On Windows both films run with PowerShell and MXC.
 requirements in a structured table, each linked to a step of a BPMN process corrected by hand. It takes
 the same arguments, records both themes by default, and writes the chapters' times beside each video.
 
+`npm run demo:forum` records a film of about five minutes, to play in a loop on a stand: eight scenes,
+each opened by a card, without sound or phone. The cards and captions are in French (the default) or in
+English; what the application shows is in English in both. The film is not kept in the repository.
+
+Options follow the script's name. In PowerShell, call the script itself, since `npm` loses the `--`:
+
+```sh
+npx tsx scripts/demo/forum/record.mts --out films --language en
+```
+
+| Option | What it does |
+|--------|--------------|
+| `--out <directory>` | Where the film goes; the temporary folder by default. |
+| `--language fr\|en`, `--theme light\|dark` | The captions' language, and the application's theme. |
+| `--scenes <directory>` | Adds your own scenes; one with the file name of an existing scene replaces it. |
+| `--only 50,60`, `--skip 80` | Keeps or leaves out scenes, by the start of their file name. Try one scene with `--only`. |
+| `--list` | Names the scenes, and records nothing. |
+
+**Adding a scene.** A scene is one file whose name starts with a number, which places it in the film:
+`scripts/demo/forum/scenes/` has those of the film. To show other tools, copy `scripts/demo/forum/example/`
+to `scripts/demo/forum/own/`, which git ignores, change it, and pass `--scenes scripts/demo/forum/own`. Its
+scene calls a tool of a small MCP server that stands beside it. A scene holds its card's words, what the model says and does
+(`turns`), what the visitor does (`play`), and may bring `files`, `extensions` (pi's, by absolute path) and
+`mcpServers` (as in `mcp.json`). A `cards.mjs` in your directory replaces the opening and closing cards. When
+a scene fails, `failure.png`, beside the film, shows what was on screen.
+
+On Windows it needs what the other films need there: PowerShell, a working sandbox, and ffmpeg and ffprobe
+on the `PATH`.
+
+The films share `/tmp/sam` (`C:\sam`): record one at a time.
+
 ## Releasing
 
 A release is a version tag. Pushing `vX.Y.Z` runs
