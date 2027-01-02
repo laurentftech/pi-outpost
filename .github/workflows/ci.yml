@@ -166,6 +166,10 @@ jobs:
       - run: npm run pack --workspace @pi-outpost/mcp-apps
       - run: npm run test:bundle --workspace @pi-outpost/mcp-apps
 
+      # The forum film's package, which a release attaches: installed away from the
+      # repository, so that a file it lacks shows here and not during a release.
+      - run: npm run check:film -- "${{ runner.temp }}"
+
       # pi-outpost's Open WebUI server as deployments run it: the image, its volume,
       # its refusal to start without a secret.
       - name: Open WebUI server image

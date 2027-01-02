@@ -54,6 +54,55 @@ const fromTop = (page: Page, text: string) =>
 /** Arrived: neither above the view, as while it still scrolls, nor further down. */
 const expectAtTop = (page: Page, text: string) => expect.poll(async () => Math.abs((await fromTop(page, text)) - 30)).toBeLessThanOrEqual(30);
 
+/**
+ * Seen on a busy machine: the conversation's first scroll is the app's own, and by the time the browser reports it
+ * more content is laid out. Here the content grows at that very moment, so that it happens each time.
+ */
+// openlore: scenario=FollowsContentLandingBeforeTheFirstScrollIsReported spec=conversation-scroll-navigation
+test("content that lands before the first scroll is reported does not stop the following", async ({ page }) => {
+  const model = await scriptedModel();
+  const root = await workspaceWith(model.baseUrl);
+  const server = await startServer(root, { terminal: { enabled: false } });
+  const overflow = () => page.locator("main").evaluate((main) => main.scrollHeight - main.clientHeight);
+  const toTheEnd = () => page.locator("main").evaluate((main) => Math.round(main.scrollHeight - main.clientHeight - main.scrollTop));
+  const latest = page.getByRole("button", { name: "Scroll to the latest message" });
+  try {
+    // Tall enough for the whole reply: nothing has scrolled yet.
+    await page.setViewportSize({ width: 1400, height: 2200 });
+    await page.goto(`${server.base}/?token=${server.token}`);
+    await expect(composer(page)).toBeEditable({ timeout: 60_000 });
+    await composer(page).fill("question one");
+    await composer(page).press("Enter");
+    await expect(page.getByText("END OF REPLY")).toHaveCount(1, { timeout: 30_000 });
+    expect(await overflow()).toBe(0);
+
+    const spare = await page.locator("main").evaluate((main) => {
+      const grown = { scrolls: 0 };
+      Object.assign(window, { grown });
+      window.addEventListener("scroll", (event) => {
+        if (event.target !== main || grown.scrolls++ > 0) return;
+        main.querySelector<HTMLElement>('[data-item-index="0"]')!.style.paddingBottom = "900px";
+      }, { capture: true });
+      return main.clientHeight - main.firstElementChild!.getBoundingClientRect().height;
+    });
+    await page.setViewportSize({ width: 1400, height: Math.round(2200 - spare - 60) });
+
+    await expect.poll(overflow).toBeGreaterThan(900);
+    await expect.poll(toTheEnd).toBeLessThanOrEqual(1);
+    await expect(latest).toHaveCount(0);
+
+    // Still followed: the next exchange is read to its end.
+    await composer(page).fill("question two");
+    await composer(page).press("Enter");
+    await expect(page.getByText("END OF REPLY")).toHaveCount(2, { timeout: 30_000 });
+    await expect.poll(toTheEnd).toBeLessThanOrEqual(1);
+    await expect(latest).toHaveCount(0);
+  } finally {
+    await server.stop();
+    model.close();
+  }
+});
+
 test("the map leads to each message, and survives rough handling", async ({ page }) => {
   test.setTimeout(150_000);
   const errors: string[] = [];

@@ -35,13 +35,14 @@ computer. To change the film itself, [work from the repository](#from-the-reposi
    npm install -g @pi-outpost/native-windows-x64
    ```
 
-5. **The film's package**, in a directory of its own. It is a file, `pi-outpost-forum-film-<version>.tgz`, made
-   [from the repository](#from-the-repository) and copied here:
+5. **The film's package**, in a directory of its own. It is a file, `pi-outpost-forum-film-<version>.tgz`, attached to
+   [each release](https://github.com/laurentftech/pi-outpost/releases) from 0.95.0 on. Download the one of your
+   pi-outpost's version, copy it to this computer, and install it:
 
    ```powershell
    mkdir film
    cd film
-   npm install C:\path\to\pi-outpost-forum-film-0.94.0.tgz
+   npm install C:\path\to\pi-outpost-forum-film-0.95.0.tgz
    ```
 
 6. **A browser to film with**, one of:
@@ -272,7 +273,7 @@ npx tsx scripts/demo/forum/record.mts --check
 Your scenes then go in `scripts/demo/forum/own/`, which git ignores (`--init scripts/demo/forum/own`). Scenes copied there
 keep their imports as they are.
 
-To make the package for another computer, which also needs `npm ci` but no build:
+To make the package from your own sources, which also needs `npm ci` but no build:
 
 ```powershell
 node scripts/demo/forum/pack.mjs C:\path\to\a\directory

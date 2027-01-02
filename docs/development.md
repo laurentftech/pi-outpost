@@ -562,7 +562,8 @@ A release is a version tag. Pushing `vX.Y.Z` runs
 native programs, publishes `pi-outpost` (`cli/`), `@pi-outpost/embed` (`embed/`) and the four
 [native packages](#the-native-package) to npm (the Intel Mac's [last, apart](#intel-macs-apart)), and
 creates the GitHub Release with the programs' archives and the Claude Desktop bundles
-(`pi-outpost-plannings.mcpb` and `pi-outpost-posters.mcpb`, at the release's version) attached. Everything before the tag is done
+(`pi-outpost-plannings.mcpb` and `pi-outpost-posters.mcpb`, at the release's version) and
+[the film's package](forum-film.md) attached. Everything before the tag is done
 by hand, on `main`.
 
 1. **Merge first.** Every PR meant for the release is merged, and CI on `main` is green.
@@ -640,7 +641,7 @@ by hand, on `main`.
    `npm view @pi-outpost/embed@X.Y.Z version`. The CLI is about 25 MB and can take a few
    minutes to show on npm after the publish log says it is done — trust the log before an
    immediate 404. The GitHub Release carries the notes described in step 3, three
-   archives, the two Claude Desktop bundles, and `pi-outpost-X.Y.Z.sigstore.json`, the
+   archives, the two Claude Desktop bundles, `pi-outpost-forum-film-X.Y.Z.tgz`, and `pi-outpost-X.Y.Z.sigstore.json`, the
    signed build provenance for all of them. Check one asset against it:
    `gh release download vX.Y.Z -p 'pi-outpost-X.Y.Z-linux-x64.tar.gz' && gh attestation verify pi-outpost-X.Y.Z-linux-x64.tar.gz -R laurentftech/pi-outpost`.
 

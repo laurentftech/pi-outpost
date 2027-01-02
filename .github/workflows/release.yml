@@ -376,8 +376,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The MCP App bundle for Claude Desktop (docs/claude-desktop.md): packed at this
-  # version, and started over stdio from the packed file before it is attached.
+  # The MCP App bundles for Claude Desktop (docs/claude-desktop.md): packed at this
+  # version, and started over stdio from the packed file before they are attached.
+  # And the forum film's package (docs/forum-film.md), installed away from the repository.
   bundle:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -406,13 +407,20 @@ jobs:
           path: mcp/dist/pi-outpost-posters.mcpb
           if-no-files-found: error
           retention-days: 7
+      - run: npm run check:film -- film-package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pi-outpost-forum-film
+          path: film-package/pi-outpost-forum-film-*.tgz
+          if-no-files-found: error
+          retention-days: 7
 
   # Attached after publish, from the archives `native` already proved.
   attach:
     needs: [native, bundle, publish]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    # Downloads three artifacts and uploads them: seconds, not minutes.
+    # Downloads the artifacts and uploads them: seconds, not minutes.
     timeout-minutes: 15
     permissions:
       contents: write

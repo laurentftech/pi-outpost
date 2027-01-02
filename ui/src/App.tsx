@@ -1074,6 +1074,10 @@ const App = forwardRef<AppHandle, AppProps>(function App({ serverUrl = "", rootE
           // from a page they never touched.
           beginReturn();
           bottomRef.current?.scrollIntoView({ behavior: "auto" });
+          // The browser reports this jump a frame later, maybe with more content already
+          // laid out. Without the height it was made at, the conversation's first scroll
+          // has nothing to compare with, and that growth reads as the reader leaving.
+          lastGeometry.current = { scrollTop: main.scrollTop, scrollHeight: main.scrollHeight };
           return;
         }
         evaluatePosition();
