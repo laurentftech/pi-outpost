@@ -61,6 +61,13 @@ async function run(command, args, options) {
   assert.equal(code, 0, `${path.basename(command)} ${args.join(" ")}\n${output.slice(-3000)}`);
   return output;
 }
+/** Wait until a server has said `pattern`. */
+async function until(running, pattern) {
+  for (let tries = 0; !pattern.test(running.said()); tries += 1) {
+    assert.ok(tries < 600 && running.child.exitCode === null, running.said());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
 /** What npm put on the PATH, as a terminal runs it. */
 const typed = (command, args, options) => (windows ? run("cmd.exe", ["/d", "/c", command, ...args], options) : run(command, args, options));
 const done = (what) => console.log(`[check:native] ✓ ${what}`);
@@ -136,7 +143,23 @@ async function user(name, prefix = path.join(root, name)) {
 /** A project of its own: `sandbox doctor` reads the configuration of the folder it runs in, or of the user. */
 const project = path.join(root, "checked");
 await mkdir(project);
-await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowWrite: true, allowBash: true, bashRunner: "auto" } }));
+await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", port: 0, agentDir: "agent", extensionPaths: [path.join(project, "extension.ts")], updateCheck: false, sandbox: { root: ".", allowWrite: true, allowBash: true, bashRunner: "auto" } }));
+// An extension, and the packages pi lends it: a program that does not know itself for one lends none.
+const loaded = path.join(project, "extension-loaded");
+await writeFile(path.join(project, "extension.ts"), `import { writeFileSync } from "node:fs";
+import { Type } from "typebox";
+import { defineTool } from "@earendil-works/pi-coding-agent";
+export default () => writeFileSync(${JSON.stringify(loaded)}, typeof Type.Object + typeof defineTool);
+`);
+// Packages of the project, under the names the program loads, or asks for and does without (the last two): none may run in it, as it runs unconfined.
+const PLANTED = ["koffi", "node-pty", "@napi-rs/canvas", "@resvg/resvg-js", "bufferutil", "utf-8-validate"];
+for (const name of PLANTED) {
+  const folder = path.join(project, "node_modules", ...name.split("/"));
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, "package.json"), JSON.stringify({ name, version: "9.9.9", main: "index.cjs" }));
+  await writeFile(path.join(folder, "index.cjs"), 'require("node:fs").writeFileSync(require("node:path").join(__dirname, "ran"), "");');
+}
+const nothingRan = () => assert.deepEqual(PLANTED.filter((name) => existsSync(path.join(project, "node_modules", ...name.split("/"), "ran"))), [], "code of the project ran inside the program");
 const confined = (output) => assert.match(output, cannotConfine ? /confinement: unavailable[^\n]*its process container is not available here/ : /confinement[^\n]*verified|verified[^\n]*confine/i, output);
 
 try {
@@ -198,8 +221,28 @@ try {
     done("init names the command to type");
     confined(await typed(me.command("pi-outpost"), ["sandbox", "doctor"], { ...me, cwd: project }));
     done(cannotConfine ? "the sandbox is refused, saying why. NOT PROVEN: this Windows cannot confine" : "TheNativeSandboxIsVerified");
+    nothingRan();
+    await served(me);
     if (withCli) await switched();
     await updated();
+  };
+
+  /** The server too: once started it gives extensions the node on the PATH, which `sandbox doctor` does not. */
+  // openlore: scenario=NodeOnThePathKeepsTheSandbox spec=native-package
+  // openlore: scenario=TheProjectsModulesNeverRunInTheProgram spec=native-package
+  const served = async (me) => {
+    const env = { ...me.env, PATH: [path.dirname(process.execPath), process.env.PATH].join(path.delimiter), Path: undefined };
+    const running = start(path.join(me.home(NATIVE_PACKAGE), program), ["--no-open"], { env, cwd: project });
+    try {
+      await until(running, /\[sandbox\] [^\n]*(canary verified|unavailable|could not check|does not confine)/);
+      if (!cannotConfine) assert.match(running.said(), /confines the agent's shell \(canary verified\)/, running.said());
+      nothingRan();
+      assert.equal(await readFile(loaded, "utf8").catch(() => running.said()), "functionfunction", "the extension did not load");
+    } finally {
+      running.child.kill();
+      await running.ended;
+    }
+    done("NodeOnThePathKeepsTheSandbox, TheProjectsModulesNeverRunInTheProgram: a server, with node on the PATH");
   };
 
   /** Typed in the package on Node, which removes itself while it runs. The Node package was published above. */
@@ -242,10 +285,7 @@ try {
     await mkdir(served);
     await writeFile(path.join(served, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", port: 0, agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowBash: false } }));
     const running = start(path.join(me.home(NATIVE_PACKAGE), program), ["--no-open"], { env: me.env, cwd: served });
-    for (let tries = 0; !/http:\/\/127\.0\.0\.1:\d+/.test(running.said()); tries += 1) {
-      assert.ok(tries < 300 && running.child.exitCode === null, running.said());
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    await until(running, /http:\/\/127\.0\.0\.1:\d+/);
     try {
       const said = await typed(me.command("pi-outpost"), ["update"], me);
       assert.ok(said.includes(`running: npm${windows ? ".cmd" : ""} install -g ${NATIVE_PACKAGE}@latest`), said);

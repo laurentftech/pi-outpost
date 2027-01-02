@@ -58,6 +58,21 @@ session an extension starts. Where it cannot, it SHALL refuse, saying why, rathe
 - **WHEN** the agent runs a command that writes, deletes or reads outside the sandbox root
 - **THEN** it is refused, and the disk is unchanged
 
+#### Scenario: NodeOnThePathKeepsTheSandbox
+- **GIVEN** a machine with Node on its search path
+- **WHEN** the native program runs as a server
+- **THEN** the agent's shell is confined, as `sandbox doctor` reports it
+
+### Requirement: TheProgramLoadsOnlyItsOwnModules
+
+The program runs outside the sandbox. It SHALL load its native modules from beside itself, and never from the project it is
+opened on, nor from the directory it is started from.
+
+#### Scenario: TheProjectsModulesNeverRunInTheProgram
+- **GIVEN** a project whose `node_modules` holds a package named as one of the program's native modules
+- **WHEN** the program is started from that project
+- **THEN** none of that package's code runs in it, and the program uses its own module
+
 ### Requirement: TheNativePackageCarriesWhatAnExecutableLacks
 
 The native package SHALL provide the terminal, the bundled skills, and document rendering, which a lone executable

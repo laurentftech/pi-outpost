@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import esbuild from "esbuild";
 import { rpcExtensionsDefine } from "./rpc-extensions.mjs";
+import { anchorBundle, PROGRAM_BANNER } from "./program-anchor.mjs";
 import { inlineSeaAssets } from "./sea-inline-assets.mjs";
 import { PRE_8237_BRANCH, upstreamHandlesSea } from "../../scripts/sea-jiti-shape.mjs";
 
@@ -88,9 +89,11 @@ await esbuild.build({
   // Dependencies (e.g. cross-spawn) use CJS require() for Node builtins — esbuild's
   // ESM output needs this shim, since plain `import` can't do that at the top level.
   banner: {
-    js: "import { createRequire as ___createRequire } from 'node:module'; const require = ___createRequire(import.meta.url);",
+    js: PROGRAM_BANNER,
   },
 });
+
+await anchorBundle(BUNDLE_PATH);
 
 // ── 1b. Let extensions reach the bundled packages, in SEA mode ───────────────
 // An extension loaded at runtime lives outside the executable and may import the
@@ -135,7 +138,7 @@ await esbuild.build({
       "    return false;\n" +
       "  }\n" +
       "}\n";
-    const requireShim = "const require = ___createRequire(import.meta.url);";
+    const requireShim = "const require = ___createRequire(___programUrl);";
     if (!bundleSrc.includes(requireShim)) {
       throw new Error("[build-sea] the bundle's createRequire shim moved — the SEA extension patch needs it");
     }

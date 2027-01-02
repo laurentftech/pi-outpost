@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 
 const isWindows = process.platform === "win32";
 import esbuild from "esbuild";
+import { anchorBundle, PROGRAM_BANNER } from "../../server/scripts/program-anchor.mjs";
 import { inlineSeaAssets } from "../../server/scripts/sea-inline-assets.mjs";
 import { rpcExtensionsDefine } from "../../server/scripts/rpc-extensions.mjs";
 
@@ -170,10 +171,12 @@ await esbuild.build({
   banner: {
     js: [
       "#!/usr/bin/env node",
-      "import { createRequire as ___createRequire } from 'node:module'; const require = ___createRequire(import.meta.url);",
+      PROGRAM_BANNER,
     ].join("\n"),
   },
 });
+
+await anchorBundle(SEA_BUNDLE);
 
 // ── Let extensions reach the bundled packages ────────────────────────────────
 // The same patch server/scripts/build-sea.mjs applies, and for the same reason:
@@ -208,7 +211,7 @@ await esbuild.build({
       "    return false;\n" +
       "  }\n" +
       "}\n";
-    const requireShim = "const require = ___createRequire(import.meta.url);";
+    const requireShim = "const require = ___createRequire(___programUrl);";
     if (!src.includes(requireShim)) {
       throw new Error("[build] the bundle's createRequire shim moved — the SEA extension patch needs it");
     }

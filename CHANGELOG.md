@@ -7,6 +7,22 @@ version you had and the one you run now, without going online.
 Releases before 0.41.0 are described on
 [GitHub Releases](https://github.com/laurentftech/pi-outpost/releases).
 
+## [0.95.0] - 2027-01-02
+
+### Security
+
+- **The native program could run code of the project it is started in, outside the sandbox.** Started from a project, it loaded the packages `bufferutil`, and on Windows `koffi`, from that project's `node_modules`, if they were there. An agent misled by a file it reads could write one, and a project received from someone could bring one. Every native version from 0.90.0 to 0.94.0 is affected, on Windows and Linux, and probably on macOS: update. The `pi-outpost` package, which runs on Node, is not. ([GHSA-9pm2-hrqx-8rcr](https://github.com/laurentftech/pi-outpost/security/advisories/GHSA-9pm2-hrqx-8rcr))
+
+### Added
+
+- **The agent can draw a small interactive page in the conversation**: a chart whose values you read by hovering, a simulation with sliders. Nothing is written in your project, and a reopened conversation draws it again. You can enlarge it, read its source, or download it as one `.html` file that works alone. The page loads nothing from the network. It is on from the start. ([#859](https://github.com/laurentftech/pi-outpost/pull/859))
+- **A film of pi-outpost that you can record with your own scenes**, showing your own MCP servers, without cloning the repository: each release now carries its package. ([The guide](https://github.com/laurentftech/pi-outpost/blob/main/docs/forum-film.md), [#860](https://github.com/laurentftech/pi-outpost/pull/860), [#861](https://github.com/laurentftech/pi-outpost/pull/861))
+
+### Fixed
+
+- **The native program on Windows refused the agent's shell when Node was installed**, saying that `koffi` was not found, though `pi-outpost sandbox doctor` reported the confinement as verified. No command ran unconfined. ([GHSA-9pm2-hrqx-8rcr](https://github.com/laurentftech/pi-outpost/security/advisories/GHSA-9pm2-hrqx-8rcr))
+- **A new conversation could stop following its first reply** and stay at the top, as if you had scrolled up. ([#861](https://github.com/laurentftech/pi-outpost/pull/861))
+
 ## [0.94.0] - 2027-01-01
 
 ### Security

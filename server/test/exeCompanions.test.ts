@@ -96,7 +96,8 @@ test("this checkout has every one of them, bar the built Mermaid worker", () => 
   assert.deepEqual(installedCompanions().missing.filter(({ name }) => name !== "mermaid-worker.mjs"), []);
 });
 
-test("a package is taken from the installation first, then from beside the executable, and its absence is still an error", () =>
+// openlore: scenario=TheProjectsModulesNeverRunInTheProgram spec=native-package
+test("TheProjectsModulesNeverRunInTheProgram: an executable takes a package from beside it only, never from what its runtime finds", () =>
   within((base) => {
     install(base, "only-beside", { version: "beside" });
     const absent = (id: string) => {
@@ -106,9 +107,12 @@ test("a package is taken from the installation first, then from beside the execu
       assert.throws(() => requirePackage("only-beside", absent), /Cannot find only-beside/);
       setBesideDir(base);
       assert.equal(requirePackage("only-beside", absent), "beside");
-      assert.equal(requirePackage("only-beside", () => "installed"), "installed");
+      // What Bun finds in the directory the program was started from: not even asked.
+      assert.equal(requirePackage("only-beside", () => "the project's"), "beside");
+      assert.throws(() => requirePackage("nowhere", () => "the project's"), /nowhere/);
       assert.throws(() => requirePackage("nowhere", absent), /nowhere/);
     } finally {
       setBesideDir(undefined);
     }
+    assert.equal(requirePackage("only-beside", () => "installed"), "installed");
   }));
