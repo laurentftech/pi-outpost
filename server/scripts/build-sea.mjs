@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import esbuild from "esbuild";
 import { rpcExtensionsDefine } from "./rpc-extensions.mjs";
+import { PROGRAM_BANNER, PROGRAM_DEFINE } from "./program-anchor.mjs";
 import { inlineSeaAssets } from "./sea-inline-assets.mjs";
 import { PRE_8237_BRANCH, upstreamHandlesSea } from "../../scripts/sea-jiti-shape.mjs";
 
@@ -78,7 +79,7 @@ await esbuild.build({
   format: "esm",
   target: "node26",
   outfile: BUNDLE_PATH,
-  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_EXTENSION_BUNDLER__: JSON.stringify(extensionBundler), __PI_OUTPOST_RPC_EXTENSIONS__: await rpcExtensionsDefine(REPO_ROOT) },
+  define: { ...PROGRAM_DEFINE, __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_EXTENSION_BUNDLER__: JSON.stringify(extensionBundler), __PI_OUTPOST_RPC_EXTENSIONS__: await rpcExtensionsDefine(REPO_ROOT) },
   // Nothing beside the executable: photon, QuickJS and codemode's worker travel inside
   // the bundle, or the agent reads no image and runs no script (sea-inline-assets.mjs).
   plugins: [inlineSeaAssets()],
@@ -88,7 +89,7 @@ await esbuild.build({
   // Dependencies (e.g. cross-spawn) use CJS require() for Node builtins — esbuild's
   // ESM output needs this shim, since plain `import` can't do that at the top level.
   banner: {
-    js: "import { createRequire as ___createRequire } from 'node:module'; const require = ___createRequire(import.meta.url);",
+    js: PROGRAM_BANNER,
   },
 });
 

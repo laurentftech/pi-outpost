@@ -19,13 +19,13 @@ export function setBesideDir(directory: string | undefined): void {
   (globalThis as { [BESIDE]?: string })[BESIDE] = directory;
 }
 
-/** A package from this installation, or else from beside the executable. Throws as `require` does. */
+/**
+ * A package from this installation, or in an executable from beside it. Throws as `require` does.
+ *
+ * In an executable, never through `load`: a program compiled by Bun then looks in the directory it was
+ * started from, the user's project, whose code would run here, outside the sandbox.
+ */
 export function requirePackage(name: string, load: (id: string) => unknown): unknown {
-  try {
-    return load(name);
-  } catch (error) {
-    const beside = besideDir();
-    if (beside === undefined) throw error;
-    return createRequire(path.join(beside, "beside.js"))(name);
-  }
+  const beside = besideDir();
+  return beside === undefined ? load(name) : createRequire(path.join(beside, "beside.js"))(name);
 }
