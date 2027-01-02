@@ -143,7 +143,14 @@ async function user(name, prefix = path.join(root, name)) {
 /** A project of its own: `sandbox doctor` reads the configuration of the folder it runs in, or of the user. */
 const project = path.join(root, "checked");
 await mkdir(project);
-await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", port: 0, agentDir: "agent", updateCheck: false, sandbox: { root: ".", allowWrite: true, allowBash: true, bashRunner: "auto" } }));
+await writeFile(path.join(project, "pi-outpost.config.json"), JSON.stringify({ cwd: ".", port: 0, agentDir: "agent", extensionPaths: [path.join(project, "extension.ts")], updateCheck: false, sandbox: { root: ".", allowWrite: true, allowBash: true, bashRunner: "auto" } }));
+// An extension, and the packages pi lends it: a program that does not know itself for one lends none.
+const loaded = path.join(project, "extension-loaded");
+await writeFile(path.join(project, "extension.ts"), `import { writeFileSync } from "node:fs";
+import { Type } from "typebox";
+import { defineTool } from "@earendil-works/pi-coding-agent";
+export default () => writeFileSync(${JSON.stringify(loaded)}, typeof Type.Object + typeof defineTool);
+`);
 // Packages of the project, under the names the program loads, or asks for and does without (the last two): none may run in it, as it runs unconfined.
 const PLANTED = ["koffi", "node-pty", "@napi-rs/canvas", "@resvg/resvg-js", "bufferutil", "utf-8-validate"];
 for (const name of PLANTED) {
@@ -230,6 +237,7 @@ try {
       await until(running, /\[sandbox\] [^\n]*(canary verified|unavailable|could not check|does not confine)/);
       if (!cannotConfine) assert.match(running.said(), /confines the agent's shell \(canary verified\)/, running.said());
       nothingRan();
+      assert.equal(await readFile(loaded, "utf8").catch(() => running.said()), "functionfunction", "the extension did not load");
     } finally {
       running.child.kill();
       await running.ended;

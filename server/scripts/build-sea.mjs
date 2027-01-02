@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import esbuild from "esbuild";
 import { rpcExtensionsDefine } from "./rpc-extensions.mjs";
-import { PROGRAM_BANNER, PROGRAM_DEFINE } from "./program-anchor.mjs";
+import { anchorBundle, PROGRAM_BANNER } from "./program-anchor.mjs";
 import { inlineSeaAssets } from "./sea-inline-assets.mjs";
 import { PRE_8237_BRANCH, upstreamHandlesSea } from "../../scripts/sea-jiti-shape.mjs";
 
@@ -79,7 +79,7 @@ await esbuild.build({
   format: "esm",
   target: "node26",
   outfile: BUNDLE_PATH,
-  define: { ...PROGRAM_DEFINE, __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_EXTENSION_BUNDLER__: JSON.stringify(extensionBundler), __PI_OUTPOST_RPC_EXTENSIONS__: await rpcExtensionsDefine(REPO_ROOT) },
+  define: { __PI_OUTPOST_VERSION__: JSON.stringify(version), __PI_SDK_VERSION__: JSON.stringify(piSdkVersion), __PI_OUTPOST_CHANGELOG__: JSON.stringify(changelog), __PI_OUTPOST_CHILD_GUARD__: JSON.stringify(childGuard), __PI_OUTPOST_EXTENSION_BUNDLER__: JSON.stringify(extensionBundler), __PI_OUTPOST_RPC_EXTENSIONS__: await rpcExtensionsDefine(REPO_ROOT) },
   // Nothing beside the executable: photon, QuickJS and codemode's worker travel inside
   // the bundle, or the agent reads no image and runs no script (sea-inline-assets.mjs).
   plugins: [inlineSeaAssets()],
@@ -92,6 +92,8 @@ await esbuild.build({
     js: PROGRAM_BANNER,
   },
 });
+
+await anchorBundle(BUNDLE_PATH);
 
 // ── 1b. Let extensions reach the bundled packages, in SEA mode ───────────────
 // An extension loaded at runtime lives outside the executable and may import the
@@ -136,7 +138,7 @@ await esbuild.build({
       "    return false;\n" +
       "  }\n" +
       "}\n";
-    const requireShim = "const require = ___createRequire(import.meta.url);";
+    const requireShim = "const require = ___createRequire(___programUrl);";
     if (!bundleSrc.includes(requireShim)) {
       throw new Error("[build-sea] the bundle's createRequire shim moved — the SEA extension patch needs it");
     }
