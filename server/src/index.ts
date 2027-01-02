@@ -221,6 +221,7 @@ import {
 } from "./wordTools.ts";
 import { createDocxCompareToolDefinition } from "./docxCompare.ts";
 import type { RenderSettings } from "./presentationRender.ts";
+import { createInteractivePageToolDefinition } from "./interactivePageTool.ts";
 import { createStructuredExchangeToolDefinition } from "./structuredExchangeTool.ts";
 import { createStructuredExchangeProjectModelToolDefinition } from "./structuredExchangeProjectModelTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
@@ -1067,6 +1068,7 @@ function workspaceOptions(settings: WorkspaceSettings): Omit<WorkspaceOptions, "
     // profile registry is what it holds a document to.
     unconfinedTools: [
       createStructuredExchangeToolDefinition({ projectRoot: settings.cwd }),
+      createInteractivePageToolDefinition(),
       // Likewise: no path argument, and only the project's registry and the files it lists are read.
       // Published on demand, so it is ordered last with the extractors (see documentToolsLast).
       createStructuredExchangeProjectModelToolDefinition({ projectRoot: settings.cwd }),
@@ -2220,6 +2222,7 @@ const makeCreateRuntime =
               createPosterPicturesToolDefinition({ cwd, allowedRoots: [await fs.realpath(cwd)] }),
               createAttachedPicturesToolDefinition({ cwd, writableRoot: await fs.realpath(cwd) }),
               createStructuredExchangeToolDefinition({ projectRoot: cwd }),
+              createInteractivePageToolDefinition(),
               workPlanTool,
               workPlanExtendedTool,
               // The extractors go last, and the order is not cosmetic. A tool published

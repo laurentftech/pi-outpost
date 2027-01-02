@@ -11,6 +11,7 @@ import { extensionAppPresentation } from "./ExtensionAppView";
 import { gitDiffPresentation } from "./GitDiffView";
 import { codeSearchPresentation } from "./CodeSearchView";
 import { structuredExchangePresentation } from "./StructuredExchangeView";
+import { interactivePagePresentation } from "./InteractivePageView";
 import type { Presentation, ToolItem } from "./types";
 
 /**
@@ -29,6 +30,7 @@ export const PRESENTATIONS: readonly Presentation[] = [
   // a declaration beats a guess. It stays under the extension's own rendering:
   // an extension owns the presentation of its tool more authoritatively still.
   structuredExchangePresentation,
+  interactivePagePresentation,
   fileEditPresentation,
   fileWritePresentation,
   gitDiffPresentation,

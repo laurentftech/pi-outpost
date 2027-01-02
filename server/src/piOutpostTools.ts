@@ -64,6 +64,7 @@ import { createStructuredExchangeFigureToolDefinition } from "./structuredExchan
 import { createTimelineComparisonToolDefinition } from "./timelineComparisonTool.ts";
 import { createStructuredExchangeTableToolDefinition } from "./structuredExchangeTableTool.ts";
 import { createFindTool } from "./findFiles.ts";
+import { createInteractivePageToolDefinition } from "./interactivePageTool.ts";
 import { createStructuredExchangeToolDefinition } from "./structuredExchangeTool.ts";
 import { createStructuredExchangeProjectModelToolDefinition } from "./structuredExchangeProjectModelTool.ts";
 import { createXlsxExtractToolDefinition } from "./xlsxTool.ts";
@@ -198,6 +199,7 @@ export async function createPiOutpostTools(settings: PiOutpostToolsSettings): Pr
     createPosterPicturesToolDefinition({ cwd, allowedRoots: common.allowedRoots }),
     createAttachedPicturesToolDefinition({ cwd, writableRoot: root }),
     createStructuredExchangeToolDefinition({ projectRoot: root }),
+    createInteractivePageToolDefinition(),
     createStructuredExchangeProjectModelToolDefinition({ projectRoot: root }),
     createWorkPlanToolDefinition(),
     // Both, always. The server withholds the extended half from a session with no
