@@ -32,7 +32,7 @@ const HOT = "strokeColor=#b91c1c;strokeWidth=3;";
 const SIGNAL = "strokeColor=#b45309;dashed=1;";
 
 /** The cooling loop; `backup` adds the second pump, in series with the first. */
-const diagram = (backup) => `<mxfile host="pi-outpost">
+export const diagram = (backup) => `<mxfile host="pi-outpost">
   <diagram id="loop" name="Cooling loop">
     <mxGraphModel grid="1" gridSize="10" guides="1" connect="1" arrows="1" page="1" pageWidth="1169" pageHeight="827">
       <root>

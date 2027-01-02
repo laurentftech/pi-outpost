@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Forum stage</title>
+<style>
+  /* Drawn twice as large, as stage.html, and in the shape of a screen. Read from a few metres: few words, large. */
+  /* Clipped, not hidden: the application cannot scroll the stage to what takes the focus. */
+  html { overflow: clip; }
+  body { margin: 0; transform: scale(2); transform-origin: 0 0; width: 1440px; height: 810px; overflow: clip; position: relative; background: #18181b; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #fafafa; }
+  iframe { display: block; border: 0; }
+  #desktop, #desktop iframe { width: 1440px; height: 740px; overflow: clip; }
+  #bar { position: absolute; left: 0; right: 0; bottom: 0; height: 70px; display: flex; align-items: center; gap: 28px; padding: 0 30px; box-sizing: border-box; background: #18181b; }
+  #caption { flex: 1; font: 600 29px/1.15 system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; }
+  #steps { display: flex; gap: 6px; }
+  #steps i { width: 30px; height: 7px; border-radius: 4px; background: #3f3f46; }
+  #steps i.done { background: #71717a; }
+  #steps i.now { background: #60a5fa; }
+  #card { position: absolute; inset: 0; z-index: 8; pointer-events: none; display: grid; align-items: center; padding: 0 120px; background: #18181b; opacity: 0; transition: opacity .45s; }
+  #card.shown { opacity: 1; }
+  #card small { display: block; font-size: 28px; font-weight: 600; color: #60a5fa; margin-bottom: 18px; }
+  #card b { display: block; font-size: 62px; line-height: 1.12; font-weight: 700; letter-spacing: -.015em; text-wrap: balance; }
+  #card p { margin: 26px 0 0; font-size: 31px; line-height: 1.4; color: #d4d4d8; text-wrap: balance; max-width: 980px; }
+  #card dl { display: grid; grid-template-columns: max-content max-content; gap: 14px 28px; align-items: center; margin: 32px 0 0; font-size: 25px; }
+  #card dt { font-weight: 600; color: #a1a1aa; }
+  #card dd { margin: 0; padding: 9px 18px; border-radius: 8px; background: #27272a; font-family: ui-monospace, Menlo, Consolas, monospace; white-space: nowrap; }
+  #card p.small { font-size: 20px; color: #a1a1aa; }
+  #cursor { position: absolute; left: 0; top: 0; z-index: 7; width: 32px; pointer-events: none; transform: translate(760px, 900px); }
+  #cursor svg { display: block; margin: -2.67px 0 0 -5.33px; }
+  #cursor.press { scale: .8; }
+</style>
+<div id="desktop"><iframe title="Computer" name="desktop"></iframe></div>
+<div id="bar"><div id="caption"></div><div id="steps"></div></div>
+<div id="card"><div id="words"></div></div>
+<div id="cursor"><svg viewBox="0 0 24 24"><path d="M4 2l15 12-7 1 4 7-3 1.500-4-7-5 5z" fill="#111" stroke="#fff" stroke-width="1.500"/></svg></div>

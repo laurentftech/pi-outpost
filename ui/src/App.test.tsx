@@ -1947,6 +1947,45 @@ describe("ReturnToLatest", () => {
       expect(control()).toBeNull();
     });
 
+    /** The first lines of a conversation's first reply outgrow the view by 32 px, and the app goes along. */
+    function firstOverflow() {
+      const resize = stubResizeObserver();
+      mount();
+      layout(scroller(), { scrollHeight: 632, clientHeight: 600, scrollTop: 0 });
+      Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+        scrolledInto.push(this);
+        scroller().scrollTop = scroller().scrollHeight - scroller().clientHeight;
+      });
+      resize();
+      expect(scroller().scrollTop).toBe(32);
+      expect(control()).toBeNull();
+      scrolledInto = [];
+    }
+
+    // openlore: scenario=FollowsContentLandingBeforeTheFirstScrollIsReported spec=conversation-scroll-navigation
+    it("keeps following when the rest of the first reply lands before its first scroll is reported", () => {
+      // Seen in CI: the scroll event of those 32 px came with the rest of the reply
+      // already laid out. Nothing was known of the height before, so it read as the
+      // reader leaving, and the whole conversation went on without them.
+      firstOverflow();
+
+      layout(scroller(), { scrollHeight: 1500, clientHeight: 600, scrollTop: 32 });
+      fireEvent.scroll(scroller());
+
+      expect(control()).toBeNull();
+      expect(scrolledInto).toContain(bottomAnchor());
+    });
+
+    it("lets a reader leave right after that first scroll, though the reply grows at the same time", () => {
+      firstOverflow();
+
+      layout(scroller(), { scrollHeight: 1500, clientHeight: 600, scrollTop: 10 });
+      fireEvent.scroll(scroller());
+
+      expect(control()).toBeInTheDocument();
+      expect(scrolledInto).toEqual([]);
+    });
+
     it("takes the control away when the end comes back within reach", () => {
       // The other direction, and the one no scroll event reports: a window that
       // grew, or a transcript that shrank, can put the end back inside the region

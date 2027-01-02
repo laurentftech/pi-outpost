@@ -197,7 +197,8 @@ async function startServerOn(root, config, options, port) {
   // environment: what a user who downloaded it runs. `PI_OUTPOST_TEST_EXE` does so for every server that names no entry.
   const executable = options.executable ?? (options.entry ? undefined : process.env.PI_OUTPOST_TEST_EXE);
   const child = spawn(executable ?? process.execPath, executable ? [] : argv, {
-    cwd: SERVER_DIR,
+    // `options.cwd`: the demo film's package (scripts/demo/forum/pack.mjs) has no server directory to start in.
+    cwd: options.cwd ?? SERVER_DIR,
     env,
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,

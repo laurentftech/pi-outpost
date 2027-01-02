@@ -79,7 +79,7 @@
     .demo .pause { position: absolute; right: .75rem; bottom: .75rem; min-width: 5.5rem; min-height: 2.75rem; border: 0; border-radius: 8px; background: #18181b; color: #fff; font: 700 1rem/1 system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; opacity: 0; }
     .screen:hover .pause, .pause:focus-visible, .paused .pause { opacity: 1; }
     @media (hover: none) { .demo .pause { opacity: 1; } }
-    .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
     .steps button { display: flex; align-items: flex-start; width: 100%; height: 100%; padding: .8rem .25rem .5rem; border: 0; border-top: 4px solid var(--line); background: none; color: var(--quiet); font: 600 1.05rem/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: left; cursor: pointer; }
     .steps button:hover { color: var(--ink); }
     .steps button[aria-current] { border-color: var(--ink); color: var(--ink); }
@@ -171,16 +171,17 @@
 
     <section class="demo" aria-label="Demo" data-film="demo">
       <div class="screen">
-        <video muted loop playsinline preload="metadata" width="1600" height="1000" poster="demo/demo-light.jpg" aria-label="A 55-second recording of Pi Outpost, without sound. The steps below say what happens.">
+        <video muted loop playsinline preload="metadata" width="1600" height="1000" poster="demo/demo-light.jpg" aria-label="A 50-second recording of Pi Outpost, without sound. The steps below say what happens.">
           <source src="demo/demo-light.mp4" type="video/mp4">
         </video>
         <button type="button" class="pause">Play</button>
       </div>
       <ol class="steps">
         <li><button type="button" data-at="0">Ask for a diagram of your code</button></li>
-        <li><button type="button" class="asks" data-at="10.5">It needs a folder outside the project: it asks</button></li>
-        <li><button type="button" data-at="25.7">No permission, no access: the system refuses</button></li>
-        <li><button type="button" class="asks" data-at="36.2">Same session on your phone, where you can approve too</button></li>
+        <li><button type="button" class="asks" data-at="7.8">It needs a folder outside the project: it asks</button></li>
+        <li><button type="button" data-at="20">Something to try: a page with a slider</button></li>
+        <li><button type="button" data-at="32.7">No permission, no access: the system refuses</button></li>
+        <li><button type="button" class="asks" data-at="40.5">Same session on your phone, where you can approve too</button></li>
       </ol>
       <p class="truth">The interface, the commands, the requests and the refusal are real. Only the model's replies are scripted, so the recording can be repeated. The last request appears because this project lists the hosts it may reach.</p>
     </section>
@@ -208,16 +209,16 @@
       <p class="lead">Give the agent notes in free text. It writes the requirements in a table, each with the words it comes from, and models them as a BPMN process. You follow a requirement to its step, and correct the process on the page.</p>
       <div class="demo second" role="group" aria-label="Requirements demo" data-film="demo-requirements">
         <div class="screen">
-          <video muted loop playsinline preload="none" width="1600" height="1000" poster="demo/demo-requirements-light.jpg" aria-label="A 50-second recording of Pi Outpost, without sound. The steps below say what happens.">
+          <video muted loop playsinline preload="none" width="1600" height="1000" poster="demo/demo-requirements-light.jpg" aria-label="A 40-second recording of Pi Outpost, without sound. The steps below say what happens.">
             <source src="demo/demo-requirements-light.mp4" type="video/mp4">
           </video>
           <button type="button" class="pause">Play</button>
         </div>
         <ol class="steps">
           <li><button type="button" data-at="0">Notes from a meeting, in free text</button></li>
-          <li><button type="button" data-at="5">The agent writes requirements and a BPMN process</button></li>
-          <li><button type="button" data-at="21">Each requirement quotes the notes and leads to its step</button></li>
-          <li><button type="button" data-at="30">You correct the process yourself</button></li>
+          <li><button type="button" data-at="4.5">The agent writes requirements and a BPMN process</button></li>
+          <li><button type="button" data-at="17">Each requirement quotes the notes and leads to its step</button></li>
+          <li><button type="button" data-at="26.7">You correct the process yourself</button></li>
         </ol>
         <p class="truth">As above, only the model's replies are scripted. The table, its links, the check of the process and the editor are the real ones.</p>
       </div>

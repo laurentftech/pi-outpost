@@ -113,6 +113,11 @@ control is used.
 - **WHEN** the agent streams new content
 - **THEN** the conversation follows the new content and no control appears
 
+#### Scenario: FollowsContentLandingBeforeTheFirstScrollIsReported
+- **GIVEN** a conversation that has not scrolled yet, and a reader who has touched nothing
+- **WHEN** the conversation scrolls by itself, and more content is laid out before the browser reports that scroll
+- **THEN** the conversation goes on to the new end and no control appears
+
 ### Requirement: ControlPlacement
 
 The control SHALL be positioned over the conversation viewport near its bottom edge, above the

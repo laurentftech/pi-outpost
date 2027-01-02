@@ -546,6 +546,15 @@ directory and the theme. On Windows both films run with PowerShell and MXC.
 requirements in a structured table, each linked to a step of a BPMN process corrected by hand. It takes
 the same arguments, records both themes by default, and writes the chapters' times beside each video.
 
+`npm run demo:forum` records a film of about five minutes, to play in a loop on a stand: eight scenes,
+each opened by a card, without sound or phone. The cards and captions are in French (the default) or in
+English; what the application shows is in English in both. The film is not kept in the repository.
+
+[The forum film](forum-film.md) explains its options, how to add scenes that show other tools or your own MCP
+servers, and how to film on a computer without this repository.
+
+The films share `/tmp/sam` (`C:\sam`): record one at a time.
+
 ## Releasing
 
 A release is a version tag. Pushing `vX.Y.Z` runs
@@ -553,7 +562,8 @@ A release is a version tag. Pushing `vX.Y.Z` runs
 native programs, publishes `pi-outpost` (`cli/`), `@pi-outpost/embed` (`embed/`) and the four
 [native packages](#the-native-package) to npm (the Intel Mac's [last, apart](#intel-macs-apart)), and
 creates the GitHub Release with the programs' archives and the Claude Desktop bundles
-(`pi-outpost-plannings.mcpb` and `pi-outpost-posters.mcpb`, at the release's version) attached. Everything before the tag is done
+(`pi-outpost-plannings.mcpb` and `pi-outpost-posters.mcpb`, at the release's version) and
+[the film's package](forum-film.md) attached. Everything before the tag is done
 by hand, on `main`.
 
 1. **Merge first.** Every PR meant for the release is merged, and CI on `main` is green.
@@ -631,7 +641,7 @@ by hand, on `main`.
    `npm view @pi-outpost/embed@X.Y.Z version`. The CLI is about 25 MB and can take a few
    minutes to show on npm after the publish log says it is done — trust the log before an
    immediate 404. The GitHub Release carries the notes described in step 3, three
-   archives, the two Claude Desktop bundles, and `pi-outpost-X.Y.Z.sigstore.json`, the
+   archives, the two Claude Desktop bundles, `pi-outpost-forum-film-X.Y.Z.tgz`, and `pi-outpost-X.Y.Z.sigstore.json`, the
    signed build provenance for all of them. Check one asset against it:
    `gh release download vX.Y.Z -p 'pi-outpost-X.Y.Z-linux-x64.tar.gz' && gh attestation verify pi-outpost-X.Y.Z-linux-x64.tar.gz -R laurentftech/pi-outpost`.
 

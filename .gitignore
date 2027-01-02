@@ -88,3 +88,6 @@ RELEASE_NOTES.md
 pi-outpost.config.*.local.json
 native/archives/
 native/packed/
+
+# Scenes of one's own for the forum film (docs/forum-film.md)
+scripts/demo/forum/own/
