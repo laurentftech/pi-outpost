@@ -6,6 +6,9 @@ import path from "node:path";
 import type { Browser, Frame, Locator, Page } from "@playwright/test";
 import type { startDemoWorld } from "./world.mts";
 
+/** Where stage.html, the agents and the forum film's files are; the package of pack.mjs keeps the same places. */
+export const DEMO = import.meta.dirname;
+
 export const ffmpeg = (...args: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { stdio: "inherit" });
 
 /** The length of a video, in seconds. */
@@ -80,7 +83,9 @@ export async function desktop(browser: Browser, world: Awaited<ReturnType<typeof
   // The token becomes a cookie on a first visit, so the stage needs none in its address.
   await page.goto(`${base}/?token=${encodeURIComponent(world.server.token!)}`);
   await page.locator("[data-composer-area] textarea").first().waitFor();
-  const html = await readFile(path.join(import.meta.dirname, stage.file), "utf8");
+  // A whole browser, which can notify, is offered notifications above the conversation; Playwright's reduced one is not.
+  await page.evaluate(() => localStorage.setItem("pi-outpost:notification-offer-answered", "1"));
+  const html = await readFile(path.join(DEMO, stage.file), "utf8");
   await page.route(`${base}/demo-stage`, (route) => route.fulfill({ contentType: "text/html", body: html }));
   await page.goto(`${base}/demo-stage`);
   await page.evaluate((dark) => {

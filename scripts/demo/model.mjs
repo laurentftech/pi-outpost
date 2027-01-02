@@ -2,14 +2,12 @@
  * The scripted model behind the demos. Only its words and its choice of tools are written in advance:
  * every tool it calls is the real one, and what the tools answer is what the demo shows.
  */
-import { createAssistantMessageEventStream } from "@earendil-works/pi-ai/compat";
-
 const usage = { input: 8200, output: 640, cacheRead: 0, cacheWrite: 0, totalTokens: 8840, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 const textOf = (content) => (typeof content === "string" ? content : (content ?? []).filter((part) => part.type === "text").map((part) => part.text).join(" "));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const streamOf = (turns) => (model, context) => {
-  const out = createAssistantMessageEventStream();
+const streamOf = (turns, createStream) => (model, context) => {
+  const out = createStream();
   const messages = context.messages ?? [];
   const asked = messages.findLastIndex((item) => item.role === "user");
   const prompt = textOf(messages[asked]?.content);
@@ -44,12 +42,14 @@ const streamOf = (turns) => (model, context) => {
 };
 
 /** The extension that offers the scripted model, given what it does for each prompt. */
-export const scriptedModel = (turns) => (pi) => {
+export const scriptedModel = (turns) => async (pi) => {
+  // Here, where pi provides it: the forum film reads the same files outside pi, for what they say.
+  const { createAssistantMessageEventStream } = await import("@earendil-works/pi-ai/compat");
   pi.registerProvider("demo", {
     baseUrl: "http://127.0.0.1",
     apiKey: "demo",
     api: "demo-api",
     models: [{ id: "scripted-model", name: "Scripted model", reasoning: true, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200_000, maxTokens: 4_000 }],
-    streamSimple: streamOf(turns),
+    streamSimple: streamOf(turns, createAssistantMessageEventStream),
   });
 };

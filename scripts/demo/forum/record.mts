@@ -4,25 +4,21 @@
  * understood alone, and the last card leads back to the first. The cards and captions are in French or in English;
  * what the application shows is in English in both.
  *
- *   --out <directory>      where the film goes (the temporary folder)
- *   --language fr|en       the cards and captions (fr)
- *   --theme light|dark     the application's theme (light)
- *   --scenes <directory>   your own scenes, added to those of ./scenes; one of the same file name replaces it
- *   --only, --skip a,b     scenes to keep or leave out, by the start of their file name
- *   --list                 names the scenes, and records nothing
+ * `--help` lists the options; docs/forum-film.md is the guide.
  *
- * A scene is one file, whose name starts with a number: see ./example and docs/development.md. Scenes play in the order of their file names. As in
+ * A scene is one file, whose name starts with a number: see ./example and docs/forum-film.md. Scenes play in the order of their file names. As in
  * the other demos everything is real but the model. It needs what engineering.mts does.
  */
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { chromium, type Frame, type Locator, type Page } from "@playwright/test";
-import { ask, desktop, drag, ffmpeg, ffprobe, point, roll, square, sweep } from "../film.mts";
+import type { Frame, Locator, Page } from "@playwright/test";
+import { ask, DEMO, desktop, drag, ffmpeg, ffprobe, point, roll, square, sweep } from "../film.mts";
 import { startDemoWorld } from "../world.mts";
+import { checkServers, installed, launch, missing } from "./check.mts";
 import { PROJECTS } from "./projects.mjs";
 
 /** A text in French, then in English. */
@@ -41,6 +37,8 @@ interface Scene {
   outside?: Record<string, string>;
   extensions?: string[];
   mcpServers?: Record<string, object>;
+  /** What the model says and does: agent.mjs reads them, and --check. */
+  turns?: Parameters<typeof checkServers>[0]["turns"];
   /** It goes on from the scene before, instead of opening a new session. */
   continues?: boolean;
   /** Behind the card, before the scene. */
@@ -49,24 +47,66 @@ interface Scene {
 }
 
 const usage = (problem: string): never => {
-  console.error(`${problem}\nusage: record.mts [--out <directory>] [--language fr|en] [--theme light|dark] [--scenes <directory>] [--only a,b] [--skip a,b] [--list]`);
+  console.error(`${problem}\n--help lists the options.`);
   process.exit(1);
 };
-const { values: options } = parseArgs({
-  options: {
-    out: { type: "string", default: path.join(tmpdir(), "pi-outpost-forum") },
-    language: { type: "string", default: "fr" },
-    theme: { type: "string", default: "light" },
-    scenes: { type: "string" },
-    only: { type: "string" },
-    skip: { type: "string" },
-    list: { type: "boolean", default: false },
-  },
-});
+/** pack.mjs says so in the package: there are no sources beside it to run. */
+declare const __PACKAGED__: boolean | undefined;
+const PACKAGED = typeof __PACKAGED__ !== "undefined";
+/** What `--help` says. */
+const HELP = `Records the forum film: about five minutes, without sound, 1920 × 1080.
+
+  --out <directory>      where the film goes (the temporary folder)
+  --language fr|en       the cards and captions (fr)
+  --theme light|dark     the application's theme (light)
+  --scenes <directory>   your own scenes, added to those of the film; one of the same file name replaces it
+  --only, --skip a,b     scenes to keep or leave out, by the start of their file name
+  --program <path>       films an installed pi-outpost instead of these sources: the path of its program, or "installed"
+                         to find the native package of "npm install -g", which the film's own package does by itself
+  --init <directory>     copies the example there, to start your own scenes, and records nothing
+  --list                 names the scenes, and records nothing
+  --check                looks for what is missing, starts the scenes' MCP servers and makes their calls; records nothing
+  --browser <path|name>  films with a Chromium you have, by the path of its program, or with an installed browser (msedge)
+
+In order: --init my-scenes, then --scenes my-scenes --check, then --scenes my-scenes --only 75.
+The guide: https://github.com/laurentftech/pi-outpost/blob/main/docs/forum-film.md`;
+const OPTIONS = {
+  out: { type: "string", default: path.join(tmpdir(), "pi-outpost-forum") },
+  language: { type: "string", default: "fr" },
+  theme: { type: "string", default: "light" },
+  scenes: { type: "string" },
+  only: { type: "string" },
+  skip: { type: "string" },
+  list: { type: "boolean", default: false },
+  check: { type: "boolean", default: false },
+  browser: { type: "string" },
+  program: { type: "string", default: PACKAGED ? "installed" : undefined },
+  init: { type: "string" },
+  help: { type: "boolean", default: false },
+} as const;
+const { values: options } = (() => {
+  try {
+    return parseArgs({ options: OPTIONS });
+  } catch (error) {
+    return usage((error as Error).message);
+  }
+})();
+if (options.help) {
+  console.log(HELP);
+  process.exit(0);
+}
 const { language, theme } = options;
 if (language !== "fr" && language !== "en") usage(`unknown language: ${language}`);
 if (theme !== "light" && theme !== "dark") usage(`unknown theme: ${theme}`);
 const directory = path.resolve(options.out);
+const FORUM = path.join(DEMO, "forum");
+if (options.init) {
+  const target = path.resolve(options.init);
+  if (existsSync(target)) usage(`${target} exists already`);
+  await cp(path.join(FORUM, "example"), target, { recursive: true });
+  console.log(`Your first scene: ${path.join(target, "75-documents.mjs")}`);
+  process.exit(0);
+}
 
 const STAGE = { file: "forum/stage.html", viewport: { width: 2880, height: 1620 } };
 /** The frames are full-range pictures; a television expects the range and colours of video. */
@@ -84,8 +124,9 @@ async function scenesOf(folder: string): Promise<Scene[]> {
     return { ...scene, id: name.slice(0, -4), url };
   }));
 }
+const projectOf = ({ project }: Scene): Project => (typeof project === "string" ? (PROJECTS as Record<string, Project>)[project] ?? usage(`unknown project: ${project}`) : project);
 const own = options.scenes && path.resolve(options.scenes);
-const found = new Map((await scenesOf(path.join(import.meta.dirname, "scenes"))).map((scene) => [scene.id, scene]));
+const found = new Map((await scenesOf(path.join(FORUM, "scenes"))).map((scene) => [scene.id, scene]));
 for (const scene of own ? await scenesOf(own) : []) found.set(scene.id, scene);
 const all = [...found.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
 /** The scenes a list names; a name that matches none is a mistake, not an empty choice. */
@@ -104,8 +145,24 @@ if (options.list) {
   for (const { id, title } of scenes) console.log(`${id.padEnd(24)} ${said(title)}`);
   process.exit(0);
 }
+const program = options.program === "installed" ? installed() : options.program && path.resolve(options.program);
+const problems = await missing(options.browser, program);
+if (options.check) {
+  for (const scene of scenes) {
+    console.log(`${scene.id}: ${said(scene.title)}`);
+    problems.push(...(await checkServers(scene, projectOf(scene).mcpServers)));
+  }
+}
+if (problems.length) {
+  console.error(`\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
+  process.exit(1);
+}
+if (options.check) {
+  console.log("\nReady to film.");
+  process.exit(0);
+}
 const ownCards = own && path.join(own, "cards.mjs");
-const cards: { opening: Card; closing: Card[] } = (await import(ownCards && existsSync(ownCards) ? pathToFileURL(ownCards).href : "./cards.mjs")).default;
+const cards: { opening: Card; closing: Card[] } = (await import(pathToFileURL(ownCards && existsSync(ownCards) ? ownCards : path.join(FORUM, "cards.mjs")).href)).default;
 await mkdir(directory, { recursive: true });
 
 /** What a scene plays with: the page, and the gestures of a visitor. */
@@ -197,7 +254,6 @@ async function stage(hands: Hands, film: Awaited<ReturnType<typeof roll>>, scene
 }
 
 /** The scenes that follow each other in one project. */
-const projectOf = ({ project }: Scene): Project => (typeof project === "string" ? (PROJECTS as Record<string, Project>)[project] ?? usage(`unknown project: ${project}`) : project);
 const groups: Scene[][] = [];
 for (const scene of scenes) {
   const last = groups.at(-1);
@@ -214,6 +270,7 @@ async function part(index: number): Promise<{ file: string; chapters: { at: numb
   const world = await startDemoWorld({
     name: project.name,
     commit: project.commit ?? "First version",
+    program,
     agent: "forum/agent.mjs",
     files: gathered("files"),
     outside: gathered("outside"),
@@ -221,7 +278,7 @@ async function part(index: number): Promise<{ file: string; chapters: { at: numb
     ...(Object.keys(servers).length ? { mcpServers: servers } : {}),
     env: { DEMO_SCENES: JSON.stringify(played.map(({ url }) => url)) },
   });
-  const browser = await chromium.launch();
+  const browser = await launch(options.browser);
   let film: Awaited<ReturnType<typeof roll>> | undefined;
   try {
     const { page, app } = await desktop(browser, world, theme as "light" | "dark", STAGE);
@@ -241,7 +298,8 @@ async function part(index: number): Promise<{ file: string; chapters: { at: numb
       await page.waitForTimeout(600);
     }
     const file = path.join(directory, `part-${index}.mp4`);
-    ffmpeg(...(await film.cut()), "-vf", "fps=30,scale=1920:1080:flags=lanczos+accurate_rnd+full_chroma_int:out_range=tv:out_color_matrix=bt709,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", ...VIDEO, file);
+    // Scaled before it is repeated to 30 images a second: most images last, and are scaled once.
+    ffmpeg(...(await film.cut()), "-vf", "scale=1920:1080:flags=lanczos+accurate_rnd+full_chroma_int:out_range=tv:out_color_matrix=bt709,format=yuv420p,fps=30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", ...VIDEO, file);
     return { file, chapters: film.chapters };
   } catch (error) {
     // What was on screen says more than the timeout.

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { startServer } from "../../server/test/harness.mjs";
 
@@ -15,6 +16,8 @@ interface World {
   /** More of pi's extensions, by absolute path, and its MCP servers, as `mcp.json` has them. */
   extensions?: string[];
   mcpServers?: Record<string, object>;
+  /** An installed pi-outpost to run, by the path of its program, instead of these sources. */
+  program?: string;
   /** More of the server's environment. */
   env?: Record<string, string>;
 }
@@ -34,11 +37,14 @@ const FERRY: World = {
   },
 };
 
+const windows = process.platform === "win32";
+/** A short, fixed path: it is read on screen. */
+export const HOME = windows ? "C:\\sam" : path.join(realpathSync("/tmp"), "sam");
+
 /** A server on a small project (by default a ferry line's ticket shop), and a home directory that is nobody's. */
-export async function startDemoWorld({ name, files, outside, agent, commit, extensions = [], mcpServers, env: more }: World = FERRY) {
-  // A short, fixed path: it is read on screen. Created, never reused: something else may live there.
-  const windows = process.platform === "win32";
-  const home = windows ? "C:\\sam" : path.join(await realpath("/tmp"), "sam");
+export async function startDemoWorld({ name, files, outside, agent, commit, extensions = [], mcpServers, program, env: more }: World = FERRY) {
+  // Created, never reused: something else may live there.
+  const home = HOME;
   await mkdir(home);
   const root = path.join(home, name);
   const write = async (directory: string, contents: Record<string, string>) => {
@@ -71,7 +77,8 @@ export async function startDemoWorld({ name, files, outside, agent, commit, exte
       updateCheck: false,
       changelogNotice: false,
     },
-    { env },
+    // A program starts from its own directory: what it does must not depend on where the film is recorded.
+    { env, ...(program ? { executable: program, cwd: path.dirname(program) } : {}) },
   );
   return {
     server,

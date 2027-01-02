@@ -1,7 +1,6 @@
 /**
- * A scene with a tool that is not pi-outpost's: an MCP server that searches documents. Copy this directory to
- * ../own, which git ignores, to start your own scenes, then:
- * `npx tsx scripts/demo/forum/record.mts --scenes scripts/demo/forum/own --only 75`.
+ * A scene with a tool that is not pi-outpost's: an MCP server that searches documents. `--init <directory>` copies it, to
+ * start your own scenes. How a scene is written: docs/forum-film.md, or the README.md of the film's package.
  */
 import path from "node:path";
 
@@ -22,7 +21,7 @@ export default {
       ],
     },
   ],
-  // What the visitor sees. `app` is the application (a Playwright frame); the other gestures are in ../record.mts, `handsOf`.
+  // What the visitor sees. `app` is the application (a Playwright frame); the other gestures are in that guide.
   async play({ app, say, ask, point, settled, wait }) {
     await ask("What do our standards say about the loss of a pump?");
     await settled(/at least 60 % of its flow/);
