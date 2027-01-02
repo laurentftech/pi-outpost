@@ -21,6 +21,7 @@ Releases before 0.41.0 are described on
 ### Fixed
 
 - **The native program on Windows refused the agent's shell when Node was installed**, saying that `koffi` was not found, though `pi-outpost sandbox doctor` reported the confinement as verified. No command ran unconfined. ([GHSA-9pm2-hrqx-8rcr](https://github.com/laurentftech/pi-outpost/security/advisories/GHSA-9pm2-hrqx-8rcr))
+- **A new conversation could stop following its first reply** and stay at the top, as if you had scrolled up. ([#861](https://github.com/laurentftech/pi-outpost/pull/861))
 
 ## [0.94.0] - 2027-01-01
 
