@@ -154,6 +154,17 @@ describe("the document is self-contained", () => {
     expect(html).not.toContain("<details class=\"tool\" open");
   });
 
+  // openlore: scenario=TheExportNamesThePage spec=interactive-pages
+  it("names an interactive page, and holds its source as text", async () => {
+    const page: ChatItem = { kind: "tool", toolCallId: "t1", toolName: "present_page", args: { title: "A <curve>", html: "<script>draw()</script>" }, output: "shown" };
+    const html = await conversationToHtml([page], options());
+    expect(html).toContain("<summary>present_page — interactive page “A &lt;curve&gt;”, shown in the application</summary>");
+    expect(html).toContain("&lt;script&gt;draw()&lt;/script&gt;");
+    expect(html).not.toContain("<script>draw");
+    const refused = await conversationToHtml([{ ...page, isError: true }], options());
+    expect(refused).toContain("<summary>present_page — failed</summary>");
+  });
+
   it("shows a tool's terminal colours as the card does, never its escapes", async () => {
     const items: ChatItem[] = [
       {

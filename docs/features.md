@@ -17,6 +17,15 @@
   click puts it back. Mermaid controls stay visible below the picture, including an SVG
   download for documents. In the full-size view, export actions stay at the bottom left
   while the diagram scrolls
+- The agent can draw an **interactive page** in the conversation: a chart to hover, a simulation with
+  sliders, an explanation to try. Ask for one ("show me, with a slider, how…"), or let it offer one.
+  It follows the light or dark theme; you can enlarge it, download it as one `.html` file that works
+  alone, and read its source. If its script fails, the error is shown under it with a button that
+  prepares the request for a correction. Nothing is written in your project, and a reopened
+  conversation draws the page again. The page has no network and cannot read the application; only
+  WebRTC, which browsers let no page policy forbid, is removed rather than blocked. Its source stays in the
+  model's context, and small models may write pages that do not work. An
+  exported conversation names the page and holds its source, without drawing it
 - The model's reasoning is in sight, formatted, while it is written, then folds into one line: how
   long it lasted and its last sentence, in the model's words. A click unfolds or folds it. The
   duration is shown only by a page that saw the reasoning being written, not after a reload

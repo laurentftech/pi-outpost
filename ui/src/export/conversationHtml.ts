@@ -16,6 +16,7 @@
  *   from the DOM, so a collapsed card and a hidden filter change nothing about what the
  *   file contains. An archive is of the conversation, not of the window.
  */
+import { INTERACTIVE_PAGE_TOOL } from "@pi-outpost/shared/interactive-page";
 import { toHtml } from "hast-util-to-html";
 import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
@@ -333,9 +334,12 @@ async function itemToHtml(
     case "tool": {
       const args = typeof item.args === "string" ? item.args : JSON.stringify(item.args ?? {}, null, 2);
       const status = item.isError ? " — failed" : "";
+      // An interactive page runs scripts, and this file holds none: it is named, and its source is below.
+      const title = item.toolName === INTERACTIVE_PAGE_TOOL ? (item.args as { title?: unknown } | undefined)?.title : undefined;
+      const page = typeof title === "string" && !item.isError ? ` — interactive page “${title}”, shown in the application` : "";
       return [
         `<article class="tool"><details class="tool">`,
-        `<summary>${escapeHtml(item.toolName)}${status}</summary>`,
+        `<summary>${escapeHtml(item.toolName + page)}${status}</summary>`,
         `<pre><code>${escapeHtml(args)}</code></pre>`,
         `<pre><code>${ansiToHtml(item.output)}</code></pre>`,
         `</details></article>`,

@@ -3,7 +3,7 @@
 /** Tools whose `path` is the file they write. */
 const WRITES_PATH = new Set(["write", "edit", "diagram_arrange"]);
 /** Tools that only read, unless they are given an `output_path`. */
-const READS = /^(read|ls|grep|find|tool_search|attached_pictures|work_plan|work_plan_extended|present_structure|present_project_model|compare_timelines|docx_compare|pptx_layouts|docx_styles|poster_pictures|\w+_(extract|check|render))$/;
+const READS = /^(read|ls|grep|find|tool_search|attached_pictures|work_plan|work_plan_extended|present_structure|present_page|present_project_model|compare_timelines|docx_compare|pptx_layouts|docx_styles|poster_pictures|\w+_(extract|check|render))$/;
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 
