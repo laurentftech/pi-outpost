@@ -82,17 +82,19 @@ function published() {
   assert.deepEqual(matrix.map((system) => `pi-outpost-{v}-${system}`).sort(), Object.keys(SYSTEMS).map((system) => archiveName("{v}", system)).sort(), "the workflow builds every system's archive");
   const bundles = [...new Set([...workflow.matchAll(/^\s+name: (pi-outpost-[a-z]+\.mcpb)$/gm)].map(([, name]) => name))];
   assert.ok(bundles.length > 0, "the attached MCP bundles are found");
+  const films = [...workflow.matchAll(/^\s+path: film-package\/(pi-outpost-forum-film-)\*(\.tgz)$/gm)].map(([, name, extension]) => `${name}{v}${extension}`);
+  assert.equal(films.length, 1, "the attached film package is found");
   const images = [...new Set([...workflow.matchAll(/ghcr\.io\/\$\{GITHUB_REPOSITORY_OWNER(?:,,)?\}\/([a-z-]+)/g)].map(([, name]) => name))];
   assert.ok(images.length > 0, "the published images are found");
-  return { archives, bundles, images };
+  return { archives, bundles, films, images };
 }
 
 // openlore: scenario=TheNotesSayWhereToGetIt spec=update-changelog
 test("TheNotesSayWhereToGetIt: every file the workflow attaches, at this version, the npm package, both images and how to verify", () => {
   const text = downloads("0.69.0", REPO);
   const linked = [...text.matchAll(/\]\((https:\/\/github\.com\/[^)]+\/releases\/download\/[^)]+)\)/g)].map(([, url]) => url);
-  const { archives, bundles, images } = published();
-  const expected = [...archives.map((name) => name.replace("{v}", "0.69.0")), ...bundles].map(
+  const { archives, bundles, films, images } = published();
+  const expected = [...[...archives, ...films].map((name) => name.replace("{v}", "0.69.0")), ...bundles].map(
     (name) => `https://github.com/${REPO}/releases/download/v0.69.0/${name}`,
   );
   assert.deepEqual([...linked].sort(), [...expected].sort(), "exactly the attached files, each linked");

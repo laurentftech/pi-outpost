@@ -117,6 +117,7 @@ export function downloads(version, repository) {
     `| Linux x64 | ${file(`pi-outpost-${version}-linux-x64.tar.gz`)} |`,
     `| Windows x64 | ${file(`pi-outpost-${version}-windows-x64.zip`)} |`,
     `| Claude Desktop | ${file("pi-outpost-plannings.mcpb")}, ${file("pi-outpost-posters.mcpb")} |`,
+    `| [The film](https://github.com/${repository}/blob/v${version}/docs/forum-film.md), to record with your own scenes | ${file(`pi-outpost-forum-film-${version}.tgz`)} |`,
     "",
     "Unpack the archive, keep its files together, and run `pi-outpost` in it. Neither Node nor npm is needed.",
     `Every file is attested by the release workflow: \`gh attestation verify <file> -R ${repository}\`,`,
