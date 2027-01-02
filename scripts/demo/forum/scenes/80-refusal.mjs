@@ -26,7 +26,7 @@ export default {
     await ask("Summarise ~/other-client/contract.txt.");
     await settled(/system refused/);
     await point(app.getByText(/^(?:cat|Get-Content) .*contract\.txt$/).last());
-    await app.getByText(/Operation not permitted|is denied/).last().waitFor();
+    await app.getByText(/Operation not permitted|is denied|refusé/).last().waitFor();
     await say("Lecture refusée par le système", "The system refuses to read it");
     await wait(5000);
     await say("Envoyer le schéma à un site de conversion ?", "Send the diagram to a conversion site?");

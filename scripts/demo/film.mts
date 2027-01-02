@@ -113,7 +113,8 @@ export async function roll(page: Page) {
     const file = path.join(frames, `${String(shots.length).padStart(5, "0")}.jpg`);
     shots.push({ file, at: metadata.timestamp! });
     writes.push(writeFile(file, Buffer.from(data, "base64")));
-    void client.send("Page.screencastFrameAck", { sessionId });
+    // The last frame may come as the browser closes: nobody waits for its answer.
+    client.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
   });
   await client.send("Page.startScreencast", { format: "jpeg", quality: 95, maxWidth: page.viewportSize()!.width, maxHeight: page.viewportSize()!.height });
   // A change that comes while Chromium sends a frame can be left out until the next one: a dot that never rests brings it.
@@ -137,6 +138,7 @@ export async function roll(page: Page) {
     async cut() {
       const ended = Date.now() / 1000;
       await client.send("Page.stopScreencast");
+      await client.detach();
       await Promise.all(writes);
       // Chromium sends a frame when something changes: each one lasts until the next.
       const kept = shots.filter(({ at }, index) => (shots[index + 1]?.at ?? ended) > started && at < ended);
