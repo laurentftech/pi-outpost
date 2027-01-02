@@ -16,6 +16,7 @@ Releases before 0.41.0 are described on
 ### Added
 
 - **The agent can draw a small interactive page in the conversation**: a chart whose values you read by hovering, a simulation with sliders. Nothing is written in your project, and a reopened conversation draws it again. You can enlarge it, read its source, or download it as one `.html` file that works alone. The page loads nothing from the network. It is on from the start. ([#859](https://github.com/laurentftech/pi-outpost/pull/859))
+- **A film of pi-outpost that you can record with your own scenes**, showing your own MCP servers, without cloning the repository: each release now carries its package. ([The guide](https://github.com/laurentftech/pi-outpost/blob/main/docs/forum-film.md), [#860](https://github.com/laurentftech/pi-outpost/pull/860), [#861](https://github.com/laurentftech/pi-outpost/pull/861))
 
 ### Fixed
 
