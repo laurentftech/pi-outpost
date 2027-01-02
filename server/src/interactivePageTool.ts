@@ -23,7 +23,8 @@ const DESCRIPTION = [
   "The page has no network: put the data in it, and load no script, font or picture. D3 7 is there as `d3`; canvas and inline SVG work.",
   "It is styled already, light and dark: use plain elements (h3, p, label, input type=range, select, button, table), the classes row, card, muted and legend, and the CSS variables --bg --fg --muted --line --accent --c1 to --c8 (series colours, in that order) rather than colours of your own.",
   "It is as wide as the column, from 320 px on a phone: give an SVG a viewBox and no fixed width. Its height follows its content.",
-  "Label axes and units, and show the value under the pointer. The user sees the page at once: do not repeat its content in your reply.",
+  "Formulas: LaTeX between $…$ or $$…$$ in the page's own text is drawn; in an SVG, or in text a script writes, use plain characters (ζ, x², √k).",
+  "Label axes and units, name each series beside its curve or in a coloured legend, and show the value under the pointer. The user sees the page at once: do not repeat its content in your reply.",
 ].join(" ");
 
 /** What each tag loads from, where that is not what the page itself holds. */

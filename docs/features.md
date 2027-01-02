@@ -21,7 +21,7 @@
   sliders, an explanation to try. Ask for one ("show me, with a slider, how…"), or let it offer one.
   It follows the light or dark theme; you can enlarge it, download it as one `.html` file that works
   alone, and read its source. If its script fails, the error is shown under it with a button that
-  prepares the request for a correction. Nothing is written in your project, and a reopened
+  prepares the request for a correction. Formulas in its text (`$…$`) are drawn. Nothing is written in your project, and a reopened
   conversation draws the page again. The page has no network and cannot read the application; only
   WebRTC, which browsers let no page policy forbid, is removed rather than blocked. Its source stays in the
   model's context, and small models may write pages that do not work. An

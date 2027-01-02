@@ -26,6 +26,10 @@ const CURVE = `<h3>y = a · sin(x)</h3>
   document.getElementById("a").oninput = draw; draw();
 </script>`;
 
+/** Formulas in the text, an amount, and a script that writes with `${…}`. */
+const FORMULA = `<p id="law">Law: $m \\ddot{x} + k x = 0$.</p><label id="mass">Mass ($m$): <output id="v"></output></label><p id="price">from $5 to $10</p>
+<script>const m = 3; document.getElementById("v").textContent = \`${"$"}{m} kg\`;</script>`;
+
 /** Tries each way out, writes what happened, then tries to take its frame elsewhere. */
 const escape = (outside: string) => `<p id="said"></p><script>
   const said = [];
@@ -63,6 +67,7 @@ test.beforeAll(async () => {
     links: { title: "Links", html: `<a id="in" href="#there">down</a> <a id="top" href="#">top</a> <a id="out" href="${outside.url}/link">out</a><form action="${outside.url}/form"><button>send</button></form><p id="there">still here</p>` },
     broken: { title: "Broken", html: `<p>half</p><script>missingFunction();</script>` },
     refused: { title: "Refused", html: `<script src="https://d3js.org/d3.v7.min.js"></script>` },
+    formula: { title: "Formula", html: FORMULA },
     tall: { title: "Tall", html: `<div style="min-height:100vh">tall</div>` },
   });
   const scripted = await listen(async (req, res) => {
@@ -223,6 +228,33 @@ test("a link or a form of the page sends nothing, and leaves the page in place",
   await page.waitForTimeout(500);
   await expect(view.locator("#there")).toHaveText("still here");
   expect(outside.asked.length).toBe(asked);
+});
+
+// openlore: scenario=AFormulaInTheTextIsDrawn spec=interactive-pages
+// openlore: scenario=AnAmountIsNotAFormula spec=interactive-pages
+test("a formula of the page's text is drawn, here and in the downloaded file", async ({ page }) => {
+  await open(page);
+  await say(page, "formula");
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "⤓ download .html" }).last().click();
+  const alone = await page.context().newPage();
+  await alone.setContent(await readFile(await (await downloading).path(), "utf8"));
+  for (const view of [drawn(page), alone]) {
+    await expect(view.locator("#v")).toHaveText("3 kg");
+    await expect(view.locator("#price")).toHaveText("from $5 to $10");
+    await expect(view.locator("math")).toHaveCount(2);
+    const law = view.locator("#law");
+    expect(await law.evaluate((e) => (e as HTMLElement).innerText)).not.toMatch(/[$\\]/);
+    expect((await law.locator("math").boundingBox())!.width).toBeGreaterThan(40);
+    // The label is a flex row: its sentence stays in one piece, "(" against the formula.
+    const gap = await view.locator("#mass").evaluate((label) => {
+      const before = document.createRange();
+      before.selectNodeContents(label.querySelector("page-text")!.firstChild!);
+      return label.querySelector("math")!.getBoundingClientRect().left - before.getBoundingClientRect().right;
+    });
+    expect(Math.abs(gap)).toBeLessThan(3);
+  }
+  await alone.close();
 });
 
 // openlore: scenario=AnErrorOfThePageIsShown spec=interactive-pages

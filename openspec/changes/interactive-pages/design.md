@@ -22,6 +22,13 @@ WebRTC is governed by no policy a browser applies today. Its constructors are re
 stops a careless page, not a determined one. Accepted, and documented: what such a page could send is what the model already
 has, and the model can already reach the network by other tools where the user allows it.
 
+## Formulas are drawn by the application
+
+Models write LaTeX in a page's text, as they do in a reply, and it stayed raw (seen with Gemini 2.5 Flash). The application turns
+it into MathML before the page is drawn, with the KaTeX it already has. Serving KaTeX to the page, as D3 is, would
+also cover what a script writes, for 270 kB in each such page and a library the model must think of calling. What a script
+writes is therefore left alone, and the tool says so.
+
 ## Refused before being shown
 
 The server reads the page without running it: a load from the network, or a script that does not parse, fails the call with

@@ -2,6 +2,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useThemeContext } from "../theme/ThemeContext";
 import { save } from "../util/download";
+import { withFormulas } from "../util/pageFormulas";
 import { d3Url, framedPage, PAGE_FRAME_SANDBOX, PAGE_MESSAGE, pageDocument, usesD3 } from "../util/interactivePage";
 import { DIAGRAM_ACTION, DIAGRAM_ACTIONS } from "./diagramControls";
 import { DrawioFilesContext } from "./drawioFiles";
@@ -68,7 +69,9 @@ function Frame({ title, html, testId, onHeight, onError, onEscape }: FrameProps)
   );
 }
 
-export function InteractivePageCard({ title, html }: { title: string; html: string }) {
+export function InteractivePageCard({ title, html: written }: { title: string; html: string }) {
+  // What is drawn and kept; the source shown is the page as the agent wrote it.
+  const html = useMemo(() => withFormulas(written), [written]);
   const theme = useThemeContext();
   const { serverUrl } = useContext(DrawioFilesContext);
   const draft = useExtensionApps()?.draft;
@@ -117,7 +120,7 @@ export function InteractivePageCard({ title, html }: { title: string; html: stri
         <button type="button" className={DIAGRAM_ACTION} aria-expanded={source} onClick={() => setSource(!source)}>{source ? "hide source" : "source"}</button>
         {notSaved && <span role="alert" className="text-red-700 dark:text-red-300">The page could not be saved: the server did not answer.</span>}
       </div>
-      {source && <pre className="mt-2 max-h-96 overflow-auto rounded bg-zinc-100 p-2 text-xs dark:bg-zinc-900"><code>{html}</code></pre>}
+      {source && <pre className="mt-2 max-h-96 overflow-auto rounded bg-zinc-100 p-2 text-xs dark:bg-zinc-900"><code>{written}</code></pre>}
       <EnlargedView label={title} testId="interactive-page-enlarged" open={enlarged} onClose={() => setEnlarged(false)} anchorRef={block}>
         <div style={{ width: "90vw", height: "75vh" }}>
           <Frame title={title} html={html} testId="interactive-page-large" onEscape={() => setEnlarged(false)} />

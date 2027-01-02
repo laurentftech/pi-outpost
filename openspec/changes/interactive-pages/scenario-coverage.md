@@ -1,6 +1,6 @@
 # Scenario coverage
 
-Scenario inventory: `rg '^#### Scenario:' openspec/changes/interactive-pages/specs` (13 scenarios).
+Scenario inventory: `rg '^#### Scenario:' openspec/changes/interactive-pages/specs` (15 scenarios).
 
 | Scenario | Status | Evidence |
 | --- | --- | --- |
@@ -13,6 +13,8 @@ Scenario inventory: `rg '^#### Scenario:' openspec/changes/interactive-pages/spe
 | ALinkDoesNotReplaceThePage | covered | `e2e/interactive-pages.spec.ts` — "a link or a form of the page sends nothing, and leaves the page in place" |
 | ThePageIsAsHighAsItsContent | covered | `e2e/interactive-pages.spec.ts` — "a page as high as its window does not grow without end" |
 | ThePageFollowsTheTheme | covered | `e2e/interactive-pages.spec.ts` — "the page follows the theme without losing what the reader did in it" |
+| AFormulaInTheTextIsDrawn | covered | `e2e/interactive-pages.spec.ts` — "a formula of the page's text is drawn, here and in the downloaded file"; `ui/src/util/pageFormulas.test.ts` — "draws the formulas of the text, and leaves scripts and code as written" |
+| AnAmountIsNotAFormula | covered | `e2e/interactive-pages.spec.ts` — same page; `ui/src/util/pageFormulas.test.ts` — "leaves amounts of money alone" |
 | TheReaderEnlargesAndKeepsThePage | covered | `e2e/interactive-pages.spec.ts` — the downloaded file is opened alone in a browser |
 | TheSourceStaysReachable | covered | `ui/src/components/InteractivePageFrame.test.tsx` — "shows its source on request" |
 | AnErrorOfThePageIsShown | covered | `e2e/interactive-pages.spec.ts` — "a page that fails says so, and the reader can ask for a correction" |

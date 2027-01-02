@@ -70,6 +70,22 @@ A page SHALL be as high as its content, within bounds, and SHALL follow the appl
 - **THEN** the page's colours change
 - **AND** the slider stays where it was
 
+### Requirement: ThePageDrawsItsFormulas
+
+LaTeX between `$…$` or `$$…$$` in the text of a page SHALL be drawn as a formula, without the page loading anything for it,
+and in the downloaded file too. An amount of money, a script, and LaTeX that cannot be read SHALL be left as written.
+
+#### Scenario: AFormulaInTheTextIsDrawn
+- **GIVEN** a page whose text holds `$m \ddot{x} + k x = 0$`, and whose script uses `${…}`
+- **WHEN** it is drawn, then downloaded
+- **THEN** the formula is drawn in both, and no `$` of it is left
+- **AND** the script works as written
+
+#### Scenario: AnAmountIsNotAFormula
+- **GIVEN** a page whose text says "from $5 to $10"
+- **WHEN** it is drawn
+- **THEN** the text reads "from $5 to $10"
+
 ### Requirement: TheReaderKeepsControlOfThePage
 
 The reader SHALL be able to enlarge the page, download it as one file that works alone, and read its source. An error of the

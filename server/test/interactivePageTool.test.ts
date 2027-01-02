@@ -20,6 +20,12 @@ describe("present_page", () => {
     assert.equal((tool as { exposure?: string }).exposure, undefined);
   });
 
+  test("tells the model where a formula is drawn, and to name its series", () => {
+    const { description } = createInteractivePageToolDefinition();
+    assert.match(description, /LaTeX between \$…\$ or \$\$…\$\$ in the page's own text is drawn; in an SVG, or in text a script writes, use plain characters/);
+    assert.match(description, /name each series/);
+  });
+
   // openlore: scenario=APageThatCannotWorkIsRefused spec=interactive-pages
   test("refuses a page that loads from the network, naming what and how to do without", async () => {
     await assert.rejects(run(`<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>`), /was not shown[\s\S]*<script> loads https:\/\/cdn\.jsdelivr\.net\/npm\/chart\.js: the page has no network/);
