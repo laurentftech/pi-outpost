@@ -546,6 +546,15 @@ directory and the theme. On Windows both films run with PowerShell and MXC.
 requirements in a structured table, each linked to a step of a BPMN process corrected by hand. It takes
 the same arguments, records both themes by default, and writes the chapters' times beside each video.
 
+`npm run demo:forum` records a film of about five minutes, to play in a loop on a stand: eight scenes,
+each opened by a card, without sound or phone. The cards and captions are in French (the default) or in
+English; what the application shows is in English in both. The film is not kept in the repository.
+
+[The forum film](forum-film.md) explains its options, how to add scenes that show other tools or your own MCP
+servers, and how to film on a computer without this repository.
+
+The films share `/tmp/sam` (`C:\sam`): record one at a time.
+
 ## Releasing
 
 A release is a version tag. Pushing `vX.Y.Z` runs

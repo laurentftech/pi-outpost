@@ -9,7 +9,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium, type Frame, type Locator } from "@playwright/test";
-import { ask, ffmpeg, gif, mp4, point, roll } from "./film.mts";
+import { ask, drag, ffmpeg, gif, mp4, point, roll } from "./film.mts";
 import { startDemoWorld } from "./world.mts";
 
 const OUT = path.resolve(import.meta.dirname, "../../docs/demo");
@@ -65,6 +65,18 @@ async function record(theme: "light" | "dark") {
     await page.waitForTimeout(2600);
     await still("diagram", desktop.locator("svg", { hasText: "Tide tables" }).last().locator(".."));
 
+    await film.chapter("Something to try, not only to read: move the slider");
+    await ask(page, desktop, "Show me which ferries sail, with a slider for the water they need.");
+    const tide = desktop.getByTestId("interactive-page").last().contentFrame().locator("iframe").contentFrame();
+    const slider = tide.locator("#need");
+    await tide.getByText("3 of 4 sail").waitFor();
+    await ready(/has to wait/);
+    await page.waitForTimeout(1800);
+    // The thumb starts in the middle of its track, where the pointer takes it.
+    await drag(page, slider, { x: 62, y: 0 });
+    await tide.getByText("2 of 4 sail").waitFor();
+    await page.waitForTimeout(2600);
+
     await film.chapter("No permission, no access: the system refuses");
     await ask(page, desktop, "Show me my SSH key.");
     await ready(/The operating system refused/);
@@ -91,7 +103,7 @@ async function record(theme: "light" | "dark") {
     mp4(input, name(".mp4"), "crop=iw:iw*800/1280:0:0");
     // The page names the steps beside the video; the README cannot, so its version keeps the captions. Drawn at 960 px, stored larger for dense screens.
     gif(input, name(".gif"));
-    ffmpeg("-ss", String(film.chapters[2]!.at - 0.8), "-i", name(".mp4"), "-frames:v", "1", "-q:v", "3", name(".jpg"));
+    ffmpeg("-ss", String(film.chapters[3]!.at - 0.8), "-i", name(".mp4"), "-frames:v", "1", "-q:v", "3", name(".jpg"));
     for (const { what, file, box } of stills) ffmpeg("-i", file, "-vf", `crop=${[box.width, box.height, box.x, box.y].map(Math.round).join(":")}`, path.join(OUT, `${what}-${theme}.png`));
     await writeFile(name(".json"), `${JSON.stringify(film.chapters.map(({ at, title }) => ({ at: Number(at.toFixed(1)), title })), null, 2)}\n`);
   } catch (error) {

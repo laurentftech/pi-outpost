@@ -6,7 +6,13 @@ import path from "node:path";
 import type { Browser, Frame, Locator, Page } from "@playwright/test";
 import type { startDemoWorld } from "./world.mts";
 
+/** Where stage.html, the agents and the forum film's files are; the package of pack.mjs keeps the same places. */
+export const DEMO = import.meta.dirname;
+
 export const ffmpeg = (...args: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { stdio: "inherit" });
+
+/** The length of a video, in seconds. */
+export const ffprobe = (file: string) => execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" }).trim();
 
 /** Moves the drawn pointer at a hand's pace. The stage is drawn at twice its size. */
 async function glide(page: Page, to: { x: number; y: number }) {
@@ -48,6 +54,18 @@ export async function drag(page: Page, target: Locator, by: { x: number; y: numb
   await page.mouse.up();
 }
 
+/** Moves over the page without pressing, the drawn pointer with it: what a hover shows. */
+export async function sweep(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, duration = 2600) {
+  await glide(page, from);
+  const steps = Math.round(duration / 30);
+  for (let step = 0; step <= steps; step++) {
+    const at = { x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps };
+    await page.mouse.move(at.x, at.y);
+    await page.evaluate(({ x, y }) => (document.getElementById("cursor")!.style.transform = `translate(${x}px, ${y}px)`), { x: at.x / 2, y: at.y / 2 });
+    await page.waitForTimeout(25);
+  }
+}
+
 /** Types a prompt in the composer of `frame` and sends it. */
 export async function ask(page: Page, frame: Frame, text: string) {
   const composer = frame.locator("[data-composer-area] textarea").first();
@@ -58,18 +76,20 @@ export async function ask(page: Page, frame: Frame, text: string) {
 }
 
 /** The application alone on the stage, with no phone, ready to be filmed. */
-export async function desktop(browser: Browser, world: Awaited<ReturnType<typeof startDemoWorld>>, theme: "light" | "dark") {
-  const context = await browser.newContext({ viewport: { width: 2560, height: 1760 }, colorScheme: theme, locale: "en-GB" });
+export async function desktop(browser: Browser, world: Awaited<ReturnType<typeof startDemoWorld>>, theme: "light" | "dark", stage = { file: "stage.html", viewport: { width: 2560, height: 1760 } }) {
+  const context = await browser.newContext({ viewport: stage.viewport, colorScheme: theme, locale: "en-GB" });
   const page = await context.newPage();
   const base = world.server.base;
   // The token becomes a cookie on a first visit, so the stage needs none in its address.
   await page.goto(`${base}/?token=${encodeURIComponent(world.server.token!)}`);
   await page.locator("[data-composer-area] textarea").first().waitFor();
-  const html = await readFile(path.join(import.meta.dirname, "stage.html"), "utf8");
+  // A whole browser, which can notify, is offered notifications above the conversation; Playwright's reduced one is not.
+  await page.evaluate(() => localStorage.setItem("pi-outpost:notification-offer-answered", "1"));
+  const html = await readFile(path.join(DEMO, stage.file), "utf8");
   await page.route(`${base}/demo-stage`, (route) => route.fulfill({ contentType: "text/html", body: html }));
   await page.goto(`${base}/demo-stage`);
   await page.evaluate((dark) => {
-    document.getElementById("phone")!.remove();
+    document.getElementById("phone")?.remove();
     document.body.classList.toggle("dark", dark);
     (document.querySelector("iframe[name=desktop]") as HTMLIFrameElement).src = "/";
   }, theme === "dark");
@@ -98,9 +118,17 @@ export async function roll(page: Page) {
     const file = path.join(frames, `${String(shots.length).padStart(5, "0")}.jpg`);
     shots.push({ file, at: metadata.timestamp! });
     writes.push(writeFile(file, Buffer.from(data, "base64")));
-    void client.send("Page.screencastFrameAck", { sessionId });
+    // The last frame may come as the browser closes: nobody waits for its answer.
+    client.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
   });
-  await client.send("Page.startScreencast", { format: "jpeg", quality: 95, maxWidth: 2560, maxHeight: 1760 });
+  await client.send("Page.startScreencast", { format: "jpeg", quality: 95, maxWidth: page.viewportSize()!.width, maxHeight: page.viewportSize()!.height });
+  // A change that comes while Chromium sends a frame can be left out until the next one: a dot that never rests brings it.
+  await page.evaluate(() => {
+    const dot = document.body.appendChild(document.createElement("i"));
+    dot.style.cssText = "position:absolute;right:0;bottom:0;width:1px;height:1px;z-index:9;background:#18181b";
+    let on = false;
+    setInterval(() => (dot.style.background = (on = !on) ? "#18181c" : "#18181b"), 200);
+  });
   const chapters: { at: number; title: string }[] = [];
   const started = Date.now() / 1000;
   return {
@@ -115,13 +143,15 @@ export async function roll(page: Page) {
     async cut() {
       const ended = Date.now() / 1000;
       await client.send("Page.stopScreencast");
+      await client.detach();
       await Promise.all(writes);
       // Chromium sends a frame when something changes: each one lasts until the next.
       const kept = shots.filter(({ at }, index) => (shots[index + 1]?.at ?? ended) > started && at < ended);
       const list = kept.map(({ file, at }, index) => `file '${file}'\nduration ${Math.max(0.001, (kept[index + 1]?.at ?? ended) - Math.max(at, started)).toFixed(4)}`);
       const concat = path.join(frames, "list.txt");
       await writeFile(concat, `${list.join("\n")}\nfile '${kept.at(-1)!.file}'\n`);
-      return ["-f", "concat", "-safe", "0", "-i", concat];
+      // ffmpeg plays the last frame twice as long as asked: the film ends when it was cut.
+      return ["-t", (ended - started).toFixed(3), "-f", "concat", "-safe", "0", "-i", concat];
     },
     discard: () => rm(frames, { recursive: true, force: true }),
   };

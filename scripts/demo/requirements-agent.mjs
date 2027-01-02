@@ -3,9 +3,9 @@ import path from "node:path";
 import { scriptedModel } from "./model.mjs";
 
 const windows = process.platform === "win32";
-const NOTES = "notes/purchasing-meeting.md";
-const REQUIREMENTS = "requirements/purchasing.json";
-const PROCEDURE = "processes/purchasing.bpmn";
+export const NOTES = "notes/purchasing-meeting.md";
+export const REQUIREMENTS = "requirements/purchasing.json";
+export const PROCEDURE = "processes/purchasing.bpmn";
 
 /** Who does what: each lane's name and top. */
 const LANES = { Team: 60, Finance: 190, Purchasing: 320 };
@@ -43,7 +43,7 @@ const bounds = ([x, y, width, height]) => `<dc:Bounds x="${x}" y="${y}" width="$
 const label = (at) => (at ? `
         <bpmndi:BPMNLabel>${bounds(at)}</bpmndi:BPMNLabel>` : "");
 /** Each step names its requirement, and holds its text as documentation. */
-const procedure = `<?xml version="1.0" encoding="UTF-8"?>
+export const procedure = `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_Purchasing" targetNamespace="http://bpmn.io/schema/bpmn">
   <bpmn:collaboration id="Company">
     <bpmn:participant id="Pool" name="Purchase request" processRef="Purchasing_Process" />
@@ -80,7 +80,7 @@ ${points.map(([x, y]) => `        <di:waypoint x="${x}" y="${y}" />`).join("\n")
 
 const asked = STEPS.filter(({ requirement }) => requirement);
 /** A structured table: each row quotes the notes, opens them, and opens the process on its step. */
-const requirements = `${JSON.stringify({
+export const requirements = `${JSON.stringify({
   schema: "urn:structured-exchange:2",
   kind: "table",
   data: {
