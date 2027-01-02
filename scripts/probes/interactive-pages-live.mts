@@ -12,15 +12,17 @@
  * Takes only that provider's API key from ~/.pi/agent/auth.json, never an OAuth login, whose
  * refresh in a copy would spend the real one.
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { chromium, expect, type Page } from "@playwright/test";
 import { makeWorkspace, startServer } from "../../server/test/harness.mjs";
 
 const [provider, id] = (process.argv[2] ?? "google/gemini-2.5-flash").split("/") as [string, string];
-const OUT = process.env.OUT ?? path.join(os.tmpdir(), "interactive-pages-live");
+// A directory of its own: a fixed name in the shared temporary folder could be someone else's link
+const OUT = process.env.OUT ?? (await mkdtemp(path.join(os.tmpdir(), "interactive-pages-live-")));
 await mkdir(OUT, { recursive: true });
+console.log(`screenshots and messages in ${OUT}`);
 
 const CSV = ["mois,region,ventes_keur"];
 for (const [r, region] of ["Nord", "Sud", "Est", "Ouest"].entries())
